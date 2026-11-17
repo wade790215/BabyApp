@@ -96,4 +96,4 @@ MonoBehaviour:
     image: {fileID: 21300000, guid: b4182fc95ef0b2a46aa543132c8624b2, type: 3}
     voice: {fileID: 8300000, guid: 2dd747aba0c0e4546af3e28fe61960ff, type: 3}
     voiceEn: {fileID: 8300000, guid: 801ad5d06bd5b0848be0ee6fcfc1f4a3, type: 3}
-    sound: {fileID: 0}
+    sound: {fileID: 8300000, guid: c1d4d8362d22ebd499f64f9a684f1a0f, type: 3}
