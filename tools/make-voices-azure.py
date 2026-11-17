@@ -12,13 +12,13 @@
 #   python tools/make-voices-azure.py --prompts --only outfit_   只做檔名以 outfit_ 開頭的
 #
 # 產出是 24kHz 16-bit mono WAV，頭尾靜音會剪掉（留 60ms），不會再有 SAPI 那種墊 1.3 秒的事。
-# 預設值就是 App 現在用的那一套（2026-11-17 使用者從五種試聽裡選了 D）：
-#   中文 zh-CN-XiaoxiaoMultilingualNeural（曉曉，包 <lang xml:lang="zh-TW"> 講台灣腔）、
-#   語速 -5%、音高 +5%、風格 cheerful 強度 1.5。英文也是同一個聲音、同一套設定（包 <lang xml:lang="en-US">），
-#   中英文切換時小熊才是同一個人（2026-11-17 使用者要的；之前英文是 en-US-AvaMultilingualNeural、音高 +12%、沒有風格）。
+# 預設值就是 App 現在用的那一套：
+#   中文 zh-TW-HsiaoYuNeural（曉雨，真正的台灣聲音）、語速 -5%、音高 +12%、沒有情緒風格。
+#     2026-11-17 使用者先選了會講台灣腔的大陸聲音（曉曉 cheerful，試聽的 D），聽了之後說想要台灣腔，才換回曉雨。
+#   英文 zh-CN-XiaoxiaoMultilingualNeural（曉曉，包 <lang xml:lang="en-US">）、語速 -5%、音高 +5%、風格 cheerful 強度 1.5。
 #   只想重做其中一種語言：--lang zh 或 --lang en。
 # 所以平常不用帶 --voice／--rate／--pitch／--style，帶了反而會做出跟其他檔不一樣的聲音。
-# zh-TW 的聲音（曉雨、曉臻、雲哲）都沒有情緒風格；--voice 換成不是 Multilingual 的聲音時，風格會自動不套。
+# zh-TW 的聲音（曉雨、曉臻、雲哲）都沒有情緒風格，硬套 Azure 會回錯；風格只會套在 STYLED_VOICES 列的聲音上。
 # 不要風格就 --style none。
 #   python tools/make-voices-azure.py --trial-lively        五種「活潑版」各念幾句到 tools/azure-trial/lively/
 import argparse, csv, io, json, os, struct, sys, time, urllib.request, urllib.error, wave
@@ -38,9 +38,11 @@ KEY_FILE = os.path.join(PROJECT, "tools", "azure.key")
 ONLY = ""   # --only 的前綴；空字串＝全部
 
 ZH_VOICES = ["zh-TW-HsiaoChenNeural", "zh-TW-HsiaoYuNeural"]   # --trial 試聽用的兩個台灣聲音
-DEFAULT_VOICE = "zh-CN-XiaoxiaoMultilingualNeural"   # App 現在用的中文聲音（試聽的 D）
+DEFAULT_VOICE = "zh-TW-HsiaoYuNeural"   # App 現在用的中文聲音（曉雨）
+# 有情緒風格可以套的聲音；其他聲音帶 style 會被 Azure 拒絕
+STYLED_VOICES = {"zh-CN-XiaoxiaoMultilingualNeural", "zh-CN-XiaoyouMultilingualNeural"}
 TRIAL_VOICES = ZH_VOICES + ["zh-TW-HsiaoChen:DragonLatestNeural"]   # 曉臻新一代模型，試聽時一起比
-EN_VOICE = DEFAULT_VOICE   # 英文跟中文同一個聲音；以前是 en-US-AvaMultilingualNeural
+EN_VOICE = "zh-CN-XiaoxiaoMultilingualNeural"   # 英文用曉曉（multilingual，有 cheerful 風格）；更早是 en-US-AvaMultilingualNeural
 LANG = "all"   # --lang：zh／en／all
 OUTPUT_FORMAT = "riff-24khz-16bit-mono-pcm"
 
@@ -219,8 +221,7 @@ def run_cards(key, region, voice, rate, pitch, en_voice, en_pitch, style=None, d
             en = lang != "zh-TW"
             if LANG != "all" and (LANG == "en") != en:
                 continue
-            # 英文跟中文同一個聲音時才套同一個風格；換成別的英文聲音（例如 Ava）就不套，它沒有風格可用
-            st = style if v == voice else None
+            st = style if v in STYLED_VOICES else None
             data = trim_silence(synthesize(key, region, v, text, rate, en_pitch if en else pitch, lang,
                                            st, degree if st else None))
             secs = write_wav(base + suffix + ".wav", data)
@@ -240,7 +241,7 @@ def run_prompts(key, region, voice, rate, pitch, en_voice, en_pitch, style=None,
         if LANG != "all" and (LANG == "en") != en:
             continue
         v = en_voice if en else voice
-        st = style if v == voice else None
+        st = style if v in STYLED_VOICES else None
         data = trim_silence(synthesize(key, region, v, row["text"], rate,
                                        en_pitch if en else pitch,
                                        "en-US" if en else "zh-TW", st, degree if st else None))
@@ -257,14 +258,14 @@ def main():
     ap.add_argument("--cards", action="store_true", help="整批產出卡片名稱（中英）")
     ap.add_argument("--prompts", action="store_true", help="整批產出小熊台詞（中英）")
     ap.add_argument("--voice", default=DEFAULT_VOICE, help="中文聲音，預設 %s" % DEFAULT_VOICE)
-    ap.add_argument("--en-voice", default=EN_VOICE, help="英文聲音，預設跟中文同一個")
+    ap.add_argument("--en-voice", default=EN_VOICE, help="英文聲音，預設 %s" % EN_VOICE)
     ap.add_argument("--lang", default="all", choices=["all", "zh", "en"], help="只做其中一種語言")
     ap.add_argument("--trial-lively", action="store_true", help="五種「活潑版」各念幾句到 tools/azure-trial/lively/")
     ap.add_argument("--only", default="", help="只做 cardId／檔名以這個開頭的（例如 shape_、prompt_feed），其他不動")
     ap.add_argument("--rate", default="-5%", help='語速，例如 -10%%、slow；預設 -5%%')
-    ap.add_argument("--pitch", default="+5%", help='中文的音高，例如 +12%%；預設 +5%%')
+    ap.add_argument("--pitch", default="+12%", help='中文的音高，例如 +5%%；預設 +12%%')
     ap.add_argument("--en-pitch", default="+5%", help='英文的音高；預設 +5%%')
-    ap.add_argument("--style", default="cheerful", help="中文的情緒風格（cheerful、excited…，none＝不要）；只有 Multilingual 的聲音會套")
+    ap.add_argument("--style", default="cheerful", help="情緒風格（cheerful、excited…，none＝不要）；只會套在有風格的聲音上（STYLED_VOICES）")
     ap.add_argument("--style-degree", default="1.5", help="風格強度 0.01～2，預設 1.5")
     a = ap.parse_args()
     global ONLY, LANG
@@ -275,7 +276,7 @@ def main():
         return 1
 
     # zh-TW 的聲音沒有情緒風格，硬套 Azure 會回錯；只有 Multilingual 的聲音才套
-    style = a.style if a.style and a.style.lower() != "none" and "Multilingual" in a.voice else None
+    style = a.style if a.style and a.style.lower() != "none" else None
     degree = a.style_degree if style else None
 
     key, region = load_credentials()
