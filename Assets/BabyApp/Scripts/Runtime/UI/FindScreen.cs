@@ -145,8 +145,10 @@ namespace BabyApp.UI
             SetTile(_targetSlot, _target.Card);
             SetTile(1 - _targetSlot, other.Card);
 
-            // 有叫聲的卡一半機率出「這是誰的聲音」
-            _soundMode = TargetSound() != null && Random.value < 0.5f;
+            // 有叫聲的卡一半機率出「這是誰的聲音」。但兩張圖的聲音一樣就不能這樣問：水果整組共用一個聲音、
+            // 工程車七台共用柴油引擎聲，那種題目只能用猜的。聲音分不出來的就照常念名稱
+            var targetSound = TargetSound();
+            _soundMode = targetSound != null && !SameSound(targetSound, SoundOf(other)) && Random.value < 0.5f;
 
             _busy = false;
             if (mascot != null) mascot.React(Mascot.Pose.Think, 1.6f, jump: false);
@@ -172,11 +174,25 @@ namespace BabyApp.UI
             if (slot < _groups.Count && _groups[slot] != null) _groups[slot].alpha = 1f;
         }
 
-        private AudioClip TargetSound()
+        private AudioClip TargetSound() => SoundOf(_target);
+
+        /// <summary>這張卡會發出的聲音：自己的叫聲優先，沒有就用整組共用的；都沒有回 null。</summary>
+        private static AudioClip SoundOf(Entry entry)
         {
-            if (_target.Card == null) return null;
-            if (_target.Card.sound != null) return _target.Card.sound;
-            return _target.Deck != null ? _target.Deck.fallbackSound : null;
+            if (entry.Card == null) return null;
+            if (entry.Card.sound != null) return entry.Card.sound;
+            return entry.Deck != null ? entry.Deck.fallbackSound : null;
+        }
+
+        /// <summary>
+        /// 兩個聲音聽起來是不是同一個。同一個檔當然是；另外卡車跟工程車組用的是內容一模一樣的兩個檔
+        /// （vehicle_truck_sound 與 construction_sound），所以長度、取樣率、聲道都一樣的也算同一個。
+        /// </summary>
+        private static bool SameSound(AudioClip a, AudioClip b)
+        {
+            if (a == null || b == null) return false;
+            if (a == b) return true;
+            return a.samples == b.samples && a.frequency == b.frequency && a.channels == b.channels;
         }
 
         private AudioClip TargetName()
