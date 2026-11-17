@@ -8,13 +8,16 @@
 #
 #   python tools/make-voices-azure.py --list-voices          列出 zh-TW 有哪些聲音
 #   python tools/make-voices-azure.py --trial                 兩個女聲各念幾句到 tools/azure-trial/，先聽
-#   python tools/make-voices-azure.py --voice zh-TW-HsiaoChenNeural --cards --prompts
-#                                                             整批產出到 Assets 底下（會蓋掉同名 .wav）
+#   python tools/make-voices-azure.py --cards --prompts       整批產出到 Assets 底下（會蓋掉同名 .wav）
+#   python tools/make-voices-azure.py --prompts --only outfit_   只做檔名以 outfit_ 開頭的
 #
 # 產出是 24kHz 16-bit mono WAV，頭尾靜音會剪掉（留 60ms），不會再有 SAPI 那種墊 1.3 秒的事。
-# 語速預設 -5%、音高 +12%（2026-11-16 使用者要「再高亢、開心、活潑一點」；之前是 -10%／+0%）；
-# 要調就 --rate -10% --pitch +0%。zh-TW 的聲音都沒有情緒風格（style），想要「cheerful」只能換成
-# 會講 zh-TW 的 multilingual 聲音：--voice zh-CN-XiaoxiaoMultilingualNeural --style cheerful
+# 預設值就是 App 現在用的那一套（2026-11-17 使用者從五種試聽裡選了 D）：
+#   中文 zh-CN-XiaoxiaoMultilingualNeural（曉曉，包 <lang xml:lang="zh-TW"> 講台灣腔）、
+#   語速 -5%、音高 +5%、風格 cheerful 強度 1.5；英文 en-US-AvaMultilingualNeural、語速 -5%、音高 +12%、沒有風格。
+# 所以平常不用帶 --voice／--rate／--pitch／--style，帶了反而會做出跟其他檔不一樣的聲音。
+# zh-TW 的聲音（曉雨、曉臻、雲哲）都沒有情緒風格；--voice 換成不是 Multilingual 的聲音時，風格會自動不套。
+# 不要風格就 --style none。
 #   python tools/make-voices-azure.py --trial-lively        五種「活潑版」各念幾句到 tools/azure-trial/lively/
 import argparse, csv, io, json, os, struct, sys, time, urllib.request, urllib.error, wave
 
@@ -32,7 +35,8 @@ TRIAL_DIR = os.path.join(PROJECT, "tools", "azure-trial")
 KEY_FILE = os.path.join(PROJECT, "tools", "azure.key")
 ONLY = ""   # --only 的前綴；空字串＝全部
 
-ZH_VOICES = ["zh-TW-HsiaoChenNeural", "zh-TW-HsiaoYuNeural"]
+ZH_VOICES = ["zh-TW-HsiaoChenNeural", "zh-TW-HsiaoYuNeural"]   # --trial 試聽用的兩個台灣聲音
+DEFAULT_VOICE = "zh-CN-XiaoxiaoMultilingualNeural"   # App 現在用的中文聲音（試聽的 D）
 TRIAL_VOICES = ZH_VOICES + ["zh-TW-HsiaoChen:DragonLatestNeural"]   # 曉臻新一代模型，試聽時一起比
 EN_VOICE = "en-US-AvaMultilingualNeural"   # 英文名稱用；Ava 是 multilingual，也能念 zh-TW，但中文還是用台灣的聲音
 OUTPUT_FORMAT = "riff-24khz-16bit-mono-pcm"
@@ -199,7 +203,7 @@ def run_trial_lively(key, region):
             print("  %5.2fs  %-34s %s" % (write_wav(path, data), os.path.basename(path), text))
 
 
-def run_cards(key, region, voice, rate, pitch, en_voice, style=None, degree=None):
+def run_cards(key, region, voice, rate, pitch, en_voice, en_pitch, style=None, degree=None):
     with open(MANIFEST, encoding="utf-8-sig", newline="") as f:
         rows = list(csv.DictReader(f))
     made = 0
@@ -209,16 +213,17 @@ def run_cards(key, region, voice, rate, pitch, en_voice, style=None, degree=None
         folder = row["deckId"][:1].upper() + row["deckId"][1:]
         base = os.path.join(CARD_AUDIO, folder, row["cardId"])
         for suffix, text, v, lang in (("", row["cardName"], voice, "zh-TW"), ("_en", row["cardNameEn"], en_voice, "en-US")):
-            # 風格只套在中文那個聲音上；英文聲音（Ava）沒有風格可用
-            st = style if lang == "zh-TW" else None
-            data = trim_silence(synthesize(key, region, v, text, rate, pitch, lang, st, degree))
+            # 風格只套在中文那個聲音上；英文聲音（Ava）沒有風格可用，音高也另外一個值
+            en = lang != "zh-TW"
+            data = trim_silence(synthesize(key, region, v, text, rate, en_pitch if en else pitch, lang,
+                                           None if en else style, degree))
             secs = write_wav(base + suffix + ".wav", data)
             made += 1
             print("  %5.2fs  %s%s.wav  %s" % (secs, row["cardId"], suffix, text))
     print("卡片名稱：%d 個檔" % made)
 
 
-def run_prompts(key, region, voice, rate, pitch, en_voice, style=None, degree=None):
+def run_prompts(key, region, voice, rate, pitch, en_voice, en_pitch, style=None, degree=None):
     with open(PROMPTS, encoding="utf-8-sig", newline="") as f:
         rows = list(csv.DictReader(f))
     made = 0
@@ -226,7 +231,8 @@ def run_prompts(key, region, voice, rate, pitch, en_voice, style=None, degree=No
         if not row["file"].startswith(ONLY):
             continue
         en = row["lang"] == "en"
-        data = trim_silence(synthesize(key, region, en_voice if en else voice, row["text"], rate, pitch,
+        data = trim_silence(synthesize(key, region, en_voice if en else voice, row["text"], rate,
+                                       en_pitch if en else pitch,
                                        "en-US" if en else "zh-TW", None if en else style, degree))
         secs = write_wav(os.path.join(PROMPT_AUDIO, row["file"] + ".wav"), data)
         made += 1
@@ -240,20 +246,25 @@ def main():
     ap.add_argument("--trial", action="store_true", help="兩個女聲各念幾句到 tools/azure-trial/")
     ap.add_argument("--cards", action="store_true", help="整批產出卡片名稱（中英）")
     ap.add_argument("--prompts", action="store_true", help="整批產出小熊台詞（中英）")
-    ap.add_argument("--voice", default=ZH_VOICES[0], help="中文聲音，預設 %s" % ZH_VOICES[0])
+    ap.add_argument("--voice", default=DEFAULT_VOICE, help="中文聲音，預設 %s" % DEFAULT_VOICE)
     ap.add_argument("--en-voice", default=EN_VOICE)
     ap.add_argument("--trial-lively", action="store_true", help="五種「活潑版」各念幾句到 tools/azure-trial/lively/")
     ap.add_argument("--only", default="", help="只做 cardId／檔名以這個開頭的（例如 shape_、prompt_feed），其他不動")
     ap.add_argument("--rate", default="-5%", help='語速，例如 -10%%、slow；預設 -5%%')
-    ap.add_argument("--pitch", default="+12%", help='音高，例如 +5%%；預設 +12%%')
-    ap.add_argument("--style", default=None, help="情緒風格（cheerful、excited…），zh-TW 的聲音都不支援，要搭 multilingual 聲音")
-    ap.add_argument("--style-degree", default=None, help="風格強度 0.01～2，預設 1")
+    ap.add_argument("--pitch", default="+5%", help='中文的音高，例如 +12%%；預設 +5%%')
+    ap.add_argument("--en-pitch", default="+12%", help='英文的音高；預設 +12%%')
+    ap.add_argument("--style", default="cheerful", help="中文的情緒風格（cheerful、excited…，none＝不要）；只有 Multilingual 的聲音會套")
+    ap.add_argument("--style-degree", default="1.5", help="風格強度 0.01～2，預設 1.5")
     a = ap.parse_args()
     global ONLY
     ONLY = a.only
     if not (a.list_voices or a.trial or a.trial_lively or a.cards or a.prompts):
         ap.print_help()
         return 1
+
+    # zh-TW 的聲音沒有情緒風格，硬套 Azure 會回錯；只有 Multilingual 的聲音才套
+    style = a.style if a.style and a.style.lower() != "none" and "Multilingual" in a.voice else None
+    degree = a.style_degree if style else None
 
     key, region = load_credentials()
     if a.list_voices:
@@ -263,9 +274,9 @@ def main():
     if a.trial_lively:
         run_trial_lively(key, region)
     if a.cards:
-        run_cards(key, region, a.voice, a.rate, a.pitch, a.en_voice, a.style, a.style_degree)
+        run_cards(key, region, a.voice, a.rate, a.pitch, a.en_voice, a.en_pitch, style, degree)
     if a.prompts:
-        run_prompts(key, region, a.voice, a.rate, a.pitch, a.en_voice, a.style, a.style_degree)
+        run_prompts(key, region, a.voice, a.rate, a.pitch, a.en_voice, a.en_pitch, style, degree)
     if a.cards or a.prompts:
         print("\n接著：把同名的舊 .mp3 刪掉（不然一張卡會有兩個候選），再跑 Unity 選單「2. 匯入卡片素材」。")
     return 0

@@ -284,7 +284,7 @@ namespace BabyApp.EditorTools
                 clip = AssetDatabase.LoadAssetAtPath<AudioClip>(BabyAppPaths.PromptAudio + "/" + name + ext);
                 if (clip != null) break;
             }
-            if (clip == null) Debug.LogWarning("[BabyApp] 找不到提示語音 " + name + "，請跑 python tools/make-voices-azure.py --voice zh-TW-HsiaoYuNeural --prompts --only " + name + "。");
+            if (clip == null) Debug.LogWarning("[BabyApp] 找不到提示語音 " + name + "，請跑 python tools/make-voices-azure.py --prompts --only " + name + "。");
             return clip;
         }
 
