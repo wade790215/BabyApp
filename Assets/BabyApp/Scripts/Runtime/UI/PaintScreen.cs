@@ -69,6 +69,9 @@ namespace BabyApp.UI
         [SerializeField] private Transform pickerContent;
         [SerializeField] private PictureCell cellTemplate;
 
+        [Tooltip("色盤與選圖牆旁邊暗掉的那一片，點了就把面板關掉")]
+        [SerializeField] private Button[] dismissButtons;
+
         [SerializeField] private Color[] palette = DefaultPalette;
 
         public event Action HomeRequested;
@@ -88,6 +91,8 @@ namespace BabyApp.UI
 
             HookButtons(colorButtons, SelectColor);
             HookButtons(sizeButtons, SelectSize);
+            // 面板旁邊暗掉的地方：點了就關，不用一定要選一個（小孩誤開面板時不會卡住）
+            HookButtons(dismissButtons, _ => DismissPopups());
         }
 
         private void OnEnable()
@@ -117,6 +122,12 @@ namespace BabyApp.UI
             if (popup == null) return;
             ClosePopups();
             popup.SetActive(true);
+            if (VoiceService.Instance != null) VoiceService.Instance.PlayTap();
+        }
+
+        private void DismissPopups()
+        {
+            ClosePopups();
             if (VoiceService.Instance != null) VoiceService.Instance.PlayTap();
         }
 

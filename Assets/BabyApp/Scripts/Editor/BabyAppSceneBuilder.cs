@@ -1190,8 +1190,8 @@ namespace BabyApp.EditorTools
             var pick = CreateRoundButton("PickButton", column, "picture", Mint, center, Vector2.zero, 120f);
             var (clear, _) = CreateHoldButton("ClearButton", column, "eraser", Peach, center, Vector2.zero, 130f);
 
-            var (colorPicker, colorButtons, colorRings) = CreateColorPicker(screen, palette);
-            var (picturePicker, pickerContent, cellTemplate) = CreatePicturePicker(screen);
+            var (colorPicker, colorButtons, colorRings, colorDismiss) = CreateColorPicker(screen, palette);
+            var (picturePicker, pickerContent, cellTemplate, pictureDismiss) = CreatePicturePicker(screen);
 
             Wire(paint,
                 ("paintCanvas", paintCanvas),
@@ -1209,15 +1209,17 @@ namespace BabyApp.EditorTools
             WireArray(paint, "colorRings", colorRings);
             WireArray(paint, "sizeButtons", sizeButtons);
             WireArray(paint, "sizeRings", sizeRings);
+            WireArray(paint, "dismissButtons", colorDismiss, pictureDismiss);
 
             return paint;
         }
 
         /// <summary>色盤：暗掉的底、白色面板、裡面一格一格的顏色圓鈕，8 顆一排。</summary>
-        private static (GameObject, Button[], Image[]) CreateColorPicker(Transform parent, Color[] palette)
+        private static (GameObject, Button[], Image[], Button) CreateColorPicker(Transform parent, Color[] palette)
         {
             var dim = CreateSolid("ColorPicker", parent, new Color(0.2f, 0.2f, 0.3f, 0.5f));
             Stretch(dim.rectTransform);
+            var dismiss = CreateDismissArea(dim.transform);
 
             var (panel, _, _) = CreateTile("Panel", dim.transform, Vector2.zero, Color.white);
             Anchor(panel, new Vector2(0.08f, 0.12f), new Vector2(0.92f, 0.88f));
@@ -1243,7 +1245,23 @@ namespace BabyApp.EditorTools
             }
 
             dim.gameObject.SetActive(false);
-            return (dim.gameObject, buttons, rings);
+            return (dim.gameObject, buttons, rings, dismiss);
+        }
+
+        /// <summary>
+        /// 彈出面板旁邊暗掉的那一片：點了就把面板關掉（由 PaintScreen 接）。
+        /// 做成面板的「兄弟」而且排在面板前面（畫在面板底下）：點面板裡的空白處時，
+        /// 點擊往上找不到這顆鈕，面板才不會被誤關。直接把 Button 掛在暗底上的話，面板是它的子物件，
+        /// 點面板空白處會一路冒泡上來把面板關掉。
+        /// </summary>
+        private static Button CreateDismissArea(Transform dim)
+        {
+            var area = CreateSolid("Dismiss", dim, new Color(0f, 0f, 0f, 0f));
+            Stretch(area.rectTransform);
+            var button = area.gameObject.AddComponent<Button>();
+            button.targetGraphic = area;
+            button.transition = Selectable.Transition.None;
+            return button;
         }
 
         /// <summary>一顆圓形色塊：白邊、陰影；被選中時外面多一圈深色。</summary>
@@ -1297,10 +1315,11 @@ namespace BabyApp.EditorTools
         /// 選圖牆：暗掉的底、白色面板、裡面一個直向捲動的格子牆。
         /// 格子由 PaintScreen 執行時從樣板複製出來，這裡只放一個關著的樣板。
         /// </summary>
-        private static (GameObject, Transform, PictureCell) CreatePicturePicker(Transform parent)
+        private static (GameObject, Transform, PictureCell, Button) CreatePicturePicker(Transform parent)
         {
             var dim = CreateSolid("PicturePicker", parent, new Color(0.2f, 0.2f, 0.3f, 0.5f));
             Stretch(dim.rectTransform);
+            var dismiss = CreateDismissArea(dim.transform);
             var pickerGo = dim.gameObject;
 
             var (panel, _, _) = CreateTile("Panel", dim.transform, Vector2.zero, Color.white);
@@ -1357,7 +1376,7 @@ namespace BabyApp.EditorTools
             cell.gameObject.SetActive(false);
 
             pickerGo.SetActive(false);
-            return (pickerGo, content, pictureCell);
+            return (pickerGo, content, pictureCell, dismiss);
         }
 
         // ---------- 設定畫面 ----------
