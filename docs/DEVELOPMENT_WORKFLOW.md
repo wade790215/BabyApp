@@ -92,6 +92,7 @@ Planner 的輸出至少包含：
 Evaluator 逐項對照需求與驗收條件，檢查：
 
 - 交付物是否符合需求，是否有遺漏或超出範圍。
+- 改了 Runtime 的程式或重建過場景：跑「BabyApp → 自動檢查：每個畫面點一輪」，以 `Temp/BabyAppSmoke/report.txt` 的第一行（PASS／FAIL）與問題清單當證據。它只證明「每個畫面點一輪不會丟例外、走得到、回得了首頁」，不證明畫面與聲音對。
 - 編譯是否 0 錯誤（`read_console`；MCP 連不上才退回型別檢查）；若改了 Builder，接線欄位名是否與程式的 `[SerializeField]` 一致（`Wire` 找不到欄位會印紅字，`read_console` 看得到）。
 - 邊界條件、相容性及受影響的呼叫方是否已驗證。
 - 哪些項目未執行、無法執行或仍有不確定性。

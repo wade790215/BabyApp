@@ -46,6 +46,10 @@ namespace BabyApp.EditorTools
         [MenuItem("BabyApp/8. 匯出 iOS Xcode 專案", priority = 80)]
         public static void BuildIos() => BabyAppBuilder.BuildIos();
 
+        // 進 Play 把每個畫面打開點一輪，Console 有紅字就算沒過；改完程式或重建場景後跑一次
+        [MenuItem("BabyApp/自動檢查：每個畫面點一輪", priority = 101)]
+        public static void SmokeTest() => BabyAppSmokeTest.Run();
+
         [MenuItem("BabyApp/檢查還缺哪些素材", priority = 100)]
         public static void ReportMissingAssets()
         {
