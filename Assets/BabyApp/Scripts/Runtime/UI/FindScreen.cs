@@ -186,13 +186,34 @@ namespace BabyApp.UI
 
         /// <summary>
         /// 兩個聲音聽起來是不是同一個。同一個檔當然是；另外卡車跟工程車組用的是內容一模一樣的兩個檔
-        /// （vehicle_truck_sound 與 construction_sound），所以長度、取樣率、聲道都一樣的也算同一個。
+        /// （vehicle_truck_sound 與 construction_sound），所以還要比內容。
+        /// 不能只比長度：剪過的叫聲每個都是 2.6 秒，長度全部一樣。
         /// </summary>
         private static bool SameSound(AudioClip a, AudioClip b)
         {
             if (a == null || b == null) return false;
             if (a == b) return true;
-            return a.samples == b.samples && a.frequency == b.frequency && a.channels == b.channels;
+            if (a.samples != b.samples || a.frequency != b.frequency || a.channels != b.channels) return false;
+            return SameSamples(a, b);
+        }
+
+        /// <summary>長度一樣的兩個檔，沿著整段抽八小段樣本來比；讀不到樣本（串流播放的檔）就當成不一樣。</summary>
+        private static bool SameSamples(AudioClip a, AudioClip b)
+        {
+            const int probes = 8, span = 64;
+            if (a.samples <= span) return false;
+            var x = new float[span * a.channels];
+            var y = new float[span * b.channels];
+            for (int p = 0; p < probes; p++)
+            {
+                int offset = (int)((long)(a.samples - span) * (p + 1) / (probes + 1));
+                if (!a.GetData(x, offset) || !b.GetData(y, offset)) return false;
+                for (int i = 0; i < x.Length; i++)
+                {
+                    if (Mathf.Abs(x[i] - y[i]) > 0.0005f) return false;
+                }
+            }
+            return true;
         }
 
         private AudioClip TargetName()
