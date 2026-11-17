@@ -40,7 +40,7 @@ MonoBehaviour:
     image: {fileID: 21300000, guid: d2e57e279ce2cc24cb6006b36dcf367e, type: 3}
     voice: {fileID: 8300000, guid: 798978ce4b0efad44bbc3b519d0e1d3c, type: 3}
     voiceEn: {fileID: 8300000, guid: 0115dd04f7667cd4db782d4c44132d32, type: 3}
-    sound: {fileID: 8300000, guid: 71205b6aa590e17438637cc0d730fc37, type: 3}
+    sound: {fileID: 8300000, guid: 4d712b0cebd55e7419806798c205f40a, type: 3}
   - id: vehicle_train
     displayName: "\u706B\u8ECA"
     displayNameEn: Train
@@ -54,14 +54,14 @@ MonoBehaviour:
     image: {fileID: 21300000, guid: 655fd00d752cd3e4882970c463c0205b, type: 3}
     voice: {fileID: 8300000, guid: 44e632f4702992f448e9cce9c4ce6a33, type: 3}
     voiceEn: {fileID: 8300000, guid: 5bdfdc13112d3d94c8bd483e4b844c3a, type: 3}
-    sound: {fileID: 8300000, guid: 119e350363eb5a24da14dcc7f24f3824, type: 3}
+    sound: {fileID: 8300000, guid: de33237eac653454290d006e80a9b81b, type: 3}
   - id: vehicle_boat
     displayName: "\u8239"
     displayNameEn: Boat
     image: {fileID: 21300000, guid: 39aca05ae30dbbd4db1886707f1e06f2, type: 3}
     voice: {fileID: 8300000, guid: 1236a96549cb75f4e9ef76b3aba4e2d2, type: 3}
     voiceEn: {fileID: 8300000, guid: 3be9af28391ee564eb180d170209a07e, type: 3}
-    sound: {fileID: 8300000, guid: 4ed1cc1697bee044ca4249bfb800e077, type: 3}
+    sound: {fileID: 8300000, guid: f548d44f1e058134d8c20b16685102c9, type: 3}
   - id: vehicle_bicycle
     displayName: "\u8173\u8E0F\u8ECA"
     displayNameEn: Bicycle
@@ -75,7 +75,7 @@ MonoBehaviour:
     image: {fileID: 21300000, guid: 57428016c170ca6469036b1a8b1fd73a, type: 3}
     voice: {fileID: 8300000, guid: 6227a78de8a7e88478a1517f0f021a3e, type: 3}
     voiceEn: {fileID: 8300000, guid: 400ba8e248834784eb45353fd0c38aca, type: 3}
-    sound: {fileID: 8300000, guid: b3837279307211e429b0d00121ae846a, type: 3}
+    sound: {fileID: 8300000, guid: ba6f335c16cfd7f4ca0e0d08872c79a5, type: 3}
   - id: vehicle_firetruck
     displayName: "\u6D88\u9632\u8ECA"
     displayNameEn: Fire Truck

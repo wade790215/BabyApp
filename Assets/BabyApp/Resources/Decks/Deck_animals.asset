@@ -33,7 +33,7 @@ MonoBehaviour:
     image: {fileID: 21300000, guid: 4124582c787637e42992be81b023c48f, type: 3}
     voice: {fileID: 8300000, guid: 4cbaa2e95f074d849b91656ef9eb57e8, type: 3}
     voiceEn: {fileID: 8300000, guid: 02a909360f9b8b9479433a7b0475b2df, type: 3}
-    sound: {fileID: 8300000, guid: 6ae49d56332a95a44a10af977dd0fc71, type: 3}
+    sound: {fileID: 8300000, guid: dc535ecfc87e15040ab60255f46bd6b0, type: 3}
   - id: animal_rabbit
     displayName: "\u5154\u5B50"
     displayNameEn: Rabbit
@@ -82,7 +82,7 @@ MonoBehaviour:
     image: {fileID: 21300000, guid: f2bfa822fc1364c4b9b4260f6f6c8ce1, type: 3}
     voice: {fileID: 8300000, guid: 357dc53b3d10abf4fac8e69f887d2b7b, type: 3}
     voiceEn: {fileID: 8300000, guid: 28341bfe9be80e84bace760aefa1d58e, type: 3}
-    sound: {fileID: 8300000, guid: 49fe71e6f9eb7cb498e0635f02599e7b, type: 3}
+    sound: {fileID: 8300000, guid: 23c834a8e5e23aa4983113b70acc08c3, type: 3}
   - id: animal_fish
     displayName: "\u9B5A"
     displayNameEn: Fish

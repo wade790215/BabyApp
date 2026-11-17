@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: "\u5DE5\u7A0B\u8ECA"
   displayNameEn: Construction
   cover: {fileID: 21300000, guid: c38cfc89b22dadf4783bf2a1fbb6bca4, type: 3}
-  fallbackSound: {fileID: 8300000, guid: d194cd007c36b3c43ba898291846ca65, type: 3}
+  fallbackSound: {fileID: 8300000, guid: 425a03158764fbf498bca5877c85c7ae, type: 3}
   themeColor: {r: 1, g: 0.7019608, b: 0.2784314, a: 1}
   sortOrder: 3
   cards:
