@@ -26,7 +26,7 @@ MonoBehaviour:
     image: {fileID: 21300000, guid: c98adabbab2c94340b2ef1a0ab3b6219, type: 3}
     voice: {fileID: 8300000, guid: ff060f57955931348bee29fe519bb377, type: 3}
     voiceEn: {fileID: 8300000, guid: a2e3b910b1c274c45a70264a77e40a3b, type: 3}
-    sound: {fileID: 8300000, guid: 0939f53468ebb1246aadbbd8299e35ae, type: 3}
+    sound: {fileID: 8300000, guid: 9ec0cd193d9ee7c42aa3c49d2fb9bdb5, type: 3}
   - id: animal_cat
     displayName: "\u8C93\u54AA"
     displayNameEn: Cat
@@ -47,35 +47,35 @@ MonoBehaviour:
     image: {fileID: 21300000, guid: ff05e1683c17da842aa2c679592d27eb, type: 3}
     voice: {fileID: 8300000, guid: 58b449f0c85f63945bb8e01341b4f397, type: 3}
     voiceEn: {fileID: 8300000, guid: ffa8e6b3149072a418da68ea00627b26, type: 3}
-    sound: {fileID: 8300000, guid: 78c8e7f263ad8724a9bfd77354c789e6, type: 3}
+    sound: {fileID: 8300000, guid: 565c11b1c40b2d7469474157ef807646, type: 3}
   - id: animal_lion
     displayName: "\u7345\u5B50"
     displayNameEn: Lion
     image: {fileID: 21300000, guid: dde3b05b82b641b46b441de8738eb7ef, type: 3}
     voice: {fileID: 8300000, guid: 74b4e9462449f814f9672bd775bed748, type: 3}
     voiceEn: {fileID: 8300000, guid: 9e94e50277a43444f93043ed171ad725, type: 3}
-    sound: {fileID: 8300000, guid: c44d56a73237e834294b4b436d0c0c0a, type: 3}
+    sound: {fileID: 8300000, guid: b0c287631e91b124c9d7ece5308530f8, type: 3}
   - id: animal_monkey
     displayName: "\u7334\u5B50"
     displayNameEn: Monkey
     image: {fileID: 21300000, guid: a7f5b1ee1e71eb9439df83a3724334cb, type: 3}
     voice: {fileID: 8300000, guid: d9ced8d7182f3874eb1cee8d479c40e7, type: 3}
     voiceEn: {fileID: 8300000, guid: ee5275832febd734a9cb1f94a8452346, type: 3}
-    sound: {fileID: 8300000, guid: 370d7fda3bf45364aac52d6ca7d853b6, type: 3}
+    sound: {fileID: 8300000, guid: c0e6d5a8423580649b95531e1a77d25b, type: 3}
   - id: animal_bear
     displayName: "\u718A"
     displayNameEn: Bear
     image: {fileID: 21300000, guid: eeffdef5bb6165e46b8ca20559a2f8b4, type: 3}
     voice: {fileID: 8300000, guid: 4d3afae423f55cd438f3cfa7add42a5a, type: 3}
     voiceEn: {fileID: 8300000, guid: 08539d05c0dffe540922ac67e4aecb27, type: 3}
-    sound: {fileID: 8300000, guid: 56feaed4625e31449b5e8cf89cd420f7, type: 3}
+    sound: {fileID: 8300000, guid: 7b6bb4251ff4e0e468962ebc7f3c4613, type: 3}
   - id: animal_pig
     displayName: "\u8C6C"
     displayNameEn: Pig
     image: {fileID: 21300000, guid: 4b2e954ceb1c5274194da8e248877142, type: 3}
     voice: {fileID: 8300000, guid: a20ea7bbfae8e7144b2932dfefa874da, type: 3}
     voiceEn: {fileID: 8300000, guid: ebc28f946f1dcde4aae1e53f34fb32bc, type: 3}
-    sound: {fileID: 8300000, guid: ff3a40de5a33a454e8aa11e2c62221bb, type: 3}
+    sound: {fileID: 8300000, guid: 3242ddad45a1e634bb81860ad58f50be, type: 3}
   - id: animal_duck
     displayName: "\u9D28\u5B50"
     displayNameEn: Duck
@@ -89,18 +89,18 @@ MonoBehaviour:
     image: {fileID: 21300000, guid: 52e75882818a3cd499f1323acddadfe1, type: 3}
     voice: {fileID: 8300000, guid: 62827e5695f4359449f239514bcf569a, type: 3}
     voiceEn: {fileID: 8300000, guid: 9d176a696f00336488c6bf80413011d8, type: 3}
-    sound: {fileID: 8300000, guid: d0ddf3f8b8837b743a8eff0b2f5a9133, type: 3}
+    sound: {fileID: 8300000, guid: a2578f716ba1aed4e8ccba27f45107b0, type: 3}
   - id: animal_bird
     displayName: "\u5C0F\u9CE5"
     displayNameEn: Bird
     image: {fileID: 21300000, guid: c030bb56d2f5b0942aba60d437f57b18, type: 3}
     voice: {fileID: 8300000, guid: 4a5939f67939c7a45b8feaef7185b324, type: 3}
     voiceEn: {fileID: 8300000, guid: 865c2a261e344b14bbbce0b167346b4a, type: 3}
-    sound: {fileID: 8300000, guid: fc61ef39a499f4c40bb0be83b667a599, type: 3}
+    sound: {fileID: 8300000, guid: 63ec59a3ed26354459f459472305c413, type: 3}
   - id: animal_cow
     displayName: "\u725B"
     displayNameEn: Cow
     image: {fileID: 21300000, guid: 72a35a41746fe604394613d156a992c0, type: 3}
     voice: {fileID: 8300000, guid: e4a5ad6b27abb4749a7664ee3e52dcf2, type: 3}
     voiceEn: {fileID: 8300000, guid: 26f5cbc3f68a8ba498d63d145a45afbd, type: 3}
-    sound: {fileID: 8300000, guid: 9ddb14eb35ce21c4dab5529dfaa9244c, type: 3}
+    sound: {fileID: 8300000, guid: 66484d8918928234299ff4560257414c, type: 3}

@@ -618,7 +618,11 @@ namespace BabyApp.EditorTools
                 if (isSound)
                 {
                     sounds++;
-                    if (head >= QuietHeadRms) continue;
+                    if (head >= QuietHeadRms)
+                    {
+                        CheckLevel(clip, f, result);
+                        continue;
+                    }
                     string where = loudest >= QuietHeadRms
                         ? "，最大聲的一段從第 " + loudestAt.ToString("F1") + " 秒開始（音量 " + loudest.ToString("F3") + "），把那段剪到檔案開頭"
                         : "，而且整段都很小聲（最大聲的一段也只有 " + loudest.ToString("F3") + "），要換錄音或把音量拉大";
@@ -637,6 +641,17 @@ namespace BabyApp.EditorTools
             if (unreadable.Count > 0)
                 result.Skipped.Add(unreadable.Count + " 個聲音檔讀不到取樣（Load Type 不是 Decompress On Load？），它們的音量沒查：" + Short(unreadable));
             result.Summary.Add("音量：量了 " + sounds + " 個叫聲的前 " + headSeconds.ToString("0.#") + " 秒、" + voices + " 段語音");
+        }
+
+        /// <summary>叫聲跟別的叫聲差太多：小孩點到那張會被嚇到，或聽不到。</summary>
+        private static void CheckLevel(AudioClip clip, Found f, Result result)
+        {
+            if (!BabyAppSoundLevel.Measure(clip, out float lufs) || float.IsInfinity(lufs)) return;
+            float off = lufs - BabyAppSoundLevel.TargetLufs;
+            if (Mathf.Abs(off) <= BabyAppSoundLevel.CheckTolerance) return;
+            result.Problems.Add(Rel(f.Path) + " 比別的叫聲" + (off > 0 ? "大聲" : "小聲") + " " + Mathf.Abs(off).ToString("F1")
+                + " dB（響度 " + lufs.ToString("F1") + "，目標 " + BabyAppSoundLevel.TargetLufs.ToString("0.#")
+                + "）。跑「BabyApp → 把叫聲音量調成一致」就會調好。");
         }
 
         /// <summary>量一個聲音：開頭 headSeconds 的 RMS、整段 RMS、最大聲那個 headSeconds 視窗的起點與 RMS。</summary>

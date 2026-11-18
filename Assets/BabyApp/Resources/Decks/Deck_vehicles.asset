@@ -33,7 +33,7 @@ MonoBehaviour:
     image: {fileID: 21300000, guid: cf503426f62b59040a9da1059f3bfe50, type: 3}
     voice: {fileID: 8300000, guid: ba2fb4d1ae751e94f87434790529818a, type: 3}
     voiceEn: {fileID: 8300000, guid: 5bc0dd0b6efa13446a40d6171400cda3, type: 3}
-    sound: {fileID: 8300000, guid: 67853c2a9dcdf154f9aeec76b39a7191, type: 3}
+    sound: {fileID: 8300000, guid: f6ef0c86003ca7f48aac47e8551e2cab, type: 3}
   - id: vehicle_truck
     displayName: "\u5361\u8ECA"
     displayNameEn: Truck
@@ -47,7 +47,7 @@ MonoBehaviour:
     image: {fileID: 21300000, guid: 4c5fbc418f09df0419137e4f3e91a4ba, type: 3}
     voice: {fileID: 8300000, guid: 251862b54f7e98d49a0c8c048d141262, type: 3}
     voiceEn: {fileID: 8300000, guid: 24a3bf14540a79b4ca15105a8cb1c13b, type: 3}
-    sound: {fileID: 8300000, guid: 7cce104d75acbcc4396155359dadc4c1, type: 3}
+    sound: {fileID: 8300000, guid: 1f15056268c3e9e459d443cf32ab43bf, type: 3}
   - id: vehicle_airplane
     displayName: "\u98DB\u6A5F"
     displayNameEn: Airplane
@@ -68,7 +68,7 @@ MonoBehaviour:
     image: {fileID: 21300000, guid: 0322958e12b17f946be470a77b33e475, type: 3}
     voice: {fileID: 8300000, guid: 5b8e7dee9a727264e9394fbf35b50331, type: 3}
     voiceEn: {fileID: 8300000, guid: 9c48c3d2717b0ed4786d8871756c0386, type: 3}
-    sound: {fileID: 8300000, guid: 32b96bcb1f0389e4daaad6c8fe7a7f9c, type: 3}
+    sound: {fileID: 8300000, guid: 16a705d775167c94a89ad0298ad38733, type: 3}
   - id: vehicle_motorcycle
     displayName: "\u6A5F\u8ECA"
     displayNameEn: Scooter
@@ -82,7 +82,7 @@ MonoBehaviour:
     image: {fileID: 21300000, guid: b2040814d9a1c2d4990a199962ded037, type: 3}
     voice: {fileID: 8300000, guid: 59c6c24136c734d4e875bcf3a5b648cf, type: 3}
     voiceEn: {fileID: 8300000, guid: aa001d7ad77215e4c85d0c3c56d51150, type: 3}
-    sound: {fileID: 8300000, guid: 5a162eaf1fd6c84418561d2827e2bff8, type: 3}
+    sound: {fileID: 8300000, guid: 736149dc71981604f800e57513f8190e, type: 3}
   - id: vehicle_ambulance
     displayName: "\u6551\u8B77\u8ECA"
     displayNameEn: Ambulance

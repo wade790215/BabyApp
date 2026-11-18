@@ -60,5 +60,9 @@ namespace BabyApp.EditorTools
         // 抓「不會報錯但其實沒接上」的素材問題；選單 2 匯完也會自動跑。報告在 Temp/BabyAppAssets/report.txt
         [MenuItem("BabyApp/檢查還缺哪些素材", priority = 100)]
         public static void ReportMissingAssets() => BabyAppAssetCheck.Run();
+
+        // 丟了新的叫聲、或素材檢查說哪個叫聲太大聲／太小聲時跑；已經對的不會動。報告在 Temp/BabyAppSound/report.txt
+        [MenuItem("BabyApp/把叫聲音量調成一致", priority = 102)]
+        public static void LevelSounds() => BabyAppSoundLevel.Level();
     }
 }
