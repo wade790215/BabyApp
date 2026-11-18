@@ -76,7 +76,7 @@ namespace BabyApp.EditorTools
             { "HomeScreen", "首頁" }, { "DeckPickScreen", "選主題" }, { "DeckScreen", "卡片" },
             { "TouchScreen", "摸一摸" }, { "FindScreen", "找一找" }, { "CountScreen", "數數" },
             { "MatchScreen", "配對" }, { "PuzzleScreen", "拼圖" }, { "PaintScreen", "畫畫" },
-            { "FeedScreen", "餵小熊" }, { "DressScreen", "換裝" }, { "SiteScreen", "工地" }, { "SettingsScreen", "設定" },
+            { "FeedScreen", "餵小熊" }, { "DressScreen", "換裝" }, { "SiteScreen", "工地" }, { "SongScreen", "兒歌" }, { "SettingsScreen", "設定" },
             { "FamilyEditScreen", "家人卡" }
         };
 

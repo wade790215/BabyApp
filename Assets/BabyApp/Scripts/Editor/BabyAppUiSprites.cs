@@ -373,6 +373,132 @@ namespace BabyApp.EditorTools
             }
         }
 
+        // ---------- 兒歌的圖 ----------
+
+        public static string SongArtPath(string name) => BabyAppPaths.SongArt + "/song_" + name + ".png";
+
+        // 這幾首歌的格子直接借卡片的圖（王老先生的農場 → 牛）
+        private static readonly (string song, string card)[] BorrowedSongArt =
+        {
+            ("farm", BabyAppPaths.CardArt + "/Animals/animal_cow.png")
+        };
+
+        /// <summary>
+        /// 兒歌頁的圖：每首歌一張（Art/Songs/song_{id}.png）加一個會飄的音符（song_note.png，白色，執行時染色）。
+        /// 一樣是平塗色塊、沒有框線；檔案在就不重畫，想換成 AI 畫的就丟同名 PNG（主體置中、填滿畫布）。
+        /// </summary>
+        public static void EnsureSongArt()
+        {
+            Directory.CreateDirectory(BabyAppPaths.SongArt);
+            bool any = false;
+
+            string notePath = SongArtPath("note");
+            if (!File.Exists(notePath))
+            {
+                // 一個八分音符：斜斜的符頭、符桿、一片符尾
+                var note = new Canvas(256);
+                note.Fill((x, y) => Inside.TiltedEllipse(x, y, 46, 34, 22, 16, 20f));
+                note.Fill((x, y) => Inside.Rect(x, y, 60, 36, 70, 110));
+                note.Fill((x, y) => Inside.Polygon(x, y, (70, 110), (98, 86), (96, 72), (70, 92)));
+                File.WriteAllBytes(notePath, note.ToPng(Color.white));
+                any = true;
+            }
+
+            foreach (var song in BabyApp.Data.SongBook.All)
+            {
+                string path = SongArtPath(song.Id);
+                if (File.Exists(path)) continue;
+
+                string borrowed = null;
+                foreach (var (id, card) in BorrowedSongArt)
+                {
+                    if (id == song.Id) borrowed = card;
+                }
+                if (borrowed != null)
+                {
+                    if (File.Exists(borrowed))
+                    {
+                        File.Copy(borrowed, path);
+                        any = true;
+                    }
+                    else Debug.LogWarning("[BabyApp] 兒歌 " + song.Id + " 的圖要借 " + borrowed + "，但它不在。");
+                    continue;
+                }
+
+                var png = DrawSongArt(song.Id);
+                if (png == null)
+                {
+                    Debug.LogWarning("[BabyApp] 兒歌 " + song.Id + " 沒有圖也沒有畫法：丟一張 " + path + "，或在 BabyAppUiSprites.DrawSongArt 加畫法。");
+                    continue;
+                }
+                File.WriteAllBytes(path, png);
+                any = true;
+            }
+
+            if (any) AssetDatabase.Refresh();
+        }
+
+        // 座標 0～128、y 往上，跟圖示同一套
+        private static byte[] DrawSongArt(string id)
+        {
+            switch (id)
+            {
+                case "twinkle":
+                {
+                    // 一顆胖胖的黃星星，旁邊兩個小閃光
+                    var star = BuildStar(64f, 62f, 54f, 24f);
+                    return Canvas.ComposeMany(
+                        (Layer((x, y) => Sparkle(x, y, 22, 104, 11) || Sparkle(x, y, 108, 26, 9)), Hex(0xFFF3B0)),
+                        (Layer((x, y) => Inside.Polygon(x, y, star)), Hex(0xFFD45C)));
+                }
+
+                case "tigers":
+                {
+                    // 兩個老虎頭，左後一個、右前一個；一層一層疊，前面那隻的臉才蓋得住後面那隻的條紋
+                    var layers = new System.Collections.Generic.List<(Canvas, Color)>();
+                    AddTigerHead(layers, 44f, 60f, 28f);
+                    AddTigerHead(layers, 86f, 52f, 32f);
+                    return Canvas.ComposeMany(layers.ToArray());
+                }
+
+                default:
+                    return null;
+            }
+        }
+
+        // 四個尖角的小閃光
+        private static bool Sparkle(float x, float y, float cx, float cy, float r)
+        {
+            float k = r * 0.28f;
+            return Inside.Polygon(x, y, (cx, cy + r), (cx + k, cy + k), (cx + r, cy), (cx + k, cy - k),
+                (cx, cy - r), (cx - k, cy - k), (cx - r, cy), (cx - k, cy + k));
+        }
+
+        private static void AddTigerHead(System.Collections.Generic.List<(Canvas, Color)> layers, float cx, float cy, float r)
+        {
+            Color32 orange = Hex(0xF5A04A), cream = Hex(0xFFE7C2), brown = Hex(0x8A4B1F), ink = Hex(0x3A3A5A);
+            Func<float, float, bool> face = (x, y) => Inside.Circle(x, y, cx, cy, r);
+
+            layers.Add((Layer((x, y) => face(x, y) ||
+                                        Inside.Circle(x, y, cx - 0.72f * r, cy + 0.78f * r, 0.34f * r) ||
+                                        Inside.Circle(x, y, cx + 0.72f * r, cy + 0.78f * r, 0.34f * r)), orange));
+            layers.Add((Layer((x, y) => Inside.Circle(x, y, cx - 0.72f * r, cy + 0.78f * r, 0.18f * r) ||
+                                        Inside.Circle(x, y, cx + 0.72f * r, cy + 0.78f * r, 0.18f * r) ||
+                                        Inside.Circle(x, y, cx - 0.22f * r, cy - 0.35f * r, 0.30f * r) ||
+                                        Inside.Circle(x, y, cx + 0.22f * r, cy - 0.35f * r, 0.30f * r)), cream));
+            // 額頭三條、臉頰各一條；都切在臉的圓裡面
+            layers.Add((Layer((x, y) => face(x, y) && (
+                Inside.RoundRect(x, y, cx - 0.06f * r, cy + 0.46f * r, cx + 0.06f * r, cy + 0.78f * r, 0.06f * r) ||
+                Inside.RoundRect(x, y, cx - 0.30f * r, cy + 0.46f * r, cx - 0.20f * r, cy + 0.70f * r, 0.05f * r) ||
+                Inside.RoundRect(x, y, cx + 0.20f * r, cy + 0.46f * r, cx + 0.30f * r, cy + 0.70f * r, 0.05f * r) ||
+                Inside.RotatedRect(x, y, cx - 0.85f * r, cy - 0.05f * r, 0.30f * r, 0.08f * r, -15f) ||
+                Inside.RotatedRect(x, y, cx + 0.85f * r, cy - 0.05f * r, 0.30f * r, 0.08f * r, 15f))), brown));
+            layers.Add((Layer((x, y) => Inside.Circle(x, y, cx - 0.36f * r, cy + 0.12f * r, 0.09f * r) ||
+                                        Inside.Circle(x, y, cx + 0.36f * r, cy + 0.12f * r, 0.09f * r) ||
+                                        Inside.Polygon(x, y, (cx - 0.12f * r, cy - 0.12f * r), (cx + 0.12f * r, cy - 0.12f * r),
+                                            (cx, cy - 0.26f * r))), ink));
+        }
+
         // ---------- 紙娃娃的配件 ----------
 
         private static Color32 Hex(uint rgb)
@@ -629,6 +755,13 @@ namespace BabyApp.EditorTools
                     c.Fill((x, y) => Inside.Polygon(x, y, (96, 66), (124, 66), (118, 40), (100, 46)));
                     break;
 
+                case "note":
+                    // 兩個連在一起的八分音符（兒歌）
+                    c.Fill((x, y) => Inside.TiltedEllipse(x, y, 40, 34, 18, 13, 20f) || Inside.TiltedEllipse(x, y, 88, 26, 18, 13, 20f));
+                    c.Fill((x, y) => Inside.Rect(x, y, 52, 36, 60, 104) || Inside.Rect(x, y, 100, 28, 108, 96));
+                    c.Fill((x, y) => Inside.Polygon(x, y, (52, 104), (108, 96), (108, 80), (52, 88)));
+                    break;
+
                 default:
                     c.Fill((x, y) => Inside.Circle(x, y, 64, 64, 40));
                     break;
@@ -733,6 +866,16 @@ namespace BabyApp.EditorTools
             {
                 float dx = x - cx, dy = y - cy;
                 return dx * dx + dy * dy <= r * r;
+            }
+
+            /// <summary>斜的橢圓（音符的符頭）。degrees 是逆時針轉幾度（y 往上）。</summary>
+            public static bool TiltedEllipse(float x, float y, float cx, float cy, float rx, float ry, float degrees)
+            {
+                float rad = degrees * Mathf.Deg2Rad;
+                float dx = x - cx, dy = y - cy;
+                float lx = dx * Mathf.Cos(rad) + dy * Mathf.Sin(rad);
+                float ly = -dx * Mathf.Sin(rad) + dy * Mathf.Cos(rad);
+                return lx * lx / (rx * rx) + ly * ly / (ry * ry) <= 1f;
             }
 
             public static bool Rect(float x, float y, float x0, float y0, float x1, float y1)

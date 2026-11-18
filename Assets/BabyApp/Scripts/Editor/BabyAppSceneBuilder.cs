@@ -43,6 +43,7 @@ namespace BabyApp.EditorTools
         private static readonly Color Aqua = new Color32(0x6F, 0xD8, 0xD2, 0xFF);        // 換裝
         private static readonly Color Amber = new Color32(0xFF, 0xB3, 0x47, 0xFF);       // 工地（跟工程車主題同色）
         private static readonly Color Sand = new Color32(0xE3, 0xC0, 0x8D, 0xFF);        // 工地的地面
+        private static readonly Color Orchid = new Color32(0xE6, 0x8F, 0xE0, 0xFF);      // 兒歌
         private static readonly Color Steel = new Color32(0x46, 0x52, 0x6B, 0xFF);       // 吊車的繩子（跟車圖的深色零件同色）
         private static readonly Color ShadowColor = new Color(0f, 0f, 0f, 0.16f);
 
@@ -58,6 +59,7 @@ namespace BabyApp.EditorTools
         private static AudioClip _doorSfx;
         private static AudioClip _correctSfx;
         private static AudioClip _chewSfx;
+        private static AudioClip[] _melodies;
 
         public static void BuildScene() => BuildScene(confirm: true);
 
@@ -89,16 +91,20 @@ namespace BabyApp.EditorTools
 
             _font = BabyAppFontSetup.EnsureFont();
             Icons.Clear();
-            foreach (var name in new[] { "arrow", "house", "mic", "eraser", "picture", "gear", "magnifier", "count", "play", "cards", "paw", "match", "puzzle", "bowl", "hat", "digger" })
+            foreach (var name in new[] { "arrow", "house", "mic", "eraser", "picture", "gear", "magnifier", "count", "play", "cards", "paw", "match", "puzzle", "bowl", "hat", "digger", "note" })
             {
                 Icons[name] = BabyAppUiSprites.EnsureIcon(name);
             }
             (_tapSfx, _pageSfx, _doorSfx, _correctSfx, _chewSfx) = BabyAppSfxGenerator.EnsureAll();
+            // 兒歌：音符表有錯先講，再照它合成旋律（表沒變的檔不會重做）
+            foreach (var error in SongBook.Validate()) Debug.LogError("[BabyApp] 兒歌音符表：" + error);
+            _melodies = BabyAppSongSynth.EnsureAll();
             // 大圓角底圖（程式畫的，九宮格），所有方塊共用；圓形用內建的 Knob
             _rounded = BabyAppUiSprites.EnsureRoundRect();
             _circle = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Knob.psd");
             BabyAppUiSprites.EnsureMascotPlaceholders();
             BabyAppUiSprites.EnsureOutfitArt();
+            BabyAppUiSprites.EnsureSongArt();
             CheckOutfitBounds();
 
             Directory.CreateDirectory(BabyAppPaths.Scenes);
@@ -123,13 +129,14 @@ namespace BabyApp.EditorTools
             var feed = CreateFeedScreen(safeRoot);
             var dress = CreateDressScreen(safeRoot);
             var site = CreateSiteScreen(safeRoot);
+            var songs = CreateSongScreen(safeRoot);
             var settings = CreateSettingsScreen(safeRoot);
             var familyEdit = CreateFamilyEditScreen(safeRoot);
 
             var deckButton = BuildDeckButtonPrefab();
             Wire(deckPick, ("buttonPrefab", deckButton));
 
-            CreateAppRoot(home, deckPick, deck, touch, find, count, match, puzzle, paint, feed, dress, site, settings, familyEdit);
+            CreateAppRoot(home, deckPick, deck, touch, find, count, match, puzzle, paint, feed, dress, site, songs, settings, familyEdit);
 
             deckPick.gameObject.SetActive(false);
             deck.gameObject.SetActive(false);
@@ -142,6 +149,7 @@ namespace BabyApp.EditorTools
             feed.gameObject.SetActive(false);
             dress.gameObject.SetActive(false);
             site.gameObject.SetActive(false);
+            songs.gameObject.SetActive(false);
             settings.gameObject.SetActive(false);
             familyEdit.gameObject.SetActive(false);
 
@@ -209,17 +217,19 @@ namespace BabyApp.EditorTools
 
         private static void CreateAppRoot(HomeScreen home, DeckPickScreen deckPick, DeckScreen deck, TouchScreen touch,
             FindScreen find, CountScreen count, MatchScreen match, PuzzleScreen puzzle, PaintScreen paint, FeedScreen feed,
-            DressScreen dress, SiteScreen site, SettingsScreen settings, FamilyEditScreen familyEdit)
+            DressScreen dress, SiteScreen site, SongScreen songs, SettingsScreen settings, FamilyEditScreen familyEdit)
         {
             var go = new GameObject("AppRoot");
             var voiceSource = go.AddComponent<AudioSource>();
             var sfxSource = go.AddComponent<AudioSource>();
-            voiceSource.playOnAwake = sfxSource.playOnAwake = false;
+            var songSource = go.AddComponent<AudioSource>(); // 兒歌自己一軌，見 VoiceService
+            voiceSource.playOnAwake = sfxSource.playOnAwake = songSource.playOnAwake = false;
 
             var voice = go.AddComponent<VoiceService>();
             Wire(voice,
                 ("voiceSource", voiceSource),
                 ("sfxSource", sfxSource),
+                ("songSource", songSource),
                 ("tapSfx", _tapSfx),
                 ("pageSfx", _pageSfx),
                 ("doorSfx", _doorSfx),
@@ -277,6 +287,7 @@ namespace BabyApp.EditorTools
                 ("feedScreen", feed),
                 ("dressScreen", dress),
                 ("siteScreen", site),
+                ("songScreen", songs),
                 ("settingsScreen", settings),
                 ("familyEditScreen", familyEdit));
         }
@@ -302,7 +313,8 @@ namespace BabyApp.EditorTools
             var home = screen.gameObject.AddComponent<HomeScreen>();
 
             // 首頁不放標題：小孩不認字，空間留給格子
-            // 十個大格自動排 4×3（第三排先只有兩格）：卡片、摸一摸、找一找、數數、配對、拼圖、畫畫、餵小熊、換裝、工地。主題選擇在「卡片」裡面
+            // 十一個大格自動排 4×3：卡片、摸一摸、找一找、數數、配對、拼圖、畫畫、餵小熊、換裝、工地、兒歌。主題選擇在「卡片」裡面
+            // 第三排已經三格，剩下的位置站著小熊：第 12 格在 iPad 上會撞到牠，所以首頁滿了，再加玩法要先分層
             // 新玩法一律接在最後面：小孩已經記住前面幾格的位置，不要打亂
             var grid = CreateChild("TileGrid", screen);
             Anchor(grid, new Vector2(0.06f, 0.05f), new Vector2(0.94f, 0.9f));
@@ -319,6 +331,7 @@ namespace BabyApp.EditorTools
             var feedButton = CreateFeatureTile("FeedButton", grid, "bowl", "feed", Lime);
             var dressButton = CreateFeatureTile("DressButton", grid, "hat", "dress", Aqua);
             var siteButton = CreateFeatureTile("SiteButton", grid, "digger", "site", Amber);
+            var songsButton = CreateFeatureTile("SongsButton", grid, "note", "songs", Orchid);
 
             var (settingsButton, _) = CreateHoldButton("SettingsButton", screen, "gear", Mint,
                 new Vector2(1f, 1f), new Vector2(-90f, -90f), 130f);
@@ -337,6 +350,7 @@ namespace BabyApp.EditorTools
                 ("feedButton", feedButton),
                 ("dressButton", dressButton),
                 ("siteButton", siteButton),
+                ("songsButton", songsButton),
                 ("settingsButton", settingsButton),
                 ("mascot", mascot));
             return home;
@@ -1059,6 +1073,110 @@ namespace BabyApp.EditorTools
             Stretch(image.rectTransform);
             art = image.rectTransform;
             return body;
+        }
+
+        // ---------- 兒歌 ----------
+
+        /// <summary>
+        /// 兒歌：上面正中間一隻大小熊（會跟拍子跳，不能拖走），下面一排歌，每格一張圖。
+        /// 建立順序就是疊放順序：小熊 → Field（飄的音符，蓋在小熊上面）→ 歌 → 回首頁鈕。
+        /// 歌的清單、順序、格子顏色都來自 SongBook.All；旋律檔是 BabyAppSongSynth 照同一份音符表合成的。
+        /// </summary>
+        private static SongScreen CreateSongScreen(Transform parent)
+        {
+            var screen = CreateScreen("SongScreen", parent);
+            var songs = screen.gameObject.AddComponent<SongScreen>();
+
+            var (mascot, handle) = CreateMascot(screen, new Vector2(0.5f, 0.5f), Vector2.zero, 190f);
+            Anchor((RectTransform)mascot.transform, new Vector2(0.30f, 0.42f), new Vector2(0.70f, 0.97f));
+            Object.DestroyImmediate(handle); // 這頁的小熊是在台上跳舞的，被拖走音符就不在牠旁邊了
+            var mascotButton = mascot.gameObject.AddComponent<Button>();
+            mascotButton.targetGraphic = mascot.GetComponent<Image>();
+            mascotButton.transition = Selectable.Transition.None;
+
+            // 音符都在這層；它自己沒有圖、音符也不吃點擊，所以不會擋到下面的東西
+            var field = CreateChild("Field", screen);
+            Stretch(field);
+            var noteSprite = AssetDatabase.LoadAssetAtPath<Sprite>(BabyAppUiSprites.SongArtPath("note"));
+            if (noteSprite == null) Debug.LogWarning("[BabyApp] 找不到兒歌的音符圖 " + BabyAppUiSprites.SongArtPath("note") + "。");
+            var notes = new Object[10];
+            for (int i = 0; i < notes.Length; i++)
+            {
+                var note = CreateImage("Note" + i, field, noteSprite, Color.white);
+                note.preserveAspect = true;
+                note.raycastTarget = false;
+                Size(note.rectTransform, new Vector2(80f, 80f));
+                note.enabled = false;
+                notes[i] = note;
+            }
+
+            // 歌交給 EvenStrip 平均排：寬螢幕拉開間距，窄或矮的螢幕整條等比縮小；之後加第四首也會自己排
+            var strip = CreateChild("SongStrip", screen);
+            Anchor(strip, new Vector2(0.04f, 0.04f), new Vector2(0.96f, 0.38f));
+            var even = strip.gameObject.AddComponent<EvenStrip>();
+            even.Configure(isHorizontal: true, min: 24f, max: 120f);
+            EditorUtility.SetDirty(even);
+
+            int count = SongBook.All.Length;
+            var ids = new string[count];
+            var buttons = new Object[count];
+            var pulses = new Object[count];
+            var melodies = new Object[count];
+            var titlesZh = new Object[count];
+            var titlesEn = new Object[count];
+            for (int i = 0; i < count; i++)
+            {
+                var song = SongBook.All[i];
+                ids[i] = song.Id;
+                (buttons[i], pulses[i]) = CreateSongTile(strip, song);
+                melodies[i] = _melodies != null && i < _melodies.Length ? _melodies[i] : null;
+                titlesZh[i] = Prompt("song_" + song.Id);
+                titlesEn[i] = Prompt("song_" + song.Id + "_en");
+            }
+
+            var (home, _) = CreateHomeButton(screen);
+
+            Wire(songs,
+                ("mascot", mascot),
+                ("mascotButton", mascotButton),
+                ("homeButton", home),
+                ("field", field));
+            WireStrings(songs, "songIds", ids);
+            WireArray(songs, "songButtons", buttons);
+            WireArray(songs, "songPulses", pulses);
+            WireArray(songs, "melodies", melodies);
+            WireArray(songs, "titlesZh", titlesZh);
+            WireArray(songs, "titlesEn", titlesEn);
+            WireArray(songs, "notes", notes);
+            return songs;
+        }
+
+        /// <summary>兒歌頁的一格：歌自己的底色，中間一張圖（Art/Songs/song_{id}.png）；歌名跟其他格子一樣預設藏著。</summary>
+        private static (Button, Pulse) CreateSongTile(Transform parent, SongBook.Song song)
+        {
+            var (root, _, fill) = CreateTile("Song_" + song.Id, parent, new Vector2(300f, 300f), song.Tile);
+
+            var button = root.gameObject.AddComponent<Button>();
+            button.targetGraphic = fill;
+            button.transition = Selectable.Transition.None;
+            var pulse = root.gameObject.AddComponent<Pulse>();
+
+            string path = BabyAppUiSprites.SongArtPath(song.Id);
+            var sprite = AssetDatabase.LoadAssetAtPath<Sprite>(path);
+            if (sprite == null) Debug.LogWarning("[BabyApp] 找不到兒歌的圖 " + path + "，那一格會是空的。");
+            var icon = CreateImage("Icon", root, sprite, Color.white);
+            icon.preserveAspect = true;
+            icon.raycastTarget = false;
+            var withMin = new Vector2(0.18f, 0.30f);
+            var withMax = new Vector2(0.82f, 0.90f);
+            Anchor(icon.rectTransform, withMin, withMax);
+
+            string key = "song_" + song.Id;
+            var (label, labelGroup) = CreateTileLabel(root, Strings.Get(key), 40);
+            Localize(label, key);
+            AddLabelToggle(root, labelGroup, icon.rectTransform, withMin, withMax,
+                new Vector2(0.14f, 0.14f), new Vector2(0.86f, 0.86f));
+            return (button, pulse);
         }
 
         // ---------- 換裝 ----------
@@ -2053,6 +2171,25 @@ namespace BabyApp.EditorTools
             for (int i = 0; i < values.Length; i++)
             {
                 property.GetArrayElementAtIndex(i).objectReferenceValue = values[i];
+            }
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>接一個字串陣列欄位（WireArray 只接得了物件參照）。</summary>
+        private static void WireStrings(Object target, string field, params string[] values)
+        {
+            var so = new SerializedObject(target);
+            var property = so.FindProperty(field);
+            if (property == null)
+            {
+                Debug.LogError("[BabyApp] " + target.GetType().Name +
+                               " 上找不到陣列欄位「" + field + "」，接線失敗。");
+                return;
+            }
+            property.arraySize = values.Length;
+            for (int i = 0; i < values.Length; i++)
+            {
+                property.GetArrayElementAtIndex(i).stringValue = values[i];
             }
             so.ApplyModifiedPropertiesWithoutUndo();
         }

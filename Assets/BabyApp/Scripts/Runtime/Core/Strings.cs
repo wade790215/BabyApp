@@ -16,6 +16,11 @@ namespace BabyApp.Core
                 ["feed"] = ("餵小熊", "Feed Bear"),
                 ["dress"] = ("換裝", "Dress Up"),
                 ["site"] = ("工地", "Diggers"),
+                ["songs"] = ("兒歌", "Songs"),
+                // 兒歌的歌名（只有歌名，沒有歌詞）：代號跟 Data.SongBook 的 Id 一樣
+                ["song_twinkle"] = ("小星星", "Twinkle Twinkle"),
+                ["song_farm"] = ("王老先生有塊地", "Old MacDonald"),
+                ["song_tigers"] = ("兩隻老虎", "Are You Sleeping"),
                 // 配件名稱：key 是 outfit_{Outfit.Item.Id}
                 ["outfit_hat"] = ("帽子", "Hat"),
                 ["outfit_crown"] = ("皇冠", "Crown"),

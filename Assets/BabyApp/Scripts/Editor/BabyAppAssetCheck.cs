@@ -153,6 +153,7 @@ namespace BabyApp.EditorTools
             var prompts = ReadPromptIds(result);
             var sceneClips = CheckScene(result, out float headSeconds);
             CheckPrompts(prompts, audio, audioByName, sceneClips, result, notes);
+            CheckSongs(prompts, audio, result);
             CheckLoudness(audio, headSeconds, result);
             CheckMetaTracking(result);
 
@@ -592,6 +593,73 @@ namespace BabyApp.EditorTools
                     result.Problems.Add(unused.Count + " 個台詞檔在資料夾裡，但場景裡沒有任何東西用到它：" + Short(unused)
                         + "。剛加的台詞要在 BabyAppSceneBuilder 接上（Prompt(\"檔名\")）並重建場景；不要了就刪檔。");
             }
+        }
+
+        // ---------- 7b. 兒歌：旋律檔有沒有跟著音符表 ----------
+
+        /// <summary>
+        /// 兒歌頁的拍子與音符是照 SongBook 的音符表走的，旋律檔也是照它合成的。
+        /// 改了音符表沒重建場景，兩邊就對不上，而且完全不會報錯——所以這裡比簽名。
+        /// </summary>
+        private static void CheckSongs(List<string> prompts, List<Found> audio, Result result)
+        {
+            foreach (string error in SongBook.Validate())
+                result.Problems.Add("兒歌的音符表（SongBook.cs）有錯：" + error + "。");
+
+            var melodyNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            int current = 0;
+            foreach (var song in SongBook.All)
+            {
+                string path = BabyAppSongSynth.MelodyPath(song.Id);
+                melodyNames.Add(Path.GetFileNameWithoutExtension(path));
+
+                var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(path);
+                if (clip == null)
+                {
+                    result.Problems.Add("兒歌《" + song.Id + "》的旋律檔 " + Rel(path) + " 不見了。跑「BabyApp → 3. 重建場景」會照音符表重新合成。");
+                }
+                else if (!BabyAppSongSynth.IsCurrent(song))
+                {
+                    result.Problems.Add(Rel(path) + " 跟 SongBook 的音符表對不上（改了音符、速度或合成方法之後沒重建場景），"
+                        + "畫面上的拍子與音符會跟聲音錯開。跑「BabyApp → 3. 重建場景」就會重做。");
+                }
+                else
+                {
+                    current++;
+                    var mono = BabyAppSoundLevel.ReadMono(clip, 0f);
+                    float lufs = mono != null ? BabyAppSoundLevel.Loudness(mono, clip.frequency) : float.NaN;
+                    if (!float.IsNaN(lufs) && !float.IsInfinity(lufs) && Mathf.Abs(lufs - BabyAppSongSynth.TargetLufs) > BabyAppSongSynth.CheckTolerance)
+                        result.Problems.Add(Rel(path) + " 的響度是 " + lufs.ToString("F1") + "，離目標 " + BabyAppSongSynth.TargetLufs.ToString("0.#")
+                            + " 太遠。刪掉這個檔（留著 .meta 也沒關係）再重建場景。");
+                }
+
+                string art = BabyAppUiSprites.SongArtPath(song.Id);
+                if (AssetDatabase.LoadAssetAtPath<Sprite>(art) == null)
+                    result.Problems.Add("兒歌《" + song.Id + "》沒有圖 " + Rel(art) + "，兒歌頁那一格會是空的。丟一張同名 PNG，或重建場景讓程式畫。");
+
+                if (prompts == null) continue;
+                foreach (string line in new[] { "song_" + song.Id, "song_" + song.Id + "_en" })
+                {
+                    if (!prompts.Contains(line))
+                        result.Problems.Add("兒歌《" + song.Id + "》沒有歌名語音：" + PromptsCsv + " 少了「" + line + "」這一行。加上去再跑 "
+                            + "python tools/make-voices-azure.py --prompts --only " + line + "，然後重建場景。");
+                }
+            }
+
+            string noteArt = BabyAppUiSprites.SongArtPath("note");
+            if (AssetDatabase.LoadAssetAtPath<Sprite>(noteArt) == null)
+                result.Problems.Add("找不到兒歌頁飄的音符圖 " + Rel(noteArt) + "。重建場景會重畫。");
+
+            foreach (var f in audio)
+            {
+                if (!f.Path.StartsWith(BabyAppPaths.SongAudio + "/", StringComparison.OrdinalIgnoreCase) || melodyNames.Contains(f.Name)) continue;
+                result.Problems.Add(Rel(f.Path) + " 對不上 SongBook 裡任何一首歌，App 不會用到它（旋律檔叫 melody_{歌的代號}.wav，是重建場景時合成的）。"
+                    + "歌已經拿掉的話就刪掉它。");
+            }
+
+            result.Summary.Add("兒歌：" + SongBook.All.Length + " 首，" + (current == SongBook.All.Length
+                ? "旋律檔都跟音符表一致"
+                : "只有 " + current + " 首的旋律檔跟音符表一致"));
         }
 
         // ---------- 8. 聲音的內容：開頭沒聲音、整段是空的 ----------

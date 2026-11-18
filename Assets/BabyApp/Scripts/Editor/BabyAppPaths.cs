@@ -11,8 +11,10 @@ namespace BabyApp.EditorTools
         public const string UiArt = Root + "/Art/UI";
         public const string OutfitArt = Root + "/Art/Outfits";
         public const string SiteArt = Root + "/Art/Site";
+        public const string SongArt = Root + "/Art/Songs";
         public const string CardAudio = Root + "/Audio/Cards";
         public const string PromptAudio = Root + "/Audio/Prompts";
+        public const string SongAudio = Root + "/Audio/Songs";
         public const string Fonts = Root + "/Fonts";
         public const string Prefabs = Root + "/Prefabs";
         public const string Scenes = Root + "/Scenes";

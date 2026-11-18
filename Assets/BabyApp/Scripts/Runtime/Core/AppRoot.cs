@@ -22,6 +22,7 @@ namespace BabyApp.Core
         [SerializeField] private FeedScreen feedScreen;
         [SerializeField] private DressScreen dressScreen;
         [SerializeField] private SiteScreen siteScreen;
+        [SerializeField] private SongScreen songScreen;
         [SerializeField] private SettingsScreen settingsScreen;
         [SerializeField] private FamilyEditScreen familyEditScreen;
 
@@ -43,6 +44,7 @@ namespace BabyApp.Core
                 homeScreen.FeedChosen += () => ShowOnly(feedScreen);
                 homeScreen.DressChosen += () => ShowOnly(dressScreen);
                 homeScreen.SiteChosen += () => ShowOnly(siteScreen);
+                homeScreen.SongsChosen += () => ShowOnly(songScreen);
                 homeScreen.SettingsChosen += () => ShowOnly(settingsScreen);
             }
             if (deckPickScreen != null)
@@ -60,6 +62,7 @@ namespace BabyApp.Core
             if (feedScreen != null) feedScreen.HomeRequested += GoHome;
             if (dressScreen != null) dressScreen.HomeRequested += GoHome;
             if (siteScreen != null) siteScreen.HomeRequested += GoHome;
+            if (songScreen != null) songScreen.HomeRequested += GoHome;
             if (settingsScreen != null)
             {
                 settingsScreen.CloseRequested += GoHome;
@@ -95,6 +98,7 @@ namespace BabyApp.Core
             Toggle(feedScreen, screen);
             Toggle(dressScreen, screen);
             Toggle(siteScreen, screen);
+            Toggle(songScreen, screen);
             Toggle(settingsScreen, screen);
             Toggle(familyEditScreen, screen);
         }

@@ -26,6 +26,12 @@ namespace BabyApp.UI
         [SerializeField] private float chewAmount = 0.05f;
         [SerializeField] private float chewSpeed = 22f;
 
+        [Tooltip("跟拍子跳舞（兒歌用）：每一拍壓一下身體的幅度與時間、左右歪頭的角度與歪過去的速度（度／秒）")]
+        [SerializeField] private float bopAmount = 0.06f;
+        [SerializeField] private float bopSeconds = 0.22f;
+        [SerializeField] private float swayDegrees = 4f;
+        [SerializeField] private float swaySpeed = 40f;
+
         [Tooltip("多久沒人碰螢幕就招手說「來玩吧」；0 = 不要。放到 60 秒：小孩發呆也是在玩，不要一直催")]
         [SerializeField] private float idleNudgeSeconds = 60f;
 
@@ -42,6 +48,10 @@ namespace BabyApp.UI
         private float _breathPhase;
         private float _idle;
         private float _chewLeft;
+        private float _bopLeft;
+        private float _sway;
+        private float _swayTarget;
+        private int _swaySign = 1;
         private Vector2 _jumpHome;
         private Vector2 _jumpLastSet;
         // 換裝頁：配件還在飛過來的途中，那個部位先藏著
@@ -65,6 +75,13 @@ namespace BabyApp.UI
             if (_jump != null && _rt != null) Rt.anchoredPosition = _jumpHome;
             _jump = null;
             _chewLeft = 0f;
+            _bopLeft = 0f;
+            _swayTarget = 0f;
+            if (_sway != 0f)
+            {
+                _sway = 0f;
+                Rt.localRotation = Quaternion.identity;
+            }
             Core.Outfit.Changed -= ApplyOutfit;
             for (int i = 0; i < _held.Length; i++) _held[i] = false;
         }
@@ -84,7 +101,22 @@ namespace BabyApp.UI
                 sx *= 1f + k * 0.6f;
                 sy *= 1f - k;
             }
+            // 跳舞：每一拍壓一下（矮一點、胖一點）再彈回來，跟嚼一樣只能併在這裡
+            if (_bopLeft > 0f)
+            {
+                _bopLeft -= Time.unscaledDeltaTime;
+                float k = Mathf.Sin((1f - Mathf.Clamp01(_bopLeft / bopSeconds)) * Mathf.PI) * bopAmount;
+                sx *= 1f + k * 0.5f;
+                sy *= 1f - k;
+            }
             Rt.localScale = new Vector3(sx, sy, 1f);
+
+            // 左右歪頭。小熊的旋轉從此也歸這裡管：別的程式要轉牠，要併進來，不能從外面設
+            if (_sway != _swayTarget)
+            {
+                _sway = Mathf.MoveTowards(_sway, _swayTarget, swaySpeed * Time.unscaledDeltaTime);
+                Rt.localEulerAngles = new Vector3(0f, 0f, _sway);
+            }
 
             // 小孩分心太久，小熊跳一下、喊一聲把他叫回來
             if (idleNudgeSeconds <= 0f) return;
@@ -128,6 +160,21 @@ namespace BabyApp.UI
         {
             _idle = 0f;
             _chewLeft = Mathf.Max(_chewLeft, seconds);
+        }
+
+        /// <summary>跟一拍：壓一下身體，頭換歪另一邊。兒歌頁每一拍叫一次；歌停了要叫 StopDance 把頭擺正。</summary>
+        public void Bop()
+        {
+            _idle = 0f;
+            _bopLeft = bopSeconds;
+            _swaySign = -_swaySign;
+            _swayTarget = swayDegrees * _swaySign;
+        }
+
+        public void StopDance()
+        {
+            _bopLeft = 0f;
+            _swayTarget = 0f;
         }
 
         public void Jump()
