@@ -39,9 +39,11 @@ namespace BabyApp.EditorTools
         public static string Signature(SongBook.Song song)
         {
             var inv = CultureInfo.InvariantCulture;
-            return string.Join("|", song.Id, song.Bpm.ToString("R", inv), song.BeatsPerBar.ToString(inv), song.Times.ToString(inv),
+            string signature = string.Join("|", song.Id, song.Bpm.ToString("R", inv), song.BeatsPerBar.ToString(inv), song.Times.ToString(inv),
                 song.Score, "v" + SynthVersion, TargetLufs.ToString("R", inv), Rate.ToString(inv),
                 SongBook.LeadIn.ToString("R", inv), SongBook.Tail.ToString("R", inv));
+            // 弱起拍的歌才多這一段：沒有跳拍的歌簽名跟以前一樣，不會全部被重做一次
+            return song.SkipBeats > 0 ? signature + "|skip" + song.SkipBeats.ToString(inv) : signature;
         }
 
         /// <summary>旋律檔在、而且是照現在的音符表合成的。</summary>

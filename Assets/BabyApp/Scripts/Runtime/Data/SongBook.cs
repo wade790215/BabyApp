@@ -16,6 +16,11 @@ namespace BabyApp.Data
     /// 音名＋八度（C4 是中央 C），可以加 # 或 b；「/」後面是拍數，沒寫就是 1 拍：
     /// D4 一拍、A4/2 兩拍、G4/3 三拍、C5/.5 半拍、C5/1:3 三分之一拍（6/8 拍的歌用）。R 是休止符。
     ///
+    /// 弱起拍的歌（第一個音不在小節的第一拍，像 Happy Birthday 的「Hap-py」）：第一小節照樣寫滿，前面用休止符墊，
+    /// 再用最後一個參數 skip 說「開頭這幾個整拍不要」——旋律檔會從那裡開始，不然點了歌要先聽一小節的空白。
+    /// 拍子的編號不變（小節的第一拍還是小熊跳的那一拍），只是前 skip 拍不在檔案裡。要唱兩遍就把兩遍直接寫出來，
+    /// 第一遍的最後一小節接第二遍的弱起；用 times 重複的話中間會多一小節空白。
+    ///
     /// 加一首歌：在 All 加一行，再補 Strings 的 song_{id}、tools/prompts.csv 的歌名語音、Art/Songs/song_{id}.png，
     /// 然後重建場景。程式不用改。
     /// </summary>
@@ -54,6 +59,8 @@ namespace BabyApp.Data
             public readonly int BeatsPerBar;
             /// <summary>整首唱幾遍（太短的歌唱兩遍）。</summary>
             public readonly int Times;
+            /// <summary>弱起拍的歌：開頭有幾個整拍是墊的休止符、不放進旋律檔。</summary>
+            public readonly int SkipBeats;
             public readonly string Score;
             /// <summary>兒歌頁那一格的底色（重建場景時用）。</summary>
             public readonly Color32 Tile;
@@ -68,17 +75,18 @@ namespace BabyApp.Data
             public IReadOnlyList<string> Errors => _errors;
 
             public float BeatSeconds => 60f / Bpm;
-            /// <summary>第 k 拍在旋律檔裡的秒數。</summary>
-            public float BeatTime(int k) => LeadIn + k * BeatSeconds;
+            /// <summary>第 k 拍在旋律檔裡的秒數。弱起拍的歌，前 SkipBeats 拍是負的（不在檔案裡）。</summary>
+            public float BeatTime(int k) => LeadIn + (k - SkipBeats) * BeatSeconds;
             /// <summary>旋律檔的長度（秒）。</summary>
-            public float Length => LeadIn + TotalBeats * BeatSeconds + Tail;
+            public float Length => LeadIn + (TotalBeats - SkipBeats) * BeatSeconds + Tail;
 
-            public Song(string id, float bpm, int beatsPerBar, int times, string score, Color32 tile)
+            public Song(string id, float bpm, int beatsPerBar, int times, string score, Color32 tile, int skip = 0)
             {
                 Id = id;
                 Bpm = Mathf.Max(1f, bpm);
                 BeatsPerBar = Mathf.Max(1, beatsPerBar);
                 Times = Mathf.Max(1, times);
+                SkipBeats = Mathf.Max(0, skip);
                 Score = score ?? "";
                 Tile = tile;
 
@@ -100,7 +108,9 @@ namespace BabyApp.Data
                 {
                     foreach (var (midi, beats) in once)
                     {
-                        notes.Add(new Note(midi, beats, beat, LeadIn + beat * BeatSeconds));
+                        notes.Add(new Note(midi, beats, beat, LeadIn + (beat - SkipBeats) * BeatSeconds));
+                        if (midi >= 0 && beat < SkipBeats - 0.001f)
+                            _errors.Add("《" + Id + "》開頭要跳過 " + SkipBeats + " 拍，但第 " + beat.ToString("0.##") + " 拍就有音了");
                         beat += beats;
                         if (midi < 0) continue;
                         min = Mathf.Min(min, midi);
@@ -189,7 +199,36 @@ namespace BabyApp.Data
             new Song("bridge", 112f, 4, 2,
                 "A4/1.5 B4/.5 A4 G4 | F#4 G4 A4/2 | E4 F#4 G4/2 | F#4 G4 A4/2 | " +
                 "A4/1.5 B4/.5 A4 G4 | F#4 G4 A4/2 | E4/2 A4/2 | F#4 D4/3",
-                new Color32(0xFF, 0xD3, 0x6B, 0xFF))
+                new Color32(0xFF, 0xD3, 0x6B, 0xFF)),
+
+            // 小蜘蛛／Itsy Bitsy Spider：F 大調，6/8 拍（一拍＝三個八分音符），弱起：第一個音在第一小節的最後三分之一拍。
+            // 一遍 16 小節，唱一遍
+            new Song("spider", 84f, 2, 1,
+                "R/5:3 C4/1:3 | " +
+                "F4/2:3 F4/1:3 F4/2:3 G4/1:3 | A4 A4/2:3 A4/1:3 | G4/2:3 F4/1:3 G4/2:3 A4/1:3 | F4/2 | " +
+                "A4 A4/2:3 Bb4/1:3 | C5/5:3 C5/1:3 | Bb4/2:3 A4/1:3 Bb4/2:3 C5/1:3 | A4/2 | " +
+                "F4 F4/2:3 G4/1:3 | A4/5:3 A4/1:3 | G4/2:3 F4/1:3 G4/2:3 A4/1:3 | F4 C4/2:3 C4/1:3 | " +
+                "F4/2:3 F4/1:3 F4/2:3 G4/1:3 | A4 A4/2:3 A4/1:3 | G4/2:3 F4/1:3 G4/2:3 A4/1:3 | F4/2",
+                new Color32(0xFF, 0x9F, 0x80, 0xFF), skip: 1),
+
+            // 生日快樂／Happy Birthday to You：F 大調，3/4 拍，弱起（「Hap-py」在第三拍）。一遍只有 8 小節，
+            // 兩遍直接寫出來：第一遍最後一小節的第三拍就是第二遍的「Hap-py」
+            new Song("birthday", 104f, 3, 1,
+                "R/2 C4/.75 C4/.25 | " +
+                "D4 C4 F4 | E4/2 C4/.75 C4/.25 | D4 C4 G4 | F4/2 C4/.75 C4/.25 | " +
+                "C5 A4 F4 | E4 D4 Bb4/.75 Bb4/.25 | A4 F4 G4 | F4/2 C4/.75 C4/.25 | " +
+                "D4 C4 F4 | E4/2 C4/.75 C4/.25 | D4 C4 G4 | F4/2 C4/.75 C4/.25 | " +
+                "C5 A4 F4 | E4 D4 Bb4/.75 Bb4/.25 | A4 F4 G4 | F4/3",
+                new Color32(0xC9, 0xA8, 0xFF, 0xFF), skip: 1),
+
+            // 公車輪子轉呀轉／The Wheels on the Bus：F 大調，弱起（「The」在第四拍）。兩遍直接寫出來
+            new Song("bus", 116f, 4, 1,
+                "R/3 C4 | " +
+                "F4 F4/.5 F4/.5 F4 A4 | C5 A4 F4/2 | G4 E4 C4/2 | C5 A4 F4 C4 | " +
+                "F4 F4/.5 F4/.5 F4 A4 | C5 A4 F4/2 | G4/2 C4 C4 | F4/3 C4 | " +
+                "F4 F4/.5 F4/.5 F4 A4 | C5 A4 F4/2 | G4 E4 C4/2 | C5 A4 F4 C4 | " +
+                "F4 F4/.5 F4/.5 F4 A4 | C5 A4 F4/2 | G4/2 C4 C4 | F4/4",
+                new Color32(0x8E, 0xDC, 0xB0, 0xFF), skip: 2)
         };
 
         public static int IndexOf(string id)

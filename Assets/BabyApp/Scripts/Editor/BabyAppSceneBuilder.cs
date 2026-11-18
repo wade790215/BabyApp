@@ -1078,7 +1078,7 @@ namespace BabyApp.EditorTools
         // ---------- 兒歌 ----------
 
         /// <summary>
-        /// 兒歌：上面正中間一隻大小熊（會跟拍子跳，不能拖走），下面一排歌，每格一張圖。
+        /// 兒歌：上面正中間一隻大小熊（會跟拍子跳，不能拖走），下面兩排歌，每格一張圖。
         /// 建立順序就是疊放順序：小熊 → Field（飄的音符，蓋在小熊上面）→ 歌 → 回首頁鈕。
         /// 歌的清單、順序、格子顏色都來自 SongBook.All；旋律檔是 BabyAppSongSynth 照同一份音符表合成的。
         /// </summary>
@@ -1088,7 +1088,7 @@ namespace BabyApp.EditorTools
             var songs = screen.gameObject.AddComponent<SongScreen>();
 
             var (mascot, handle) = CreateMascot(screen, new Vector2(0.5f, 0.5f), Vector2.zero, 190f);
-            Anchor((RectTransform)mascot.transform, new Vector2(0.30f, 0.42f), new Vector2(0.70f, 0.97f));
+            Anchor((RectTransform)mascot.transform, new Vector2(0.30f, 0.50f), new Vector2(0.70f, 0.98f));
             Object.DestroyImmediate(handle); // 這頁的小熊是在台上跳舞的，被拖走音符就不在牠旁邊了
             var mascotButton = mascot.gameObject.AddComponent<Button>();
             mascotButton.targetGraphic = mascot.GetComponent<Image>();
@@ -1110,13 +1110,13 @@ namespace BabyApp.EditorTools
                 notes[i] = note;
             }
 
-            // 歌交給 EvenStrip 平均排：寬螢幕拉開間距，窄或矮的螢幕整條等比縮小。
-            // 六首排一排，iPad 上每格約是畫面高的兩成（跟首頁的格子差不多）；再多就要排兩排或做成可以滑的
-            var strip = CreateChild("SongStrip", screen);
-            Anchor(strip, new Vector2(0.025f, 0.04f), new Vector2(0.975f, 0.38f));
-            var even = strip.gameObject.AddComponent<EvenStrip>();
-            even.Configure(isHorizontal: true, min: 24f, max: 120f);
-            EditorUtility.SetDirty(even);
+            // 歌排兩排，每排自己置中（CenteredRows）：九首就是上面五首、下面四首，下面那排往中間靠。
+            // 每格約是畫面高的 22%；兩排最多放十首（一排五首），第十一首一排會變六首、iPad 上格子就縮到 2 成以下了
+            var strip = CreateChild("SongRows", screen);
+            Anchor(strip, new Vector2(0.03f, 0.03f), new Vector2(0.97f, 0.49f));
+            var rows = strip.gameObject.AddComponent<CenteredRows>();
+            rows.Configure(rowCount: 2, gap: 24f, maxGap: 70f, max: 300f);
+            EditorUtility.SetDirty(rows);
 
             int count = SongBook.All.Length;
             var ids = new string[count];
@@ -1173,7 +1173,12 @@ namespace BabyApp.EditorTools
             Anchor(icon.rectTransform, withMin, withMax);
 
             string key = "song_" + song.Id;
-            var (label, labelGroup) = CreateTileLabel(root, Strings.Get(key), 40);
+            // 兩排之後格子真的變小了（長手機上邊長約 180，標籤框高只有 18%＝32），字級上限要跟著小，不然字會撐出框
+            var (label, labelGroup) = CreateTileLabel(root, Strings.Get(key), 30);
+            // 英文歌名是好幾個字（"Wheels on the Bus"）：Best Fit 遇到可以折行的字不會縮，只會折成兩三行撐出框。
+            // 直的方向設成 Truncate，它才會把高度也算進去、縮到一行放得下為止；下限放低，免得縮到底還放不下被切掉
+            label.verticalOverflow = VerticalWrapMode.Truncate;
+            label.resizeTextMinSize = 10;
             Localize(label, key);
             AddLabelToggle(root, labelGroup, icon.rectTransform, withMin, withMax,
                 new Vector2(0.14f, 0.14f), new Vector2(0.86f, 0.86f));

@@ -377,11 +377,12 @@ namespace BabyApp.EditorTools
 
         public static string SongArtPath(string name) => BabyAppPaths.SongArt + "/song_" + name + ".png";
 
-        // 這幾首歌的格子直接借卡片的圖（王老先生的農場 → 牛、划小船 → 船）
+        // 這幾首歌的格子直接借卡片的圖（王老先生的農場 → 牛、划小船 → 船、公車輪子轉呀轉 → 公車）
         private static readonly (string song, string card)[] BorrowedSongArt =
         {
             ("farm", BabyAppPaths.CardArt + "/Animals/animal_cow.png"),
-            ("boat", BabyAppPaths.CardArt + "/Vehicles/vehicle_boat.png")
+            ("boat", BabyAppPaths.CardArt + "/Vehicles/vehicle_boat.png"),
+            ("bus", BabyAppPaths.CardArt + "/Vehicles/vehicle_bus.png")
         };
 
         /// <summary>
@@ -493,6 +494,51 @@ namespace BabyApp.EditorTools
                                          Inside.Polygon(x, y, (74, 94), (104, 94), (89, 118))), roof),
                         (Layer((x, y) => Inside.RoundRect(x, y, 4, 42, 124, 53, 3)), deck),
                         (Layer((x, y) => Inside.RoundRect(x, y, 35, 62, 43, 78, 4) || Inside.RoundRect(x, y, 85, 62, 93, 78, 4)), light));
+                }
+
+                case "spider":
+                {
+                    // 一隻吊在絲上的小蜘蛛：圓身體、八隻彎彎的腳、兩顆大眼睛、一點腮紅
+                    Color32 body = Hex(0x4A4A6A), white = Hex(0xFFFBF0), blush = Hex(0xFF9EC4);
+                    // 左邊四隻腳：身體 → 膝蓋 → 腳尖；右邊是鏡射
+                    var legs = new (float ax, float ay, float kx, float ky, float fx, float fy)[]
+                    {
+                        (50, 66, 28, 86, 14, 72), (46, 58, 22, 66, 8, 50), (46, 50, 22, 42, 10, 24), (52, 42, 34, 26, 26, 8)
+                    };
+                    Func<float, float, bool> leg = (x, y) =>
+                    {
+                        foreach (var l in legs)
+                        {
+                            if (Inside.RoutedLine(x, y, l.ax, l.ay, l.kx, l.ky, 3.4f) || Inside.RoutedLine(x, y, l.kx, l.ky, l.fx, l.fy, 3.4f) ||
+                                Inside.RoutedLine(x, y, 128 - l.ax, l.ay, 128 - l.kx, l.ky, 3.4f) ||
+                                Inside.RoutedLine(x, y, 128 - l.kx, l.ky, 128 - l.fx, l.fy, 3.4f)) return true;
+                        }
+                        return false;
+                    };
+                    return Canvas.ComposeMany(
+                        (Layer((x, y) => Inside.Rect(x, y, 62.4f, 76, 65.6f, 128)), white),
+                        (Layer((x, y) => leg(x, y) || Inside.Circle(x, y, 64, 54, 27)), body),
+                        (Layer((x, y) => Inside.Circle(x, y, 53, 60, 9) || Inside.Circle(x, y, 75, 60, 9) ||
+                                         (Inside.Circle(x, y, 64, 46, 8) && !Inside.Circle(x, y, 64, 50, 8.5f))), white),
+                        (Layer((x, y) => Inside.Circle(x, y, 55, 58, 4.2f) || Inside.Circle(x, y, 77, 58, 4.2f)), body),
+                        (Layer((x, y) => Inside.Circle(x, y, 44, 46, 4.5f) || Inside.Circle(x, y, 84, 46, 4.5f)), blush));
+                }
+
+                case "birthday":
+                {
+                    // 盤子上的一個蛋糕：兩層蛋糕夾一條草莓醬、粉紅奶油往下滴、三根蠟燭
+                    Color32 plate = Hex(0xFFFBF0), sponge = Hex(0xF6C177), jam = Hex(0xE2574C), cream = Hex(0xFF8FB4);
+                    Color32 flame = Hex(0xFFD45C), blue = Hex(0x5AA9E6), green = Hex(0x6CC788);
+                    return Canvas.ComposeMany(
+                        (Layer((x, y) => Inside.RoundRect(x, y, 6, 8, 122, 20, 6)), plate),
+                        (Layer((x, y) => Inside.RoundRect(x, y, 20, 16, 108, 70, 8)), sponge),
+                        (Layer((x, y) => Inside.Rect(x, y, 20, 36, 108, 43)), jam),
+                        (Layer((x, y) => Inside.RoundRect(x, y, 16, 58, 112, 78, 10) || Inside.Circle(x, y, 32, 58, 8) ||
+                                         Inside.Circle(x, y, 54, 56, 9) || Inside.Circle(x, y, 78, 58, 8) || Inside.Circle(x, y, 98, 56, 8)), cream),
+                        (Layer((x, y) => Inside.RoundRect(x, y, 36, 76, 45, 100, 3) || Inside.RoundRect(x, y, 83, 76, 92, 100, 3)), blue),
+                        (Layer((x, y) => Inside.RoundRect(x, y, 59.5f, 76, 68.5f, 104, 3)), green),
+                        (Layer((x, y) => Inside.TiltedEllipse(x, y, 40.5f, 109, 5.5f, 8.5f, 0f) || Inside.TiltedEllipse(x, y, 87.5f, 109, 5.5f, 8.5f, 0f) ||
+                                         Inside.TiltedEllipse(x, y, 64, 113, 5.5f, 8.5f, 0f)), flame));
                 }
 
                 default:
