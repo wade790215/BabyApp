@@ -41,6 +41,9 @@ namespace BabyApp.EditorTools
         private static readonly Color Rose = new Color32(0xFF, 0x9E, 0xC4, 0xFF);        // 摸一摸
         private static readonly Color Lime = new Color32(0xB5, 0xE0, 0x6C, 0xFF);        // 餵小熊
         private static readonly Color Aqua = new Color32(0x6F, 0xD8, 0xD2, 0xFF);        // 換裝
+        private static readonly Color Amber = new Color32(0xFF, 0xB3, 0x47, 0xFF);       // 工地（跟工程車主題同色）
+        private static readonly Color Sand = new Color32(0xE3, 0xC0, 0x8D, 0xFF);        // 工地的地面
+        private static readonly Color Steel = new Color32(0x46, 0x52, 0x6B, 0xFF);       // 吊車的繩子（跟車圖的深色零件同色）
         private static readonly Color ShadowColor = new Color(0f, 0f, 0f, 0.16f);
 
         // 白邊寬度，卡片與按鈕共用，整體才像同一套
@@ -86,7 +89,7 @@ namespace BabyApp.EditorTools
 
             _font = BabyAppFontSetup.EnsureFont();
             Icons.Clear();
-            foreach (var name in new[] { "arrow", "house", "mic", "eraser", "picture", "gear", "magnifier", "count", "play", "cards", "paw", "match", "puzzle", "bowl", "hat" })
+            foreach (var name in new[] { "arrow", "house", "mic", "eraser", "picture", "gear", "magnifier", "count", "play", "cards", "paw", "match", "puzzle", "bowl", "hat", "digger" })
             {
                 Icons[name] = BabyAppUiSprites.EnsureIcon(name);
             }
@@ -119,13 +122,14 @@ namespace BabyApp.EditorTools
             var paint = CreatePaintScreen(safeRoot);
             var feed = CreateFeedScreen(safeRoot);
             var dress = CreateDressScreen(safeRoot);
+            var site = CreateSiteScreen(safeRoot);
             var settings = CreateSettingsScreen(safeRoot);
             var familyEdit = CreateFamilyEditScreen(safeRoot);
 
             var deckButton = BuildDeckButtonPrefab();
             Wire(deckPick, ("buttonPrefab", deckButton));
 
-            CreateAppRoot(home, deckPick, deck, touch, find, count, match, puzzle, paint, feed, dress, settings, familyEdit);
+            CreateAppRoot(home, deckPick, deck, touch, find, count, match, puzzle, paint, feed, dress, site, settings, familyEdit);
 
             deckPick.gameObject.SetActive(false);
             deck.gameObject.SetActive(false);
@@ -137,6 +141,7 @@ namespace BabyApp.EditorTools
             paint.gameObject.SetActive(false);
             feed.gameObject.SetActive(false);
             dress.gameObject.SetActive(false);
+            site.gameObject.SetActive(false);
             settings.gameObject.SetActive(false);
             familyEdit.gameObject.SetActive(false);
 
@@ -204,7 +209,7 @@ namespace BabyApp.EditorTools
 
         private static void CreateAppRoot(HomeScreen home, DeckPickScreen deckPick, DeckScreen deck, TouchScreen touch,
             FindScreen find, CountScreen count, MatchScreen match, PuzzleScreen puzzle, PaintScreen paint, FeedScreen feed,
-            DressScreen dress, SettingsScreen settings, FamilyEditScreen familyEdit)
+            DressScreen dress, SiteScreen site, SettingsScreen settings, FamilyEditScreen familyEdit)
         {
             var go = new GameObject("AppRoot");
             var voiceSource = go.AddComponent<AudioSource>();
@@ -271,6 +276,7 @@ namespace BabyApp.EditorTools
                 ("paintScreen", paint),
                 ("feedScreen", feed),
                 ("dressScreen", dress),
+                ("siteScreen", site),
                 ("settingsScreen", settings),
                 ("familyEditScreen", familyEdit));
         }
@@ -296,7 +302,7 @@ namespace BabyApp.EditorTools
             var home = screen.gameObject.AddComponent<HomeScreen>();
 
             // 首頁不放標題：小孩不認字，空間留給格子
-            // 九個大格自動排 4×3（第三排先只有一格）：卡片、摸一摸、找一找、數數、配對、拼圖、畫畫、餵小熊、換裝。主題選擇在「卡片」裡面
+            // 十個大格自動排 4×3（第三排先只有兩格）：卡片、摸一摸、找一找、數數、配對、拼圖、畫畫、餵小熊、換裝、工地。主題選擇在「卡片」裡面
             // 新玩法一律接在最後面：小孩已經記住前面幾格的位置，不要打亂
             var grid = CreateChild("TileGrid", screen);
             Anchor(grid, new Vector2(0.06f, 0.05f), new Vector2(0.94f, 0.9f));
@@ -312,6 +318,7 @@ namespace BabyApp.EditorTools
             var paintButton = CreatePaintButton(grid);
             var feedButton = CreateFeatureTile("FeedButton", grid, "bowl", "feed", Lime);
             var dressButton = CreateFeatureTile("DressButton", grid, "hat", "dress", Aqua);
+            var siteButton = CreateFeatureTile("SiteButton", grid, "digger", "site", Amber);
 
             var (settingsButton, _) = CreateHoldButton("SettingsButton", screen, "gear", Mint,
                 new Vector2(1f, 1f), new Vector2(-90f, -90f), 130f);
@@ -329,6 +336,7 @@ namespace BabyApp.EditorTools
                 ("paintButton", paintButton),
                 ("feedButton", feedButton),
                 ("dressButton", dressButton),
+                ("siteButton", siteButton),
                 ("settingsButton", settingsButton),
                 ("mascot", mascot));
             return home;
@@ -916,6 +924,141 @@ namespace BabyApp.EditorTools
                 ("foodTemplate", foodItem));
             WireArray(feed, "slots", slots);
             return feed;
+        }
+
+        // ---------- 工地 ----------
+
+        /// <summary>
+        /// 工地：上排吊車（左）＋挖土機（右），下排土山＋推土機。每台車一條「區域」，整條都吃點擊，
+        /// 區域裡的東西全部不吃點擊。建立順序就是疊放順序。
+        /// 區域裡每樣東西的位置與大小都由 SiteScreen 在執行時照區域的高（S）去擺，這裡只先擺個大概。
+        /// </summary>
+        private static SiteScreen CreateSiteScreen(Transform parent)
+        {
+            var screen = CreateScreen("SiteScreen", parent);
+            var site = screen.gameObject.AddComponent<SiteScreen>();
+
+            // 一整片沙地，從畫面底鋪到比上排輪子再高一點：車子是站在地上，不是站在地平線上
+            var ground = CreateSolid("Ground", screen, Sand);
+            ground.raycastTarget = false;
+            Anchor(ground.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 0.565f));
+
+            var pileSprite = BabyAppUiSprites.EnsureSiteArt("pile");
+            var clumpSprite = BabyAppUiSprites.EnsureSiteArt("clump");
+            var boxSprite = BabyAppUiSprites.EnsureSiteArt("box");
+            var hookSprite = BabyAppUiSprites.EnsureSiteArt("hook");
+            const float s = 378f; // 參考解析度下區域的高（0.42 × 900），只是讓還沒進 Play 的場景看起來不要全擠在角落
+
+            // 吊車：車身 → 繩 → 箱子 → 鉤（鉤蓋在箱子的吊環上）
+            var (craneLaneRt, craneLane) = CreateSiteLane("CraneLane", screen, new Vector2(0.02f, 0.48f), new Vector2(0.56f, 0.90f));
+            var craneBody = CreateSiteVehicle("CraneBody", craneLaneRt, "construction_crane", out _);
+            var rope = CreateSolid("Rope", craneLaneRt, Steel);
+            rope.raycastTarget = false;
+            SitePart(rope.rectTransform, new Vector2(0.5f, 1f), new Vector2(4f, 4f), Vector2.zero);
+            rope.gameObject.SetActive(false);
+            var box = CreateSitePart("Box", craneLaneRt, boxSprite, new Vector2(0.5f, 0f), new Vector2(0.15f, 0.15f) * s, new Vector2(0.91f, 0.15f) * s);
+            var hook = CreateSitePart("Hook", craneLaneRt, hookSprite, new Vector2(0.5f, 1f), new Vector2(0.08f, 0.08f) * s, Vector2.zero);
+            hook.gameObject.SetActive(false);
+
+            // 挖土機：旁邊的土堆 → 車身（圖以履帶後端為軸點頭）→ 鏟斗裡的土（跟著圖轉）→ 鏟斗前面那一小堆土（蓋在車前面）
+            var (diggerLaneRt, diggerLane) = CreateSiteLane("DiggerLane", screen, new Vector2(0.56f, 0.48f), new Vector2(0.98f, 0.90f));
+            var heap = CreateSitePart("Heap", diggerLaneRt, pileSprite, new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f) * s, new Vector2(1.23f, 0.15f) * s);
+            var diggerBody = CreateSiteVehicle("DiggerBody", diggerLaneRt, "construction_excavator", out var diggerArt);
+            diggerArt.pivot = new Vector2(0.40f, 0.155f);
+            var bucketDirt = CreateImage("BucketDirt", diggerArt, pileSprite, Color.white);
+            bucketDirt.raycastTarget = false;
+            bucketDirt.rectTransform.anchorMin = bucketDirt.rectTransform.anchorMax = new Vector2(0.84f, 0.40f);
+            bucketDirt.rectTransform.pivot = new Vector2(0.5f, 0f);
+            bucketDirt.rectTransform.anchoredPosition = Vector2.zero;
+            bucketDirt.rectTransform.sizeDelta = new Vector2(0.13f, 0.13f) * s;
+            bucketDirt.rectTransform.localScale = Vector3.zero;
+            var mound = CreateSitePart("Mound", diggerLaneRt, pileSprite, new Vector2(0.5f, 0f), new Vector2(0.28f, 0.36f) * s, new Vector2(0.79f, 0.15f) * s);
+
+            // 推土機：土山 → 鏟刀前面的土 → 車身（鏟刀蓋住土的右緣，看起來像頂著）
+            var (dozerLaneRt, dozerLane) = CreateSiteLane("DozerLane", screen, new Vector2(0.02f, 0.03f), new Vector2(0.80f, 0.45f));
+            var hill = CreateSitePart("Hill", dozerLaneRt, pileSprite, new Vector2(0f, 0f), new Vector2(0.70f, 0.70f) * s, new Vector2(0f, 0.15f) * s);
+            var pile = CreateSitePart("Pile", dozerLaneRt, pileSprite, new Vector2(1f, 0f), new Vector2(0.40f, 0.40f) * s, new Vector2(2.96f, 0.15f) * s);
+            var dozerBody = CreateSiteVehicle("DozerBody", dozerLaneRt, "construction_bulldozer", out _);
+            dozerBody.anchoredPosition = new Vector2(2.88f * s, 0f);
+
+            // 小熊站在右下角看，不能拖（拖到車子的區域上會擋住點擊），點牠會開心跳一下
+            var (mascot, handle) = CreateMascot(screen, new Vector2(0.5f, 0.5f), Vector2.zero, 190f);
+            Anchor((RectTransform)mascot.transform, new Vector2(0.84f, 0.05f), new Vector2(0.98f, 0.30f));
+            Object.DestroyImmediate(handle);
+            var mascotButton = mascot.gameObject.AddComponent<Button>();
+            mascotButton.targetGraphic = mascot.GetComponent<Image>();
+            mascotButton.transition = Selectable.Transition.None;
+
+            var (home, _) = CreateHomeButton(screen);
+
+            Wire(site,
+                ("mascot", mascot),
+                ("mascotButton", mascotButton),
+                ("homeButton", home),
+                ("clumpSprite", clumpSprite),
+                ("craneLane", craneLane),
+                ("craneBody", craneBody),
+                ("rope", rope.rectTransform),
+                ("hook", hook),
+                ("box", box),
+                ("diggerLane", diggerLane),
+                ("diggerBody", diggerBody),
+                ("diggerArt", diggerArt),
+                ("bucketDirt", bucketDirt.rectTransform),
+                ("mound", mound),
+                ("heap", heap),
+                ("dozerLane", dozerLane),
+                ("dozerBody", dozerBody),
+                ("pile", pile),
+                ("hill", hill));
+            return site;
+        }
+
+        /// <summary>一台車的整條區域：一張透明的圖吃點擊，加上 SiteLane 把「按下去」傳給 SiteScreen。</summary>
+        private static (RectTransform, SiteLane) CreateSiteLane(string name, Transform parent, Vector2 anchorMin, Vector2 anchorMax)
+        {
+            var rt = CreateChild(name, parent);
+            Anchor(rt, anchorMin, anchorMax);
+            rt.pivot = Vector2.zero; // 區域裡的座標都從左下角算
+            var hit = rt.gameObject.AddComponent<Image>();
+            hit.color = new Color(0f, 0f, 0f, 0f);
+            hit.raycastTarget = true;
+            return (rt, rt.gameObject.AddComponent<SiteLane>());
+        }
+
+        /// <summary>區域裡的一樣東西：錨在區域左下角、不吃點擊。</summary>
+        private static RectTransform CreateSitePart(string name, Transform lane, Sprite sprite, Vector2 pivot, Vector2 size, Vector2 position)
+        {
+            var image = CreateImage(name, lane, sprite, Color.white);
+            image.raycastTarget = false;
+            SitePart(image.rectTransform, pivot, size, position);
+            return image.rectTransform;
+        }
+
+        private static void SitePart(RectTransform rt, Vector2 pivot, Vector2 size, Vector2 position)
+        {
+            rt.anchorMin = rt.anchorMax = Vector2.zero;
+            rt.pivot = pivot;
+            rt.sizeDelta = size;
+            rt.anchoredPosition = position;
+        }
+
+        /// <summary>工程車：一個正方形的車身，裡面貼滿那張卡片圖（圖另外一層，挖土機才能只轉圖不動車身的位置）。</summary>
+        private static RectTransform CreateSiteVehicle(string name, Transform lane, string cardId, out RectTransform art)
+        {
+            var body = CreateChild(name, lane);
+            SitePart(body, Vector2.zero, new Vector2(378f, 378f), Vector2.zero);
+
+            string path = BabyAppPaths.CardArt + "/Construction/" + cardId + ".png";
+            var sprite = AssetDatabase.LoadAssetAtPath<Sprite>(path);
+            if (sprite == null) Debug.LogWarning("[BabyApp] 工地找不到車子的圖 " + path + "，那台車會是空的。");
+
+            var image = CreateImage("Art", body, sprite, Color.white);
+            image.preserveAspect = true;
+            image.raycastTarget = false;
+            Stretch(image.rectTransform);
+            art = image.rectTransform;
+            return body;
         }
 
         // ---------- 換裝 ----------

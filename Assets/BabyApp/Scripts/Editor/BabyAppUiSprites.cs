@@ -291,6 +291,88 @@ namespace BabyApp.EditorTools
             if (any) AssetDatabase.Refresh();
         }
 
+        // ---------- 工地的土、箱子、吊鉤 ----------
+
+        public static string SitePath(string name) => BabyAppPaths.SiteArt + "/site_" + name + ".png";
+
+        /// <summary>
+        /// 工地用的小東西（pile 土堆、clump 土塊、box 木箱、hook 吊鉤），存到 Art/Site/site_{name}.png。
+        /// 一樣是平塗色塊、沒有框線；檔案在就不重畫，想改樣子就刪掉 PNG（留著 .meta）再重建場景。
+        /// </summary>
+        public static Sprite EnsureSiteArt(string name)
+        {
+            string path = SitePath(name);
+            var existing = AssetDatabase.LoadAssetAtPath<Sprite>(path);
+            if (existing != null) return existing;
+
+            var png = DrawSite(name);
+            if (png == null)
+            {
+                Debug.LogWarning("[BabyApp] 工地的 " + name + " 沒有畫法（BabyAppUiSprites.DrawSite）。");
+                return null;
+            }
+            Directory.CreateDirectory(BabyAppPaths.SiteArt);
+            File.WriteAllBytes(path, png);
+            // 第一次連資料夾都是新的，要整個重新整理 Unity 才認得
+            AssetDatabase.Refresh();
+            return AssetDatabase.LoadAssetAtPath<Sprite>(path);
+        }
+
+        // 座標 0～128、y 往上，跟圖示同一套
+        private static byte[] DrawSite(string name)
+        {
+            Color32 soil = Hex(0xB5814F), soilDark = Hex(0x9C6A3D);
+            Color32 wood = Hex(0xE8A65A), woodDark = Hex(0xC98642), steel = Hex(0x46526B);
+
+            switch (name)
+            {
+                case "pile":
+                {
+                    // 土堆：貼著畫布底邊的半個橢圓，只佔下面 0.47；上面幾顆深一階的土塊
+                    Func<float, float, bool> dome = (x, y) =>
+                    {
+                        float dx = (x - 64f) / 63f, dy = y / 60f;
+                        return dx * dx + dy * dy <= 1f;
+                    };
+                    return Canvas.ComposeMany(
+                        (Layer(dome), soil),
+                        (Layer((x, y) => dome(x, y) && (Inside.Circle(x, y, 38, 20, 9) || Inside.Circle(x, y, 76, 34, 11) ||
+                                                        Inside.Circle(x, y, 100, 12, 8) || Inside.Circle(x, y, 58, 5, 8))), soilDark));
+                }
+
+                case "clump":
+                    // 一塊飛出去的土：三個疊在一起的圓
+                    return Canvas.ComposeMany(
+                        (Layer((x, y) => Inside.Circle(x, y, 50, 62, 36) || Inside.Circle(x, y, 84, 72, 30) ||
+                                         Inside.Circle(x, y, 72, 42, 30)), soilDark),
+                        (Layer((x, y) => Inside.Circle(x, y, 54, 72, 11)), soil));
+
+                case "box":
+                {
+                    // 木箱：兩條直木條、一條橫帶，頂上一個吊環（環的中心在畫布高 0.86）
+                    Func<float, float, bool> body = (x, y) => Inside.RoundRect(x, y, 6, 0, 122, 92, 10);
+                    return Canvas.ComposeMany(
+                        (Layer((x, y) => (Inside.Circle(x, y, 64, 110, 14) && !Inside.Circle(x, y, 64, 110, 7)) ||
+                                         Inside.Rect(x, y, 59, 88, 69, 98)), steel),
+                        (Layer(body), wood),
+                        (Layer((x, y) => body(x, y) && (Inside.Rect(x, y, 30, 0, 42, 92) || Inside.Rect(x, y, 86, 0, 98, 92) ||
+                                                        Inside.Rect(x, y, 6, 40, 122, 52))), woodDark));
+                }
+
+                case "hook":
+                    // 小吊鉤：上面一個接繩子的圓眼、一段直柄、下面往左彎上來的 J 形（勾點大約在從上往下 0.75）
+                    return Canvas.ComposeMany(
+                        (Layer((x, y) =>
+                            (Inside.Circle(x, y, 64, 110, 12) && !Inside.Circle(x, y, 64, 110, 5)) ||
+                            Inside.Rect(x, y, 58.5f, 46, 69.5f, 100) ||
+                            (Inside.Circle(x, y, 48.5f, 46, 21) && !Inside.Circle(x, y, 48.5f, 46, 10) &&
+                             (y <= 46f || (x < 40f && y < 58f)))), steel));
+
+                default:
+                    return null;
+            }
+        }
+
         // ---------- 紙娃娃的配件 ----------
 
         private static Color32 Hex(uint rgb)
@@ -533,6 +615,18 @@ namespace BabyApp.EditorTools
                     c.Fill((x, y) => y >= 48f && Inside.Circle(x, y, 64, 48, 42));
                     c.Cut((x, y) => Inside.Rect(x, y, 0, 56, 128, 63));
                     c.Fill((x, y) => Inside.RoundRect(x, y, 6, 34, 122, 51, 8));
+                    break;
+
+                case "digger":
+                    // 挖土機剪影：履帶、車身、駕駛室、彎起來的手臂、鏟斗（工地）
+                    c.Fill((x, y) => Inside.RoundRect(x, y, 10, 14, 82, 36, 11));
+                    c.Cut((x, y) => Inside.Circle(x, y, 26, 25, 5) || Inside.Circle(x, y, 46, 25, 5) || Inside.Circle(x, y, 66, 25, 5));
+                    c.Fill((x, y) => Inside.RoundRect(x, y, 14, 38, 74, 60, 6));
+                    c.Fill((x, y) => Inside.RoundRect(x, y, 16, 56, 46, 88, 6));
+                    c.Cut((x, y) => Inside.Rect(x, y, 24, 66, 40, 80));
+                    c.Fill((x, y) => Inside.RoutedLine(x, y, 60, 56, 88, 100, 7));
+                    c.Fill((x, y) => Inside.RoutedLine(x, y, 88, 100, 108, 64, 6));
+                    c.Fill((x, y) => Inside.Polygon(x, y, (96, 66), (124, 66), (118, 40), (100, 46)));
                     break;
 
                 default:

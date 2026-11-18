@@ -15,6 +15,7 @@ namespace BabyApp.Core
                 ["paint"] = ("畫畫", "Paint"),
                 ["feed"] = ("餵小熊", "Feed Bear"),
                 ["dress"] = ("換裝", "Dress Up"),
+                ["site"] = ("工地", "Diggers"),
                 // 配件名稱：key 是 outfit_{Outfit.Item.Id}
                 ["outfit_hat"] = ("帽子", "Hat"),
                 ["outfit_crown"] = ("皇冠", "Crown"),

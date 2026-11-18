@@ -6,7 +6,7 @@ using UnityEngine.UI;
 namespace BabyApp.UI
 {
     /// <summary>
-    /// 首頁：九個大格——卡片、摸一摸、找一找、數數、配對、拼圖、畫畫、餵小熊、換裝，自動排 4×3（第三排先只有一格）。
+    /// 首頁：十個大格——卡片、摸一摸、找一找、數數、配對、拼圖、畫畫、餵小熊、換裝、工地，自動排 4×3（第三排先只有兩格）。
     /// 主題（動物／水果…）不在這裡選，按「卡片」進去再選，首頁才不會塞滿格子讓 2 歲半選擇困難。
     /// 角落一顆要長按的「設」給家長進設定，小熊在旁邊陪著。
     /// </summary>
@@ -21,6 +21,7 @@ namespace BabyApp.UI
         [SerializeField] private Button paintButton;
         [SerializeField] private Button feedButton;
         [SerializeField] private Button dressButton;
+        [SerializeField] private Button siteButton;
         [SerializeField] private HoldButton settingsButton;
         [SerializeField] private Mascot mascot;
 
@@ -33,6 +34,7 @@ namespace BabyApp.UI
         public event Action PaintChosen;
         public event Action FeedChosen;
         public event Action DressChosen;
+        public event Action SiteChosen;
         public event Action SettingsChosen;
 
         private void Awake()
@@ -46,6 +48,7 @@ namespace BabyApp.UI
             Hook(paintButton, () => PaintChosen?.Invoke());
             Hook(feedButton, () => FeedChosen?.Invoke());
             Hook(dressButton, () => DressChosen?.Invoke());
+            Hook(siteButton, () => SiteChosen?.Invoke());
             if (settingsButton != null) settingsButton.Triggered += () => SettingsChosen?.Invoke();
         }
 
