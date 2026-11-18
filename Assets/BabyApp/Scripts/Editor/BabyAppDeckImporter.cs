@@ -17,7 +17,8 @@ namespace BabyApp.EditorTools
     /// </summary>
     public static class BabyAppDeckImporter
     {
-        private class Row
+        // internal：素材檢查（BabyAppAssetCheck）要用同一套讀法，才不會兩邊對清單的理解不一樣
+        internal class Row
         {
             public string DeckId;
             public string DeckName;
@@ -45,6 +46,11 @@ namespace BabyApp.EditorTools
             }
 
             Directory.CreateDirectory(BabyAppPaths.DeckAssets);
+
+            // 先讓 Unity 看到資料夾現在的樣子。Unity 視窗不在最前面時（或剛用檔案總管、腳本搬完檔案）
+            // 它還不知道有檔案進來或被刪掉：新檔接不上，被刪掉的檔反而還查得到、接上去之後變成斷掉的參照。
+            // 2026-11-18 素材檢查抓到的就是後者（剛刪掉的 .ogg 被接到貓咪的叫聲上）。
+            AssetDatabase.Refresh();
 
             // 先把素材整個掃一次做成查表，比每張卡都去 FindAssets 快很多
             var sprites = BuildAssetLookup<Sprite>(BabyAppPaths.Root + "/Art");
@@ -119,7 +125,7 @@ namespace BabyApp.EditorTools
                     : string.Empty));
         }
 
-        private static List<Row> ReadManifest(string path)
+        internal static List<Row> ReadManifest(string path)
         {
             var rows = new List<Row>();
             var lines = File.ReadAllLines(path, Encoding.UTF8);
@@ -183,20 +189,6 @@ namespace BabyApp.EditorTools
                 lookup[key] = asset;
             }
             return lookup;
-        }
-
-        /// <summary>給文件用：列出清單裡還缺圖的卡片代號。</summary>
-        public static List<string> MissingImageIds()
-        {
-            var missing = new List<string>();
-            if (!File.Exists(BabyAppPaths.Manifest)) return missing;
-
-            var sprites = BuildAssetLookup<Sprite>(BabyAppPaths.Root + "/Art");
-            foreach (var row in ReadManifest(BabyAppPaths.Manifest))
-            {
-                if (!sprites.ContainsKey(row.CardId)) missing.Add(row.CardId);
-            }
-            return missing;
         }
     }
 }

@@ -1,6 +1,4 @@
-using System.Text;
 using UnityEditor;
-using UnityEngine;
 
 namespace BabyApp.EditorTools
 {
@@ -14,13 +12,22 @@ namespace BabyApp.EditorTools
         public static void InitialiseEverything()
         {
             BabyAppFontSetup.EnsureFont();
-            ImportCards();
+            ImportCardsOnly();
             BabyAppPlayerSetup.Apply();
             BabyAppSceneBuilder.BuildScene();
+            BabyAppAssetCheck.Run();
         }
 
         [MenuItem("BabyApp/2. 匯入卡片素材", priority = 20)]
         public static void ImportCards()
+        {
+            ImportCardsOnly();
+            // 匯入「沒報錯」不等於東西都接上了（檔名打錯、Unity 解不出來的 .ogg 都不會報錯），
+            // 所以匯完直接檢查一次，有問題當場就是紅字
+            BabyAppAssetCheck.Run();
+        }
+
+        private static void ImportCardsOnly()
         {
             // 顏色與形狀兩組卡片的圖是程式畫的，先確定它們在，匯入才接得上
             BabyAppUiSprites.EnsureColorCards();
@@ -50,23 +57,8 @@ namespace BabyApp.EditorTools
         [MenuItem("BabyApp/自動檢查：每個畫面點一輪", priority = 101)]
         public static void SmokeTest() => BabyAppSmokeTest.Run();
 
+        // 抓「不會報錯但其實沒接上」的素材問題；選單 2 匯完也會自動跑。報告在 Temp/BabyAppAssets/report.txt
         [MenuItem("BabyApp/檢查還缺哪些素材", priority = 100)]
-        public static void ReportMissingAssets()
-        {
-            var missing = BabyAppDeckImporter.MissingImageIds();
-
-            if (missing.Count == 0)
-            {
-                Debug.Log("[BabyApp] 清單上每張卡都有圖了。");
-                return;
-            }
-
-            var builder = new StringBuilder();
-            builder.AppendLine("[BabyApp] 還缺 " + missing.Count + " 張圖，檔名要跟下面的代號一樣（.png）：");
-            foreach (var id in missing) builder.AppendLine("  " + id);
-            builder.AppendLine("生圖的提示詞在 docs/AI圖片生成指南.md。");
-
-            Debug.Log(builder.ToString());
-        }
+        public static void ReportMissingAssets() => BabyAppAssetCheck.Run();
     }
 }
