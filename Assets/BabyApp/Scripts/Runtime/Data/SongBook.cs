@@ -10,11 +10,11 @@ namespace BabyApp.Data
     /// Editor 照它合成旋律檔（BabyAppSongSynth）、兒歌頁照它讓小熊跟拍子跳與冒音符（SongScreen）、
     /// 素材檢查照它確認旋律檔沒有過期。所以改了音符一定要重建場景，旋律檔才會跟著重做。
     ///
-    /// 只有旋律，沒有歌詞：三首的旋律都是公有領域的老歌，中文詞的版權查不到（docs/research/2026-11-18-兒歌.md）。
+    /// 只有旋律，沒有歌詞：每首的旋律都是公有領域的老歌（出處在 docs/素材授權.md），中文詞的版權查不到（docs/research/2026-11-18-兒歌.md）。
     ///
     /// 音符的寫法：用空白分開；「|」是小節線，只拿來驗拍數。
     /// 音名＋八度（C4 是中央 C），可以加 # 或 b；「/」後面是拍數，沒寫就是 1 拍：
-    /// D4 一拍、A4/2 兩拍、G4/3 三拍、C5/.5 半拍。R 是休止符。
+    /// D4 一拍、A4/2 兩拍、G4/3 三拍、C5/.5 半拍、C5/1:3 三分之一拍（6/8 拍的歌用）。R 是休止符。
     ///
     /// 加一首歌：在 All 加一行，再補 Strings 的 song_{id}、tools/prompts.csv 的歌名語音、Art/Songs/song_{id}.png，
     /// 然後重建場景。程式不用改。
@@ -169,7 +169,27 @@ namespace BabyApp.Data
             new Song("tigers", 112f, 4, 2,
                 "F4 G4 A4 F4 | F4 G4 A4 F4 | A4 Bb4 C5/2 | A4 Bb4 C5/2 | " +
                 "C5/.5 D5/.5 C5/.5 Bb4/.5 A4 F4 | C5/.5 D5/.5 C5/.5 Bb4/.5 A4 F4 | F4 C4 F4/2 | F4 C4 F4/2",
-                new Color32(0x6F, 0xCB, 0xFF, 0xFF))
+                new Color32(0x6F, 0xCB, 0xFF, 0xFF)),
+
+            // 划小船／Row, Row, Row Your Boat：C 大調，6/8 拍——這裡的一拍是三個八分音符，所以有 2:3、1:3 拍的音。
+            // 一遍只有 11 秒，唱三遍
+            new Song("boat", 84f, 2, 3,
+                "C4 C4 | C4/2:3 D4/1:3 E4 | E4/2:3 D4/1:3 E4/2:3 F4/1:3 | G4/2 | " +
+                "C5/1:3 C5/1:3 C5/1:3 G4/1:3 G4/1:3 G4/1:3 | E4/1:3 E4/1:3 E4/1:3 C4/1:3 C4/1:3 C4/1:3 | " +
+                "G4/2:3 F4/1:3 E4/2:3 D4/1:3 | C4/2",
+                new Color32(0x62, 0xD2, 0xC3, 0xFF)),
+
+            // 瑪莉有隻小綿羊／Mary Had a Little Lamb：F 大調，唱兩遍
+            new Song("lamb", 108f, 4, 2,
+                "A4/1.5 G4/.5 F4 G4 | A4 A4 A4/2 | G4 G4 G4/2 | A4 C5 C5/2 | " +
+                "A4/1.5 G4/.5 F4 G4 | A4 A4 A4 A4 | G4 G4 A4 G4 | F4/4",
+                new Color32(0xFF, 0xA9, 0xC4, 0xFF)),
+
+            // 倫敦鐵橋垮下來／London Bridge Is Falling Down：D 大調，唱兩遍
+            new Song("bridge", 112f, 4, 2,
+                "A4/1.5 B4/.5 A4 G4 | F#4 G4 A4/2 | E4 F#4 G4/2 | F#4 G4 A4/2 | " +
+                "A4/1.5 B4/.5 A4 G4 | F#4 G4 A4/2 | E4/2 A4/2 | F#4 D4/3",
+                new Color32(0xFF, 0xD3, 0x6B, 0xFF))
         };
 
         public static int IndexOf(string id)
@@ -208,8 +228,19 @@ namespace BabyApp.Data
             if (slash >= 0)
             {
                 pitch = token.Substring(0, slash);
-                if (!float.TryParse(token.Substring(slash + 1), NumberStyles.Float, CultureInfo.InvariantCulture, out beats) || beats <= 0f)
-                    return false;
+                string length = token.Substring(slash + 1);
+                int colon = length.IndexOf(':');
+                if (colon >= 0)
+                {
+                    // 分數：1:3 是三分之一拍。寫成小數 .333 的話六個加起來不是整數，小節會驗不過
+                    if (!float.TryParse(length.Substring(0, colon), NumberStyles.Float, CultureInfo.InvariantCulture, out float top) ||
+                        !float.TryParse(length.Substring(colon + 1), NumberStyles.Float, CultureInfo.InvariantCulture, out float bottom) ||
+                        bottom <= 0f)
+                        return false;
+                    beats = top / bottom;
+                }
+                else if (!float.TryParse(length, NumberStyles.Float, CultureInfo.InvariantCulture, out beats)) return false;
+                if (beats <= 0f) return false;
             }
 
             if (pitch == "R") return true;

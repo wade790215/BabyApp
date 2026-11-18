@@ -377,10 +377,11 @@ namespace BabyApp.EditorTools
 
         public static string SongArtPath(string name) => BabyAppPaths.SongArt + "/song_" + name + ".png";
 
-        // 這幾首歌的格子直接借卡片的圖（王老先生的農場 → 牛）
+        // 這幾首歌的格子直接借卡片的圖（王老先生的農場 → 牛、划小船 → 船）
         private static readonly (string song, string card)[] BorrowedSongArt =
         {
-            ("farm", BabyAppPaths.CardArt + "/Animals/animal_cow.png")
+            ("farm", BabyAppPaths.CardArt + "/Animals/animal_cow.png"),
+            ("boat", BabyAppPaths.CardArt + "/Vehicles/vehicle_boat.png")
         };
 
         /// <summary>
@@ -459,6 +460,39 @@ namespace BabyApp.EditorTools
                     AddTigerHead(layers, 44f, 60f, 28f);
                     AddTigerHead(layers, 86f, 52f, 32f);
                     return Canvas.ComposeMany(layers.ToArray());
+                }
+
+                case "lamb":
+                {
+                    // 一隻側面的小綿羊：一團白毛、深色的臉與四條腿，頭頂再一小撮毛
+                    Color32 wool = Hex(0xFFFBF0), dark = Hex(0x4A4A6A);
+                    return Canvas.ComposeMany(
+                        (Layer((x, y) => Inside.RoundRect(x, y, 48, 14, 57, 46, 4) || Inside.RoundRect(x, y, 62, 14, 71, 46, 4) ||
+                                         Inside.RoundRect(x, y, 82, 14, 91, 46, 4) || Inside.RoundRect(x, y, 96, 14, 105, 46, 4)), dark),
+                        (Layer((x, y) => Inside.Circle(x, y, 54, 54, 20) || Inside.Circle(x, y, 78, 50, 22) ||
+                                         Inside.Circle(x, y, 98, 58, 18) || Inside.Circle(x, y, 64, 74, 20) ||
+                                         Inside.Circle(x, y, 88, 76, 19) || Inside.Circle(x, y, 46, 70, 14) ||
+                                         Inside.Circle(x, y, 114, 64, 8)), wool),
+                        (Layer((x, y) => Inside.TiltedEllipse(x, y, 30, 64, 14, 17, 8f) ||
+                                         Inside.TiltedEllipse(x, y, 14, 72, 9, 5, -25f) ||
+                                         Inside.TiltedEllipse(x, y, 45, 77, 9, 5, 25f)), dark),
+                        (Layer((x, y) => Inside.Circle(x, y, 30, 83, 10) || Inside.Circle(x, y, 24, 65, 2.6f) ||
+                                         Inside.Circle(x, y, 35, 65, 2.6f)), wool));
+                }
+
+                case "bridge":
+                {
+                    // 兩座塔、一條橋面、兩條斜的吊索，底下一條河
+                    Color32 stone = Hex(0x7A86B8), roof = Hex(0x4F5A8C), deck = Hex(0xE2574C), water = Hex(0x6FCBFF), light = Hex(0xFFF3D6);
+                    return Canvas.ComposeMany(
+                        (Layer((x, y) => Inside.RoundRect(x, y, 6, 8, 122, 28, 10)), water),
+                        (Layer((x, y) => Inside.RoutedLine(x, y, 32, 88, 6, 52, 2.2f) || Inside.RoutedLine(x, y, 96, 88, 122, 52, 2.2f) ||
+                                         Inside.Rect(x, y, 48, 80, 80, 86)), roof),
+                        (Layer((x, y) => Inside.Rect(x, y, 28, 22, 50, 94) || Inside.Rect(x, y, 78, 22, 100, 94)), stone),
+                        (Layer((x, y) => Inside.Polygon(x, y, (24, 94), (54, 94), (39, 118)) ||
+                                         Inside.Polygon(x, y, (74, 94), (104, 94), (89, 118))), roof),
+                        (Layer((x, y) => Inside.RoundRect(x, y, 4, 42, 124, 53, 3)), deck),
+                        (Layer((x, y) => Inside.RoundRect(x, y, 35, 62, 43, 78, 4) || Inside.RoundRect(x, y, 85, 62, 93, 78, 4)), light));
                 }
 
                 default:

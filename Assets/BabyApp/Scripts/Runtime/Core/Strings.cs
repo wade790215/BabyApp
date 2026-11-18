@@ -21,6 +21,9 @@ namespace BabyApp.Core
                 ["song_twinkle"] = ("小星星", "Twinkle Twinkle"),
                 ["song_farm"] = ("王老先生有塊地", "Old MacDonald"),
                 ["song_tigers"] = ("兩隻老虎", "Are You Sleeping"),
+                ["song_boat"] = ("划小船", "Row Your Boat"),
+                ["song_lamb"] = ("瑪莉有隻小綿羊", "Mary's Lamb"),
+                ["song_bridge"] = ("倫敦鐵橋垮下來", "London Bridge"),
                 // 配件名稱：key 是 outfit_{Outfit.Item.Id}
                 ["outfit_hat"] = ("帽子", "Hat"),
                 ["outfit_crown"] = ("皇冠", "Crown"),

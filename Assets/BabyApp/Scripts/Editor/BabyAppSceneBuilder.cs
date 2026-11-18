@@ -1110,9 +1110,10 @@ namespace BabyApp.EditorTools
                 notes[i] = note;
             }
 
-            // 歌交給 EvenStrip 平均排：寬螢幕拉開間距，窄或矮的螢幕整條等比縮小；之後加第四首也會自己排
+            // 歌交給 EvenStrip 平均排：寬螢幕拉開間距，窄或矮的螢幕整條等比縮小。
+            // 六首排一排，iPad 上每格約是畫面高的兩成（跟首頁的格子差不多）；再多就要排兩排或做成可以滑的
             var strip = CreateChild("SongStrip", screen);
-            Anchor(strip, new Vector2(0.04f, 0.04f), new Vector2(0.96f, 0.38f));
+            Anchor(strip, new Vector2(0.025f, 0.04f), new Vector2(0.975f, 0.38f));
             var even = strip.gameObject.AddComponent<EvenStrip>();
             even.Configure(isHorizontal: true, min: 24f, max: 120f);
             EditorUtility.SetDirty(even);
