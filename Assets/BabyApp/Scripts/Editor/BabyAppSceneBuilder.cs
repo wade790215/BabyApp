@@ -59,6 +59,7 @@ namespace BabyApp.EditorTools
         private static AudioClip _doorSfx;
         private static AudioClip _correctSfx;
         private static AudioClip _chewSfx;
+        private static AudioClip _bloopSfx;
         private static AudioClip[] _melodies;
 
         public static void BuildScene() => BuildScene(confirm: true);
@@ -95,7 +96,7 @@ namespace BabyApp.EditorTools
             {
                 Icons[name] = BabyAppUiSprites.EnsureIcon(name);
             }
-            (_tapSfx, _pageSfx, _doorSfx, _correctSfx, _chewSfx) = BabyAppSfxGenerator.EnsureAll();
+            (_tapSfx, _pageSfx, _doorSfx, _correctSfx, _chewSfx, _bloopSfx) = BabyAppSfxGenerator.EnsureAll();
             // 兒歌：音符表有錯先講，再照它合成旋律（表沒變的檔不會重做）
             foreach (var error in SongBook.Validate()) Debug.LogError("[BabyApp] 兒歌音符表：" + error);
             _melodies = BabyAppSongSynth.EnsureAll();
@@ -105,6 +106,7 @@ namespace BabyApp.EditorTools
             BabyAppUiSprites.EnsureMascotPlaceholders();
             BabyAppUiSprites.EnsureOutfitArt();
             BabyAppUiSprites.EnsureSongArt();
+            BabyAppUiSprites.EnsureAmbientArt();
             CheckOutfitBounds();
 
             Directory.CreateDirectory(BabyAppPaths.Scenes);
@@ -116,7 +118,7 @@ namespace BabyApp.EditorTools
             CreateEventSystem();
 
             var canvas = CreateCanvas();
-            var safeRoot = CreateSafeRoot(canvas.transform);
+            var safeRoot = CreateSafeRoot(canvas.transform, out var ambient);
             var home = CreateHomeScreen(safeRoot);
             var deckPick = CreateDeckPickScreen(safeRoot);
             var deck = CreateDeckScreen(safeRoot);
@@ -137,6 +139,7 @@ namespace BabyApp.EditorTools
             Wire(deckPick, ("buttonPrefab", deckButton));
 
             CreateAppRoot(home, deckPick, deck, touch, find, count, match, puzzle, paint, feed, dress, site, songs, settings, familyEdit);
+            CreateAmbientZones(ambient, home, touch, feed, dress, songs);
 
             deckPick.gameObject.SetActive(false);
             deck.gameObject.SetActive(false);
@@ -234,7 +237,8 @@ namespace BabyApp.EditorTools
                 ("pageSfx", _pageSfx),
                 ("doorSfx", _doorSfx),
                 ("correctSfx", _correctSfx),
-                ("chewSfx", _chewSfx));
+                ("chewSfx", _chewSfx),
+                ("bloopSfx", _bloopSfx));
 
             go.AddComponent<VoiceRecorder>();
 
@@ -1661,30 +1665,32 @@ namespace BabyApp.EditorTools
             var (panel, _, _) = CreateTile("Panel", screen, Vector2.zero, Color.white);
             Anchor(panel, new Vector2(0.08f, 0.17f), new Vector2(0.92f, 0.84f));
 
-            // 每一列用面板高度的百分比定位，面板矮一點列就靠近一點，不會疊
-            var sfx = CreateToggleRow(panel, "sfx", 0.88f);
-            var voice = CreateToggleRow(panel, "voice", 0.72f);
-            var labels = CreateToggleRow(panel, "labels", 0.56f);
+            // 每一列用面板高度的百分比定位，面板矮一點列就靠近一點，不會疊。
+            // 四個開關排兩欄兩列：2026-11-23 加了「會動的背景」，一欄排四列在矮螢幕上會疊在一起
+            var sfx = CreateToggleRow(panel, "sfx", 0.86f, 0.155f, 0.38f);
+            var voice = CreateToggleRow(panel, "voice", 0.86f, 0.645f, 0.87f);
+            var labels = CreateToggleRow(panel, "labels", 0.68f, 0.155f, 0.38f);
+            var ambientToggle = CreateToggleRow(panel, "ambient", 0.68f, 0.645f, 0.87f);
 
-            CreateRowLabel(panel, "language", 0.37f);
+            CreateRowLabel(panel, "language", 0.49f);
             var (languageButton, languageName) = CreateTextButton("LanguageButton", panel, "language_name", Mint,
-                new Vector2(0.78f, 0.37f), Vector2.zero, new Vector2(240f, 80f));
+                new Vector2(0.78f, 0.49f), Vector2.zero, new Vector2(240f, 80f));
 
-            CreateRowLabel(panel, "background", 0.21f);
+            CreateRowLabel(panel, "background", 0.29f);
             var options = AppSettings.Backgrounds;
             var swatchButtons = new Button[options.Length];
             var swatchRings = new Image[options.Length];
             for (int i = 0; i < options.Length; i++)
             {
                 var (button, ring) = CreateColorButton("Background" + i, panel, options[i].Color,
-                    new Vector2(0.42f + 0.085f * i, 0.21f), Vector2.zero);
+                    new Vector2(0.42f + 0.085f * i, 0.29f), Vector2.zero);
                 swatchButtons[i] = button;
                 swatchRings[i] = ring;
             }
 
             // 給家長看的一行小統計
             var stats = CreateText("Stats", panel, "", 32, Ink);
-            Anchor(stats.rectTransform, new Vector2(0.04f, 0.02f), new Vector2(0.96f, 0.09f));
+            Anchor(stats.rectTransform, new Vector2(0.04f, 0.02f), new Vector2(0.96f, 0.11f));
             FitText(stats, 18);
 
             var (close, _) = CreateTextButton("CloseButton", screen, "back_home", Mint,
@@ -1701,6 +1707,7 @@ namespace BabyApp.EditorTools
                 ("sfxToggle", sfx),
                 ("voiceToggle", voice),
                 ("labelsToggle", labels),
+                ("ambientToggle", ambientToggle),
                 ("languageButton", languageButton),
                 ("languageLabel", languageName),
                 ("clearRecordingsButton", clearRecordings),
@@ -1802,24 +1809,24 @@ namespace BabyApp.EditorTools
             return view;
         }
 
-        /// <summary>設定頁一列左邊的名稱，y 是面板高度的百分比。</summary>
-        private static Text CreateRowLabel(Transform parent, string key, float y)
+        /// <summary>設定頁一列左邊的名稱，x、y 是面板寬高的百分比。</summary>
+        private static Text CreateRowLabel(Transform parent, string key, float y, float x = 0.22f)
         {
             var label = CreateText(key + "Label", parent, Strings.Get(key), 56, Ink);
-            Place(label.rectTransform, new Vector2(0.22f, y), new Vector2(0.22f, y),
+            Place(label.rectTransform, new Vector2(x, y), new Vector2(x, y),
                 Vector2.zero, new Vector2(320f, 76f));
             FitText(label, 24);
             Localize(label, key);
             return label;
         }
 
-        /// <summary>設定頁一列：左邊一個名稱，右邊一顆開／關。</summary>
-        private static ToggleRow CreateToggleRow(Transform parent, string key, float y)
+        /// <summary>設定頁的一個開關：左邊一個名稱（中心在 labelX），右邊一顆開／關（中心在 toggleX）。</summary>
+        private static ToggleRow CreateToggleRow(Transform parent, string key, float y, float labelX, float toggleX)
         {
-            CreateRowLabel(parent, key, y);
+            CreateRowLabel(parent, key, y, labelX);
 
             var (root, _, fill) = CreateTile(key + "Toggle", parent, new Vector2(200f, 80f), Color.gray);
-            Place(root, new Vector2(0.78f, y), new Vector2(0.78f, y), Vector2.zero, new Vector2(200f, 80f));
+            Place(root, new Vector2(toggleX, y), new Vector2(toggleX, y), Vector2.zero, new Vector2(200f, 80f));
 
             var button = root.gameObject.AddComponent<Button>();
             button.targetGraphic = fill;
@@ -1951,20 +1958,150 @@ namespace BabyApp.EditorTools
         // ---------- 軟圓風格的積木 ----------
 
         /// <summary>
-        /// 一張鋪滿整個螢幕、跟著設定變色的背景，再加一個縮到安全區裡的容器。
+        /// 一張鋪滿整個螢幕、跟著設定變色的背景，上面一層會動的東西（Ambient），再加一個縮到安全區裡的容器。
         /// 所有畫面都放在容器裡，所以瀏海跟圓角切不到任何按鈕；背景則照樣鋪到螢幕邊。
+        /// 建立順序就是疊放順序：純色背景 → Ambient → 所有畫面。
         /// </summary>
-        private static Transform CreateSafeRoot(Transform canvas)
+        private static Transform CreateSafeRoot(Transform canvas, out AmbientBackground ambient)
         {
             var background = CreateSolid("Background", canvas, AppSettings.BackgroundColor);
             Stretch(background.rectTransform);
             background.raycastTarget = false;
             background.gameObject.AddComponent<ThemedBackground>();
 
+            ambient = CreateAmbient(canvas);
+
             var safe = CreateChild("SafeArea", canvas);
             Stretch(safe);
             safe.gameObject.AddComponent<SafeAreaFitter>();
             return safe;
+        }
+
+        /// <summary>
+        /// 會動的背景那一層（AmbientBackground）：大色塊、接空白處點擊的透明圖、三個飄浮物、漣漪。
+        /// 它自己一個巢狀 Canvas：裡面的東西每幀在動，不要拖著外面整個介面重新合批；巢狀 Canvas 要有自己的 GraphicRaycaster
+        /// 才接得到點擊。畫的順序與射線的先後都照階層走，所以它在純色背景上面、所有畫面下面，畫面上的東西會先吃到點擊。
+        /// 接點擊的那片（Catcher）排在飄浮物前面，飄浮物才會蓋在它上面、先被點到。
+        /// </summary>
+        private static AmbientBackground CreateAmbient(Transform canvas)
+        {
+            var root = CreateChild("Ambient", canvas);
+            Stretch(root);
+            var nested = root.gameObject.AddComponent<Canvas>();
+            nested.overrideSorting = false;
+            var raycaster = root.gameObject.AddComponent<GraphicRaycaster>();
+            var ambient = root.gameObject.AddComponent<AmbientBackground>();
+
+            // 設定關掉「會動的背景」時整塊收起來（不是關 Canvas，原因寫在 AmbientBackground.Apply）
+            var content = CreateChild("Content", root);
+            Stretch(content);
+
+            var blobLayer = CreateChild("Blobs", content);
+            Stretch(blobLayer);
+            var blobs = new Object[4];
+            for (int i = 0; i < blobs.Length; i++)
+            {
+                var blob = CreateImage("Blob" + i, blobLayer, AmbientSprite("blob"), new Color(1f, 1f, 1f, 0.2f));
+                blob.preserveAspect = true;
+                blob.raycastTarget = false;
+                Size(blob.rectTransform, new Vector2(600f, 600f));
+                blobs[i] = blob;
+            }
+
+            // 透明的圖照樣接得到點擊：上面沒有任何東西吃掉的點擊才會落到這裡 → 冒一個漣漪
+            var catcherImage = CreateSolid("Catcher", content, new Color(0f, 0f, 0f, 0f));
+            Stretch(catcherImage.rectTransform);
+            var catcher = catcherImage.gameObject.AddComponent<AmbientTapTarget>();
+
+            // 飄浮物放在安全區裡：它們的活動範圍（AmbientZone）跟畫面用同一套座標
+            var area = CreateChild("FloaterArea", content);
+            Stretch(area);
+            area.gameObject.AddComponent<SafeAreaFitter>();
+            string[] kinds = { "cloud", "bubble", "star" }; // 順序跟 AmbientZone 的 lanes 一樣
+            string[] names = { "Cloud", "Bubble", "Star" };
+            var floaters = new Object[kinds.Length];
+            var targets = new Object[kinds.Length];
+            for (int i = 0; i < kinds.Length; i++)
+            {
+                var floater = CreateImage(names[i], area, AmbientSprite(kinds[i]), new Color(1f, 1f, 1f, 0f));
+                floater.preserveAspect = true;
+                floater.raycastTarget = false; // 淡入到看得見才打開
+                Size(floater.rectTransform, new Vector2(120f, 120f));
+                floaters[i] = floater;
+                targets[i] = floater.gameObject.AddComponent<AmbientTapTarget>();
+            }
+
+            var rippleLayer = CreateChild("Ripples", content);
+            Stretch(rippleLayer);
+            var ripples = new Object[4];
+            for (int i = 0; i < ripples.Length; i++)
+            {
+                var ripple = CreateImage("Ripple" + i, rippleLayer, AmbientSprite("ring"), Color.white);
+                ripple.raycastTarget = false;
+                Size(ripple.rectTransform, new Vector2(100f, 100f));
+                ripple.enabled = false;
+                ripples[i] = ripple;
+            }
+
+            Wire(ambient,
+                ("content", content.gameObject),
+                ("raycaster", raycaster),
+                ("floaterArea", area),
+                ("ripplesLayer", rippleLayer),
+                ("catcher", catcher));
+            WireArray(ambient, "blobs", blobs);
+            WireArray(ambient, "floaters", floaters);
+            WireArray(ambient, "floaterTargets", targets);
+            WireArray(ambient, "ripples", ripples);
+            return ambient;
+        }
+
+        private static Sprite AmbientSprite(string name)
+        {
+            string path = BabyAppUiSprites.AmbientPath(name);
+            var sprite = AssetDatabase.LoadAssetAtPath<Sprite>(path);
+            if (sprite == null) Debug.LogWarning("[BabyApp] 找不到背景的圖 " + path + "。");
+            return sprite;
+        }
+
+        /// <summary>
+        /// 哪些畫面的背景是「活潑」的，以及三個飄浮物（雲、泡泡、星星）在每個畫面可以待的範圍。
+        /// 沒列在這裡的畫面（找一找、配對、數數、拼圖、卡片、選主題、畫畫、工地、設定）背景是安靜的：只有很慢的色塊。
+        ///
+        /// 範圍是飄浮物「中心」的活動範圍，安全區的比例（左下 x, y → 右上 x, y）。怎麼量的：照各畫面在這支檔案裡的錨點，
+        /// 算 16:9 與 iPad 兩種比例下哪裡是空的——飄浮物在所有畫面的後面，走到格子或小熊的框後面就看不到、點不到
+        /// （大小熊用 preserveAspect，圖旁邊透明的地方看得到後面，但射線打到的還是小熊的框）。
+        /// 都避開畫面下面四分之一（小孩的手腕會靠在平板下緣）與右上角的回首頁鈕。改了畫面的版面，這裡要跟著重量。
+        /// </summary>
+        private static void CreateAmbientZones(AmbientBackground ambient, Component home, Component touch, Component feed,
+            Component dress, Component songs)
+        {
+            var none = default(Rect);
+            var zones = new Object[]
+            {
+                // 首頁：格子幾乎佔滿，只剩上緣和左右兩條
+                AddAmbientZone(home, Lane(0.18f, 0.925f, 0.78f, 0.935f), Lane(0.04f, 0.30f, 0.065f, 0.85f), Lane(0.935f, 0.32f, 0.96f, 0.76f)),
+                // 摸一摸：六格的左右兩條
+                AddAmbientZone(touch, none, Lane(0.04f, 0.36f, 0.075f, 0.86f), Lane(0.92f, 0.30f, 0.96f, 0.72f)),
+                // 餵小熊：盤子右邊那一欄
+                AddAmbientZone(feed, none, none, Lane(0.90f, 0.38f, 0.94f, 0.70f)),
+                // 換裝：配件格的上方
+                AddAmbientZone(dress, Lane(0.58f, 0.915f, 0.78f, 0.915f), none, Lane(0.54f, 0.745f, 0.80f, 0.775f)),
+                // 兒歌：小熊的左右兩邊
+                AddAmbientZone(songs, Lane(0.06f, 0.90f, 0.22f, 0.92f), Lane(0.06f, 0.58f, 0.20f, 0.74f), Lane(0.78f, 0.56f, 0.84f, 0.72f))
+            };
+            WireArray(ambient, "zones", zones);
+        }
+
+        private static Rect Lane(float xMin, float yMin, float xMax, float yMax) => Rect.MinMaxRect(xMin, yMin, xMax, yMax);
+
+        private static AmbientZone AddAmbientZone(Component screen, Rect cloud, Rect bubble, Rect star)
+        {
+            var zone = screen.gameObject.AddComponent<AmbientZone>();
+            zone.Configure(cloud, bubble, star);
+            // Configure 只是改記憶體裡的值，要寫回序列化欄位場景才存得住
+            EditorUtility.SetDirty(zone);
+            return zone;
         }
 
         /// <summary>一個畫面的根：貼滿安全區。背景不在這裡，在外面那張共用的。</summary>

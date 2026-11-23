@@ -37,6 +37,7 @@ namespace BabyApp.Core
         private const string BackgroundKey = "babyapp.background";
         private const string LanguageKey = "babyapp.language";
         private const string LabelsKey = "babyapp.labels";
+        private const string AmbientKey = "babyapp.ambient";
 
         public static event Action Changed;
 
@@ -72,6 +73,16 @@ namespace BabyApp.Core
         {
             get => PlayerPrefs.GetInt(LabelsKey, 0) == 1;
             set => Set(LabelsKey, value ? 1 : 0);
+        }
+
+        /// <summary>
+        /// 會動的背景（飄的色塊、可以點的雲／泡泡／星星、點空白處的漣漪）。預設開；
+        /// 家長覺得小孩會分心就關掉，回到純色背景。
+        /// </summary>
+        public static bool AmbientEnabled
+        {
+            get => PlayerPrefs.GetInt(AmbientKey, 1) == 1;
+            set => Set(AmbientKey, value ? 1 : 0);
         }
 
         private static void Set(string key, int value)

@@ -579,6 +579,71 @@ namespace BabyApp.EditorTools
                                             (cx, cy - 0.26f * r))), ink));
         }
 
+        // ---------- 會動的背景 ----------
+
+        public static string AmbientPath(string name) => BabyAppPaths.AmbientArt + "/ambient_" + name + ".png";
+
+        /// <summary>
+        /// 背景那一層的圖（Art/Ambient/ambient_{name}.png）：blob 是飄的大色塊（白的，執行時染色調透明度）、
+        /// cloud／bubble／star 是可以點的飄浮物、ring 是點空白處冒出來的漣漪（白的）。
+        /// 一樣是平塗、沒有框線、沒有漸層；檔案在就不重畫，要改樣子就刪 PNG（留著 .meta）再重建場景。
+        /// </summary>
+        public static void EnsureAmbientArt()
+        {
+            Directory.CreateDirectory(BabyAppPaths.AmbientArt);
+            bool any = false;
+            foreach (string name in new[] { "blob", "cloud", "bubble", "star", "ring" })
+            {
+                string path = AmbientPath(name);
+                if (File.Exists(path)) continue;
+                File.WriteAllBytes(path, DrawAmbient(name));
+                any = true;
+            }
+            if (any) AssetDatabase.Refresh();
+        }
+
+        // 座標 0～128、y 往上，跟圖示同一套
+        private static byte[] DrawAmbient(string name)
+        {
+            switch (name)
+            {
+                case "blob":
+                    // 四個圓疊成一團不規則的軟色塊
+                    return Layer((x, y) => Inside.Circle(x, y, 52, 60, 40) || Inside.Circle(x, y, 82, 72, 34) ||
+                                           Inside.Circle(x, y, 74, 46, 36) || Inside.Circle(x, y, 46, 84, 28)).ToPng(Color.white);
+
+                case "cloud":
+                {
+                    // 白雲，下緣留一道淡藍灰：同一個形狀往上挪一點疊上去，露出來的底就是那道邊
+                    Func<float, float, bool> shape = (x, y) => Inside.RoundRect(x, y, 12, 34, 116, 70, 18) ||
+                        Inside.Circle(x, y, 44, 70, 24) || Inside.Circle(x, y, 72, 78, 28) || Inside.Circle(x, y, 96, 66, 18);
+                    return Canvas.ComposeMany(
+                        (Layer(shape), Hex(0xD6E4F3)),
+                        (Layer((x, y) => shape(x, y) && shape(x, y - 9f)), Color.white));
+                }
+
+                case "bubble":
+                    // 半透明的球、白色的外圈、左上一小塊反光
+                    return Canvas.ComposeMany(
+                        (Layer((x, y) => Inside.Circle(x, y, 64, 64, 58)), new Color(1f, 1f, 1f, 0.30f)),
+                        (Layer((x, y) => Inside.Circle(x, y, 64, 64, 58) && !Inside.Circle(x, y, 64, 64, 51)), new Color(1f, 1f, 1f, 0.85f)),
+                        (Layer((x, y) => Inside.TiltedEllipse(x, y, 43, 87, 11, 6, 40f)), new Color(1f, 1f, 1f, 0.9f)));
+
+                case "star":
+                {
+                    var outer = BuildStar(64f, 62f, 58f, 27f);
+                    var inner = BuildStar(64f, 62f, 36f, 17f);
+                    return Canvas.ComposeMany(
+                        (Layer((x, y) => Inside.Polygon(x, y, outer)), Hex(0xFFC94D)),
+                        (Layer((x, y) => Inside.Polygon(x, y, inner)), Hex(0xFFE29A)));
+                }
+
+                default:
+                    // ring：一圈細細的圓環
+                    return Layer((x, y) => Inside.Circle(x, y, 64, 64, 60) && !Inside.Circle(x, y, 64, 64, 53)).ToPng(Color.white);
+            }
+        }
+
         // ---------- 紙娃娃的配件 ----------
 
         private static Color32 Hex(uint rgb)

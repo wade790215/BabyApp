@@ -6,9 +6,10 @@ using UnityEngine;
 namespace BabyApp.EditorTools
 {
     /// <summary>
-    /// 用程式合成五個介面音效存成 WAV，走 Pok Pok 那種「安靜不花俏」的手感：
+    /// 用程式合成六個介面音效存成 WAV，走 Pok Pok 那種「安靜不花俏」的手感：
     /// 低、短、圓，像木頭輕輕敲一下，不是電子琴的「叮咚」「登登登」。
-    /// tap 點按鈕「叩」、page 翻卡「紙滑過」、door 掀蓋「啵」、correct 答對「一聲木琴」、chew 小熊「咔滋」。
+    /// tap 點按鈕「叩」、page 翻卡「紙滑過」、door 掀蓋「啵」、correct 答對「一聲木琴」、chew 小熊「咔滋」、
+    /// bloop 點到背景的小東西「噗」（音高往上的一小聲）。
     ///
     /// 想換成實物錄音：把 `sfx_tap.wav`／`.ogg`／`.mp3` 丟進 Audio/SFX 就直接用（先刪掉同名合成檔），不用改程式。
     /// 想重新合成：刪掉 Audio/SFX 裡的 `sfx_*.wav` 再跑「3. 重建場景」；檔案在就不會重做。
@@ -32,7 +33,7 @@ namespace BabyApp.EditorTools
             BabyAppPaths.SfxFolder + "/ui_chew.wav"
         };
 
-        public static (AudioClip tap, AudioClip page, AudioClip door, AudioClip correct, AudioClip chew) EnsureAll()
+        public static (AudioClip tap, AudioClip page, AudioClip door, AudioClip correct, AudioClip chew, AudioClip bloop) EnsureAll()
         {
             Directory.CreateDirectory(BabyAppPaths.SfxFolder);
             foreach (var old in Obsolete)
@@ -45,7 +46,8 @@ namespace BabyApp.EditorTools
             var door = Ensure(BabyAppPaths.SfxDoor, Door);
             var correct = Ensure(BabyAppPaths.SfxCorrect, Correct);
             var chew = Ensure(BabyAppPaths.SfxChew, Chew);
-            return (tap, page, door, correct, chew);
+            var bloop = Ensure(BabyAppPaths.SfxBloop, Bloop);
+            return (tap, page, door, correct, chew, bloop);
         }
 
         /// <summary>basePath 不帶副檔名。先找現成的 .wav/.ogg/.mp3（實物錄音），都沒有才合成一個 .wav。</summary>
@@ -63,7 +65,7 @@ namespace BabyApp.EditorTools
             return AssetDatabase.LoadAssetAtPath<AudioClip>(path);
         }
 
-        // ---------- 五種聲音（峰值都壓在 0.35 以下） ----------
+        // ---------- 六種聲音（峰值都壓在 0.35 以下） ----------
 
         /// <summary>叩：木塊輕敲一下，很快就沒了。點按鈕、放好一片拼圖。</summary>
         private static float[] Tap()
@@ -124,6 +126,28 @@ namespace BabyApp.EditorTools
             Crunch(buffer, 0.18f, 0.10f, 0.24f);
             Tone(buffer, 220f, 0.00f, 0.08f, 0.12f);  // 低音墊一下，有「咬下去」的厚度
             Tone(buffer, 196f, 0.18f, 0.08f, 0.10f);
+            return buffer;
+        }
+
+        /// <summary>
+        /// 噗：音高往上滑的一小聲，像泡泡破掉。點到背景的雲、泡泡、星星時用；跟 door 的「啵」是一對（那個往下掉）。
+        /// 比點按鈕的「叩」還小聲：它只是背景裡的小東西，不該比正事搶耳。
+        /// </summary>
+        private static float[] Bloop()
+        {
+            var buffer = NewBuffer(0.14f);
+            int count = (int)(0.09f * Rate);
+            double phase = 0.0;
+            for (int i = 0; i < count && i < buffer.Length; i++)
+            {
+                float t = (float)i / Rate;
+                float p = (float)i / count;
+                float frequency = Mathf.Lerp(280f, 420f, p);
+                phase += 2.0 * Math.PI * frequency / Rate;
+                float envelope = Mathf.Clamp01(t / 0.003f) * Mathf.Exp(-t / 0.035f);
+                buffer[i] += (float)Math.Sin(phase) * envelope * 0.22f;
+            }
+            Knock(buffer, 440f, 0f, 0.025f, 0.08f);
             return buffer;
         }
 

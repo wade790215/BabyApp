@@ -14,7 +14,8 @@ namespace BabyApp.Core
     /// 語音、音效兩軌各自看設定裡的開關。沒有背景音樂：Pok Pok 也不放配樂，而且音樂會蓋掉名稱語音。
     /// 第三軌只給兒歌頁用（<see cref="PlaySong"/>）：那是小孩點了才有的歌，不是背景音樂；
     /// 要自己一軌是因為語音軌隨時會被下一句換掉、音效軌讀不到播到哪裡，而畫面要照播放位置對拍子。
-    /// 音效只有五個：tap（點按鈕）、page（翻卡）、door（掀蓋）、correct（答對／拼完／數完）、chew（小熊咔滋），都是低、短、圓的木頭聲。
+    /// 音效只有六個：tap（點按鈕）、page（翻卡）、door（掀蓋）、correct（答對／拼完／數完）、chew（小熊咔滋）、
+    /// bloop（點到背景的雲／泡泡／星星），都是低、短、圓的聲音。
     /// </summary>
     [RequireComponent(typeof(AudioSource))]
     public class VoiceService : MonoBehaviour
@@ -31,6 +32,7 @@ namespace BabyApp.Core
         [SerializeField] private AudioClip doorSfx;
         [SerializeField] private AudioClip correctSfx;
         [SerializeField] private AudioClip chewSfx;
+        [SerializeField] private AudioClip bloopSfx;
 
         [Tooltip("叫聲最多播幾秒就接下一段，避免太長的叫聲讓小孩等；語音不受限，一定念完")]
         [SerializeField] private float maxClipSeconds = 2.5f;
@@ -156,6 +158,8 @@ namespace BabyApp.Core
         /// <summary>答對、拼完、數完：一聲木琴。每個畫面一回合只響一次，不要每點一下都響。</summary>
         public void PlayCorrect() => PlaySfx(correctSfx);
         public void PlayChew() => PlaySfx(chewSfx);
+        /// <summary>點到背景的小東西：一小聲「噗」。跟其他音效一樣看音效開關。</summary>
+        public void PlayBloop() => PlaySfx(bloopSfx);
 
         // ---------- 兒歌（第三軌）----------
 

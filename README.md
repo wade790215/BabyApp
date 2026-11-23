@@ -94,9 +94,10 @@ docs/                     素材製作指南
 - `TileLabelToggle` — 格子上的文字預設藏起來（小孩不認字），設定裡「顯示文字」打開才出現，圖同時讓出位置
 - `RecordButton` / `VoiceRecorder` / `RecordingStore` — 卡片頁左下角按住「錄」錄自己的聲音（最多 4 秒），存在裝置上，之後那張卡就播他的聲音；中英文各一份；設定頁可一鍵清除
 - `PaintScreen` / `PaintCanvas` — 手指塗鴉：六個大色塊、三種粗細、「圖」打開圖片牆自己選底圖（含空白）；長按「擦」清掉
-- `SettingsScreen` / `AppSettings` — 家長設定（首頁右上長按「設」）：音效／語音開關、顯示文字、中／英文切換、六種背景色，存在裝置上
+- `SettingsScreen` / `AppSettings` — 家長設定（首頁右上長按「設」）：音效／語音開關、顯示文字、會動的背景、中／英文切換、六種背景色，存在裝置上
 - `Strings` / `LocalizedText` — 介面文字的中英對照表；卡片與主題的英文名在 CSV 的 `cardNameEn` / `deckNameEn` 欄
 - `ThemedBackground` — 每個畫面的背景跟著設定的背景色走
+- `AmbientBackground` / `AmbientZone` — 會動的背景：每個畫面都有幾個很慢的大色塊在飄；首頁、摸一摸、餵小熊、換裝、兒歌這些自由玩的畫面多了可以點的雲、泡泡、星星（點了有小動作和一聲「噗」），點空白處會冒一圈淡淡的漣漪；有題目的畫面背景是安靜的。設定頁可以整個關掉
 - `HoldButton` — 要按住 0.8 秒才觸發，用在「回首頁」與「擦掉」防誤觸
 - `Pulse` — 按鈕用的簡單彈跳
 

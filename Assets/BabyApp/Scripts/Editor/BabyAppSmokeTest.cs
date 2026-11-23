@@ -105,6 +105,8 @@ namespace BabyApp.EditorTools
         private static int _restored;
         private static int _dragCount;
         private static int _skipped;
+        private static int _ambientTaps;
+        private static int _ambientBlanks;
         private static string _screenSize;
         private static readonly List<RaycastResult> Hits = new List<RaycastResult>();
 
@@ -182,6 +184,8 @@ namespace BabyApp.EditorTools
             _where = "開始";
             _dragCount = 0;
             _skipped = 0;
+            _ambientTaps = 0;
+            _ambientBlanks = 0;
             _screenSize = "?";
             _backedUp = false;
             _restored = -1;
@@ -320,6 +324,7 @@ namespace BabyApp.EditorTools
             yield return Wait(0.6f);
             CheckOneScreen();
             if (full) CheckReach(screen);
+            if (full) yield return PokeAmbient(screen);
 
             const int maxActs = 30, minActs = 12;
             var done = new Dictionary<string, int>();
@@ -546,7 +551,8 @@ namespace BabyApp.EditorTools
             {
                 var press = Aim(Center(target.Go));
                 if (Reaches(press, target)) continue;
-                if (press.Hit == null)
+                // 打到背景那一層＝畫面上沒有東西接到，跟打空是同一回事
+                if (press.Hit == null || IsAmbient(press.Hit))
                 {
                     Note(Name(screen) + "：一進畫面，「" + target.Label + "」的正中央就點不到（那裡沒有東西接得到點擊）");
                     continue;
@@ -630,7 +636,7 @@ namespace BabyApp.EditorTools
         {
             _where = Name(screen) + "｜點 " + target.Label;
             var press = Aim(Center(target.Go));
-            if (press.Hit == null) yield break;
+            if (press.Hit == null || IsAmbient(press.Hit)) yield break;
             if (Forbidden(press))
             {
                 _skipped++;
@@ -651,7 +657,7 @@ namespace BabyApp.EditorTools
             _where = Name(screen) + "｜拖 " + target.Label;
 
             var press = Aim(from);
-            if (press.Hit == null) yield break;
+            if (press.Hit == null || IsAmbient(press.Hit)) yield break;
             if (Forbidden(press))
             {
                 _skipped++;
@@ -703,7 +709,7 @@ namespace BabyApp.EditorTools
             {
                 var other = Collect(screen, reachableOnly: true).FirstOrDefault(t => t.Kind == Kind.Tap);
                 if (other == null) break;
-                Note(Name(screen) + "：要長按「" + target.Label + "」的時候它被「" + (press.Hit != null ? press.Hit.name : "？")
+                Note(Name(screen) + "：要長按「" + target.Label + "」的時候它被「" + (press.Hit != null && !IsAmbient(press.Hit) ? press.Hit.name : "？")
                      + "」蓋住，要先點掉才按得到");
                 Trace("   （" + target.Label + " 被蓋住，先點 " + other.Label + "）");
                 yield return Tap(screen, other);
@@ -714,7 +720,7 @@ namespace BabyApp.EditorTools
             }
             if (press.Pressed != target.Go)
             {
-                Note(Name(screen) + "：長按不到「" + target.Label + "」，正中央打到的是「" + (press.Hit != null ? press.Hit.name : "空的") + "」");
+                Note(Name(screen) + "：長按不到「" + target.Label + "」，正中央打到的是「" + (press.Hit != null && !IsAmbient(press.Hit) ? press.Hit.name : "空的") + "」");
                 yield break;
             }
             if (Forbidden(press))
@@ -728,6 +734,97 @@ namespace BabyApp.EditorTools
             Down(press);
             yield return Wait(HoldSeconds(target.Go) + 0.4f);
             Up(press, dragging: false);
+        }
+
+        // ---------- 背景那一層（會動的背景）----------
+
+        private static bool IsAmbient(GameObject go) => go != null && go.GetComponentInParent<AmbientBackground>() != null;
+
+        /// <summary>
+        /// 背景那一層不在任何畫面的階層裡，平常的點一輪碰不到它，所以每個畫面第一次來的時候另外查：
+        /// 自由玩的畫面（有 AmbientZone）——飄浮物點得到的各點兩下、找一處空白點一下要冒出漣漪；
+        /// 其他畫面——空白處不能打到背景的任何東西（有題目的畫面背景要安靜）。
+        /// </summary>
+        private static IEnumerator PokeAmbient(Component screen)
+        {
+            var ambient = UnityEngine.Object.FindAnyObjectByType<AmbientBackground>();
+            if (ambient == null)
+            {
+                Fail("場景裡沒有「會動的背景」那一層（AmbientBackground）。重建場景了嗎？");
+                yield break;
+            }
+            if (!AppSettings.AmbientEnabled)
+            {
+                Note("設定裡「會動的背景」關著，背景的小東西與漣漪這次沒查");
+                yield break;
+            }
+
+            var zone = screen.GetComponent<AmbientZone>();
+            if (zone == null || !zone.isActiveAndEnabled)
+            {
+                foreach (var point in AmbientProbePoints())
+                {
+                    var probe = Aim(point);
+                    if (!IsAmbient(probe.Hit)) continue;
+                    Fail(Name(screen) + " 是安靜的畫面，但點空白處打到了背景的「" + probe.Hit.name + "」");
+                    break;
+                }
+                yield break;
+            }
+
+            // 等飄浮物淡入
+            yield return Wait(1.4f);
+            if (!IsActive(screen)) yield break;
+
+            int reached = 0;
+            foreach (var target in ambient.FloaterTargets)
+            {
+                if (target == null || !target.gameObject.activeInHierarchy) continue;
+                for (int i = 0; i < 2; i++)
+                {
+                    var press = Aim(Center(target.gameObject));
+                    if (press.Pressed != target.gameObject) break;
+                    if (i == 0) reached++;
+                    _where = Name(screen) + "｜點背景的 " + target.name;
+                    Trace("   點背景的 " + target.name);
+                    _ambientTaps++;
+                    Down(press);
+                    yield return null;
+                    Up(press, dragging: false);
+                    yield return Wait(0.3f);
+                }
+            }
+            if (reached == 0) Note(Name(screen) + "：背景的小東西一個都點不到（都被畫面上的東西蓋住了）");
+
+            bool found = false;
+            foreach (var point in AmbientProbePoints())
+            {
+                var press = Aim(point);
+                if (ambient.Catcher == null || press.Hit != ambient.Catcher.gameObject) continue;
+                found = true;
+                _where = Name(screen) + "｜點空白處";
+                Trace("   點空白處");
+                _ambientBlanks++;
+                Down(press);
+                yield return null;
+                Up(press, dragging: false);
+                yield return null;
+                if (ambient.ActiveRipples < 1) Fail(Name(screen) + "：點了空白處，但沒有冒出漣漪");
+                break;
+            }
+            if (!found) Note(Name(screen) + "：找不到點得到的空白處（畫面太滿），漣漪這次沒查");
+        }
+
+        /// <summary>畫面上緣到中間偏下的 7×5 個點（避開下緣：那裡多半是小熊）。</summary>
+        private static IEnumerable<Vector2> AmbientProbePoints()
+        {
+            for (int row = 0; row < 5; row++)
+            {
+                for (int column = 0; column < 7; column++)
+                {
+                    yield return new Vector2(Screen.width * (0.06f + 0.88f * column / 6f), Screen.height * (0.3f + 0.6f * row / 4f));
+                }
+            }
         }
 
         /// <summary>手指放在螢幕這一點的話，會打到誰、誰會收到按下／點擊／拖曳。</summary>
@@ -1017,6 +1114,7 @@ namespace BabyApp.EditorTools
             head.AppendLine("走過 " + _visited.Count + "/" + _screens.Count + " 個畫面，點 " + taps + " 次、拖 " + drags + " 次、長按 " + holds
                             + " 次，花了 " + seconds + " 秒。畫面大小 " + _screenSize + "。");
             if (_skipped > 0) head.AppendLine("避開了 " + _skipped + " 次不能碰的按鈕（選照片、錄音、刪除、清除錄音）。");
+            head.AppendLine("背景：點了 " + _ambientTaps + " 次飄的小東西、" + _ambientBlanks + " 次空白處。");
             if (_restored >= 0) head.AppendLine("結束時已把 " + _restored + " 個設定還原成檢查前的樣子（語言、背景、小熊造型與位置、使用統計）。");
 
             if (!pass)

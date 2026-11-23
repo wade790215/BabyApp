@@ -12,6 +12,7 @@ namespace BabyApp.EditorTools
         public const string OutfitArt = Root + "/Art/Outfits";
         public const string SiteArt = Root + "/Art/Site";
         public const string SongArt = Root + "/Art/Songs";
+        public const string AmbientArt = Root + "/Art/Ambient";
         public const string CardAudio = Root + "/Audio/Cards";
         public const string PromptAudio = Root + "/Audio/Prompts";
         public const string SongAudio = Root + "/Audio/Songs";
@@ -34,6 +35,7 @@ namespace BabyApp.EditorTools
         public const string SfxDoor = SfxFolder + "/sfx_door";
         public const string SfxCorrect = SfxFolder + "/sfx_correct";
         public const string SfxChew = SfxFolder + "/sfx_chew";
+        public const string SfxBloop = SfxFolder + "/sfx_bloop";
 
         /// <summary>吉祥物五張表情圖的檔名（放在 Art/Mascot），缺的會退回第一張卡的熊。</summary>
         public static readonly string[] MascotPoses = { "mascot_idle", "mascot_happy", "mascot_surprised", "mascot_think", "mascot_sleep" };
