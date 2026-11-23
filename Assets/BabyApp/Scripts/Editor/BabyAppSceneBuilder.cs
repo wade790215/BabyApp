@@ -100,9 +100,9 @@ namespace BabyApp.EditorTools
             // 兒歌：音符表有錯先講，再照它合成旋律（表沒變的檔不會重做）
             foreach (var error in SongBook.Validate()) Debug.LogError("[BabyApp] 兒歌音符表：" + error);
             _melodies = BabyAppSongSynth.EnsureAll();
-            // 大圓角底圖（程式畫的，九宮格），所有方塊共用；圓形用內建的 Knob
+            // 大圓角底圖（程式畫的，九宮格），所有方塊共用；圓形也是程式畫的（內建的 Knob 太小、邊帶一圈灰，放大就糊）
             _rounded = BabyAppUiSprites.EnsureRoundRect();
-            _circle = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Knob.psd");
+            _circle = BabyAppUiSprites.EnsureCircle();
             BabyAppUiSprites.EnsureMascotPlaceholders();
             BabyAppUiSprites.EnsureOutfitArt();
             BabyAppUiSprites.EnsureSongArt();
@@ -657,7 +657,16 @@ namespace BabyApp.EditorTools
 
             var hold = rt.gameObject.AddComponent<HoldButton>();
 
-            // 按住的進度是最外圈那一圈，從上方順時針長出來
+            // 按住的進度是最外圈那一圈（寬 band）：先浮出一圈淡淡的白色軌道，色帶從正上方順時針長出來。
+            // 色帶是一整個圓用扇形填滿，中間被白邊蓋住，所以露出來的只有外圈；扇形的兩頭是平的，
+            // 起點蓋一個同色的小圓、最前面蓋一顆白色的小珠子，看起來就是圓頭的（HoldButton 會帶著珠子繞）
+            const float band = 11f;
+            var center = new Vector2(0.5f, 0.5f);
+
+            var track = CreateImage("Track", rt, _circle, new Color(1f, 1f, 1f, 0f));
+            track.raycastTarget = false;
+            Place(track.rectTransform, center, center, Vector2.zero, new Vector2(size, size));
+
             var ring = CreateImage("Ring", rt, _circle, Peach);
             ring.type = Image.Type.Filled;
             ring.fillMethod = Image.FillMethod.Radial360;
@@ -665,10 +674,14 @@ namespace BabyApp.EditorTools
             ring.fillClockwise = true;
             ring.fillAmount = 0f;
             ring.raycastTarget = false;
-            Place(ring.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                Vector2.zero, new Vector2(size, size));
+            Place(ring.rectTransform, center, center, Vector2.zero, new Vector2(size, size));
 
-            float inner = size - 22f;
+            var startCap = CreateImage("StartCap", rt, _circle, Peach);
+            startCap.raycastTarget = false;
+            startCap.enabled = false;
+            Place(startCap.rectTransform, center, center, new Vector2(0f, (size - band) * 0.5f), new Vector2(band, band));
+
+            float inner = size - band * 2f;
             var border = CreateImage("Border", rt, _circle, Frame);
             border.raycastTarget = false;
             AddShadow(border.gameObject);
@@ -682,7 +695,15 @@ namespace BabyApp.EditorTools
 
             AddIcon(rt, iconName, 0.42f);
 
-            Wire(hold, ("progressRing", ring));
+            // 小珠子最後建，疊在最上面：比那一圈寬一點，像一顆珠子沿著軌道滾
+            var tipCap = CreateImage("TipCap", rt, _circle, Color.white);
+            tipCap.raycastTarget = false;
+            tipCap.enabled = false;
+            AddShadow(tipCap.gameObject);
+            tipCap.GetComponent<Shadow>().effectDistance = new Vector2(0f, -2f);
+            Place(tipCap.rectTransform, center, center, new Vector2(0f, (size - band) * 0.5f), new Vector2(band + 6f, band + 6f));
+
+            Wire(hold, ("progressRing", ring), ("track", track), ("startCap", startCap), ("tipCap", tipCap));
             return (hold, face);
         }
 

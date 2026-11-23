@@ -35,6 +35,25 @@ namespace BabyApp.EditorTools
         }
 
         /// <summary>
+        /// 一個乾淨的白色實心圓（Art/UI/circle.png，256 像素），所有圓形的東西共用：圓形按鈕的白邊與面、色球的外框、
+        /// 長按鈕的進度圈。以前用的是 Unity 內建的 Knob：那張圖很小，邊緣還帶一圈灰，放大到按鈕的大小邊就糊了。
+        /// 圓比畫布小一點點（留一像素的邊），圖設成平鋪時邊緣才不會從對面滲過來。
+        /// </summary>
+        public static Sprite EnsureCircle()
+        {
+            string path = BabyAppPaths.UiArt + "/circle.png";
+            var existing = AssetDatabase.LoadAssetAtPath<Sprite>(path);
+            if (existing != null) return existing;
+
+            Directory.CreateDirectory(BabyAppPaths.UiArt);
+            var canvas = new Canvas(256);
+            canvas.Fill((x, y) => Inside.Circle(x, y, 64f, 64f, 63.5f));
+            File.WriteAllBytes(path, canvas.ToPng(Color.white));
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            return AssetDatabase.LoadAssetAtPath<Sprite>(path);
+        }
+
+        /// <summary>
         /// 程式畫的蜂蜜小熊五張表情，存到 Art/Mascot 當佔位；AI 圖生好後同名覆蓋。
         /// 圓頭圓身、小耳朵、奶油色肚子與嘴巴、抱著藍色蜂蜜罐。已存在的檔跳過。
         /// </summary>
@@ -154,12 +173,15 @@ namespace BabyApp.EditorTools
 
         public static Sprite EnsureIcon(string name)
         {
+            // 256 像素：iPad 上首頁的圖示會畫到 160 像素以上，以前 128 的圖放大後邊緣有鋸齒。
+            // 比這小的舊圖直接原地重畫（.meta 不動，所以參照不會斷）
+            const int size = 256;
             string path = BabyAppPaths.UiArt + "/icon_" + name + ".png";
             var existing = AssetDatabase.LoadAssetAtPath<Sprite>(path);
-            if (existing != null) return existing;
+            if (existing != null && existing.texture.width >= size) return existing;
 
             Directory.CreateDirectory(BabyAppPaths.UiArt);
-            var canvas = new Canvas(128);
+            var canvas = new Canvas(size);
             Draw(name, canvas);
             File.WriteAllBytes(path, canvas.ToPng(Color.white));
             AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
