@@ -1003,7 +1003,27 @@ namespace BabyApp.EditorTools
             var (diggerLaneRt, diggerLane) = CreateSiteLane("DiggerLane", screen, new Vector2(0.56f, 0.48f), new Vector2(0.98f, 0.90f));
             var heap = CreateSitePart("Heap", diggerLaneRt, pileSprite, new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f) * s, new Vector2(1.23f, 0.15f) * s);
             var diggerBody = CreateSiteVehicle("DiggerBody", diggerLaneRt, "construction_excavator", out var diggerArt);
-            diggerArt.pivot = new Vector2(0.40f, 0.155f);
+            // 挖土機分兩層（tools/site-digger-layers.py 從卡片圖切出來的）：履帶留在地上不動，只有車身＋手臂這一層點頭。
+            // 以前是整張圖一起轉，履帶的後端會翹離地面、前端沉進土裡。兩層都跟卡片圖一樣大，疊起來就是卡片圖。
+            // 點頭的支點＝轉盤頂端的正中間（圖寬 0.444、圖高 0.347）；換了挖土機的圖，重跑那支工具之後這裡要重量。
+            var diggerUpper = AssetDatabase.LoadAssetAtPath<Sprite>(BabyAppPaths.SiteArt + "/site_digger_upper.png");
+            var diggerUnder = AssetDatabase.LoadAssetAtPath<Sprite>(BabyAppPaths.SiteArt + "/site_digger_under.png");
+            if (diggerUpper != null && diggerUnder != null)
+            {
+                diggerArt.GetComponent<Image>().sprite = diggerUpper;
+                var under = CreateImage("Under", diggerBody, diggerUnder, Color.white);
+                under.preserveAspect = true;
+                under.raycastTarget = false;
+                Stretch(under.rectTransform);
+                under.transform.SetAsFirstSibling(); // 履帶畫在車身後面
+                diggerArt.pivot = new Vector2(0.444f, 0.347f);
+            }
+            else
+            {
+                // 沒有分層的圖就退回整張卡片圖一起點頭（支點在履帶正中間的底）
+                Debug.LogWarning("[BabyApp] 找不到挖土機分層的圖（Art/Site/site_digger_upper／under.png），先用整張圖。跑 python tools/site-digger-layers.py 再重建場景。");
+                diggerArt.pivot = new Vector2(0.446f, 0.155f);
+            }
             var bucketDirt = CreateImage("BucketDirt", diggerArt, pileSprite, Color.white);
             bucketDirt.raycastTarget = false;
             bucketDirt.rectTransform.anchorMin = bucketDirt.rectTransform.anchorMax = new Vector2(0.84f, 0.40f);
