@@ -999,38 +999,11 @@ namespace BabyApp.EditorTools
             var hook = CreateSitePart("Hook", craneLaneRt, hookSprite, new Vector2(0.5f, 1f), new Vector2(0.08f, 0.08f) * s, Vector2.zero);
             hook.gameObject.SetActive(false);
 
-            // 挖土機：旁邊的土堆 → 車身（圖以履帶後端為軸點頭）→ 鏟斗裡的土（跟著圖轉）→ 鏟斗前面那一小堆土（蓋在車前面）
+            // 挖土機：旁邊的土堆 → 車身與手臂（一層一層，見 CreateDiggerRig）→ 鏟斗前面那一小堆土（蓋在車前面）
             var (diggerLaneRt, diggerLane) = CreateSiteLane("DiggerLane", screen, new Vector2(0.56f, 0.48f), new Vector2(0.98f, 0.90f));
             var heap = CreateSitePart("Heap", diggerLaneRt, pileSprite, new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f) * s, new Vector2(1.23f, 0.15f) * s);
             var diggerBody = CreateSiteVehicle("DiggerBody", diggerLaneRt, "construction_excavator", out var diggerArt);
-            // 挖土機分兩層（tools/site-digger-layers.py 從卡片圖切出來的）：履帶留在地上不動，只有車身＋手臂這一層點頭。
-            // 以前是整張圖一起轉，履帶的後端會翹離地面、前端沉進土裡。兩層都跟卡片圖一樣大，疊起來就是卡片圖。
-            // 點頭的支點＝轉盤頂端的正中間（圖寬 0.444、圖高 0.347）；換了挖土機的圖，重跑那支工具之後這裡要重量。
-            var diggerUpper = AssetDatabase.LoadAssetAtPath<Sprite>(BabyAppPaths.SiteArt + "/site_digger_upper.png");
-            var diggerUnder = AssetDatabase.LoadAssetAtPath<Sprite>(BabyAppPaths.SiteArt + "/site_digger_under.png");
-            if (diggerUpper != null && diggerUnder != null)
-            {
-                diggerArt.GetComponent<Image>().sprite = diggerUpper;
-                var under = CreateImage("Under", diggerBody, diggerUnder, Color.white);
-                under.preserveAspect = true;
-                under.raycastTarget = false;
-                Stretch(under.rectTransform);
-                under.transform.SetAsFirstSibling(); // 履帶畫在車身後面
-                diggerArt.pivot = new Vector2(0.444f, 0.347f);
-            }
-            else
-            {
-                // 沒有分層的圖就退回整張卡片圖一起點頭（支點在履帶正中間的底）
-                Debug.LogWarning("[BabyApp] 找不到挖土機分層的圖（Art/Site/site_digger_upper／under.png），先用整張圖。跑 python tools/site-digger-layers.py 再重建場景。");
-                diggerArt.pivot = new Vector2(0.446f, 0.155f);
-            }
-            var bucketDirt = CreateImage("BucketDirt", diggerArt, pileSprite, Color.white);
-            bucketDirt.raycastTarget = false;
-            bucketDirt.rectTransform.anchorMin = bucketDirt.rectTransform.anchorMax = new Vector2(0.84f, 0.40f);
-            bucketDirt.rectTransform.pivot = new Vector2(0.5f, 0f);
-            bucketDirt.rectTransform.anchoredPosition = Vector2.zero;
-            bucketDirt.rectTransform.sizeDelta = new Vector2(0.13f, 0.13f) * s;
-            bucketDirt.rectTransform.localScale = Vector3.zero;
+            var rig = CreateDiggerRig(diggerBody, diggerArt, pileSprite, s);
             var mound = CreateSitePart("Mound", diggerLaneRt, pileSprite, new Vector2(0.5f, 0f), new Vector2(0.28f, 0.36f) * s, new Vector2(0.79f, 0.15f) * s);
 
             // 推土機：土山 → 鏟刀前面的土 → 車身（鏟刀蓋住土的右緣，看起來像頂著）
@@ -1063,7 +1036,17 @@ namespace BabyApp.EditorTools
                 ("diggerLane", diggerLane),
                 ("diggerBody", diggerBody),
                 ("diggerArt", diggerArt),
-                ("bucketDirt", bucketDirt.rectTransform),
+                ("diggerBoom", rig.boom),
+                ("diggerBoomFrame", rig.boomFrame),
+                ("diggerStick", rig.stick),
+                ("diggerBucket", rig.bucket),
+                ("boomCylinder", rig.boomCylinder),
+                ("boomRod", rig.boomRod),
+                ("stickCylinder", rig.stickCylinder),
+                ("stickRod", rig.stickRod),
+                ("bucketCylinder", rig.bucketCylinder),
+                ("bucketRod", rig.bucketRod),
+                ("bucketDirt", rig.dirt),
                 ("mound", mound),
                 ("heap", heap),
                 ("dozerLane", dozerLane),
@@ -1071,6 +1054,102 @@ namespace BabyApp.EditorTools
                 ("pile", pile),
                 ("hill", hill));
             return site;
+        }
+
+        private struct DiggerRig
+        {
+            public RectTransform boom, boomFrame, stick, bucket, dirt;
+            public RectTransform boomCylinder, boomRod, stickCylinder, stickRod, bucketCylinder, bucketRod;
+        }
+
+        /// <summary>
+        /// 挖土機拆成一層一層（tools/site-digger-layers.py 從卡片圖切出來的），手臂才能自己動。疊放順序（後面的蓋前面的）：
+        ///   Under 履帶（不動）
+        ///   Art 車身以上的框（鏟下去時整個微微點頭）
+        ///     BoomRod、BoomCylinder 大臂底下那支油壓缸 → Boom 大臂 → Body 車身（蓋住大臂的腳與缸筒的底）
+        ///     BoomFrame 跟大臂一起轉的空框（小臂要跟著大臂走，又要畫在車身前面，所以另外開一個框排在車身後面）
+        ///       StickRod、StickCylinder → Stick 小臂
+        ///         BucketRod、BucketCylinder → BucketDirt 鏟斗裡的土 → Bucket 鏟斗
+        /// 五層大圖都跟車子的正方形一樣大（貼滿），軸心與角度由 SiteScreen 在執行時設；
+        /// 油壓缸的小圖以 1024 圖上的像素當大小、錨在父層的左下角，位置、角度、縮放也是 SiteScreen 設。
+        /// 少了任何一張圖就退回整張卡片圖（手臂不會動），Console 會有一則警告。
+        /// </summary>
+        private static DiggerRig CreateDiggerRig(RectTransform body, RectTransform art, Sprite pileSprite, float s)
+        {
+            var rig = new DiggerRig();
+            var sprites = new Dictionary<string, Sprite>();
+            var missing = new List<string>();
+            foreach (var name in new[] { "under", "body", "boom", "stick", "bucket", "cyl", "cyl_dark", "rod" })
+            {
+                string path = BabyAppPaths.SiteArt + "/site_digger_" + name + ".png";
+                var sprite = AssetDatabase.LoadAssetAtPath<Sprite>(path);
+                if (sprite == null) missing.Add(path);
+                sprites[name] = sprite;
+            }
+
+            if (missing.Count > 0)
+            {
+                Debug.LogWarning("[BabyApp] 挖土機分層的圖不齊（少了 " + string.Join("、", missing) +
+                                 "），先用整張卡片圖，手臂不會動。跑 python tools/site-digger-layers.py 再重建場景。");
+                var plain = CreateImage("BucketDirt", art, pileSprite, Color.white);
+                plain.raycastTarget = false;
+                plain.rectTransform.anchorMin = plain.rectTransform.anchorMax = Vector2.zero;
+                plain.rectTransform.pivot = new Vector2(0.5f, 0f);
+                plain.rectTransform.localScale = Vector3.zero;
+                rig.dirt = plain.rectTransform;
+                return rig;
+            }
+
+            RectTransform Layer(string name, Transform parent, string sprite)
+            {
+                var image = CreateImage(name, parent, sprites[sprite], Color.white);
+                image.preserveAspect = true;
+                image.raycastTarget = false;
+                Stretch(image.rectTransform);
+                return image.rectTransform;
+            }
+
+            // pivotY＝釘住的那一頭在小圖上的高度（切圖工具印出來的 pivot y）
+            RectTransform Bar(string name, Transform parent, string sprite, float pivotY)
+            {
+                var image = CreateImage(name, parent, sprites[sprite], Color.white);
+                image.raycastTarget = false;
+                var rt = image.rectTransform;
+                rt.anchorMin = rt.anchorMax = Vector2.zero;
+                rt.pivot = new Vector2(0.5f, pivotY);
+                rt.sizeDelta = sprites[sprite].rect.size;
+                rt.localScale = Vector3.one * (s / 1024f);
+                return rt;
+            }
+
+            // Art 原本是一張圖，分層以後只是個框
+            Object.DestroyImmediate(art.GetComponent<Image>());
+            Object.DestroyImmediate(art.GetComponent<CanvasRenderer>());
+
+            Layer("Under", body, "under").SetAsFirstSibling();
+
+            rig.boomRod = Bar("BoomRod", art, "rod", 3f / 156f);
+            rig.boomCylinder = Bar("BoomCylinder", art, "cyl_dark", 3f / 153f);
+            rig.boom = Layer("Boom", art, "boom");
+            Layer("Body", art, "body");
+
+            rig.boomFrame = CreateChild("BoomFrame", art);
+            Stretch(rig.boomFrame);
+            rig.stickRod = Bar("StickRod", rig.boomFrame, "rod", 3f / 156f);
+            rig.stickCylinder = Bar("StickCylinder", rig.boomFrame, "cyl", 16f / 171f);
+            rig.stick = Layer("Stick", rig.boomFrame, "stick");
+
+            rig.bucketRod = Bar("BucketRod", rig.stick, "rod", 3f / 156f);
+            rig.bucketCylinder = Bar("BucketCylinder", rig.stick, "cyl", 16f / 171f);
+            var dirt = CreateImage("BucketDirt", rig.stick, pileSprite, Color.white);
+            dirt.raycastTarget = false;
+            dirt.rectTransform.anchorMin = dirt.rectTransform.anchorMax = Vector2.zero;
+            dirt.rectTransform.pivot = new Vector2(0.5f, 0f);
+            dirt.rectTransform.sizeDelta = new Vector2(0.15f, 0.15f) * s;
+            dirt.rectTransform.localScale = Vector3.zero;
+            rig.dirt = dirt.rectTransform;
+            rig.bucket = Layer("Bucket", rig.stick, "bucket");
+            return rig;
         }
 
         /// <summary>一台車的整條區域：一張透明的圖吃點擊，加上 SiteLane 把「按下去」傳給 SiteScreen。</summary>
