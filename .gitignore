@@ -22,17 +22,3 @@ tools/gemini-incoming/
 *.tmp
 Thumbs.db
 .DS_Store
-
-# 舊的 Unity 專案：2026-12-03 起不進版控（最後一版在 git 的 unity-final 標籤）。
-# 這台電腦上的資料夾還留著沒刪，所以要擋掉；哪天整個刪掉了，這一段也可以拿掉。
-/Assets/
-/Packages/
-/ProjectSettings/
-/Library/
-/Temp/
-/Logs/
-/UserSettings/
-/obj/
-*.csproj
-*.sln
-*.slnx

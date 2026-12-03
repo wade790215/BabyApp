@@ -6,7 +6,7 @@
 
 用 PixiJS 8 寫的網頁 App，在瀏覽器裡跑（iPad 的 Safari 開網址、加到主畫面就像裝好的 App），橫向。首頁十一格（4×3，第三排三格、剩下的位置站著小熊，**首頁滿了**）：卡片（進去再選主題）、摸一摸、找一找、數數、配對、拼圖、畫畫、餵小熊、換裝、工地、兒歌（新玩法一律接在最後，不動前面幾格的位置；再加之前要先把首頁分層）；角落長按「設」進家長設定。風格「軟圓淡色」（淡粉彩背景、白邊圓角方塊、柔和陰影、圓形圖示按鈕、蜂蜜小熊吉祥物）。中英文可切換。
 
-**這個專案原本是 Unity 做的，2026-12-03 使用者決定只留網頁版、版控裡不再放 Unity。** Unity 專案的最後一版在 git 的 `unity-final` 標籤（`git show unity-final:路徑` 看得到任何一個舊檔）。這台電腦上 `Assets/`、`Packages/`、`ProjectSettings/`、`Library/` 那些資料夾還留著沒刪，但被 `.gitignore` 擋掉了，**不是專案的一部分，不要去改它們，也不要把東西從那裡「同步」過來**——素材唯一的一份現在在 `web/assets/`。`docs/research/`、`docs/specs/` 與程式註解裡提到的 `XxxScreen.cs`、`BabyAppSceneBuilder`、「選單 2／3」都是指那個舊版，當歷史看。
+**這個專案原本是 Unity 做的，2026-12-03 使用者決定只留網頁版、版控裡不再放 Unity。** Unity 專案的最後一版在 git 的 `unity-final` 標籤（`git show unity-final:路徑` 看得到任何一個舊檔）。硬碟上的 Unity 資料夾（`Assets/`、`Packages/`、`ProjectSettings/`、`Library/`…）與這個專案的 UnityMCP 連線也在同一天刪掉了（使用者說都可以刪）——素材唯一的一份現在在 `web/assets/`，**不要再建 `Assets/`、不要找 Unity 的選單或 MCP 工具**。`docs/research/`、`docs/specs/` 與程式註解裡提到的 `XxxScreen.cs`、`BabyAppSceneBuilder`、「選單 2／3」都是指那個舊版，當歷史看。
 
 ## 鐵律
 
