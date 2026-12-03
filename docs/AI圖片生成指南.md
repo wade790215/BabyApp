@@ -51,7 +51,7 @@ visible, filling most of the frame.
 
 ## 3. 卡片清單（36 張）
 
-### 動物 — 存到 `Assets/BabyApp/Art/Cards/Animals/`
+### 動物 — 存到 `web/assets/cards/`
 
 | 檔名 | 中文名 | Subject |
 |---|---|---|
@@ -68,7 +68,7 @@ visible, filling most of the frame.
 | `animal_bird.png` | 小鳥 | a small blue bird perched, side view |
 | `animal_cow.png` | 牛 | a white cow with black patches, standing side view |
 
-### 水果 — 存到 `Assets/BabyApp/Art/Cards/Fruits/`
+### 水果 — 存到 `web/assets/cards/`
 
 | 檔名 | 中文名 | Subject |
 |---|---|---|
@@ -85,7 +85,7 @@ visible, filling most of the frame.
 | `fruit_lemon.png` | 檸檬 | one bright yellow lemon with a green leaf |
 | `fruit_tomato.png` | 番茄 | one red tomato with a green stem on top |
 
-### 交通工具 — 存到 `Assets/BabyApp/Art/Cards/Vehicles/`
+### 交通工具 — 存到 `web/assets/cards/`
 
 | 檔名 | 中文名 | Subject |
 |---|---|---|
@@ -104,7 +104,7 @@ visible, filling most of the frame.
 
 白色的車身一定要寫成米白（`cream-white … not pure white`）：純白主體在白底上去背時會整塊被淹掉。
 
-### 工程車（8 張）— 存到 `Assets/BabyApp/Art/Cards/Construction/`
+### 工程車（8 張）— 存到 `web/assets/cards/`
 
 2026-11-16 用這些 Subject 生的，黃橘色系為主、每台顏色錯開好分辨。
 
@@ -123,7 +123,7 @@ visible, filling most of the frame.
 
 選主題頁每一格上的圖。不做的話程式會自動拿該主題的第一張卡當封面，所以可以先跳過。（形狀的封面是程式畫的；顏色、生活用品、身體沒有封面檔，用第一張卡。）
 
-存到 `Assets/BabyApp/Art/Covers/`。四張用同一個對話，第一句是風格段落，把 `Single subject, centered, whole body visible` 換成 `A small group, centered, all three fully visible`（2026-11-17 實際用的）：
+存到 `web/assets/covers/`。四張用同一個對話，第一句是風格段落，把 `Single subject, centered, whole body visible` 換成 `A small group, centered, all three fully visible`（2026-11-17 實際用的）：
 
 | 檔名 | Subject |
 |---|---|
@@ -134,7 +134,7 @@ visible, filling most of the frame.
 
 > 封面去背加 `--holes`（`python tools/knockout-white.py --holes cover_*.png`），主體之間的小白縫才會透。
 
-### 生活用品（10 張）— 存到 `Assets/BabyApp/Art/Cards/Daily/`
+### 生活用品（10 張）— 存到 `web/assets/cards/`
 
 比獅子更貼近 2 歲半的每一天。CSV 已經加好、名稱語音已經合成，**只缺圖**；整組還沒圖之前這個主題會自動藏起來，不會出現純文字卡。
 
@@ -153,7 +153,7 @@ visible, filling most of the frame.
 
 （2026-11-17 換成 Pok Pok 風時實際用的句子。球原本寫「red and blue stripes」，畫出來是一團纏在一起的條紋，像毛線球，改成三條橫帶才乾淨。椅子和床去背要加 `--holes`，不然椅背與床欄的縫會留白。）
 
-### 身體（8 張）— 存到 `Assets/BabyApp/Art/Cards/Body/`
+### 身體（8 張）— 存到 `web/assets/cards/`
 
 配合找一找「鼻子在哪裡？」。這組畫的是**蜂蜜小熊指著自己的那個部位**（單獨畫一個鼻子、一隻耳朵，小孩認不出來）。八張用同一個對話連續生，角色才會一致。
 
@@ -201,7 +201,7 @@ visible, filling most of the frame.
 ### 首頁功能格的小圖（7 張，可選）
 
 首頁七格目前是程式畫的深色剪影（卡片、腳掌、放大鏡、三顆圓、配對、拼圖片、顏料點），夠用但偏抽象。
-想換成有「小熊在做這件事」的彩色小圖，存到 `Assets/BabyApp/Art/UI/`，**檔名** `tile_cards.png`、`tile_touch.png`、`tile_find.png`、`tile_count.png`、`tile_match.png`、`tile_puzzle.png`、`tile_paint.png`，透明底、正方形。有檔程式就直接用、不染色；沒有就用剪影。放好後跑「3. 重建場景」。
+想換成有「小熊在做這件事」的彩色小圖，存到 `web/assets/ui/`，**檔名** `tile_cards.png`、`tile_touch.png`、`tile_find.png`、`tile_count.png`、`tile_match.png`、`tile_puzzle.png`、`tile_paint.png`，透明底、正方形。有檔程式就直接用、不染色；沒有就用剪影。放好後跑 `python tools/web-manifest.py`。
 
 | 檔名 | Subject |
 |---|---|
@@ -219,13 +219,11 @@ visible, filling most of the frame.
 
 ### 先從哪張開始
 
-目前 35 張卡已經有 OpenMoji 的佔位圖，只有 **`vehicle_excavator`（挖土機）** 是空的（emoji 沒有挖土機）。所以第一張該生的就是它——生好丟進 `Vehicles/`，匯入後挖土機卡就會出現。
-
-之後想替換哪張就生哪張，同名覆蓋即可，不用一次換完。
+77 張卡都已經有圖了（Pok Pok 風、無框線）。想替換哪張就生哪張，同名覆蓋即可；要補新的一組就整組用同一個對話、同一段風格生齊再放進去，不要一組裡兩種風格。
 
 ## 3.5 吉祥物：蜂蜜小熊（5 張）
 
-每個畫面角落都有牠，會換表情、會跳。存到 `Assets/BabyApp/Art/Mascot/`，缺的表情會自動退回待機圖，所以可以先只生 `mascot_idle.png`。
+每個畫面角落都有牠，會換表情、會跳。存到 `web/assets/mascot/`，缺的表情會自動退回待機圖，所以可以先只生 `mascot_idle.png`。
 
 小熊維尼是迪士尼的設計，不要直接畫一樣的；我們要的是那個**氣質**：圓、黃、慢、暖、愛蜂蜜。**不要紅色上衣**，那是最容易被認成維尼的特徵。
 
@@ -255,40 +253,40 @@ background, no text, square 1:1, 1024x1024. Keep this exact character in every i
 **規格**：1024×1024、PNG。生成時用純白底就好，存進專案後跑一次去背：
 
 ```bash
-python tools/knockout-white.py Assets/BabyApp/Art/Mascot/mascot_*.png
+python tools/knockout-white.py web/assets/mascot/mascot_*.png
 ```
 
 它從四邊往內把白色淹掉、邊緣做半透明，不會動到圖中間的白色（眼睛反光、肚子）。卡片圖也可以用同一支去白底。
 
-**現況**：五張 2026-11-13 用上面這段（Pok Pok 風、無框線）在 Gemini 重生、去背、放進 `Art/Mascot/`；之後每張只貼「Same character and same style exactly (…). Pose: …」。「思考」那張寫 question mark 第一次回空的，改寫成 head tilted, looking up as if wondering 就過了（它還是自己加了問號）。想重生某一張，同名覆蓋再跑去背即可。
+**現況**：五張 2026-11-13 用上面這段（Pok Pok 風、無框線）在 Gemini 重生、去背、放進 `web/assets/mascot/`；之後每張只貼「Same character and same style exactly (…). Pose: …」。「思考」那張寫 question mark 第一次回空的，改寫成 head tilted, looking up as if wondering 就過了（它還是自己加了問號）。想重生某一張，同名覆蓋再跑去背即可。
 
 ## 3.6 介面圖示（可選）
 
-按鈕上的房子、麥克風、橡皮擦、圖片、齒輪、放大鏡、數數、播放目前是程式畫的白色剪影，風格一致、夠用。想換成手繪感的話，存到 `Assets/BabyApp/Art/UI/`，檔名 `icon_house.png`、`icon_mic.png`、`icon_eraser.png`、`icon_picture.png`、`icon_gear.png`、`icon_magnifier.png`、`icon_count.png`、`icon_play.png`、`icon_arrow.png`（朝右），**白色剪影、透明底、256×256**，程式會用深色把它染上去。
+按鈕上的房子、麥克風、橡皮擦、圖片、齒輪、放大鏡、數數、播放目前是程式畫的白色剪影，風格一致、夠用。想換成手繪感的話，存到 `web/assets/ui/`，檔名 `icon_house.png`、`icon_mic.png`、`icon_eraser.png`、`icon_picture.png`、`icon_gear.png`、`icon_magnifier.png`、`icon_count.png`、`icon_play.png`、`icon_arrow.png`（朝右），**白色剪影、透明底、256×256**，程式會用深色把它染上去。
 
 ## 4. 生完圖之後
 
-1. 把檔案存到上面指定的資料夾，**檔名照表格**。
-2. 回到 Unity，等它跑完匯入（圖片會自動被設成 Sprite，不用手動改 Inspector）。
-3. 上方選單 **BabyApp → 2. 匯入卡片素材**。
-4. Console 會印出哪些卡有圖，接著自動檢查一次素材：缺圖、檔名打錯沒被用到這類問題會是一則紅字，裡面寫了怎麼修。想單獨查就按 **BabyApp → 檢查還缺哪些素材**。
-5. 按 Play 試玩。
+1. 去白底：`python tools/knockout-white.py 圖.png`（先在副本上做，看過結果再放進專案）。
+2. 把檔案存到上面指定的資料夾，**檔名照表格**（一律小寫）。所有主題的卡片圖都放同一個資料夾 `web/assets/cards/`。
+3. 跑 `python tools/web-manifest.py`。它會重寫素材清單，並且講哪裡沒接上：缺圖、檔名打錯對不上任何一張卡（會猜「是不是要叫 xxx」）。
+4. `python tools/web-serve.py`，開 `http://localhost:8137` 試玩（已經開著就重新整理）。
 
-**不用一次生完 36 張。** 先生 3～4 張動物，跑一次匯入，確認小孩的反應再繼續。沒有圖的卡片會自動被跳過，不會出現空白卡。
+同一組裡只有幾張缺圖時，那幾張會直接從 App 消失（有圖的優先）；整組都沒有圖才會退回純文字卡。
 
 ---
 
 ## 5. 想加新卡片或新主題
 
-編輯 `Assets/BabyApp/CardManifest.csv`（用 Excel 或記事本都可以，存成 UTF-8）：
+編輯 `tools/CardManifest.csv`（用 Excel 或記事本都可以，存成 UTF-8）：
 
 ```
-deckId,deckName,sortOrder,themeColor,cardId,cardName
-animals,動物,0,#FFD166,animal_sheep,綿羊
+deckId,deckName,deckNameEn,sortOrder,themeColor,cardId,cardName,cardNameEn
+animals,動物,Animals,0,#FFD166,animal_sheep,綿羊,Sheep
 ```
 
-- `deckId` 一樣就是加到同一個主題；填新的 `deckId` 就會多一個首頁按鈕。
-- `sortOrder` 決定首頁按鈕的左右順序，數字小的在前面。
+- `deckId` 一樣就是加到同一個主題；填新的 `deckId` 就會在選主題頁多一格。
+- `sortOrder` 決定主題的順序，數字小的在前面。
 - `themeColor` 是該主題的顏色，同一個 `deckId` 的每一行都填一樣的值。
+- 名稱裡不能有逗號（後面的欄位會錯位）。
 
-存檔後跑 **BabyApp → 2. 匯入卡片素材**，不用改任何程式。
+存檔後：丟圖（`web/assets/cards/{cardId}.png`）、做名稱語音（`python tools/make-voices-azure.py --cards --only {cardId}`）、跑 `python tools/web-manifest.py`。不用改任何程式。

@@ -1,28 +1,30 @@
 # BabyApp 網頁版（PixiJS）
 
-Unity 那份 App 用 PixiJS 8 重寫的一份，放在瀏覽器裡跑：不用裝、不用 Mac、不用 Xcode，iPad 用 Safari 打開網址就能玩，
-「加入主畫面」之後是全螢幕。Unity 那份沒有動，兩邊各自獨立；素材只有一份，在 Unity 專案裡，網頁版用工具同步過來。
+整個 App 就是這個資料夾：用 PixiJS 8 寫的靜態網站，放在瀏覽器裡跑。不用裝、不用 Mac、不用 Xcode，iPad 用 Safari 打開網址就能玩，
+「加入主畫面」之後是全螢幕。（這個 App 原本是 Unity 做的，2026-12-03 起只留這一份；Unity 的最後一版在 git 的 `unity-final` 標籤。
+程式註解與下面的對照表裡提到的 `XxxScreen.cs`、Builder、`CreateXxx` 都是指那個舊版。）
 
 ## 怎麼跑
 
 ```
-python tools/web-sync-assets.py     # 把 Unity 的圖和聲音同步到 web/assets/（改了素材或 CSV 之後再跑一次）
 python tools/web-serve.py           # 開本機伺服器，預設 http://localhost:8137
+python tools/web-manifest.py        # 加了圖或聲音、改了 tools/CardManifest.csv 之後：重寫素材清單，講哪裡沒接上
 ```
 
 同一個 Wi-Fi 底下的平板開 `http://<這台電腦的區網 IP>:8137`（伺服器啟動時會印出來）。
 網址後面加 `?debug` 會把錯誤訊息顯示在畫面底下。
 
 沒有建置步驟：`web/` 底下就是一個靜態網站（`index.html` ＋ ES modules ＋ `vendor/pixi.min.mjs`），
-整個資料夾丟到任何靜態主機都能跑。`web/assets/` 是同步出來的，不進版控。
+整個資料夾丟到任何靜態主機都能跑。圖與聲音在 `web/assets/`，這是素材唯一的一份，進版控；
+裡面的 `manifest.json` 是 `tools/web-manifest.py` 寫的（哪張卡用哪張圖、哪個聲音，全照檔名接），不要手改。
+檔名規則在那支工具開頭的說明與專案根目錄的 README。
 
 ## 放到網路上（Cloudflare Pages，2026-12-03）
 
 家裡 Wi-Fi 以外也要能玩、或要 HTTPS（麥克風、離線都要它）時用。現在已經放了一份在 Cloudflare Pages（免費方案）：
 
 ```
-tools\web-deploy.cmd            # 同步素材 → 打包到 Builds/web-site/ → 上傳。改版之後跑這一行就好
-tools\web-deploy.cmd --no-sync  # 不重新同步素材
+tools\web-deploy.cmd            # 重寫素材清單 → 打包到 Builds/web-site/ → 上傳。改版之後跑這一行就好
 ```
 
 - **網址是 `https://<專案名稱>.pages.dev`，專案名稱在 `tools/cloudflare-project.txt`（不進版控）**。這個網站沒有鎖，
@@ -51,7 +53,7 @@ web/
   sw.js                 離線用的 Service Worker（這裡的是樣板，清單是空的；打包時才填，見「離線」）
   _headers              給 Cloudflare 的回應標頭（請搜尋引擎不要收錄）
   vendor/pixi.min.mjs   PixiJS 8.23（MIT），直接放檔案，不靠 npm
-  assets/               tools/web-sync-assets.py 產生：圖、聲音、manifest.json（卡片清單）
+  assets/               圖、聲音（素材唯一的一份），與 tools/web-manifest.py 寫的 manifest.json（素材清單）
   src/
     main.js             ＝ AppRoot ＋ BuildScene：開機、載素材、建畫面、切畫面
     core/
@@ -63,7 +65,7 @@ web/
       audio.js          VoiceService（語音／音效／兒歌三軌，Web Audio）
       data.js           DeckLibrary / Deck / Card、ColorPalette、Prompts、Outfit、UsageStats
       mascot.js         小熊（Mascot ＋ DraggableWidget）
-      songbook.js       兒歌的音符表（照抄 SongBook.cs，對拍子用）
+      songbook.js       兒歌的音符表（對拍子用；要跟 assets/audio/songs/ 的旋律檔對得上）
       ambient.js        會動的背景（AmbientBackground ＋ 各畫面飄浮物的範圍）
       store.js          這台裝置上的檔案櫃（IndexedDB）：家人照片與所有錄音，相當於 persistentDataPath
       family.js         FamilyLibrary（家人相片卡的 8 個槽位，組成一個 Deck）
@@ -76,12 +78,13 @@ web/
 
 `main.js` 用動態 import 載 `screens/*.js`：檔案不在就當成「還沒做」，首頁那一格點了只會彈一下。
 
-## 從 Unity 搬畫面過來的對照
+## 版面系統對照表（uGUI → `core/ui.js`）
 
-搬一個畫面要看兩個地方：`Scripts/Runtime/UI/XxxScreen.cs`（行為）與 `BabyAppSceneBuilder.cs` 的 `CreateXxxScreen`（版面）。
-`core/ui.js` 的目的就是讓這兩份可以幾乎照抄：
+`core/ui.js` 是照 Unity 的 uGUI 做的（錨點、pivot、畫布單位），當初是為了讓 Unity 版的畫面可以幾乎照抄過來。
+現在 Unity 版不在了，但畫面程式的註解還是用那一套名字（「對應 Unity 的 XxxScreen」），這張表留著當 `ui.js` 的速查：
+左邊是 uGUI 的講法，右邊是這裡怎麼寫。
 
-| Unity | 網頁版 |
+| uGUI（舊 Unity 版） | 這裡 |
 |---|---|
 | GameObject ＋ RectTransform | `ui.Node`（`ui.child(name, parent)`） |
 | 座標、角度 | 一樣：x 往右、y 往上、角度逆時針為正、單位是畫布單位（基準 1600×900，match 0.5） |
@@ -126,7 +129,7 @@ web/
 | `RecordingStore.TryGet / Save / DeleteAll` | `RecordingStore.tryGet(id)`（路徑或 null）、`save(id, blob)`、`deleteAll()`——存與刪是非同步的（回 Promise） |
 | `PhotoPicker.Pick(callback)` | `PhotoPicker.pick()` → `Promise<Blob\|null>`，**一定要在點擊的當下叫**（瀏覽器才准開選檔視窗） |
 
-幾件跟 Unity 不一樣、要記得的事：
+要記得的事（多半是跟 uGUI 的習慣不一樣的地方）：
 
 - **Node 上的名字不要撞到 Pixi 的**。`Node` 繼承 Pixi 的 `Container`，`setSize`、`_sx`、`_sy` 都是 Pixi 自己在用的
   （第一版撞過，整個畫面被拉成斜的）。自己加欄位、方法之前先查一下。
@@ -139,8 +142,8 @@ web/
 - **Best Fit 寬高都看**。Unity 的 Best Fit 只為寬度縮字，這裡字不會撐出框。
 - 直的拿平板時整個畫面會轉 90 度，永遠是橫的（Unity 那邊是鎖橫向）。
 
-- **半透明的深淺跟 Unity 不一樣**。Unity 專案是 Linear 色彩空間，瀏覽器不是；同一個透明度的白疊在夜間背景上，
-  Unity 看起來亮三倍。背景的色塊與漣漪用 `ambient.js` 的 `matchAlpha()` 換算過，其他地方差得不多就沒管。
+- **`ambient.js` 的 `matchAlpha()`** 是把舊 Unity 版（Linear 色彩空間）調好的透明度換算成瀏覽器裡看起來一樣深淺的值：
+  同一個透明度的白疊在夜間背景上，Unity 看起來亮三倍。背景的色塊與漣漪的數字是那時候定的，所以還經過這一層。
 - **瀏覽器分頁不在前面時整個會停**（`requestAnimationFrame` 不跑）：動畫、協程、長按都不動，回來才繼續。
 - **存在裝置上的檔用 `local:名字#版本` 這種路徑指**（`Store.local(name)` 給的），跟一般素材走同一條路：`assets.js` 載圖、
   `audio.js` 載聲音時看到 `local:` 開頭就去 `store.js` 拿。`#` 後面的版本每存一次就換，所以重拍、重錄之後各處的快取不會拿到舊的。
@@ -153,13 +156,13 @@ web/
 照片、家長錄的稱呼、小孩在卡片上錄的聲音，全部存在**這台裝置的這個瀏覽器裡**（IndexedDB，`core/store.js`），
 不會上傳、不需要帳號。換平板、清掉瀏覽器資料就沒了；iPad 上「Safari 裡開的」跟「加到主畫面開的」是兩份分開的資料。
 
-- 入口跟 Unity 一樣：設定頁右下「家人卡」→ 8 格；選主題頁最後多一格「家人」（至少一格可玩才出現）；卡片頁左下角的錄音鈕；
+- 入口：設定頁右下「家人卡」→ 8 格；選主題頁最後多一格「家人」（至少一格可玩才出現）；卡片頁左下角的錄音鈕；
   設定頁左下「清除錄音」（只清小孩在卡片上錄的，不動家人卡）。
 - **錄音鈕只在 HTTPS（或 localhost）才出現**。區網的 `http://192.168…` 上錄音鈕整顆藏起來：固定四格（爸爸、媽媽、阿公、阿嬤）
   選了照片還是能玩（用內建的稱呼），自訂四格因為一定要錄音所以玩不了。
 - 選照片用瀏覽器自己的選檔視窗（平板上會出現「照片圖庫／拍照／選擇檔案」），不用任何權限；
   照片縮到長邊 1024、存成 JPEG（一張一兩百 KB），原圖不留。
-- 錄音：最多 4 秒，不到 0.15 秒當成誤觸；存成 22050 Hz 單聲道 16-bit WAV（跟 Unity 一樣）。
+- 錄音：最多 4 秒，不到 0.15 秒當成誤觸；存成 22050 Hz 單聲道 16-bit WAV。
 - 瀏覽器在空間不夠時可以自己把這些資料清掉；第一次存東西時會請它不要（`navigator.storage.persist()`），但它不一定答應。
   **iPad 的 Safari 對「沒加到主畫面、又很久沒開」的網站會清資料**，所以要長期用請加到主畫面。
 
@@ -175,42 +178,36 @@ web/
   叫它接手並自己重新整理一次。所以改版後要開兩次才看得到新的，而且只重抓有變的檔。這樣做是為了不在玩到一半時把程式換掉（新舊混在一起會壞）。
   剛上傳完的頭幾秒就打開的話可能要開第三次：2026-12-03 上傳後約十秒去開，第一次瀏覽器沒有發現新版，第二次才開始下載，第三次才換（猜是 Cloudflare 那邊還沒換好，沒有查證）。
 - **本機開發不開**：`http://localhost:8137` 不會註冊 Service Worker（以前註冊過的也會順手拆掉），改了程式重新整理就是新的。
-  要在本機測離線：`python tools/web-pack.py --no-sync`，再 `python tools/web-serve.py 8138 Builds/web-site`，開 `http://localhost:8138/?sw`
+  要在本機測離線：`python tools/web-pack.py`，再 `python tools/web-serve.py 8138 Builds/web-site`，開 `http://localhost:8138/?sw`
   （網址沒有 `?sw` 的話它會把自己拆掉）。2026-12-03 這樣驗過：450 個檔存齊 → 關掉伺服器 → 重新整理照樣開得起來、圖與聲音都拿得到；
   改一個檔重新打包 → 第一次開還是舊的、新版在等 → 第二次開自動重新整理成新的，快取裡仍然是 450 筆。
 - 一個本機才會遇到的坑：Python 的伺服器只用「檔案的修改時間」判斷有沒有變，打包又會保留原本的修改時間，
   所以瀏覽器的 HTTP 快取可能拿舊內容充數。`sw.js` 抓檔一律跳過 HTTP 快取（`cache: 'reload'`）就是為了這個。
 - 區網的 `http://192.168…` 沒有離線（瀏覽器不給 Service Worker）。
 
-## 兩邊各有一份、要一起改的東西
+## 寫在兩個地方、要一起改的東西
 
-圖、聲音、卡片清單只有 Unity 那一份（跑 `python tools/web-sync-assets.py` 就同步過來）。下面這些是「寫在程式裡」的，
-Unity 改了，網頁版要跟著手動改：
-
-| Unity | 網頁版 | 沒跟著改會怎樣 |
+| 這裡 | 跟哪裡要對得上 | 沒對上會怎樣 |
 |---|---|---|
-| `Strings.cs` | `core/strings.js` | 介面文字不一樣 |
-| `SongBook.cs`（音符表） | `core/songbook.js` | 小熊的拍子、冒出來的音符跟旋律錯開（旋律檔是 Unity 合成的，同步過來的是新的） |
-| `Outfit.All`（配件戴在哪） | `core/data.js` 的 `Outfit.all` | 配件戴歪 |
-| `ColorPalette`、畫畫的 24 色 | `core/data.js` | 顏色卡、色盤顏色不一樣 |
-| `PromptLibrary`（哪句台詞叫什麼） | `core/data.js` 的 `Prompts` | 新台詞念不出來 |
-| `FamilyLibrary` 的槽位代號、稱呼、主題色 | `core/family.js` | 家人卡的名字或預設稱呼語音對不上 |
-| Builder 的 `CreateAmbientZones` | `core/ambient.js` 的 `ZONES` | 雲和星星跑到格子後面點不到（中間那一欄是泡泡的範圍，網頁版不用了，見下面） |
-| `SiteScreen` 裡挖土機的關節、插銷（1024 圖上的像素） | `screens/site.js` 同一組 | 換了挖土機的圖手臂會脫臼 |
-| 各畫面的版面（Builder 的 `CreateXxxScreen`）與行為（`XxxScreen.cs`） | `screens/xxx.js` | 兩邊長得、玩起來不一樣 |
+| `core/songbook.js`（音符表） | `assets/audio/songs/melody_{id}.wav`（旋律檔） | 小熊的拍子、冒出來的音符跟旋律錯開。**旋律檔現在沒有工具做**（見下面「還沒做的」） |
+| `core/data.js` 的 `Prompts`（哪句台詞叫什麼） | `tools/prompts.csv` 與 `assets/audio/prompts/` 的檔名 | 新台詞念不出來 |
+| `core/strings.js` 的 `song_{id}`、`outfit_{id}` 等 | `songbook.js`、`data.js` 的 `Outfit.all` 裡的代號 | 格子上的名字是空的 |
+| `core/data.js` 的 `Outfit.all`（配件戴在哪） | `assets/outfits/outfit_{id}.png`（配件置中、填滿 512 畫布）與五張小熊圖的頭的位置 | 配件戴歪 |
+| `core/family.js` 的槽位代號 | `assets/audio/prompts/family_{id}{,_en}.wav` | 固定四格沒有預設稱呼 |
+| `core/ambient.js` 的 `ZONES` | 各畫面的版面（格子、小熊在哪） | 雲和星星跑到格子後面點不到 |
+| `screens/site.js` 裡挖土機的關節、插銷（1024 圖上的像素） | `tools/site-digger-layers.py` 開頭同一組數字，與挖土機的卡片圖 | 換了挖土機的圖手臂會脫臼、露縫 |
 
-**背景的泡泡兩邊不一樣（2026-12-03，使用者要「可以戳破的感覺」，只改了網頁版）**：Unity 是一顆泡泡待在固定的範圍裡、點了淡掉、兩秒後長回來；
-網頁版是八顆大小不一的泡泡從底下慢慢飄上去，戳到就破掉、濺出一圈小水珠與一圈往外擴的圓，聲音是同一聲「噗」變音高（小泡泡高、大泡泡低），
-過一兩秒底下再冒一顆。一樣只在自由玩的畫面、一樣在所有畫面的後面（飄到格子後面就看不到也戳不到）、一樣不計數不給獎勵。
-數量、大小、速度、水花都是 `core/ambient.js` 最上面「泡泡」那一段的常數。Unity 要跟上的話是另一件工作（`AmbientBackground` ＋ 重建場景 ＋ 自動檢查的 `PokeAmbient`）。
+**背景的泡泡**（2026-12-03，使用者要「可以戳破的感覺」）：八顆大小不一的泡泡從底下慢慢飄上去，戳到就破掉、濺出一圈小水珠與一圈往外擴的圓，
+聲音是同一聲「噗」變音高（小泡泡高、大泡泡低），過一兩秒底下再冒一顆。只在自由玩的畫面、在所有畫面的後面（飄到格子後面就看不到也戳不到）、
+不計數不給獎勵。數量、大小、速度、水花都是 `core/ambient.js` 最上面「泡泡」那一段的常數。`ZONES` 每個畫面三格裡中間那一格是舊版那顆固定泡泡的範圍，現在沒有用到。
 
 ## 怎麼檢查
 
-沒有像 Unity 那樣一鍵的自動檢查。網址加 `?debug` 之後，瀏覽器的 Console 裡有 `window.__babyapp`：
+沒有一鍵的自動檢查（Unity 版有過「每個畫面點一輪」，網頁版還沒做對應的）。網址加 `?debug` 之後，瀏覽器的 Console 裡有 `window.__babyapp`：
 `errors` 是到目前為止所有沒接住的錯誤（正常是空的），`app.current` 是現在的畫面，`app.show('find')` 直接跳到某個畫面，
 `app.screens` 是每個畫面的根 Node（`node.nodes` 子物件、`node.label` 名字、`node.toWorld(0, 0)` 在頁面上的位置），
 `app.ambient.info` 是背景那一層的狀態。2026-12-03 用這些從首頁真的點進每個畫面、把點得到的東西各點兩下、長按回首頁，
-十四個畫面都沒有錯誤；那是當場在瀏覽器裡打的指令，沒有留成檔案。
+每個畫面都沒有錯誤；那是當場在瀏覽器裡打的指令，沒有留成檔案。
 
 用程式測要注意：**測試用的瀏覽器視窗不在最前面時 `requestAnimationFrame` 完全不跑**（截圖的那一下才動幾幀），
 長按、錄音鈕、協程都會卡住不動，看起來像壞掉。那時自己推時鐘：`setInterval(() => __babyapp.app.pixi.ticker.update(performance.now()), 16)`。
@@ -219,7 +216,9 @@ Unity 改了，網頁版要跟著手動改：
 
 ## 還沒做、還沒驗的
 
-- 十五個畫面（Unity 的全部）都搬了。Unity 有而這裡沒有的只剩細節：選照片後沒有裁切畫面（Unity 也沒有）、家人卡不進找一找／配對（Unity 也沒有）。
+- **以前靠 Unity 做的幾樣東西現在沒有工具**：兒歌旋律的合成、介面音效的合成、程式畫的圖（圖示、色球、形狀、配件、背景的雲與泡泡）、
+  把叫聲調成一樣大聲並剪成開頭 2.6 秒、每個畫面點一輪的自動檢查。做好的檔都在 `assets/` 裡照常用，要做新的得先用 Python 重寫（清單在根目錄的 CLAUDE.md）。
+- 選照片後沒有裁切畫面；家人卡不進找一找／配對。
 - **沒在實機上跑過**：iPad 的 Safari、Android 的 Chrome、直拿時轉 90 度、瀏海的安全區，都只在電腦的瀏覽器裡看過。
   2026-12-03 新加的三樣尤其要在 iPad 上試：
   - 真的麥克風（權限詢問、錄出來的聲音、iPad 的 `MediaRecorder` 錄的是 mp4，轉 WAV 那一步只在電腦的 Chrome 上驗過）；

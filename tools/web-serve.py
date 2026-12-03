@@ -59,7 +59,7 @@ def main():
         print('沒有這個資料夾：' + root)
         return 1
     if not os.path.exists(os.path.join(root, 'assets', 'manifest.json')):
-        print('還沒有 assets/manifest.json，先跑：python tools/web-sync-assets.py')
+        print('還沒有 assets/manifest.json，先跑：python tools/web-manifest.py')
     handler = functools.partial(Handler, directory=root)
     server = http.server.ThreadingHTTPServer(('0.0.0.0', port), handler)
     print('BabyApp 網頁版： http://localhost:%d' % port, flush=True)

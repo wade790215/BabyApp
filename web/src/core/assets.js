@@ -12,7 +12,7 @@ let manifest = null;
 
 export async function loadManifest() {
     const res = await fetch(BASE + 'manifest.json', { cache: 'no-cache' });
-    if (!res.ok) throw new Error('讀不到 assets/manifest.json（先跑 python tools/web-sync-assets.py）');
+    if (!res.ok) throw new Error('讀不到 assets/manifest.json（先跑 python tools/web-manifest.py）');
     manifest = await res.json();
     return manifest;
 }

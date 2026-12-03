@@ -3,7 +3,7 @@
 
     python tools/site-digger-layers.py
 
-讀 Assets/BabyApp/Art/Cards/Construction/construction_excavator.png，寫到 Assets/BabyApp/Art/Site/：
+讀 web/assets/cards/construction_excavator.png，寫到 web/assets/site/：
 
     site_digger_under.png    履帶與轉盤（留在地上不動）
     site_digger_body.png     車身（駕駛艙、引擎、底座）
@@ -37,8 +37,8 @@ import zlib
 from collections import deque
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SRC = os.path.join(ROOT, 'Assets/BabyApp/Art/Cards/Construction/construction_excavator.png')
-OUT = os.path.join(ROOT, 'Assets/BabyApp/Art/Site')
+SRC = os.path.join(ROOT, 'web/assets/cards/construction_excavator.png')
+OUT = os.path.join(ROOT, 'web/assets/site')
 
 SEED = (435, 780)        # 履帶中間那塊深色上的一點
 BODY_BOTTOM = 669        # 車身底緣在第幾列

@@ -1,151 +1,80 @@
 # 我會認東西（BabyApp）
 
-給 2～3 歲小孩的認知卡片 App。圖片與語音素材全部用 AI 生成，Unity 製作，目標裝置是 Android 平板。
+給 2～3 歲小孩的認知學習 App，在瀏覽器裡跑：iPad 用 Safari 打開網址就能玩，「加入主畫面」之後是全螢幕、沒有網路也能玩。
+用 PixiJS 8 寫的，沒有建置步驟。
 
-- Unity 6000.5.1f1ㆍURPㆍ新版 Input System
-- 八個主題：動物、水果、交通工具、工程車、顏色、生活用品、身體、形狀，共 77 張卡（圖用 Gemini 生成、同一套風格；顏色組的色球與形狀組的色塊是程式畫的）
-- 七種玩法：看卡片、摸一摸會叫、找一找、數數（餵小熊）、配對、拼圖、塗鴉——沒有計時、沒有分數、沒有答錯
-- 語音：名稱與小熊台詞用 **edge-tts**（微軟神經網路語音，中文曉雨、英文卡通童聲 Ana）合成，`python tools/make-voices-edge.py`；輸出 MP3（有 ffmpeg 會轉 WAV）。舊的 `make-voices.ps1` / `make-prompts.ps1`（Windows SAPI，聲音平板）留著備用
+- 八個主題：動物、水果、交通工具、工程車、顏色、生活用品、身體、形狀，共 77 張卡，每張有圖、中英文名稱語音，多數有叫聲
+- 十一種玩法：看卡片、摸一摸會叫、找一找、數數、配對、拼圖、畫畫、餵小熊、換裝、工地、兒歌——沒有計時、沒有分數、沒有答錯
+- 家人相片卡與錄音：照片與聲音只存在那台平板的瀏覽器裡，不用帳號、不上傳
+- 中英文可切換；按鈕都是圖示（小孩不認字），文字要在家長設定打開才出現
 
----
+> 這個專案原本是 Unity 做的，2026-12-03 起只留網頁版。Unity 專案的最後一版在 git 的 `unity-final` 標籤。
 
-## 第一次打開要做的事
+## 怎麼跑
 
-在 Unity 上方選單按 **BabyApp → 1. 一鍵初始化專案**。
+需要 Python 3（只用標準庫）。
 
-它會依序做完這些：準備中文字體、產生介面圖示、建立卡片資產、套用橫向平板設定、把 `Main` 場景整個建出來並接好線。跑完按 Play 就能玩，只是卡片還沒有圖。
+```
+python tools/web-serve.py      # 開本機伺服器，http://localhost:8137
+```
 
-接著照 [docs/AI圖片生成指南.md](docs/AI圖片生成指南.md) 生圖。**不用一次生完 36 張**，先生 3～4 張動物、匯入、讓小孩玩一下，再決定要不要繼續。
-
----
+同一個 Wi-Fi 底下的平板開 `http://<這台電腦的區網 IP>:8137`（伺服器啟動時會印出來）。網址後面加 `?debug` 會把錯誤訊息顯示在畫面底下。
 
 ## 日常流程
 
 ```
-生圖 → 丟進 Assets/BabyApp/Art/Cards/<主題>/ → BabyApp → 2. 匯入卡片素材 → 按 Play
+改程式                → 重新整理瀏覽器就是新的
+加圖、加聲音、改卡片   → python tools/web-manifest.py   （重寫素材清單，順便講哪裡沒接上）
+放到網路上            → tools\web-deploy.cmd           （打包、上傳到 Cloudflare Pages）
 ```
 
-圖片丟進去會自動被設成 Sprite（這個專案是 3D 範本起家的，預設不會，已經用匯入規則處理掉）。程式靠**檔名**自動接圖，所以檔名一定要跟卡片代號一樣。
+素材靠**檔名**接線，所以檔名一定要跟卡片代號一樣（一律小寫）：
 
-匯入完會自動檢查一次素材，有問題 Console 會出現一則紅字（缺圖、缺語音、檔名打錯沒被用到、聲音檔 Unity 讀不了、叫聲開頭沒聲音……），每一則都寫了怎麼修。想單獨查隨時可以按 **BabyApp → 檢查還缺哪些素材**。
-
----
-
-## 選單對照
-
-| 選單 | 什麼時候用 |
+| 東西 | 放哪裡 |
 |---|---|
-| 1. 一鍵初始化專案 | 只有第一次，或想整個重來 |
-| 2. 匯入卡片素材 | 每次加了新圖、新語音，或改了 CSV |
-| 3. 重建場景 | 改了版面的程式想重新套用（**會蓋掉場景裡的手動調整**） |
-| 4. 套用播放器設定 | 設定被改掉想還原 |
-| 5. 切換平台到 Android | 要出 APK 之前 |
-| 檢查還缺哪些素材 | 想知道素材有沒有哪裡沒接上。會查缺圖、缺語音、檔名打錯、Unity 讀不了的聲音檔、叫聲開頭沒聲音、叫聲音量跟別的差太多、小熊台詞缺檔、兒歌的旋律檔沒跟著音符表重做、`.meta` 沒進版控；選單 2 匯完也會自動跑。結果在 Console 與 `Temp/BabyAppAssets/report.txt`。它查不到圖好不好看、聲音對不對。 |
-| 把叫聲音量調成一致 | 丟了新的叫聲，或素材檢查說哪個叫聲比別的大聲／小聲。它會把每個叫聲調成跟念名稱差不多大聲、只留開頭 2.6 秒、存成 `.wav`，已經對的不會動；跑完自動接著匯入與檢查。結果在 Console 與 `Temp/BabyAppSound/report.txt`。 |
-| 自動檢查：每個畫面點一輪 | 改完程式或重建場景後，想知道有沒有弄壞哪個畫面。它會自己進 Play、把每個畫面點一輪、大約 3 分鐘後自己停，結果在 Console 與 `Temp/BabyAppSmoke/report.txt`。**跑的時候不要按 Play 鈕**。它不會碰選照片、錄音、刪除、清除錄音，動到的設定跑完會還原。 |
+| 卡片的圖 | `web/assets/cards/{cardId}.png` |
+| 主題的封面 | `web/assets/covers/cover_{deckId}.png` |
+| 卡片的中文／英文名稱 | `web/assets/audio/cards/{cardId}.wav`、`{cardId}_en.wav` |
+| 卡片的叫聲 | `web/assets/audio/cards/{cardId}_sound.wav`（整組共用的叫 `{deckId}_sound.wav`） |
+| 小熊台詞、歌名、配件名稱 | `web/assets/audio/prompts/`（清單在 `tools/prompts.csv`） |
 
----
+要加卡片或主題：改 `tools/CardManifest.csv`（deckId, deckName, deckNameEn, sortOrder, themeColor, cardId, cardName, cardNameEn），丟圖和聲音，跑 `python tools/web-manifest.py`。程式不用改。
+名稱語音用 `python tools/make-voices-azure.py --cards --only <前綴>` 做（要 Azure 的金鑰，怎麼放寫在那支工具開頭的說明；其他做法見 [docs/語音素材指南.md](docs/語音素材指南.md)）；圖怎麼生見 [docs/AI圖片生成指南.md](docs/AI圖片生成指南.md)。
 
 ## 資料夾
 
 ```
-Assets/BabyApp/
-  CardManifest.csv        卡片內容清單 ← 要加卡片就改這個
-  Art/Cards/<主題>/       卡片圖（檔名 = 卡片代號）
-  Art/Covers/             首頁主題封面圖（可選）
-  Art/UI/                 程式生成的介面圖示
-  Audio/Cards/<主題>/      卡片語音（檔名 = 卡片代號）
-  Audio/SFX/              介面音效（可選）
-  Fonts/                  中文字體
-  Resources/Decks/        自動生成的卡片組資產，不用手改
-  Scenes/Main.unity       唯一的場景，自動生成
-  Scripts/Runtime/        遊戲程式
-  Scripts/Editor/         上面那些選單工具
-docs/                     素材製作指南
+web/                  整個網站（index.html、src/ 程式、vendor/ PixiJS、assets/ 圖與聲音）
+  README.md           程式怎麼寫：結構、版面系統、家人卡與錄音、離線、怎麼檢查
+tools/
+  CardManifest.csv    卡片內容清單 ← 要加卡片就改這個
+  prompts.csv         小熊台詞清單
+  web-manifest.py     照 web/assets/ 重寫素材清單，講哪裡沒接上
+  web-serve.py        本機伺服器
+  web-pack.py         打包成 Builds/web-site/（填離線清單）
+  web-deploy.cmd      打包＋上傳到 Cloudflare Pages
+  make-voices-azure.py   用 Azure 語音做名稱與台詞
+  knockout-white.py      去白底
+  site-digger-layers.py  把挖土機的卡片圖切成工地用的八層
+  ogg-strip-skeleton.py、fetch-commons-sounds.py、gen-images.py   處理叫聲與生圖的小工具
+docs/
+  DEVELOPMENT_WORKFLOW.md   開發流程與驗收回報格式
+  素材授權.md               每樣素材的出處，與發佈前要處理的事
+  AI圖片生成指南.md、語音素材指南.md
+  research/、specs/         每個功能動手前的研究與規格（多半寫於 Unity 版的時候）
+CLAUDE.md             給 AI 助手看的專案指引：鐵律、程式地圖、素材現況、待辦
 ```
 
----
+## 幾個刻意的設計決定
 
-## 程式結構
-
-單一場景，首頁與卡片畫面用顯示開關切換，所以按下去立刻有反應，沒有載入畫面。
-
-- `AppRoot` — 入口，負責各畫面之間的切換
-- `DeckLibrary` — 從 `Resources/Decks` 載入所有卡片組，**新增主題不用改程式**；只要有任何一組有圖，整組還沒圖的主題就會自動藏起來
-- `HomeScreen` — 首頁十一個大格：卡片、摸一摸、找一找、數數、配對、拼圖、畫畫、餵小熊、換裝、工地、兒歌（主題不在首頁選，免得 2 歲半選擇困難）
-- `DressScreen` — 換裝（紙娃娃）：幫小熊戴帽子、皇冠、蝴蝶結、小花、眼鏡、太陽眼鏡，點一下就戴上、再點脫掉；戴上之後整個 App 的小熊都戴著
-- `SongScreen` — 兒歌：點一格，小熊念歌名，然後旋律響起來，小熊跟著拍子跳、音符一個一個冒出來。只有旋律（程式合成的木琴聲），沒有人聲也沒有歌詞，要大人或小孩自己跟著唱；九首排兩排：小星星、王老先生有塊地、兩隻老虎、划小船（Row, Row, Row Your Boat）、瑪莉有隻小綿羊、倫敦鐵橋垮下來、小蜘蛛（Itsy Bitsy Spider）、生日快樂、公車輪子轉呀轉（The Wheels on the Bus）
-- `SiteScreen` — 工地：點一下推土機、吊車、挖土機，它就自己把土推進土山、把箱子吊到另一邊、伸出手臂挖一鏟土倒到土堆；沒有順序、沒有結尾，可以一直玩
-- `DeckPickScreen` — 按「卡片」之後選主題，依卡片組自動長出格子
-- `DeckScreen` — 一次顯示一張卡，處理換頁與重播；同一組開過 3 張蓋子之後就不再蓋；滑過最後一張自動接下一個主題
-- `VoiceService` — 播聲音：一張卡是「先叫聲、再名稱」，哪段沒接上就略過
-- `CardDoor` — 蓋在圖上的「？」蓋子，進新主題的前幾張是關著的，要自己點開（躲貓貓機制）
-- `TapReaction` — 點卡片的回饋：三種輕微動畫（彈、搖、壓）隨機挑、不連續重複，不噴星星、不轉圈
-- `TouchScreen` — 摸一摸會叫：整頁 6 格，點誰誰叫，不出題不換頁；點小熊換一頁
-- `FindScreen` — 找一找：小熊問「狗狗在哪裡？」或先播汪汪問「這是誰的聲音？」，兩張圖選一張；選錯不是錯——錯的淡掉、對的發光、小熊說「在這裡！」然後換題；找對幾次後才偶爾混進別組的干擾項
-- `CountScreen` — 數數：排 1～5 個東西，點一個念一個數，那個東西就飛進小熊嘴裡咔滋一聲
-- `MatchScreen` — 配對：左邊一張樣子、右邊三張選一樣的，選錯一樣是「幫他找到」
-- `PuzzleScreen` / `PuzzlePiece` — 拼圖：一張卡切 2 片（前兩回合）或 2×2 四片，底盤淡淡印著完整圖，拖到差不多的位置就吸進去；拼好小熊說「耶！拼好了！」再播那張卡
-- `Mascot` — 蜂蜜小熊：每個畫面角落，會呼吸、換表情、跳；20 秒沒人碰螢幕會跳一下喊「來玩吧」；找一找和數數裡點牠再聽一次題目
-- `PromptLibrary` — 小熊的台詞（中英各一套，`Audio/Prompts/`），`tools/make-voices-edge.py --prompts` 產生
-- `ColorPalette` — 顏色卡的實際顏色：顏色組的卡不放色球，**整張卡填滿那個顏色**、名稱在正中間（黑色卡用白字）；Editor 畫色球也用同一張表
-- `UsageStats` — 家長小統計（設定頁最下面一行）
-- `DraggableCard` — 卡片跟著手指走、微傾斜，拖超過卡寬 25% **或**隨手一甩就飛出去換下一張，沒過就彈回；斜著拖只算橫向；箭頭也走同一套動畫；開始飛的瞬間聲音就停；卡片頁左下「播放」是給家長用的自動翻頁，等聲音播完再停 1.5 秒才翻
-- `TileLabelToggle` — 格子上的文字預設藏起來（小孩不認字），設定裡「顯示文字」打開才出現，圖同時讓出位置
-- `RecordButton` / `VoiceRecorder` / `RecordingStore` — 卡片頁左下角按住「錄」錄自己的聲音（最多 4 秒），存在裝置上，之後那張卡就播他的聲音；中英文各一份；設定頁可一鍵清除
-- `PaintScreen` / `PaintCanvas` — 手指塗鴉：六個大色塊、三種粗細、「圖」打開圖片牆自己選底圖（含空白）；長按「擦」清掉
-- `SettingsScreen` / `AppSettings` — 家長設定（首頁右上長按「設」）：音效／語音開關、顯示文字、會動的背景、中／英文切換、六種背景色，存在裝置上
-- `Strings` / `LocalizedText` — 介面文字的中英對照表；卡片與主題的英文名在 CSV 的 `cardNameEn` / `deckNameEn` 欄
-- `ThemedBackground` — 每個畫面的背景跟著設定的背景色走
-- `AmbientBackground` / `AmbientZone` — 會動的背景：每個畫面都有幾個很慢的大色塊在飄；首頁、摸一摸、餵小熊、換裝、兒歌這些自由玩的畫面多了可以點的雲、泡泡、星星（點了有小動作和一聲「噗」），點空白處會冒一圈淡淡的漣漪；有題目的畫面背景是安靜的。設定頁可以整個關掉
-- `HoldButton` — 要按住 0.8 秒才觸發，用在「回首頁」與「擦掉」防誤觸
-- `Pulse` — 按鈕用的簡單彈跳
-
-幾個刻意的設計決定：
-
-- **沒有素材的卡片會被跳過**，所以素材可以慢慢補，中途不會出現空白卡。
-- **鎖橫向**。小小孩拿平板會轉來轉去，畫面跟著轉會打斷他看圖。
-- **回首頁要長按**。小孩亂點不會跳離當前主題。
-- **場景用程式建**（`BabyAppSceneBuilder`）。手動在 Inspector 拉幾十個欄位容易漏接，而且改版面重跑一次就好。
-
----
-
-## 出 APK
-
-1. **BabyApp → 5. 切換平台到 Android**（第一次要等素材重新壓縮，可能幾分鐘）
-2. File → Build Settings → Build
-
-設定已經套好：套件名稱 `com.yile.babyapp`、最低 Android 7.0、ARM64 + IL2CPP、橫向鎖定。
-
-需要 Unity Hub 裡 Android Build Support 的 **SDK / NDK / OpenJDK** 三項都有裝（這台已經有 AndroidPlayer 模組）。
-
----
-
-## 網頁版
-
-`web/` 是同一個 App 用 PixiJS 重寫、在瀏覽器裡跑的版本（iPad 用 Safari 開網址就能玩，不用裝）。
-
-```
-python tools/web-sync-assets.py     # 把這個專案的圖和聲音複製到 web/assets/（改了素材之後再跑一次）
-python tools/web-serve.py           # http://localhost:8137，同一個 Wi-Fi 的平板連這台電腦的 IP
-```
-
-說明在 [web/README.md](web/README.md)。Unity 有的畫面網頁版都有；家人照片與錄音存在平板本機的瀏覽器裡，錄音與離線要 HTTPS 的網址（`tools\web-deploy.cmd` 放上去的那一份）才有。
-
-## 介面風格
-
-軟圓淡色的幼兒 App 風：淡粉彩背景（設定裡可換五種）、白色圓角邊加柔和陰影、首頁是自動排的正方形格子、按鈕都是圓的。卡片進場先蓋一張「？」的淡黃蓋子，點了縮小淡出。顏色與邊框寬度集中在 `BabyAppSceneBuilder.cs` 最上面那幾個常數，改完跑「3. 重建場景」。
-
-三個主題各有一個主題色（在 `CardManifest.csv` 的 `themeColor` 欄）：動物暖橘、水果珊瑚粉、交通工具天藍。主題色打在格子與箭頭上，背景跟設定走。
-
-在 Editor 試玩請把 Game 視窗的解析度設成 **2360×1640（iPad）**；用自由比例的小視窗看，右欄按鈕會擠在一起，那不是裝置上的樣子。
+- **沒有分數、計時、關卡、答錯懲罰**。選錯不是錯：錯的淡掉、對的亮起來、小熊說「在這裡！」然後換題。
+- **回首頁要長按**。小孩亂點不會跳離現在的畫面。
+- **永遠是橫的**。直拿平板時整個畫面轉 90 度。
+- **缺素材的卡會被跳過**，所以素材可以慢慢補，中途不會出現空白卡。
+- **背景會動但很安靜**：自由玩的畫面有雲、星星、可以戳破的泡泡；有題目的畫面背景不接點擊。點了只有一個小動作和一聲「噗」，不計數、不給獎勵。
 
 ## 素材授權
 
-目前的 35 張卡片圖是 OpenMoji 佔位圖（CC BY-SA 4.0），之後會被 AI 圖同名覆蓋。細節與發佈前的注意事項在 [docs/素材授權.md](docs/素材授權.md)。
-
-## 字體授權注意
-
-初始化時會從 `C:\Windows\Fonts\kaiu.ttf`（標楷體）複製一份當開發用字體。標楷體是 Windows 隨附的商用字體，**不能隨 APK 散佈**。
-
-自己家裡裝著玩沒問題；要上架或給別人安裝之前，請下載 [Noto Sans TC](https://fonts.google.com/noto/specimen/Noto+Sans+TC)（開源字體授權），改名成 `BabyApp_Chinese.ttf` 蓋掉 `Assets/BabyApp/Fonts/` 裡那個檔案。場景不用重建。
+卡片圖是 AI 生成的，叫聲來自 Wikimedia Commons（CC BY／BY-SA／公有領域），語音是 Azure 合成的，兒歌旋律是程式合成的。
+出處與**發佈前要處理的事**在 [docs/素材授權.md](docs/素材授權.md)——那些處理完之前，放在網路上的那一份只給自己家裡的人用。
+PixiJS 是 MIT 授權（`web/vendor/PIXI-LICENSE.txt`）。

@@ -8,7 +8,7 @@
 #
 #   python tools/make-voices-azure.py --list-voices          列出 zh-TW 有哪些聲音
 #   python tools/make-voices-azure.py --trial                 兩個女聲各念幾句到 tools/azure-trial/，先聽
-#   python tools/make-voices-azure.py --cards --prompts       整批產出到 Assets 底下（會蓋掉同名 .wav）
+#   python tools/make-voices-azure.py --cards --prompts       整批產出到 web/assets/audio/ 底下（會蓋掉同名 .wav）
 #   python tools/make-voices-azure.py --prompts --only outfit_   只做檔名以 outfit_ 開頭的
 #
 # 產出是 24kHz 16-bit mono WAV，頭尾靜音會剪掉（留 60ms），不會再有 SAPI 那種墊 1.3 秒的事。
@@ -29,10 +29,10 @@ for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8")
 
 PROJECT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-MANIFEST = os.path.join(PROJECT, "Assets", "BabyApp", "CardManifest.csv")
+MANIFEST = os.path.join(PROJECT, "tools", "CardManifest.csv")
 PROMPTS = os.path.join(PROJECT, "tools", "prompts.csv")
-CARD_AUDIO = os.path.join(PROJECT, "Assets", "BabyApp", "Audio", "Cards")
-PROMPT_AUDIO = os.path.join(PROJECT, "Assets", "BabyApp", "Audio", "Prompts")
+CARD_AUDIO = os.path.join(PROJECT, "web", "assets", "audio", "cards")
+PROMPT_AUDIO = os.path.join(PROJECT, "web", "assets", "audio", "prompts")
 TRIAL_DIR = os.path.join(PROJECT, "tools", "azure-trial")
 KEY_FILE = os.path.join(PROJECT, "tools", "azure.key")
 ONLY = ""   # --only 的前綴；空字串＝全部
@@ -215,8 +215,7 @@ def run_cards(key, region, voice, rate, pitch, en_voice, en_pitch, style=None, d
     for row in rows:
         if not row["cardId"].startswith(ONLY):
             continue
-        folder = row["deckId"][:1].upper() + row["deckId"][1:]
-        base = os.path.join(CARD_AUDIO, folder, row["cardId"])
+        base = os.path.join(CARD_AUDIO, row["cardId"].lower())   # 檔名一律小寫，所有卡放同一個資料夾
         for suffix, text, v, lang in (("", row["cardName"], voice, "zh-TW"), ("_en", row["cardNameEn"], en_voice, "en-US")):
             en = lang != "zh-TW"
             if LANG != "all" and (LANG == "en") != en:
@@ -245,7 +244,7 @@ def run_prompts(key, region, voice, rate, pitch, en_voice, en_pitch, style=None,
         data = trim_silence(synthesize(key, region, v, row["text"], rate,
                                        en_pitch if en else pitch,
                                        "en-US" if en else "zh-TW", st, degree if st else None))
-        secs = write_wav(os.path.join(PROMPT_AUDIO, row["file"] + ".wav"), data)
+        secs = write_wav(os.path.join(PROMPT_AUDIO, row["file"].lower() + ".wav"), data)
         made += 1
         print("  %5.2fs  %s.wav  %s" % (secs, row["file"], row["text"]))
     print("台詞：%d 個檔" % made)
@@ -291,7 +290,7 @@ def main():
     if a.prompts:
         run_prompts(key, region, a.voice, a.rate, a.pitch, a.en_voice, a.en_pitch, style, degree)
     if a.cards or a.prompts:
-        print("\n接著：把同名的舊 .mp3 刪掉（不然一張卡會有兩個候選），再跑 Unity 選單「2. 匯入卡片素材」。")
+        print("\n接著：把同名的舊 .mp3 刪掉（不然同一個名字會有兩個檔），再跑 python tools/web-manifest.py。")
     return 0
 
 

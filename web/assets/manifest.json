@@ -1,0 +1,956 @@
+{
+ "art": {
+  "ambient": {
+   "ambient_blob": "ambient/ambient_blob.png",
+   "ambient_bubble": "ambient/ambient_bubble.png",
+   "ambient_cloud": "ambient/ambient_cloud.png",
+   "ambient_ring": "ambient/ambient_ring.png",
+   "ambient_star": "ambient/ambient_star.png"
+  },
+  "mascot": {
+   "mascot_happy": "mascot/mascot_happy.png",
+   "mascot_idle": "mascot/mascot_idle.png",
+   "mascot_sleep": "mascot/mascot_sleep.png",
+   "mascot_surprised": "mascot/mascot_surprised.png",
+   "mascot_think": "mascot/mascot_think.png"
+  },
+  "outfits": {
+   "outfit_bow": "outfits/outfit_bow.png",
+   "outfit_crown": "outfits/outfit_crown.png",
+   "outfit_flower": "outfits/outfit_flower.png",
+   "outfit_glasses": "outfits/outfit_glasses.png",
+   "outfit_hat": "outfits/outfit_hat.png",
+   "outfit_sunglasses": "outfits/outfit_sunglasses.png"
+  },
+  "site": {
+   "site_box": "site/site_box.png",
+   "site_clump": "site/site_clump.png",
+   "site_digger_body": "site/site_digger_body.png",
+   "site_digger_boom": "site/site_digger_boom.png",
+   "site_digger_bucket": "site/site_digger_bucket.png",
+   "site_digger_cyl": "site/site_digger_cyl.png",
+   "site_digger_cyl_dark": "site/site_digger_cyl_dark.png",
+   "site_digger_rod": "site/site_digger_rod.png",
+   "site_digger_stick": "site/site_digger_stick.png",
+   "site_digger_under": "site/site_digger_under.png",
+   "site_hook": "site/site_hook.png",
+   "site_pile": "site/site_pile.png"
+  },
+  "songs": {
+   "song_birthday": "songs/song_birthday.png",
+   "song_boat": "songs/song_boat.png",
+   "song_bridge": "songs/song_bridge.png",
+   "song_bus": "songs/song_bus.png",
+   "song_farm": "songs/song_farm.png",
+   "song_lamb": "songs/song_lamb.png",
+   "song_note": "songs/song_note.png",
+   "song_spider": "songs/song_spider.png",
+   "song_tigers": "songs/song_tigers.png",
+   "song_twinkle": "songs/song_twinkle.png"
+  },
+  "ui": {
+   "arrow": "ui/arrow.png",
+   "circle": "ui/circle.png",
+   "icon_arrow": "ui/icon_arrow.png",
+   "icon_bowl": "ui/icon_bowl.png",
+   "icon_cards": "ui/icon_cards.png",
+   "icon_count": "ui/icon_count.png",
+   "icon_digger": "ui/icon_digger.png",
+   "icon_eraser": "ui/icon_eraser.png",
+   "icon_gear": "ui/icon_gear.png",
+   "icon_hat": "ui/icon_hat.png",
+   "icon_house": "ui/icon_house.png",
+   "icon_magnifier": "ui/icon_magnifier.png",
+   "icon_match": "ui/icon_match.png",
+   "icon_mic": "ui/icon_mic.png",
+   "icon_note": "ui/icon_note.png",
+   "icon_paw": "ui/icon_paw.png",
+   "icon_picture": "ui/icon_picture.png",
+   "icon_play": "ui/icon_play.png",
+   "icon_puzzle": "ui/icon_puzzle.png",
+   "plate": "ui/plate.png",
+   "roundrect": "ui/roundrect.png",
+   "stripe": "ui/stripe.png"
+  }
+ },
+ "decks": [
+  {
+   "cards": [
+    {
+     "id": "animal_dog",
+     "image": "cards/animal_dog.png",
+     "name": "狗狗",
+     "nameEn": "Dog",
+     "sound": "audio/cards/animal_dog_sound.wav",
+     "voice": "audio/cards/animal_dog.wav",
+     "voiceEn": "audio/cards/animal_dog_en.wav"
+    },
+    {
+     "id": "animal_cat",
+     "image": "cards/animal_cat.png",
+     "name": "貓咪",
+     "nameEn": "Cat",
+     "sound": "audio/cards/animal_cat_sound.wav",
+     "voice": "audio/cards/animal_cat.wav",
+     "voiceEn": "audio/cards/animal_cat_en.wav"
+    },
+    {
+     "id": "animal_rabbit",
+     "image": "cards/animal_rabbit.png",
+     "name": "兔子",
+     "nameEn": "Rabbit",
+     "sound": null,
+     "voice": "audio/cards/animal_rabbit.wav",
+     "voiceEn": "audio/cards/animal_rabbit_en.wav"
+    },
+    {
+     "id": "animal_elephant",
+     "image": "cards/animal_elephant.png",
+     "name": "大象",
+     "nameEn": "Elephant",
+     "sound": "audio/cards/animal_elephant_sound.wav",
+     "voice": "audio/cards/animal_elephant.wav",
+     "voiceEn": "audio/cards/animal_elephant_en.wav"
+    },
+    {
+     "id": "animal_lion",
+     "image": "cards/animal_lion.png",
+     "name": "獅子",
+     "nameEn": "Lion",
+     "sound": "audio/cards/animal_lion_sound.wav",
+     "voice": "audio/cards/animal_lion.wav",
+     "voiceEn": "audio/cards/animal_lion_en.wav"
+    },
+    {
+     "id": "animal_monkey",
+     "image": "cards/animal_monkey.png",
+     "name": "猴子",
+     "nameEn": "Monkey",
+     "sound": "audio/cards/animal_monkey_sound.wav",
+     "voice": "audio/cards/animal_monkey.wav",
+     "voiceEn": "audio/cards/animal_monkey_en.wav"
+    },
+    {
+     "id": "animal_bear",
+     "image": "cards/animal_bear.png",
+     "name": "熊",
+     "nameEn": "Bear",
+     "sound": "audio/cards/animal_bear_sound.wav",
+     "voice": "audio/cards/animal_bear.wav",
+     "voiceEn": "audio/cards/animal_bear_en.wav"
+    },
+    {
+     "id": "animal_pig",
+     "image": "cards/animal_pig.png",
+     "name": "豬",
+     "nameEn": "Pig",
+     "sound": "audio/cards/animal_pig_sound.wav",
+     "voice": "audio/cards/animal_pig.wav",
+     "voiceEn": "audio/cards/animal_pig_en.wav"
+    },
+    {
+     "id": "animal_duck",
+     "image": "cards/animal_duck.png",
+     "name": "鴨子",
+     "nameEn": "Duck",
+     "sound": "audio/cards/animal_duck_sound.wav",
+     "voice": "audio/cards/animal_duck.wav",
+     "voiceEn": "audio/cards/animal_duck_en.wav"
+    },
+    {
+     "id": "animal_fish",
+     "image": "cards/animal_fish.png",
+     "name": "魚",
+     "nameEn": "Fish",
+     "sound": "audio/cards/animal_fish_sound.wav",
+     "voice": "audio/cards/animal_fish.wav",
+     "voiceEn": "audio/cards/animal_fish_en.wav"
+    },
+    {
+     "id": "animal_bird",
+     "image": "cards/animal_bird.png",
+     "name": "小鳥",
+     "nameEn": "Bird",
+     "sound": "audio/cards/animal_bird_sound.wav",
+     "voice": "audio/cards/animal_bird.wav",
+     "voiceEn": "audio/cards/animal_bird_en.wav"
+    },
+    {
+     "id": "animal_cow",
+     "image": "cards/animal_cow.png",
+     "name": "牛",
+     "nameEn": "Cow",
+     "sound": "audio/cards/animal_cow_sound.wav",
+     "voice": "audio/cards/animal_cow.wav",
+     "voiceEn": "audio/cards/animal_cow_en.wav"
+    }
+   ],
+   "color": "#FFB84D",
+   "cover": "covers/cover_animals.png",
+   "fallbackSound": null,
+   "id": "animals",
+   "name": "動物",
+   "nameEn": "Animals",
+   "sortOrder": 0
+  },
+  {
+   "cards": [
+    {
+     "id": "fruit_apple",
+     "image": "cards/fruit_apple.png",
+     "name": "蘋果",
+     "nameEn": "Apple",
+     "sound": null,
+     "voice": "audio/cards/fruit_apple.wav",
+     "voiceEn": "audio/cards/fruit_apple_en.wav"
+    },
+    {
+     "id": "fruit_banana",
+     "image": "cards/fruit_banana.png",
+     "name": "香蕉",
+     "nameEn": "Banana",
+     "sound": null,
+     "voice": "audio/cards/fruit_banana.wav",
+     "voiceEn": "audio/cards/fruit_banana_en.wav"
+    },
+    {
+     "id": "fruit_orange",
+     "image": "cards/fruit_orange.png",
+     "name": "橘子",
+     "nameEn": "Orange",
+     "sound": null,
+     "voice": "audio/cards/fruit_orange.wav",
+     "voiceEn": "audio/cards/fruit_orange_en.wav"
+    },
+    {
+     "id": "fruit_grape",
+     "image": "cards/fruit_grape.png",
+     "name": "葡萄",
+     "nameEn": "Grapes",
+     "sound": null,
+     "voice": "audio/cards/fruit_grape.wav",
+     "voiceEn": "audio/cards/fruit_grape_en.wav"
+    },
+    {
+     "id": "fruit_strawberry",
+     "image": "cards/fruit_strawberry.png",
+     "name": "草莓",
+     "nameEn": "Strawberry",
+     "sound": null,
+     "voice": "audio/cards/fruit_strawberry.wav",
+     "voiceEn": "audio/cards/fruit_strawberry_en.wav"
+    },
+    {
+     "id": "fruit_watermelon",
+     "image": "cards/fruit_watermelon.png",
+     "name": "西瓜",
+     "nameEn": "Watermelon",
+     "sound": null,
+     "voice": "audio/cards/fruit_watermelon.wav",
+     "voiceEn": "audio/cards/fruit_watermelon_en.wav"
+    },
+    {
+     "id": "fruit_pineapple",
+     "image": "cards/fruit_pineapple.png",
+     "name": "鳳梨",
+     "nameEn": "Pineapple",
+     "sound": null,
+     "voice": "audio/cards/fruit_pineapple.wav",
+     "voiceEn": "audio/cards/fruit_pineapple_en.wav"
+    },
+    {
+     "id": "fruit_pear",
+     "image": "cards/fruit_pear.png",
+     "name": "梨子",
+     "nameEn": "Pear",
+     "sound": null,
+     "voice": "audio/cards/fruit_pear.wav",
+     "voiceEn": "audio/cards/fruit_pear_en.wav"
+    },
+    {
+     "id": "fruit_peach",
+     "image": "cards/fruit_peach.png",
+     "name": "桃子",
+     "nameEn": "Peach",
+     "sound": null,
+     "voice": "audio/cards/fruit_peach.wav",
+     "voiceEn": "audio/cards/fruit_peach_en.wav"
+    },
+    {
+     "id": "fruit_mango",
+     "image": "cards/fruit_mango.png",
+     "name": "芒果",
+     "nameEn": "Mango",
+     "sound": null,
+     "voice": "audio/cards/fruit_mango.wav",
+     "voiceEn": "audio/cards/fruit_mango_en.wav"
+    },
+    {
+     "id": "fruit_lemon",
+     "image": "cards/fruit_lemon.png",
+     "name": "檸檬",
+     "nameEn": "Lemon",
+     "sound": null,
+     "voice": "audio/cards/fruit_lemon.wav",
+     "voiceEn": "audio/cards/fruit_lemon_en.wav"
+    },
+    {
+     "id": "fruit_tomato",
+     "image": "cards/fruit_tomato.png",
+     "name": "番茄",
+     "nameEn": "Tomato",
+     "sound": null,
+     "voice": "audio/cards/fruit_tomato.wav",
+     "voiceEn": "audio/cards/fruit_tomato_en.wav"
+    }
+   ],
+   "color": "#FF6F91",
+   "cover": "covers/cover_fruits.png",
+   "fallbackSound": "audio/cards/fruits_sound.wav",
+   "id": "fruits",
+   "name": "水果",
+   "nameEn": "Fruits",
+   "sortOrder": 1
+  },
+  {
+   "cards": [
+    {
+     "id": "vehicle_car",
+     "image": "cards/vehicle_car.png",
+     "name": "汽車",
+     "nameEn": "Car",
+     "sound": "audio/cards/vehicle_car_sound.wav",
+     "voice": "audio/cards/vehicle_car.wav",
+     "voiceEn": "audio/cards/vehicle_car_en.wav"
+    },
+    {
+     "id": "vehicle_bus",
+     "image": "cards/vehicle_bus.png",
+     "name": "公車",
+     "nameEn": "Bus",
+     "sound": "audio/cards/vehicle_bus_sound.wav",
+     "voice": "audio/cards/vehicle_bus.wav",
+     "voiceEn": "audio/cards/vehicle_bus_en.wav"
+    },
+    {
+     "id": "vehicle_truck",
+     "image": "cards/vehicle_truck.png",
+     "name": "卡車",
+     "nameEn": "Truck",
+     "sound": "audio/cards/vehicle_truck_sound.wav",
+     "voice": "audio/cards/vehicle_truck.wav",
+     "voiceEn": "audio/cards/vehicle_truck_en.wav"
+    },
+    {
+     "id": "vehicle_train",
+     "image": "cards/vehicle_train.png",
+     "name": "火車",
+     "nameEn": "Train",
+     "sound": "audio/cards/vehicle_train_sound.wav",
+     "voice": "audio/cards/vehicle_train.wav",
+     "voiceEn": "audio/cards/vehicle_train_en.wav"
+    },
+    {
+     "id": "vehicle_airplane",
+     "image": "cards/vehicle_airplane.png",
+     "name": "飛機",
+     "nameEn": "Airplane",
+     "sound": "audio/cards/vehicle_airplane_sound.wav",
+     "voice": "audio/cards/vehicle_airplane.wav",
+     "voiceEn": "audio/cards/vehicle_airplane_en.wav"
+    },
+    {
+     "id": "vehicle_boat",
+     "image": "cards/vehicle_boat.png",
+     "name": "船",
+     "nameEn": "Boat",
+     "sound": "audio/cards/vehicle_boat_sound.wav",
+     "voice": "audio/cards/vehicle_boat.wav",
+     "voiceEn": "audio/cards/vehicle_boat_en.wav"
+    },
+    {
+     "id": "vehicle_bicycle",
+     "image": "cards/vehicle_bicycle.png",
+     "name": "腳踏車",
+     "nameEn": "Bicycle",
+     "sound": "audio/cards/vehicle_bicycle_sound.wav",
+     "voice": "audio/cards/vehicle_bicycle.wav",
+     "voiceEn": "audio/cards/vehicle_bicycle_en.wav"
+    },
+    {
+     "id": "vehicle_motorcycle",
+     "image": "cards/vehicle_motorcycle.png",
+     "name": "機車",
+     "nameEn": "Scooter",
+     "sound": "audio/cards/vehicle_motorcycle_sound.wav",
+     "voice": "audio/cards/vehicle_motorcycle.wav",
+     "voiceEn": "audio/cards/vehicle_motorcycle_en.wav"
+    },
+    {
+     "id": "vehicle_firetruck",
+     "image": "cards/vehicle_firetruck.png",
+     "name": "消防車",
+     "nameEn": "Fire Truck",
+     "sound": "audio/cards/vehicle_firetruck_sound.wav",
+     "voice": "audio/cards/vehicle_firetruck.wav",
+     "voiceEn": "audio/cards/vehicle_firetruck_en.wav"
+    },
+    {
+     "id": "vehicle_ambulance",
+     "image": "cards/vehicle_ambulance.png",
+     "name": "救護車",
+     "nameEn": "Ambulance",
+     "sound": "audio/cards/vehicle_ambulance_sound.wav",
+     "voice": "audio/cards/vehicle_ambulance.wav",
+     "voiceEn": "audio/cards/vehicle_ambulance_en.wav"
+    },
+    {
+     "id": "vehicle_police",
+     "image": "cards/vehicle_police.png",
+     "name": "警車",
+     "nameEn": "Police Car",
+     "sound": "audio/cards/vehicle_police_sound.wav",
+     "voice": "audio/cards/vehicle_police.wav",
+     "voiceEn": "audio/cards/vehicle_police_en.wav"
+    }
+   ],
+   "color": "#4FB3FF",
+   "cover": "covers/cover_vehicles.png",
+   "fallbackSound": null,
+   "id": "vehicles",
+   "name": "交通工具",
+   "nameEn": "Vehicles",
+   "sortOrder": 2
+  },
+  {
+   "cards": [
+    {
+     "id": "color_red",
+     "image": "cards/color_red.png",
+     "name": "紅色",
+     "nameEn": "Red",
+     "sound": null,
+     "voice": "audio/cards/color_red.wav",
+     "voiceEn": "audio/cards/color_red_en.wav"
+    },
+    {
+     "id": "color_orange",
+     "image": "cards/color_orange.png",
+     "name": "橘色",
+     "nameEn": "Orange",
+     "sound": null,
+     "voice": "audio/cards/color_orange.wav",
+     "voiceEn": "audio/cards/color_orange_en.wav"
+    },
+    {
+     "id": "color_yellow",
+     "image": "cards/color_yellow.png",
+     "name": "黃色",
+     "nameEn": "Yellow",
+     "sound": null,
+     "voice": "audio/cards/color_yellow.wav",
+     "voiceEn": "audio/cards/color_yellow_en.wav"
+    },
+    {
+     "id": "color_green",
+     "image": "cards/color_green.png",
+     "name": "綠色",
+     "nameEn": "Green",
+     "sound": null,
+     "voice": "audio/cards/color_green.wav",
+     "voiceEn": "audio/cards/color_green_en.wav"
+    },
+    {
+     "id": "color_blue",
+     "image": "cards/color_blue.png",
+     "name": "藍色",
+     "nameEn": "Blue",
+     "sound": null,
+     "voice": "audio/cards/color_blue.wav",
+     "voiceEn": "audio/cards/color_blue_en.wav"
+    },
+    {
+     "id": "color_purple",
+     "image": "cards/color_purple.png",
+     "name": "紫色",
+     "nameEn": "Purple",
+     "sound": null,
+     "voice": "audio/cards/color_purple.wav",
+     "voiceEn": "audio/cards/color_purple_en.wav"
+    },
+    {
+     "id": "color_pink",
+     "image": "cards/color_pink.png",
+     "name": "粉紅色",
+     "nameEn": "Pink",
+     "sound": null,
+     "voice": "audio/cards/color_pink.wav",
+     "voiceEn": "audio/cards/color_pink_en.wav"
+    },
+    {
+     "id": "color_black",
+     "image": "cards/color_black.png",
+     "name": "黑色",
+     "nameEn": "Black",
+     "sound": null,
+     "voice": "audio/cards/color_black.wav",
+     "voiceEn": "audio/cards/color_black_en.wav"
+    }
+   ],
+   "color": "#C77DFF",
+   "cover": null,
+   "fallbackSound": null,
+   "id": "colors",
+   "name": "顏色",
+   "nameEn": "Colors",
+   "sortOrder": 4
+  },
+  {
+   "cards": [
+    {
+     "id": "construction_excavator",
+     "image": "cards/construction_excavator.png",
+     "name": "挖土機",
+     "nameEn": "Excavator",
+     "sound": "audio/cards/construction_excavator_sound.wav",
+     "voice": "audio/cards/construction_excavator.wav",
+     "voiceEn": "audio/cards/construction_excavator_en.wav"
+    },
+    {
+     "id": "construction_bulldozer",
+     "image": "cards/construction_bulldozer.png",
+     "name": "推土機",
+     "nameEn": "Bulldozer",
+     "sound": "audio/cards/construction_bulldozer_sound.wav",
+     "voice": "audio/cards/construction_bulldozer.wav",
+     "voiceEn": "audio/cards/construction_bulldozer_en.wav"
+    },
+    {
+     "id": "construction_crane",
+     "image": "cards/construction_crane.png",
+     "name": "吊車",
+     "nameEn": "Crane",
+     "sound": "audio/cards/construction_crane_sound.wav",
+     "voice": "audio/cards/construction_crane.wav",
+     "voiceEn": "audio/cards/construction_crane_en.wav"
+    },
+    {
+     "id": "construction_mixer",
+     "image": "cards/construction_mixer.png",
+     "name": "水泥攪拌車",
+     "nameEn": "Cement Mixer",
+     "sound": null,
+     "voice": "audio/cards/construction_mixer.wav",
+     "voiceEn": "audio/cards/construction_mixer_en.wav"
+    },
+    {
+     "id": "construction_dump",
+     "image": "cards/construction_dump.png",
+     "name": "砂石車",
+     "nameEn": "Dump Truck",
+     "sound": "audio/cards/construction_dump_sound.wav",
+     "voice": "audio/cards/construction_dump.wav",
+     "voiceEn": "audio/cards/construction_dump_en.wav"
+    },
+    {
+     "id": "construction_roller",
+     "image": "cards/construction_roller.png",
+     "name": "壓路機",
+     "nameEn": "Road Roller",
+     "sound": null,
+     "voice": "audio/cards/construction_roller.wav",
+     "voiceEn": "audio/cards/construction_roller_en.wav"
+    },
+    {
+     "id": "construction_forklift",
+     "image": "cards/construction_forklift.png",
+     "name": "堆高機",
+     "nameEn": "Forklift",
+     "sound": "audio/cards/construction_forklift_sound.wav",
+     "voice": "audio/cards/construction_forklift.wav",
+     "voiceEn": "audio/cards/construction_forklift_en.wav"
+    },
+    {
+     "id": "construction_loader",
+     "image": "cards/construction_loader.png",
+     "name": "鏟裝機",
+     "nameEn": "Wheel Loader",
+     "sound": "audio/cards/construction_loader_sound.wav",
+     "voice": "audio/cards/construction_loader.wav",
+     "voiceEn": "audio/cards/construction_loader_en.wav"
+    }
+   ],
+   "color": "#FFB347",
+   "cover": "covers/cover_construction.png",
+   "fallbackSound": "audio/cards/construction_sound.wav",
+   "id": "construction",
+   "name": "工程車",
+   "nameEn": "Construction",
+   "sortOrder": 3
+  },
+  {
+   "cards": [
+    {
+     "id": "daily_cup",
+     "image": "cards/daily_cup.png",
+     "name": "杯子",
+     "nameEn": "Cup",
+     "sound": null,
+     "voice": "audio/cards/daily_cup.wav",
+     "voiceEn": "audio/cards/daily_cup_en.wav"
+    },
+    {
+     "id": "daily_spoon",
+     "image": "cards/daily_spoon.png",
+     "name": "湯匙",
+     "nameEn": "Spoon",
+     "sound": null,
+     "voice": "audio/cards/daily_spoon.wav",
+     "voiceEn": "audio/cards/daily_spoon_en.wav"
+    },
+    {
+     "id": "daily_bowl",
+     "image": "cards/daily_bowl.png",
+     "name": "碗",
+     "nameEn": "Bowl",
+     "sound": null,
+     "voice": "audio/cards/daily_bowl.wav",
+     "voiceEn": "audio/cards/daily_bowl_en.wav"
+    },
+    {
+     "id": "daily_shoes",
+     "image": "cards/daily_shoes.png",
+     "name": "鞋子",
+     "nameEn": "Shoes",
+     "sound": null,
+     "voice": "audio/cards/daily_shoes.wav",
+     "voiceEn": "audio/cards/daily_shoes_en.wav"
+    },
+    {
+     "id": "daily_hat",
+     "image": "cards/daily_hat.png",
+     "name": "帽子",
+     "nameEn": "Hat",
+     "sound": null,
+     "voice": "audio/cards/daily_hat.wav",
+     "voiceEn": "audio/cards/daily_hat_en.wav"
+    },
+    {
+     "id": "daily_toothbrush",
+     "image": "cards/daily_toothbrush.png",
+     "name": "牙刷",
+     "nameEn": "Toothbrush",
+     "sound": null,
+     "voice": "audio/cards/daily_toothbrush.wav",
+     "voiceEn": "audio/cards/daily_toothbrush_en.wav"
+    },
+    {
+     "id": "daily_toilet",
+     "image": "cards/daily_toilet.png",
+     "name": "馬桶",
+     "nameEn": "Toilet",
+     "sound": null,
+     "voice": "audio/cards/daily_toilet.wav",
+     "voiceEn": "audio/cards/daily_toilet_en.wav"
+    },
+    {
+     "id": "daily_bed",
+     "image": "cards/daily_bed.png",
+     "name": "床",
+     "nameEn": "Bed",
+     "sound": null,
+     "voice": "audio/cards/daily_bed.wav",
+     "voiceEn": "audio/cards/daily_bed_en.wav"
+    },
+    {
+     "id": "daily_chair",
+     "image": "cards/daily_chair.png",
+     "name": "椅子",
+     "nameEn": "Chair",
+     "sound": null,
+     "voice": "audio/cards/daily_chair.wav",
+     "voiceEn": "audio/cards/daily_chair_en.wav"
+    },
+    {
+     "id": "daily_ball",
+     "image": "cards/daily_ball.png",
+     "name": "球",
+     "nameEn": "Ball",
+     "sound": null,
+     "voice": "audio/cards/daily_ball.wav",
+     "voiceEn": "audio/cards/daily_ball_en.wav"
+    }
+   ],
+   "color": "#7ED9A8",
+   "cover": null,
+   "fallbackSound": null,
+   "id": "daily",
+   "name": "生活用品",
+   "nameEn": "Daily Things",
+   "sortOrder": 5
+  },
+  {
+   "cards": [
+    {
+     "id": "body_eyes",
+     "image": "cards/body_eyes.png",
+     "name": "眼睛",
+     "nameEn": "Eyes",
+     "sound": null,
+     "voice": "audio/cards/body_eyes.wav",
+     "voiceEn": "audio/cards/body_eyes_en.wav"
+    },
+    {
+     "id": "body_nose",
+     "image": "cards/body_nose.png",
+     "name": "鼻子",
+     "nameEn": "Nose",
+     "sound": null,
+     "voice": "audio/cards/body_nose.wav",
+     "voiceEn": "audio/cards/body_nose_en.wav"
+    },
+    {
+     "id": "body_mouth",
+     "image": "cards/body_mouth.png",
+     "name": "嘴巴",
+     "nameEn": "Mouth",
+     "sound": null,
+     "voice": "audio/cards/body_mouth.wav",
+     "voiceEn": "audio/cards/body_mouth_en.wav"
+    },
+    {
+     "id": "body_ears",
+     "image": "cards/body_ears.png",
+     "name": "耳朵",
+     "nameEn": "Ears",
+     "sound": null,
+     "voice": "audio/cards/body_ears.wav",
+     "voiceEn": "audio/cards/body_ears_en.wav"
+    },
+    {
+     "id": "body_hands",
+     "image": "cards/body_hands.png",
+     "name": "手",
+     "nameEn": "Hands",
+     "sound": null,
+     "voice": "audio/cards/body_hands.wav",
+     "voiceEn": "audio/cards/body_hands_en.wav"
+    },
+    {
+     "id": "body_feet",
+     "image": "cards/body_feet.png",
+     "name": "腳",
+     "nameEn": "Feet",
+     "sound": null,
+     "voice": "audio/cards/body_feet.wav",
+     "voiceEn": "audio/cards/body_feet_en.wav"
+    },
+    {
+     "id": "body_hair",
+     "image": "cards/body_hair.png",
+     "name": "頭髮",
+     "nameEn": "Hair",
+     "sound": null,
+     "voice": "audio/cards/body_hair.wav",
+     "voiceEn": "audio/cards/body_hair_en.wav"
+    },
+    {
+     "id": "body_tummy",
+     "image": "cards/body_tummy.png",
+     "name": "肚子",
+     "nameEn": "Tummy",
+     "sound": null,
+     "voice": "audio/cards/body_tummy.wav",
+     "voiceEn": "audio/cards/body_tummy_en.wav"
+    }
+   ],
+   "color": "#FFB3C6",
+   "cover": null,
+   "fallbackSound": null,
+   "id": "body",
+   "name": "身體",
+   "nameEn": "My Body",
+   "sortOrder": 6
+  },
+  {
+   "cards": [
+    {
+     "id": "shape_circle",
+     "image": "cards/shape_circle.png",
+     "name": "圓形",
+     "nameEn": "Circle",
+     "sound": null,
+     "voice": "audio/cards/shape_circle.wav",
+     "voiceEn": "audio/cards/shape_circle_en.wav"
+    },
+    {
+     "id": "shape_square",
+     "image": "cards/shape_square.png",
+     "name": "正方形",
+     "nameEn": "Square",
+     "sound": null,
+     "voice": "audio/cards/shape_square.wav",
+     "voiceEn": "audio/cards/shape_square_en.wav"
+    },
+    {
+     "id": "shape_triangle",
+     "image": "cards/shape_triangle.png",
+     "name": "三角形",
+     "nameEn": "Triangle",
+     "sound": null,
+     "voice": "audio/cards/shape_triangle.wav",
+     "voiceEn": "audio/cards/shape_triangle_en.wav"
+    },
+    {
+     "id": "shape_rectangle",
+     "image": "cards/shape_rectangle.png",
+     "name": "長方形",
+     "nameEn": "Rectangle",
+     "sound": null,
+     "voice": "audio/cards/shape_rectangle.wav",
+     "voiceEn": "audio/cards/shape_rectangle_en.wav"
+    },
+    {
+     "id": "shape_star",
+     "image": "cards/shape_star.png",
+     "name": "星星",
+     "nameEn": "Star",
+     "sound": null,
+     "voice": "audio/cards/shape_star.wav",
+     "voiceEn": "audio/cards/shape_star_en.wav"
+    },
+    {
+     "id": "shape_heart",
+     "image": "cards/shape_heart.png",
+     "name": "愛心",
+     "nameEn": "Heart",
+     "sound": null,
+     "voice": "audio/cards/shape_heart.wav",
+     "voiceEn": "audio/cards/shape_heart_en.wav"
+    },
+    {
+     "id": "shape_oval",
+     "image": "cards/shape_oval.png",
+     "name": "橢圓形",
+     "nameEn": "Oval",
+     "sound": null,
+     "voice": "audio/cards/shape_oval.wav",
+     "voiceEn": "audio/cards/shape_oval_en.wav"
+    },
+    {
+     "id": "shape_diamond",
+     "image": "cards/shape_diamond.png",
+     "name": "菱形",
+     "nameEn": "Diamond",
+     "sound": null,
+     "voice": "audio/cards/shape_diamond.wav",
+     "voiceEn": "audio/cards/shape_diamond_en.wav"
+    }
+   ],
+   "color": "#5BC0EB",
+   "cover": "covers/cover_shapes.png",
+   "fallbackSound": null,
+   "id": "shapes",
+   "name": "形狀",
+   "nameEn": "Shapes",
+   "sortOrder": 7
+  }
+ ],
+ "prompts": {
+  "family_dad": "audio/prompts/family_dad.wav",
+  "family_dad_en": "audio/prompts/family_dad_en.wav",
+  "family_grandma": "audio/prompts/family_grandma.wav",
+  "family_grandma_en": "audio/prompts/family_grandma_en.wav",
+  "family_grandpa": "audio/prompts/family_grandpa.wav",
+  "family_grandpa_en": "audio/prompts/family_grandpa_en.wav",
+  "family_mom": "audio/prompts/family_mom.wav",
+  "family_mom_en": "audio/prompts/family_mom_en.wav",
+  "num_1": "audio/prompts/num_1.wav",
+  "num_1_en": "audio/prompts/num_1_en.wav",
+  "num_2": "audio/prompts/num_2.wav",
+  "num_2_en": "audio/prompts/num_2_en.wav",
+  "num_3": "audio/prompts/num_3.wav",
+  "num_3_en": "audio/prompts/num_3_en.wav",
+  "num_4": "audio/prompts/num_4.wav",
+  "num_4_en": "audio/prompts/num_4_en.wav",
+  "num_5": "audio/prompts/num_5.wav",
+  "num_5_en": "audio/prompts/num_5_en.wav",
+  "outfit_bow": "audio/prompts/outfit_bow.wav",
+  "outfit_bow_en": "audio/prompts/outfit_bow_en.wav",
+  "outfit_crown": "audio/prompts/outfit_crown.wav",
+  "outfit_crown_en": "audio/prompts/outfit_crown_en.wav",
+  "outfit_flower": "audio/prompts/outfit_flower.wav",
+  "outfit_flower_en": "audio/prompts/outfit_flower_en.wav",
+  "outfit_glasses": "audio/prompts/outfit_glasses.wav",
+  "outfit_glasses_en": "audio/prompts/outfit_glasses_en.wav",
+  "outfit_hat": "audio/prompts/outfit_hat.wav",
+  "outfit_hat_en": "audio/prompts/outfit_hat_en.wav",
+  "outfit_sunglasses": "audio/prompts/outfit_sunglasses.wav",
+  "outfit_sunglasses_en": "audio/prompts/outfit_sunglasses_en.wav",
+  "prompt_all_counted": "audio/prompts/prompt_all_counted.wav",
+  "prompt_all_counted_en": "audio/prompts/prompt_all_counted_en.wav",
+  "prompt_come_on": "audio/prompts/prompt_come_on.wav",
+  "prompt_come_on_en": "audio/prompts/prompt_come_on_en.wav",
+  "prompt_correct": "audio/prompts/prompt_correct.wav",
+  "prompt_correct_en": "audio/prompts/prompt_correct_en.wav",
+  "prompt_done": "audio/prompts/prompt_done.wav",
+  "prompt_done_en": "audio/prompts/prompt_done_en.wav",
+  "prompt_full": "audio/prompts/prompt_full.wav",
+  "prompt_full_en": "audio/prompts/prompt_full_en.wav",
+  "prompt_here": "audio/prompts/prompt_here.wav",
+  "prompt_here_en": "audio/prompts/prompt_here_en.wav",
+  "prompt_pretty": "audio/prompts/prompt_pretty.wav",
+  "prompt_pretty_en": "audio/prompts/prompt_pretty_en.wav",
+  "prompt_same": "audio/prompts/prompt_same.wav",
+  "prompt_same_en": "audio/prompts/prompt_same_en.wav",
+  "prompt_try_again": "audio/prompts/prompt_try_again.wav",
+  "prompt_try_again_en": "audio/prompts/prompt_try_again_en.wav",
+  "prompt_where": "audio/prompts/prompt_where.wav",
+  "prompt_where_en": "audio/prompts/prompt_where_en.wav",
+  "prompt_whose_sound": "audio/prompts/prompt_whose_sound.wav",
+  "prompt_whose_sound_en": "audio/prompts/prompt_whose_sound_en.wav",
+  "prompt_yummy": "audio/prompts/prompt_yummy.wav",
+  "prompt_yummy_en": "audio/prompts/prompt_yummy_en.wav",
+  "song_birthday": "audio/prompts/song_birthday.wav",
+  "song_birthday_en": "audio/prompts/song_birthday_en.wav",
+  "song_boat": "audio/prompts/song_boat.wav",
+  "song_boat_en": "audio/prompts/song_boat_en.wav",
+  "song_bridge": "audio/prompts/song_bridge.wav",
+  "song_bridge_en": "audio/prompts/song_bridge_en.wav",
+  "song_bus": "audio/prompts/song_bus.wav",
+  "song_bus_en": "audio/prompts/song_bus_en.wav",
+  "song_farm": "audio/prompts/song_farm.wav",
+  "song_farm_en": "audio/prompts/song_farm_en.wav",
+  "song_lamb": "audio/prompts/song_lamb.wav",
+  "song_lamb_en": "audio/prompts/song_lamb_en.wav",
+  "song_spider": "audio/prompts/song_spider.wav",
+  "song_spider_en": "audio/prompts/song_spider_en.wav",
+  "song_tigers": "audio/prompts/song_tigers.wav",
+  "song_tigers_en": "audio/prompts/song_tigers_en.wav",
+  "song_twinkle": "audio/prompts/song_twinkle.wav",
+  "song_twinkle_en": "audio/prompts/song_twinkle_en.wav"
+ },
+ "sameSound": {
+  "audio/cards/construction_sound.wav": "cfc3615f",
+  "audio/cards/vehicle_truck_sound.wav": "cfc3615f"
+ },
+ "sfx": {
+  "sfx_bloop": "audio/sfx/sfx_bloop.wav",
+  "sfx_chew": "audio/sfx/sfx_chew.wav",
+  "sfx_correct": "audio/sfx/sfx_correct.wav",
+  "sfx_door": "audio/sfx/sfx_door.wav",
+  "sfx_page": "audio/sfx/sfx_page.wav",
+  "sfx_tap": "audio/sfx/sfx_tap.wav"
+ },
+ "songs": {
+  "melody_birthday": "audio/songs/melody_birthday.wav",
+  "melody_boat": "audio/songs/melody_boat.wav",
+  "melody_bridge": "audio/songs/melody_bridge.wav",
+  "melody_bus": "audio/songs/melody_bus.wav",
+  "melody_farm": "audio/songs/melody_farm.wav",
+  "melody_lamb": "audio/songs/melody_lamb.wav",
+  "melody_spider": "audio/songs/melody_spider.wav",
+  "melody_tigers": "audio/songs/melody_tigers.wav",
+  "melody_twinkle": "audio/songs/melody_twinkle.wav"
+ }
+}

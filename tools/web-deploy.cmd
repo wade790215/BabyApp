@@ -1,7 +1,6 @@
 @echo off
 rem Pack the web version (web/) and upload it to Cloudflare Pages.
-rem Usage:  tools\web-deploy.cmd            (sync assets, pack, upload)
-rem         tools\web-deploy.cmd --no-sync  (pack web/ as it is, upload)
+rem Usage:  tools\web-deploy.cmd   (rewrite the asset manifest, pack, upload)
 rem Needs: Node (npx), a one-time "npx wrangler login --scopes account:read user:read pages:write",
 rem        and tools\cloudflare-project.txt holding the Pages project name on one line (not in git).
 rem Details are in tools/web-pack.py and web/README.md. This file is ASCII only on purpose:
@@ -9,7 +8,7 @@ rem cmd.exe reads batch files in the system code page, so Chinese text here woul
 setlocal
 cd /d "%~dp0.."
 
-python tools\web-pack.py %*
+python tools\web-pack.py
 if errorlevel 1 exit /b 1
 
 if not exist tools\cloudflare-project.txt (

@@ -4,8 +4,9 @@ import json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-AUDIO = os.path.join(ROOT, "Assets", "BabyApp", "Audio", "Cards")
-UA = {"User-Agent": "BabyAppFetcher/1.0 (personal toddler learning app; Unity project; one-off asset fetch)"}
+AUDIO = os.path.join(ROOT, "web", "assets", "audio", "cards")
+# 這是當初第一次抓的清單；後來補的工程車與重剪過的檔不在這裡，完整出處看 docs/素材授權.md。
+UA = {"User-Agent": "BabyAppFetcher/1.0 (personal toddler learning app; one-off asset fetch)"}
 
 PICKS = [
     ("animal_dog",        "Animals",  "Barking of a dog.ogg"),
@@ -63,8 +64,10 @@ def api(title):
 credits, ok, fail = [], 0, 0
 for card_id, folder, title in PICKS:
     ext = os.path.splitext(title)[1].lower()
-    if ext == ".oga": ext = ".ogg"   # Unity 只認 .ogg
-    out = os.path.join(AUDIO, folder, f"{card_id}_sound{ext}")
+    if ext == ".oga": ext = ".ogg"
+    out = os.path.join(AUDIO, f"{card_id}_sound{ext}")   # 所有卡的聲音放同一個資料夾（PICKS 的第二欄現在沒有用到）
+    have = [n for n in os.listdir(AUDIO) if os.path.splitext(n)[0] == f"{card_id}_sound"]
+    if have: out = os.path.join(AUDIO, have[0])   # 已經有了（多半是後來重剪成 .wav 的），不重抓
     try:
         info = api(title)
         meta = info.get("extmetadata", {})

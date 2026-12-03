@@ -2,8 +2,7 @@
 # -*- coding: utf-8 -*-
 """把網頁版整理成一包可以直接上傳到靜態主機（Cloudflare Pages）的資料夾。
 
-    python tools/web-pack.py            # 先同步素材，再輸出到 Builds/web-site/
-    python tools/web-pack.py --no-sync  # 不重新同步素材，直接打包 web/ 現在的樣子
+    python tools/web-pack.py    # 先重寫素材清單（tools/web-manifest.py），再輸出到 Builds/web-site/
 
 輸出的 Builds/web-site/ 就是整個網站：index.html、app.webmanifest、_headers、sw.js、src/、vendor/、assets/。
 說明檔（web/README.md）不放進去。Builds/ 不進版控。
@@ -74,11 +73,11 @@ def write_service_worker():
 
 
 def main():
-    if '--no-sync' not in sys.argv:
-        result = subprocess.run([sys.executable, os.path.join(ROOT, 'tools', 'web-sync-assets.py')])
-        if result.returncode != 0:
-            print('同步素材失敗，沒有打包。')
-            return 1
+    # 素材清單照 web/assets/ 現在的樣子重寫一次，免得丟了新素材卻忘了跑
+    result = subprocess.run([sys.executable, os.path.join(ROOT, 'tools', 'web-manifest.py')])
+    if result.returncode != 0:
+        print('素材清單寫不出來，沒有打包。')
+        return 1
 
     missing = [name for name in INCLUDE if name not in OPTIONAL and not os.path.exists(os.path.join(WEB, name))]
     if missing:
