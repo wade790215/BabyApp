@@ -1,0 +1,12 @@
+# 網站的文字檔一律用 LF 取出來，不管這台電腦的 git 設定（Windows 預設會換成 CRLF）。
+# 離線用的清單（sw.js）裡每個檔的指紋是照位元組算的：換行不一樣，指紋就不一樣，
+# 平板會以為整個網站的程式都改版了、全部重抓一次。
+web/** text=auto eol=lf
+
+# 圖和聲音不要動到任何一個位元組
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.wav binary
+*.mp3 binary
+*.ogg binary
