@@ -1,0 +1,278 @@
+// 統一的播音入口，對應 Unity 的 VoiceService。語音、音效、兒歌分三軌：
+// 點卡片時語音會立刻換成新的一句，不會像小孩連點時那樣疊成一團。
+//
+// 語音軌一次播一串（叫聲 → 名稱，或 名稱 →「在哪裡？」）。語音一定念完才接下一段；
+// 叫聲用 sound(path) 包起來，最多播 MAX_CLIP_SECONDS 秒就接下一段。
+// 畫面要等小熊講完再換題：yield* VoiceService.waitForSpeech(0.5)，不要猜秒數。
+//
+// 這裡的「一段聲音」就是素材的相對路徑（'audio/cards/animal_dog.wav'），null 會被跳過。
+// 聲音檔要用才抓、抓過就留著；第一次播會多等一下下載的時間，那段時間也算「正在講話」。
+//
+// 瀏覽器規定要先有人碰過畫面才能出聲：第一次點擊時解鎖（iPad 上尤其如此）。
+import { AppSettings } from './settings.js';
+import { time } from './runtime.js';
+import * as assets from './assets.js';
+
+const MAX_CLIP_SECONDS = 2.5;
+const SFX_VOLUME = 0.45;
+
+let ctx = null;
+let voiceGain = null;
+let sfxGain = null;
+let songGain = null;
+
+function ensure() {
+    if (ctx) return ctx;
+    const Ctor = window.AudioContext || window.webkitAudioContext;
+    if (!Ctor) return null;
+    ctx = new Ctor();
+    voiceGain = ctx.createGain();
+    sfxGain = ctx.createGain();
+    songGain = ctx.createGain();
+    sfxGain.gain.value = SFX_VOLUME;
+    voiceGain.connect(ctx.destination);
+    sfxGain.connect(ctx.destination);
+    songGain.connect(ctx.destination);
+    applySettings();
+    return ctx;
+}
+
+function unlock() {
+    if (!ensure()) return;
+    if (ctx.state !== 'running') ctx.resume().catch(() => {});
+}
+
+if (typeof window !== 'undefined') {
+    for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown']) {
+        window.addEventListener(type, unlock, { capture: true, passive: true });
+    }
+    // 切到別的 App 再回來，iOS 會把聲音停掉；回來時再叫醒一次
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) unlock(); });
+}
+
+const buffers = new Map(); // path → Promise<AudioBuffer|null>
+
+function load(path) {
+    if (!path || !ensure()) return Promise.resolve(null);
+    let p = buffers.get(path);
+    if (!p) {
+        p = assets.bytes(path)
+            .then(data => new Promise((resolve, reject) => ctx.decodeAudioData(data, resolve, reject)))
+            .catch(err => {
+                console.warn('[BabyApp] 聲音載不進來：' + path, err);
+                return null;
+            });
+        buffers.set(path, p);
+    }
+    return p;
+}
+
+const sleep = seconds => new Promise(resolve => setTimeout(resolve, seconds * 1000));
+
+// ---------- 語音軌 ----------
+
+let sequenceToken = 0;
+let speaking = false;
+let voiceSource = null;
+
+function stopVoiceSource() {
+    if (voiceSource) {
+        try { voiceSource.stop(); } catch (e) { /* 還沒開始或已經停了 */ }
+        voiceSource.disconnect();
+        voiceSource = null;
+    }
+}
+
+function stopSequence() {
+    sequenceToken++;
+    speaking = false;
+    stopVoiceSource();
+}
+
+async function runSequence(list, token) {
+    for (let i = 0; i < list.length; i++) {
+        const buffer = await load(list[i].path);
+        if (token !== sequenceToken) return;
+        if (!buffer) continue;
+        stopVoiceSource();
+        const source = ctx.createBufferSource();
+        source.buffer = buffer;
+        source.connect(voiceGain);
+        source.start();
+        voiceSource = source;
+        const last = i === list.length - 1;
+        // 語音檔頭尾靜音都剪掉了，念多久就等多久；叫聲才砍
+        const wait = list[i].capped ? Math.min(buffer.duration, MAX_CLIP_SECONDS) : buffer.duration;
+        await sleep(wait + (last ? 0 : 0.12));
+        if (token !== sequenceToken) return;
+    }
+    if (token === sequenceToken) speaking = false;
+}
+
+// ---------- 兒歌（第三軌）----------
+
+let songSource = null;
+let songStart = 0;     // 開始播的那一刻（AudioContext 的時間）
+let songLength = 0;
+let songToken = 0;
+let songPending = false; // 檔案還在下載
+
+function stopSongSource() {
+    if (songSource) {
+        try { songSource.stop(); } catch (e) { /* 已經停了 */ }
+        songSource.disconnect();
+        songSource = null;
+    }
+}
+
+function applySettings() {
+    if (!AppSettings.voiceEnabled) stopSequence();
+    // 兒歌平常不看開關；但語音跟音效「兩個都關」就是家長要整台安靜，那時連歌也不出聲。
+    // 只是把音量關掉：歌照樣在走，小熊照樣跟拍子跳
+    if (songGain) songGain.gain.value = (!AppSettings.voiceEnabled && !AppSettings.sfxEnabled) ? 0 : 1;
+}
+
+AppSettings.onChanged(applySettings);
+
+function normalize(segment) {
+    if (!segment) return null;
+    if (typeof segment === 'string') return { path: segment, capped: false };
+    return segment.path ? segment : null;
+}
+
+export const VoiceService = {
+    /** 把叫聲標成「最多播 2.5 秒」，串在語音裡用：playSequence(correct, sound(bark), name)。 */
+    sound(path) {
+        return path ? { path, capped: true } : null;
+    },
+
+    /** 語音軌是不是還在播一串。 */
+    get isSpeaking() { return speaking; },
+
+    /** 播一串，每段都念完，null 的段落自動跳過。再叫一次會從頭換成新的一串。可以傳陣列或一個一個傳。 */
+    playSequence(...segments) {
+        stopSequence();
+        if (!AppSettings.voiceEnabled) return;
+        const list = [];
+        for (const s of segments.flat()) {
+            const seg = normalize(s);
+            if (seg) list.push(seg);
+        }
+        if (list.length === 0 || !ensure()) return;
+        speaking = true;
+        runSequence(list, sequenceToken);
+    },
+
+    /** 播一張卡：先叫聲（最多幾秒），再名稱。 */
+    playCard(soundPath, voicePath) {
+        this.playSequence(this.sound(soundPath), voicePath);
+    },
+
+    /** 只念名稱，沒有叫聲。 */
+    speakCard(voicePath) {
+        this.playSequence(voicePath);
+    },
+
+    /** 把正在播的那一串整個停掉。音效不受影響。 */
+    stopVoice() {
+        stopSequence();
+    },
+
+    /**
+     * 給畫面的協程用：小熊還在講就等它講完（最多 timeout 秒），講完再停 pauseAfter 秒。
+     * 一開始就沒在講的話立刻回來。用法：yield* VoiceService.waitForSpeech(0.5);
+     */
+    *waitForSpeech(pauseAfter = 0, timeout = 8) {
+        if (!speaking) return;
+        let waited = 0;
+        while (speaking && waited < timeout) {
+            waited += time.dt;
+            yield;
+        }
+        if (pauseAfter > 0) yield pauseAfter;
+    },
+
+    /** 這段聲音不會再用了（重錄、刪掉之後叫），把解好的那一份放掉。 */
+    forget(path) {
+        if (path) buffers.delete(path);
+    },
+
+    /** 給錄音用：同一個 AudioContext（解錄到的聲音要用它）。還沒有人碰過畫面的話可能是暫停的。 */
+    get context() { return ensure(); },
+
+    /** 先把之後要用的聲音抓好（進畫面時叫，第一次點就不用等）。 */
+    preload(...paths) {
+        for (const p of paths.flat()) {
+            const seg = normalize(p);
+            if (seg) load(seg.path);
+        }
+    },
+
+    playTap() { playSfx('sfx_tap'); },
+    playPage() { playSfx('sfx_page'); },
+    playDoor() { playSfx('sfx_door'); },
+    /** 答對、拼完、數完：一聲木琴。每個畫面一回合只響一次，不要每點一下都響。 */
+    playCorrect() { playSfx('sfx_correct'); },
+    playChew() { playSfx('sfx_chew'); },
+    /** 點到背景的小東西：一小聲「噗」。rate 是播放速度（＝音高）：小泡泡給高一點、大泡泡低一點。 */
+    playBloop(rate = 1) { playSfx('sfx_bloop', rate); },
+
+    // ---------- 兒歌 ----------
+
+    /** 從頭播一首旋律（路徑）。再叫一次會換成新的那首。不影響語音與音效。 */
+    playSong(path) {
+        this.stopSong();
+        if (!path || !ensure()) return;
+        const token = ++songToken;
+        songPending = true;
+        load(path).then(buffer => {
+            if (token !== songToken) return;
+            songPending = false;
+            if (!buffer) return;
+            const source = ctx.createBufferSource();
+            source.buffer = buffer;
+            source.connect(songGain);
+            source.onended = () => { if (songSource === source) songSource = null; };
+            source.start();
+            songSource = source;
+            songStart = ctx.currentTime;
+            songLength = buffer.duration;
+        });
+    },
+
+    stopSong() {
+        songToken++;
+        songPending = false;
+        stopSongSource();
+    },
+
+    /** 旋律是不是還在播（檔案還在下載的那一下也算）。 */
+    get isSongPlaying() {
+        return songPending || songSource !== null;
+    },
+
+    /**
+     * 旋律播到第幾秒。讀的是聲音卡的時鐘，不是自己累加的時間，所以畫面掉幀時跟拍子的動畫不會越走越偏。
+     * 扣掉輸出延遲（藍牙喇叭可以到零點幾秒），畫面才不會比聽到的聲音早。
+     */
+    get songTime() {
+        if (!songSource || !ctx) return 0;
+        const latency = (ctx.outputLatency || 0) + (ctx.baseLatency || 0);
+        const t = ctx.currentTime - songStart - latency;
+        return Math.min(Math.max(t, 0), songLength);
+    }
+};
+
+function playSfx(name, rate = 1) {
+    if (!AppSettings.sfxEnabled) return;
+    const path = assets.sfx(name);
+    if (!path || !ensure()) return;
+    load(path).then(buffer => {
+        if (!buffer || !AppSettings.sfxEnabled) return;
+        const source = ctx.createBufferSource();
+        source.buffer = buffer;
+        if (rate !== 1) source.playbackRate.value = rate;
+        source.connect(sfxGain);
+        source.start();
+    });
+}

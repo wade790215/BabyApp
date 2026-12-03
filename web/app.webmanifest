@@ -1,0 +1,12 @@
+{
+  "name": "BabyApp",
+  "short_name": "BabyApp",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#BEE7FF",
+  "theme_color": "#BEE7FF",
+  "icons": [
+    { "src": "assets/mascot/mascot_idle.png", "sizes": "1024x1024", "type": "image/png" }
+  ]
+}

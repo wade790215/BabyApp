@@ -115,3 +115,8 @@ tools/azure.key
 
 # Gemini 生圖的暫存收圖資料夾（去背後才搬進 Assets）
 tools/gemini-incoming/
+
+# 網頁版的素材是 tools/web-sync-assets.py 從 Unity 專案複製過來的，不進版控
+/web/assets/
+# Cloudflare Pages 的專案名稱（＝網址）；網址不好猜是唯一的遮蔽，不進版控
+tools/cloudflare-project.txt

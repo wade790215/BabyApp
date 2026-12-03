@@ -121,6 +121,17 @@ docs/                     素材製作指南
 
 ---
 
+## 網頁版
+
+`web/` 是同一個 App 用 PixiJS 重寫、在瀏覽器裡跑的版本（iPad 用 Safari 開網址就能玩，不用裝）。
+
+```
+python tools/web-sync-assets.py     # 把這個專案的圖和聲音複製到 web/assets/（改了素材之後再跑一次）
+python tools/web-serve.py           # http://localhost:8137，同一個 Wi-Fi 的平板連這台電腦的 IP
+```
+
+說明在 [web/README.md](web/README.md)。Unity 有的畫面網頁版都有；家人照片與錄音存在平板本機的瀏覽器裡，錄音與離線要 HTTPS 的網址（`tools\web-deploy.cmd` 放上去的那一份）才有。
+
 ## 介面風格
 
 軟圓淡色的幼兒 App 風：淡粉彩背景（設定裡可換五種）、白色圓角邊加柔和陰影、首頁是自動排的正方形格子、按鈕都是圓的。卡片進場先蓋一張「？」的淡黃蓋子，點了縮小淡出。顏色與邊框寬度集中在 `BabyAppSceneBuilder.cs` 最上面那幾個常數，改完跑「3. 重建場景」。

@@ -1,0 +1,171 @@
+// 整支 App 的入口，對應 Unity 的 AppRoot ＋ Builder 的 BuildScene。
+// 只有一頁，各個畫面用開關顯示切換，所以不會有載入畫面，小孩按下去就立刻有反應。
+import { Application } from '../vendor/pixi.min.mjs';
+import * as ui from './core/ui.js';
+import * as rt from './core/runtime.js';
+import * as assets from './core/assets.js';
+import { AppSettings } from './core/settings.js';
+import { Store } from './core/store.js';
+import { Offline } from './core/offline.js';
+
+// 畫面的名字＝ src/screens/ 底下的檔名。每個檔 export 一個 create(parent, app)，回傳那個畫面的 Node。
+// 還沒寫的畫面就是檔案不在，首頁那一格點了只會彈一下。
+// family 是家長編輯家人相片卡的那一頁，從設定頁進去（首頁沒有它的格子）。
+const SCREEN_NAMES = [
+    'home', 'deckpick', 'deck', 'touch', 'find', 'count', 'match', 'puzzle',
+    'paint', 'feed', 'dress', 'site', 'song', 'family', 'settings'
+];
+
+const errors = [];
+window.__babyapp = { errors };
+
+function report(message) {
+    errors.push(message);
+    console.error('[BabyApp] ' + message);
+    if (new URLSearchParams(location.search).has('debug')) {
+        const box = document.getElementById('fatal');
+        box.style.display = 'block';
+        box.textContent = errors.slice(-4).join('\n');
+    }
+}
+window.addEventListener('error', e => report((e.message || '錯誤') + (e.filename ? ' @ ' + e.filename.split('/').pop() + ':' + e.lineno : '')));
+window.addEventListener('unhandledrejection', e => report('Promise：' + (e.reason && e.reason.message ? e.reason.message : e.reason)));
+
+async function boot() {
+    // 上次開的時候在背景裝好了新版的話，先換過去、重新整理一次（見 core/offline.js）
+    if (await Offline.applyUpdate()) return;
+    const pixi = new Application();
+    await pixi.init({
+        resizeTo: window,
+        background: AppSettings.backgroundColor,
+        antialias: true,
+        autoDensity: true,
+        resolution: Math.min(window.devicePixelRatio || 1, 2),
+        preference: 'webgl'
+    });
+    document.body.appendChild(pixi.canvas);
+    // 瀏覽器自己的手勢（雙指縮放、長按選單、雙擊放大）全部擋掉，小孩亂按才不會跑出別的東西
+    for (const type of ['gesturestart', 'gesturechange', 'contextmenu', 'dblclick']) {
+        document.addEventListener(type, e => e.preventDefault(), { passive: false });
+    }
+
+    // 這台裝置上存的照片與錄音有哪些，先讀進來（畫面一建起來就要知道）。打不開也照樣能玩，只是存不了
+    await Promise.all([assets.loadManifest(), Store.init()]);
+    const manifest = assets.getManifest();
+    // 到處都會用到的圖先載好、永遠留著：圖示、小熊（大小兩種）、配件、背景的小東西
+    const always = [];
+    for (const path of Object.values(manifest.art.ui || {})) always.push([path, 256]);
+    for (const path of Object.values(manifest.art.mascot || {})) { always.push([path, 512]); always.push([path, 1024]); }
+    for (const path of Object.values(manifest.art.outfits || {})) always.push([path, 512]);
+    for (const path of Object.values(manifest.art.ambient || {})) always.push([path, 512]);
+    await assets.preload(always);
+
+    const { root, resize } = ui.createRoot(pixi);
+
+    // 純色背景跟著設定走（鋪到螢幕邊，不受安全區影響）
+    const applyBackground = () => {
+        pixi.renderer.background.color = AppSettings.backgroundColor;
+        document.body.style.background = '#' + AppSettings.backgroundColor.toString(16).padStart(6, '0');
+    };
+    AppSettings.onChanged(applyBackground);
+    applyBackground();
+
+    const app = {
+        pixi,
+        root,
+        screens: {},
+        current: null,
+        ambient: null,
+        _listeners: [],
+
+        has(name) { return !!this.screens[name]; },
+
+        /** 換畫面（對應 AppRoot.ShowOnly）。arg 有給的話，畫面打開之後叫它的 open(arg)。 */
+        show(name, arg) {
+            const wanted = this.screens[name];
+            if (!wanted) {
+                console.warn('[BabyApp] 還沒有「' + name + '」這個畫面');
+                return false;
+            }
+            for (const key of Object.keys(this.screens)) {
+                if (this.screens[key] !== wanted) this.screens[key].setActive(false);
+            }
+            this.current = name;
+            wanted.setActive(true);
+            if (arg !== undefined && wanted.open) wanted.open(arg);
+            for (const fn of this._listeners) fn(name, wanted);
+            assets.trim();
+            return true;
+        },
+
+        goHome() { this.show('home'); },
+
+        /** 打開一組卡片。 */
+        openDeck(deck) { this.show('deck', deck); },
+
+        /** 換畫面時通知（背景那一層要知道現在是哪個畫面）。 */
+        onScreenChanged(fn) { this._listeners.push(fn); }
+    };
+    window.__babyapp.app = app;
+
+    // 疊放順序：純色背景（畫布的底色）→ 會動的背景 → 所有畫面
+    try {
+        const ambientModule = await import('./core/ambient.js');
+        app.ambient = ambientModule.createAmbient(root, app);
+    } catch (e) {
+        console.info('[BabyApp] 沒有會動的背景：' + e.message);
+    }
+
+    const safe = ui.child('SafeArea', root);
+    ui.fitSafeArea(safe);
+    app.safe = safe;
+
+    const modules = await Promise.allSettled(SCREEN_NAMES.map(name => import('./screens/' + name + '.js')));
+    SCREEN_NAMES.forEach((name, i) => {
+        const result = modules[i];
+        if (result.status !== 'fulfilled') {
+            const message = String(result.reason && result.reason.message);
+            // 檔案不在＝還沒寫，不是錯；其他的（語法錯、import 錯）要講出來
+            if (!/Failed to fetch|error loading|Importing a module script failed|404/i.test(message)) report('畫面 ' + name + ' 載不進來：' + message);
+            else console.info('[BabyApp] 還沒有畫面：' + name);
+            return;
+        }
+        try {
+            app.screens[name] = result.value.create(safe, app);
+        } catch (e) {
+            report('畫面 ' + name + ' 建不起來：' + (e && e.stack ? e.stack : e));
+        }
+    });
+
+    resize();
+    pixi.renderer.on('resize', resize);
+    // 縮放瀏覽器、把視窗拖到另一個螢幕，像素密度會變；畫布的解析度要跟著換，不然會糊
+    window.addEventListener('resize', () => {
+        const wanted = Math.min(window.devicePixelRatio || 1, 2);
+        if (Math.abs(wanted - pixi.renderer.resolution) > 0.01) {
+            pixi.renderer.resize(window.innerWidth, window.innerHeight, wanted);
+        }
+    });
+    window.addEventListener('orientationchange', () => setTimeout(resize, 50));
+
+    ui.goLive();
+    app.goHome();
+
+    pixi.ticker.add(ticker => {
+        rt.tick(ticker.deltaMS / 1000);
+        ui.flushLayout();
+    });
+
+    const loading = document.getElementById('loading');
+    loading.style.opacity = '0';
+    // 離線：畫面出來之後才在背景註冊、慢慢把檔存到這台裝置上
+    Offline.start();
+    setTimeout(() => loading.remove(), 350);
+}
+
+boot().catch(e => {
+    report('開不起來：' + (e && e.stack ? e.stack : e));
+    const box = document.getElementById('fatal');
+    box.style.display = 'block';
+    box.textContent = '開不起來：' + (e && e.message ? e.message : e);
+});

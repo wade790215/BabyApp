@@ -59,6 +59,23 @@
   - 共用：`Mascot`（表情、呼吸、跳、`Chew` 嚼、`Bop` 跟一拍＋`StopDance`（兒歌用：壓一下身體、頭換歪另一邊）；`Update` 每幀覆寫縮放，要加動作只能併在那裡；**歪頭之後小熊的旋轉也歸 `Mascot` 管**，別的程式要轉牠要併進去、不能從外面設；底下兩張子物件圖 `FaceWear`／`HeadWear` 是紙娃娃的配件，照 `Outfit` 自動擺，全 App 每隻小熊都戴同一套——成立的前提是五張表情圖的頭都在同一個位置、小熊物件的 pivot 在正中間）、`DraggableWidget`（小熊可拖、點一下發 Tapped）、`EvenStrip`、`ResponsiveGrid`
 - Editor：`BabyAppSceneBuilder`（建場景）、`BabyAppDeckImporter`（CSV→Deck 資產）、`BabyAppUiSprites`（程式畫圖示/色球/形狀卡/配件/圓角底圖/小熊佔位）、`BabyAppSfxGenerator`（合成介面音效）、`BabyAppSongSynth`（照 `SongBook` 合成兒歌旋律，見「素材現況」的兒歌）、`BabyAppFontSetup`（標楷體→發佈前換 Noto Sans TC）、`BabyAppTextureImportRules`（Art 下自動設 Sprite、roundrect 九宮格邊）、`BabyAppPlayerSetup`、`BabyAppBuilder`、`BabyAppMenu`、`BabyAppPaths`、`BabyAppSmokeTest`（自動檢查：進 Play 把每個畫面點一輪，見鐵律）、`BabyAppAssetCheck`（素材檢查：抓靜悄悄沒接上的素材，見鐵律）、`BabyAppSoundLevel`（把叫聲調成一樣大聲，見「素材現況」的叫聲）
 
+## 網頁版（web/，PixiJS，2026-12-03）
+
+Unity 那份 App 用 PixiJS 8 重寫的一份，在瀏覽器裡跑（使用者要的：不用 Mac、不用 Xcode，iPad 開網址就能玩）。**Unity 那份沒有動，兩邊各自獨立**；細節與「Unity → 網頁」的對照表在 [web/README.md](web/README.md)，搬新畫面或改網頁版之前先讀那份。
+
+- **怎麼跑**：`python tools/web-sync-assets.py`（把 Unity 的圖、聲音、卡片清單複製到 `web/assets/`，那個資料夾不進版控）→ `python tools/web-serve.py`（`http://localhost:8137`，同一個 Wi-Fi 的平板開這台電腦的區網 IP）。沒有建置步驟、沒有 npm；PixiJS 是直接放在 `web/vendor/pixi.min.mjs` 的檔案（8.23.0，MIT）。
+- **改了素材、CSV、台詞、旋律之後要再跑一次 `web-sync-assets.py`**，不然網頁版還是舊的（跟「改了 Editor 腳本要跑選單」是同一種坑）。
+- **寫在程式裡的東西兩邊各有一份，Unity 改了網頁版要手動跟著改**：`Strings`、`SongBook` 的音符表（沒改的話拍子會跟旋律錯開）、`Outfit.All`、色盤、`PromptLibrary` 的台詞名稱、`CreateAmbientZones` 的範圍、挖土機的關節像素、每個畫面的版面與行為。對照表在 web/README.md 的「兩邊各有一份」。
+- **家人相片卡、錄音、離線（2026-12-03，使用者要的）**：照片與所有錄音存在平板本機的瀏覽器裡（IndexedDB，`core/store.js`，用 `local:名字#版本` 這種路徑跟一般素材走同一條路），不用帳號、不上傳。錄音鈕只在 HTTPS／localhost 才出現（區網 `http://` 拿不到麥克風，那裡固定四格家人卡還能用內建稱呼玩）。離線是 `web/sw.js`（樣板，清單是空的）＋ `tools/web-pack.py` 打包時填進每個檔的指紋：安裝只抓核心，其他的背景慢慢存，設定頁有一行小字寫存了幾個；**改版後平板要開兩次才換成新版**（新版先等著、下次開機才接手並重新整理，不在玩到一半時換）。本機的 `localhost:8137` 不註冊 Service Worker；測離線用 `python tools/web-serve.py 8138 Builds/web-site` 開 `?sw`（launch.json 的 `babyapp-web-packed`）。細節在 web/README.md 的「家人相片卡與錄音」「離線」。
+- **線上也有一份（Cloudflare Pages，2026-12-03，使用者要的）**：改版之後跑 `tools\web-deploy.cmd`（同步素材 → 打包到 `Builds/web-site/` → 用 `npx wrangler` 上傳），網址是 `https://<專案名稱>.pages.dev`，專案名稱在 `tools/cloudflare-project.txt`（不進版控）。**網址不要寫進 repo 的任何檔案**：那個網站沒有鎖，網址不好猜是唯一的遮蔽，而且放上去＝散佈素材（「發佈前要處理」的項目都還沒處理，只給家人用）。登入過期、三個坑（**上傳不能從 Python 叫**——這台的 python 是 Microsoft Store 版，它和它的子行程看到的 `%APPDATA%` 是隔離的另一份，wrangler 會說沒登入；建專案要 `--force`；`pages deploy` 要給 `--branch main`）都寫在 web/README.md 的「放到網路上」。線上是 HTTPS，麥克風與 Service Worker 在那裡才有。
+- 結構：`web/src/main.js`＝`AppRoot`＋`BuildScene`；`web/src/core/ui.js` 是照 uGUI 做的版面系統（錨點、pivot、`EvenStrip`／`ResponsiveGrid`／`CenteredRows`、協程），所以 Builder 的 `CreateXxxScreen` 與 `XxxScreen.cs` 可以幾乎照抄成 `web/src/screens/xxx.js`（每個檔 export `create(parent, app)`，檔案不在＝還沒做）。
+- **十五個畫面都搬了**（首頁、選主題、卡片、摸一摸、找一找、數數、配對、拼圖、畫畫、餵小熊、換裝、工地、兒歌、家人卡、設定）加上會動的背景；Unity 有的功能網頁版都有了。
+- **背景的泡泡只有網頁版改了（2026-12-03，使用者說「背景希望有泡泡可以戳破的感覺」）**：八顆大小不一的泡泡從底下飄上去，戳了破掉、濺水珠、底下再冒一顆（`core/ambient.js` 的「泡泡」那一段）；Unity 還是一顆泡泡待在固定範圍。等使用者看過網頁版再決定 Unity 要不要跟、數量大小要不要調。
+- 跟 Unity 故意不一樣的地方：字體用系統的黑體（不是標楷體）；Best Fit 寬高都看；直拿平板時整個畫面轉 90 度；圓角底圖與圓形是 Pixi 當場畫的（不是 `roundrect.png`／`circle.png`）；畫畫的筆畫是 canvas 畫的圓頭線；拼圖的板子固定是正方形。
+- **檢查**：網址加 `?debug`，Console 的 `window.__babyapp.errors` 要是空的；`__babyapp.app.show('find')` 直接跳畫面。用 Claude 的內建瀏覽器驗（`.claude/launch.json` 的 `babyapp-web`）要注意三件事：(1) **瀏覽器面板沒顯示時 `requestAnimationFrame` 不跑**，畫面整個停住、截圖還會變成放大兩倍——先把面板叫出來；(2) 工具的拖曳（`left_click_drag`）網頁收不到，要自己對 canvas 發 `PointerEvent`；(3) **程式發的事件不算「使用者碰過」，聲音不會解鎖**，要測聲音得用工具真的點一下；(4) **Claude 的視窗不在最前面時（使用者在別台裝置上跟）連叫出面板也沒用，`requestAnimationFrame` 只有截圖那一下才跑**，長按、錄音鈕、協程全部卡住——自己推時鐘：`setInterval(() => __babyapp.app.pixi.ticker.update(performance.now()), 16)`；(5) 麥克風與選檔視窗程式按不了，用假的 `getUserMedia` 與 `DataTransfer` 塞檔（寫在 web/README.md 的「怎麼檢查」）。
+- 2026-12-03 驗過的：從首頁真的點進每個畫面、每樣點得到的東西點兩下、長按回首頁，十四個畫面 `errors` 都是空的；兒歌的旋律解得開、`songTime` 在走、音符會冒；背景的飄浮物點了有反應、空白處冒漣漪、有題目的畫面不接點擊、設定關掉就整層收起來。同一天家人卡、錄音、離線也用假的麥克風訊號與假照片驗過流程（錄 → 存成 22050 Hz 單聲道 WAV → 重新整理後還在 → 卡片頁優先播錄音 → 清除；450 個檔存齊後關掉伺服器照樣開得起來；改版要開兩次才換），線上那份 450/450 存齊、第二次開沒有任何檔走網路。**沒驗過的**：任何實機（iPad Safari、Android Chrome）、直拿轉 90 度、瀏海安全區、聲音實際聽起來對不對、記憶體上限（圖超過約 96 MB 會丟掉沒在用的）在舊平板上夠不夠、**真的麥克風與真的選照片（iPad 的錄音格式、HEIC、直拍照片轉正）、iPad 的離線（儲存上限放不放得下 43 MB、加到主畫面後斷網開不開得起來、放久了資料會不會被 Safari 清掉）**。
+- 已知的素材問題（不是網頁版的錯）：`Art/Cards/Colors/color_red.png` 只在角落有一段紅色的弧，所以網頁版選主題頁「顏色」那格的封面怪怪的。
+
 ## 素材現況（2026-11-04）
 
 - 主題 8 組：動物 12、水果 12、交通工具 11、工程車 8、顏色 8（程式畫色球）、生活用品 10（Gemini，2026-11-04）、身體 8（Gemini，2026-11-04，小熊指著該部位）、形狀 8（2026-11-16，程式畫的平塗色塊：圓形／正方形／三角形／長方形／星星／愛心／橢圓形／菱形，`BabyAppUiSprites.EnsureShapeCards` 在選單 2 裡畫，檔案在就不重畫，要改樣子就刪 `Art/Cards/Shapes/*.png` 與 `Art/Covers/cover_shapes.png` 再跑選單 2）。**八組全部有圖，77 張卡的圖與語音都已接進 Deck 資產**（2026-11-16 跑完選單 2 確認 77/77）。注意「有 PNG」不等於「Deck 接上了」：丟完素材沒跑選單 2 的話，Deck 裡的 `image` 會留在 `{fileID: 0}`，整組就退回純文字卡——身體與生活用品兩組就這樣空轉過一段時間。素材檢查會抓這個（「Deck_xxx.asset 跟現在的素材對不上」）；手動查就 grep `Assets/BabyApp/Resources/Decks/Deck_*.asset` 還有沒有 `image: {fileID: 0}`。身體卡的角色設定與八句動作在 docs/AI圖片生成指南.md 的「身體」一節；無框線風格下黃手疊在黃臉上會看不見，所以角色設定裡指定「疊在身上的手臂用深一階的蜂蜜黃 #e9b93a」。
@@ -94,7 +111,7 @@
 - 餵小熊第二階段：非水果的食物、小熊張大嘴／摸肚子的新圖、不喜歡吃的反應。
 
 - 家人相片卡第二階段：相機（NativeCamera）、家人卡進找一找／配對（要動 `DeckLibrary` 來源並做方形裁切給拼圖）、自訂槽打字取名、超過 8 格。
-- iPad 安裝路線（有 Mac 用 Xcode／沒 Mac 出 WebGL）使用者還沒定。
+- iPad 安裝路線：2026-12-03 使用者要了網頁版（`web/`，PixiJS，見上面「網頁版」一節），同一天放上了 Cloudflare Pages（HTTPS，見「網頁版」一節）。家人相片卡、錄音、離線也在同一天補上了。還沒做：在 iPad 上實測（麥克風、選照片、離線三樣都只在電腦的瀏覽器裡驗過）。有 Mac 用 Xcode 的路線還是開著的。
 
 ## 語言
 

@@ -1,0 +1,4 @@
+# Cloudflare Pages 的回應標頭設定（本機的 tools/web-serve.py 不看這個檔）。
+# 這個網站是自己家裡用的：請搜尋引擎不要收錄。這只是「請不要」，不是鎖——知道網址的人還是打得開。
+/*
+  X-Robots-Tag: noindex, nofollow
