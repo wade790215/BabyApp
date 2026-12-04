@@ -192,11 +192,13 @@ const item = (id, slot, centerX, centerY, size, tilt = 0) =>
     ({ id, slot, center: { x: centerX, y: centerY }, size, tilt, labelKey: 'outfit_' + id });
 
 /**
- * 小熊現在戴著什麼。兩個部位（'head' 頭頂、'face' 臉）各戴一樣，存在裝置上，
+ * 小熊現在戴著什麼。三個部位（'head' 頭頂、'face' 眼睛那一帶、'nose' 鼻子）各戴一樣，存在裝置上，
  * 改了會通知每個畫面的小熊自己去換，所以在換裝頁戴上帽子，回首頁牠還戴著。
+ * 沒有「脖子」：think 那張圖的手托在下巴，領結會畫在手的前面。
  */
 export const Outfit = {
-    SLOTS: ['head', 'face'],
+    // 也是疊的順序的相反：畫的時候先鼻子、再臉、最後頭頂（眼鏡蓋在紅鼻子上面、帽子在最上面）
+    SLOTS: ['head', 'face', 'nose'],
 
     // 位置是照 mascot 的五張小熊圖量的：center 是配件圖的中心在小熊圖（正方形）裡的位置（0～1，原點左下），
     // size 是配件圖的邊長佔小熊圖邊長的比例，tilt 是歪幾度（逆時針為正）。跟 Unity 的 Outfit.All 同一張表。
@@ -206,13 +208,19 @@ export const Outfit = {
         item('bow', 'head', 0.600, 0.845, 0.21, -16),
         item('flower', 'head', 0.345, 0.830, 0.18),
         item('glasses', 'face', 0.497, 0.689, 0.42),
-        item('sunglasses', 'face', 0.497, 0.687, 0.40)
+        item('sunglasses', 'face', 0.497, 0.687, 0.40),
+        // 2026-12-05 加的五樣（圖是 tools/draw-outfits.py 畫的）。新的一律接在後面，前面六樣的順序不動
+        item('ears', 'head', 0.500, 0.870, 0.26),
+        item('cowboy', 'head', 0.500, 0.860, 0.28),
+        item('heartglasses', 'face', 0.497, 0.685, 0.38),
+        item('nose', 'nose', 0.500, 0.663, 0.085),
+        item('mustache', 'nose', 0.500, 0.632, 0.15)
     ],
 
     onChanged(fn) { outfitListeners.add(fn); },
     offChanged(fn) { outfitListeners.delete(fn); },
 
-    _key(slot) { return slot === 'head' ? 'babyapp.outfit.head' : 'babyapp.outfit.face'; },
+    _key(slot) { return 'babyapp.outfit.' + slot; },
 
     indexOf(id) {
         return id ? this.all.findIndex(i => i.id === id) : -1;

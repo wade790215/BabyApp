@@ -65,6 +65,7 @@ web/
       audio.js          VoiceService（語音／音效／兒歌三軌，Web Audio）
       data.js           DeckLibrary / Deck / Card、ColorPalette、Prompts、Outfit、UsageStats
       mascot.js         小熊（Mascot ＋ DraggableWidget）
+      fur.js            小熊的毛色（在 canvas 上只換「毛」的像素）
       songbook.js       兒歌的音符表（對拍子用；要跟 assets/audio/songs/ 的旋律檔對得上）
       ambient.js        會動的背景（AmbientBackground ＋ 各畫面飄浮物的範圍）
       store.js          這台裝置上的檔案櫃（IndexedDB）：家人照片與所有錄音，相當於 persistentDataPath
@@ -202,6 +203,7 @@ web/
 | `core/data.js` 的 `Prompts`（哪句台詞叫什麼） | `tools/prompts.csv` 與 `assets/audio/prompts/` 的檔名 | 新台詞念不出來 |
 | `core/strings.js` 的 `song_{id}`、`outfit_{id}` 等 | `songbook.js`、`data.js` 的 `Outfit.all` 裡的代號 | 格子上的名字是空的 |
 | `core/data.js` 的 `Outfit.all`（配件戴在哪） | `assets/outfits/outfit_{id}.png`（配件置中、填滿 512 畫布）與五張小熊圖的頭的位置 | 配件戴歪 |
+| `core/fur.js` 的 `FUR`（毛的顏色）與門檻 | 五張小熊圖 `assets/mascot/mascot_*.png` 的顏色 | 換毛色後留黃邊、或把肚子和眼睛也染掉。換了小熊圖要重量 |
 | `core/family.js` 的槽位代號 | `assets/audio/prompts/family_{id}{,_en}.wav` | 固定四格沒有預設稱呼 |
 | `core/ambient.js` 的 `ZONES` | 各畫面的版面（格子、小熊在哪） | 雲和星星跑到格子後面點不到 |
 | `screens/site.js` 裡挖土機的關節、插銷（1024 圖上的像素） | `tools/site-digger-layers.py` 開頭同一組數字，與挖土機的卡片圖 | 換了挖土機的圖手臂會脫臼、露縫 |

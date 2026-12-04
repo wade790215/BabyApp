@@ -46,6 +46,11 @@ outfit_bow,zh,蝴蝶結
 outfit_flower,zh,小花
 outfit_glasses,zh,眼鏡
 outfit_sunglasses,zh,太陽眼鏡
+outfit_ears,zh,兔耳朵
+outfit_cowboy,zh,牛仔帽
+outfit_heartglasses,zh,愛心眼鏡
+outfit_nose,zh,紅鼻子
+outfit_mustache,zh,鬍子
 prompt_pretty_en,en,So pretty!
 outfit_hat_en,en,Hat
 outfit_crown_en,en,Crown
@@ -53,6 +58,11 @@ outfit_bow_en,en,Bow
 outfit_flower_en,en,Flower
 outfit_glasses_en,en,Glasses
 outfit_sunglasses_en,en,Sunglasses
+outfit_ears_en,en,Bunny Ears
+outfit_cowboy_en,en,Cowboy Hat
+outfit_heartglasses_en,en,Heart Glasses
+outfit_nose_en,en,Red Nose
+outfit_mustache_en,en,Mustache
 song_twinkle,zh,小星星
 song_farm,zh,王老先生有塊地
 song_tigers,zh,兩隻老虎

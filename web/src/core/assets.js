@@ -103,18 +103,45 @@ export async function bytes(path) {
     return res.arrayBuffer();
 }
 
-async function build(path, maxSize) {
+// ---------- 加工過的圖 ----------
+//
+// 同一張圖檔「過一道手」之後的版本（現在只有一種：小熊換毛色，core/fur.js）。寫成一個特別的路徑
+// '~名字=參數~原本的路徑'，跟一般的圖走同一條路：一樣快取、一樣算在上限裡、一樣會被丟掉再載回來。
+// 加工的函式拿到的是縮好尺寸之後的 ImageData，直接改它的像素。
+
+const transforms = new Map(); // 名字 → (ImageData, 參數) => void
+const TRANSFORMED = /^~(\w+)=([^~]*)~(.+)$/;
+
+export function registerTransform(name, fn) {
+    transforms.set(name, fn);
+}
+
+/** 「path 這張圖用 name 加工過（參數 arg）」的路徑。 */
+export function transformed(name, arg, path) {
+    return path ? '~' + name + '=' + arg + '~' + path : null;
+}
+
+async function build(asked, maxSize) {
+    const parts = TRANSFORMED.exec(asked);
+    const transform = parts ? transforms.get(parts[1]) : null;
+    const path = parts ? parts[3] : asked;
     const img = await loadPicture(path);
     const longest = Math.max(img.naturalWidth, img.naturalHeight);
-    if (maxSize > 0 && longest > maxSize) {
-        const k = maxSize / longest;
+    const shrink = maxSize > 0 && longest > maxSize;
+    if (shrink || transform) {
+        const k = shrink ? maxSize / longest : 1;
         const canvas = document.createElement('canvas');
         canvas.width = Math.max(1, Math.round(img.naturalWidth * k));
         canvas.height = Math.max(1, Math.round(img.naturalHeight * k));
-        const c2d = canvas.getContext('2d');
+        const c2d = canvas.getContext('2d', transform ? { willReadFrequently: true } : undefined);
         c2d.imageSmoothingEnabled = true;
         c2d.imageSmoothingQuality = 'high';
         c2d.drawImage(img, 0, 0, canvas.width, canvas.height);
+        if (transform) {
+            const image = c2d.getImageData(0, 0, canvas.width, canvas.height);
+            transform(image, parts[2]);
+            c2d.putImageData(image, 0, 0);
+        }
         return new Texture({ source: new CanvasSource({ resource: canvas, autoGenerateMipmaps: true }) });
     }
     return new Texture({ source: new ImageSource({ resource: img, autoGenerateMipmaps: true }) });
@@ -166,6 +193,12 @@ export function release(path, maxSize, user) {
 /** 開機時先載好、之後永遠留著的圖（圖示、小熊、配件…）。items 是 [路徑, 最長邊] 的陣列。 */
 export function preload(items) {
     return Promise.all(items.filter(i => i && i[0]).map(([path, size]) => texture(path, size, { persistent: true })));
+}
+
+/** 不用再永遠留著了（小熊換了毛色，舊顏色那幾張）：之後超過上限就會跟別的圖一樣被丟掉。 */
+export function unpin(path, maxSize) {
+    const entry = path ? cache.get(path + '@' + maxSize) : null;
+    if (entry) entry.persistent = false;
 }
 
 /** 換畫面時叫：超過上限就從最久沒用的開始丟，但只丟沒有任何開著的 Node 在用的。 */

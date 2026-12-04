@@ -1,7 +1,11 @@
-// 換裝（紙娃娃第一版）：小熊大大地在左邊，右邊六格配件。點一下，配件就飛到小熊頭上戴好，
+// 換裝（紙娃娃）：小熊大大地在左邊，右邊一頁最多六格。點一下，配件就飛到小熊頭上戴好，
 // 小熊開心地跳一下、念出名稱、「好好看！」。再點一次同一個就脫掉、飛回格子；點同部位的另一個就換。
 // 也可以拖：拖起來放手，不管放在哪都會飛到頭上，沒有「放錯」這回事。點小熊頭上的東西也能脫掉。
-// 頭頂跟臉各戴一樣。造型記在 Outfit 裡，回首頁、去別的遊戲小熊都還戴著。
+// 頭頂、臉、鼻子各戴一樣。造型記在 Outfit 裡，回首頁、去別的遊戲小熊都還戴著。
+//
+// 東西超過六樣之後分成三頁（2026-12-05），格子上面三顆圓鈕換頁，鈕上畫的就是那一頁的東西：
+//   帽子＝頭頂那六樣；眼鏡＝臉和鼻子那五樣；小熊＝毛色（五種，點了全 App 的小熊都換，見 core/fur.js）。
+// 每次進來都從頭頂那頁開始。一頁最多六格是故意的：格子再小 2 歲的手指就點不準了。
 //
 // 造型是「按下去的當下」就存好的，飛行只是演給小孩看：這樣連點、飛到一半離開畫面，
 // 狀態都不會亂。飛上去的途中先請小熊把那個部位藏著（holdSlot），落地才露出來。
@@ -11,11 +15,21 @@ import * as rt from '../core/runtime.js';
 import { Strings } from '../core/strings.js';
 import { VoiceService } from '../core/audio.js';
 import { Outfit, Prompts } from '../core/data.js';
-import { createMascot, Pose } from '../core/mascot.js';
+import { createMascot, Pose, poseArt } from '../core/mascot.js';
+import { Fur } from '../core/fur.js';
 
 const FLY_SECONDS = 0.4;
 const RETURN_SECONDS = 0.3;
 const AWAY_ALPHA = 0.22; // 東西不在格子裡（戴在頭上、正在飛、被拖著）時，留在格子裡的影子有多淡
+const TILE_FILL = 0xFFFBF2;
+const TAB_SIZE = 130;
+
+// 三頁：id、這一頁放哪幾個部位的配件（毛色那頁沒有配件）、分頁鈕上畫哪一樣配件
+const PAGES = [
+    { id: 'head', slots: ['head'], icon: 'hat' },
+    { id: 'face', slots: ['face', 'nose'], icon: 'glasses' },
+    { id: 'fur', slots: [], icon: null }
+];
 
 /** 兩個角度之間走最短的那一邊。 */
 function lerpAngle(a, b, t) {
@@ -39,12 +53,17 @@ export function create(parent, app) {
         if (worn >= 0) takeOff(worn);
         else mascot.react(Pose.Happy, 0.8);
     };
-    mascot.headWear.onTap(wearTap('head'));
-    mascot.faceWear.onTap(wearTap('face'));
+    for (const slot of Outfit.SLOTS) mascot.wear[slot].onTap(wearTap(slot));
 
-    const grid = ui.child('OutfitGrid', screen);
-    ui.anchor(grid, [0.50, 0.06], [0.97, 0.80]);
-    ui.responsiveGrid(grid); // 6 格會排成 3×2
+    // 三頁疊在同一個位置，一次只開一頁；5 格跟 6 格都排成 3 欄，所以每一頁的格子一樣大
+    const pages = PAGES.map(page => {
+        const node = ui.child('Page_' + page.id, screen);
+        ui.anchor(node, [0.50, 0.06], [0.97, 0.80]);
+        ui.responsiveGrid(node);
+        return node;
+    });
+    const pageOfSlot = slot => PAGES.findIndex(page => page.slots.includes(slot));
+    let currentPage = 0;
 
     const count = Outfit.all.length;
     const tiles = [];      // { root, icon }
@@ -52,10 +71,11 @@ export function create(parent, app) {
     const moves = new Array(count).fill(null);
     const dragging = new Array(count).fill(false);
     const grabOffset = new Array(count).fill(null);
-    const incoming = { head: -1, face: -1 };      // 每個部位正在飛上去的是哪一個
+    const incoming = {};                          // 每個部位正在飛上去的是哪一個
+    for (const slot of Outfit.SLOTS) incoming[slot] = -1;
 
     Outfit.all.forEach((item, index) => {
-        const { root } = ui.tile('Outfit_' + item.id, grid, 300, 300, 0xFFFBF2);
+        const { root } = ui.tile('Outfit_' + item.id, pages[pageOfSlot(item.slot)], 300, 300, TILE_FILL);
         const icon = ui.image('Icon', root, Outfit.art(index), { preserveAspect: true, maxSize: 512 });
         const withMin = [0.2, 0.3], withMax = [0.8, 0.9];
         ui.anchor(icon, withMin, withMax);
@@ -75,6 +95,86 @@ export function create(parent, app) {
         root.onDisable(() => root.setScale(1));
         tiles.push({ root, icon });
     });
+
+    // ---------- 毛色那一頁：每格一隻那個顏色的小熊，現在用的那格外面多一圈深色 ----------
+
+    const furTiles = Fur.all.map(fur => {
+        const cell = ui.child('Fur_' + fur.id, pages[2]);
+        ui.size(cell, 300, 300);
+        const ring = ui.rounded('Ring', cell, ui.Colors.Ink);
+        ui.inset(ring, -10);
+        const { root } = ui.tile('Tile', cell, 300, 300, TILE_FILL);
+        ui.stretch(root);
+        const bear = ui.image('Bear', root, poseArt(Pose.Idle, fur.id), { preserveAspect: true, maxSize: 512 });
+        // 小熊在牠那張圖裡只佔中間一塊（寬一半、高八成），所以圖框放到跟格子一樣大、往上挪一點，熊才夠大
+        const withMin = [0.1, 0.24], withMax = [0.9, 1.04];
+        ui.anchor(bear, withMin, withMax);
+        const { label, group } = ui.tileLabel(root, Strings.get('fur_' + fur.id), 34);
+        ui.localize(label, 'fur_' + fur.id);
+        ui.labelToggle(root, group, bear, withMin, withMax, [0, 0.02], [1, 1.02]);
+        cell.setRaycast(true);
+        ui.addPulse(cell);
+        cell.onTap(() => onFurTapped(fur.id));
+        return { cell, ring, id: fur.id };
+    });
+
+    function refreshFur() {
+        const current = Fur.current;
+        furTiles.forEach(tile => tile.ring.setEnabled(tile.id === current));
+        if (furTab) furTab.setImage(poseArt(Pose.Idle), 512);
+    }
+
+    function onFurTapped(id) {
+        VoiceService.playTap();
+        if (id === Fur.current) {
+            mascot.react(Pose.Happy, 0.8);
+            return;
+        }
+        // 存是馬上存的；新顏色的圖要算一下，備好了小熊才換、才跳
+        Fur.set(id).then(() => {
+            if (!screen.activeInHierarchy || Fur.current !== id) return;
+            mascot.react(Pose.Happy, 1.2);
+            VoiceService.playSequence(Prompts.pretty);
+        });
+        refreshFur();
+    }
+
+    // ---------- 分頁鈕 ----------
+
+    const tabs = ui.child('Tabs', screen);
+    ui.anchor(tabs, [0.50, 0.82], [0.86, 0.98]);
+    ui.evenStrip(tabs, true, 24, 60);
+    let furTab = null;
+    const tabButtons = PAGES.map((page, index) => {
+        const { button, face } = ui.roundButtonBase('Tab_' + page.id, tabs, TILE_FILL, [0.5, 0.5], [0, 0], TAB_SIZE);
+        const art = page.icon ? Outfit.art(Outfit.indexOf(page.icon)) : poseArt(Pose.Idle);
+        const picture = ui.image('Icon', button, art, { preserveAspect: true, maxSize: 512 });
+        if (page.icon) ui.anchor(picture, [0.2, 0.2], [0.8, 0.8]);
+        else {
+            ui.anchor(picture, [0.06, 0.08], [0.94, 0.96]);
+            furTab = picture;
+        }
+        button.onTap(() => {
+            if (index === currentPage) return;
+            VoiceService.playPage();
+            showPage(index);
+        });
+        return { button, face };
+    });
+
+    function showPage(index) {
+        // 一根手指拖著配件、另一根手指換頁：那一格要被收起來了，收不到放手，當成現在就放手（＝戴上）
+        for (let i = 0; i < count; i++) {
+            if (!dragging[i]) continue;
+            dragging[i] = false;
+            if (ghosts[i]) ghosts[i].setScale(1);
+            wear(i, false);
+        }
+        currentPage = index;
+        pages.forEach((node, i) => node.setActive(i === index));
+        // 現在在哪一頁：那顆鈕的面是黃的
+        tabButtons.forEach((tab, i) => tab.face.setColor(i === index ? ui.Colors.Sun : TILE_FILL));
+    }
 
     // 飛行中、被拖著的複製圖都生在這層；它自己沒有圖，不會擋到點擊
     const field = ui.child('Field', screen);
@@ -243,9 +343,17 @@ export function create(parent, app) {
         moves[index] = null;
     }
 
-    /** 格子裡那張圖在 Field 座標的位置與邊長。 */
+    /**
+     * 格子裡那張圖在 Field 座標的位置與邊長。那一格在沒開著的那一頁時（在毛色頁點小熊頭上的帽子脫掉），
+     * 改成飛進那一頁的分頁鈕、越飛越小：藏起來的格子沒有位置可以拿。
+     */
     function tilePose(index) {
         const icon = tiles[index].icon;
+        if (!icon.activeInHierarchy) {
+            const tab = tabButtons[pageOfSlot(Outfit.all[index].slot)].button;
+            const p = ui.convert(tab, 0, 0, field);
+            return { x: p.x, y: p.y, side: 10 };
+        }
         const p = ui.convert(icon, 0, 0, field);
         return { x: p.x, y: p.y, side: Math.min(icon.w, icon.h) };
     }
@@ -259,7 +367,10 @@ export function create(parent, app) {
 
     screen.onEnable(() => {
         Outfit.onChanged(refreshTiles);
+        Fur.onChanged(refreshFur);
+        showPage(0);
         refreshTiles();
+        refreshFur();
         VoiceService.preload(Prompts.pretty, Prompts.comeOn, ...Outfit.all.map(item => Prompts.named('outfit_' + item.id)));
         screen.start(function* () {
             yield 0.3;
@@ -268,6 +379,7 @@ export function create(parent, app) {
     });
     screen.onDisable(() => {
         Outfit.offChanged(refreshTiles);
+        Fur.offChanged(refreshFur);
         screen.stopAll();
         for (let i = 0; i < count; i++) {
             if (ghosts[i]) ghosts[i].remove();
@@ -275,10 +387,11 @@ export function create(parent, app) {
             moves[i] = null;
             dragging[i] = false;
         }
-        incoming.head = incoming.face = -1;
         // 造型早就存好了，這裡只要把藏著的部位放出來
-        mascot.releaseSlot('head');
-        mascot.releaseSlot('face');
+        for (const slot of Outfit.SLOTS) {
+            incoming[slot] = -1;
+            mascot.releaseSlot(slot);
+        }
         VoiceService.stopVoice();
     });
 

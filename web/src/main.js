@@ -7,6 +7,7 @@ import * as assets from './core/assets.js';
 import { AppSettings } from './core/settings.js';
 import { Store } from './core/store.js';
 import { Offline } from './core/offline.js';
+import { mascotArt } from './core/mascot.js';
 
 // 畫面的名字＝ src/screens/ 底下的檔名。每個檔 export 一個 create(parent, app)，回傳那個畫面的 Node。
 // 還沒寫的畫面就是檔案不在，首頁那一格點了只會彈一下。
@@ -55,7 +56,7 @@ async function boot() {
     // 到處都會用到的圖先載好、永遠留著：圖示、小熊（大小兩種）、配件、背景的小東西
     const always = [];
     for (const path of Object.values(manifest.art.ui || {})) always.push([path, 256]);
-    for (const path of Object.values(manifest.art.mascot || {})) { always.push([path, 512]); always.push([path, 1024]); }
+    always.push(...mascotArt()); // 現在這個毛色的五個表情
     for (const path of Object.values(manifest.art.outfits || {})) always.push([path, 512]);
     for (const path of Object.values(manifest.art.ambient || {})) always.push([path, 512]);
     await assets.preload(always);

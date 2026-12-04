@@ -6,6 +6,7 @@ import * as assets from './assets.js';
 import { prefs } from './settings.js';
 import { Outfit, Prompts } from './data.js';
 import { VoiceService } from './audio.js';
+import { Fur } from './fur.js';
 
 export const Pose = { Idle: 'idle', Happy: 'happy', Surprised: 'surprised', Think: 'think', Sleep: 'sleep' };
 
@@ -19,10 +20,28 @@ const SWAY_SPEED = 40;
 // 多久沒人碰螢幕就招手說「來玩吧」。60 秒：小孩發呆也是在玩，不要一直催
 const IDLE_NUDGE_SECONDS = 60;
 
-/** 小熊圖的路徑；沒有那個表情就退回待機圖。 */
-export function poseArt(pose) {
-    return assets.art('mascot', 'mascot_' + pose) || assets.art('mascot', 'mascot_idle');
+/** 小熊圖的路徑（現在的毛色，或指定的 fur）；沒有那個表情就退回待機圖。 */
+export function poseArt(pose, fur) {
+    return Fur.path(assets.art('mascot', 'mascot_' + pose) || assets.art('mascot', 'mascot_idle'), fur);
 }
+
+// 小熊的圖是常駐的（大小兩種尺寸、五個表情），換表情才不會等。換毛色時新顏色那十張先備好、
+// 舊顏色那十張放掉常駐（之後記憶體不夠才會真的被丟），所以同時常駐的永遠只有一種顏色。
+const SIZES = [512, 1024];
+
+/** 開機時要先載好的小熊圖：[路徑, 最長邊] 的陣列。 */
+export function mascotArt(fur) {
+    const list = [];
+    for (const pose of Object.values(Pose)) for (const size of SIZES) list.push([poseArt(pose, fur), size]);
+    return list;
+}
+
+Fur.prepareWith(async (next, before) => {
+    await assets.preload(mascotArt(next));
+    // 等圖的時候可能又被換回原本那個顏色了（蜂蜜→粉紅→蜂蜜連點）：那就不能把它放掉
+    if (before === Fur.current) return;
+    for (const [path, size] of mascotArt(before)) assets.unpin(path, size);
+});
 
 /**
  * CreateMascot。anchor、pos 是 [x, y]，size 是邊長。回傳小熊的 Node，上面多了這些：
@@ -39,13 +58,14 @@ export function createMascot(parent, anchor, pos, size, options = {}) {
     ui.place(node, anchor, anchor, pos, [size, size]);
     node.setRaycast(true);
 
-    // 紙娃娃：臉上、頭頂各一層配件圖疊在小熊圖上（先臉後頭，帽子蓋在眼鏡上面）
-    const faceWear = ui.image('FaceWear', node, null, { preserveAspect: true, maxSize: 512 });
-    const headWear = ui.image('HeadWear', node, null, { preserveAspect: true, maxSize: 512 });
-    ui.size(faceWear, 10, 10);
-    ui.size(headWear, 10, 10);
-    node.faceWear = faceWear;
-    node.headWear = headWear;
+    // 紙娃娃：每個部位一層配件圖疊在小熊圖上（先鼻子、再臉、最後頭頂：眼鏡蓋在紅鼻子上、帽子在最上面）
+    const wear = {}; // 部位 → 那一層的 Node
+    for (const slot of [...Outfit.SLOTS].reverse()) {
+        const layer = ui.image(slot[0].toUpperCase() + slot.slice(1) + 'Wear', node, null, { preserveAspect: true, maxSize: 512 });
+        ui.size(layer, 10, 10);
+        wear[slot] = layer;
+    }
+    node.wear = wear;
 
     let hold = null;
     let jumpRoutine = null;
@@ -58,9 +78,14 @@ export function createMascot(parent, anchor, pos, size, options = {}) {
     let swaySign = 1;
     let jumpHome = { x: 0, y: 0 };
     let jumpLastSet = { x: 0, y: 0 };
-    const held = { head: false, face: false };
+    const held = {}; // 部位 → 是不是先藏著
 
-    const show = pose => node.setImage(poseArt(pose), maxSize);
+    let shown = Pose.Idle;
+    const show = pose => {
+        shown = pose;
+        node.setImage(poseArt(pose), maxSize);
+    };
+    const applyFur = () => show(shown);
     const bearSide = () => Math.min(node.w, node.h);
 
     const placeWear = (layer, slot) => {
@@ -80,14 +105,16 @@ export function createMascot(parent, anchor, pos, size, options = {}) {
         layer.setEnabled(!held[slot]);
     };
     const applyOutfit = () => {
-        placeWear(headWear, 'head');
-        placeWear(faceWear, 'face');
+        for (const slot of Outfit.SLOTS) placeWear(wear[slot], slot);
     };
 
     node.onEnable(() => {
         idle = 0;
         Outfit.onChanged(applyOutfit);
         applyOutfit();
+        // 這個畫面關著的時候毛色可能換過了
+        Fur.onChanged(applyFur);
+        if (node.imagePath !== poseArt(shown)) applyFur();
     });
     node.onDisable(() => {
         hold = null;
@@ -101,7 +128,8 @@ export function createMascot(parent, anchor, pos, size, options = {}) {
         sway = 0;
         node.setRot(0);
         Outfit.offChanged(applyOutfit);
-        held.head = held.face = false;
+        Fur.offChanged(applyFur);
+        for (const slot of Outfit.SLOTS) held[slot] = false;
     });
 
     // 小熊的框大小變了（轉向、視窗大小），配件要重擺

@@ -15,7 +15,9 @@
 # 預設值就是 App 現在用的那一套：
 #   中文 zh-TW-HsiaoYuNeural（曉雨，真正的台灣聲音）、語速 -5%、音高 +12%、沒有情緒風格。
 #     2026-11-17 使用者先選了會講台灣腔的大陸聲音（曉曉 cheerful，試聽的 D），聽了之後說想要台灣腔，才換回曉雨。
-#   英文 zh-CN-XiaoxiaoMultilingualNeural（曉曉，包 <lang xml:lang="en-US">）、語速 -5%、音高 +5%、風格 cheerful 強度 1.5。
+#   英文 en-US-AnaNeural（Ana，美國小女孩的聲音）、語速 -5%、音高 +0%、沒有情緒風格。
+#     2026-12-04 以前是曉曉（zh-CN 的多語聲音包 en-US）＋cheerful 1.5，使用者說拼圖、餵小熊、換裝、兒歌那些感嘆句
+#     「發音或語氣怪」，聽了五種試聽（tools/azure-trial/english/）之後選了 Ana。
 #   只想重做其中一種語言：--lang zh 或 --lang en。
 # 所以平常不用帶 --voice／--rate／--pitch／--style，帶了反而會做出跟其他檔不一樣的聲音。
 # zh-TW 的聲音（曉雨、曉臻、雲哲）都沒有情緒風格，硬套 Azure 會回錯；風格只會套在 STYLED_VOICES 列的聲音上。
@@ -42,7 +44,7 @@ DEFAULT_VOICE = "zh-TW-HsiaoYuNeural"   # App 現在用的中文聲音（曉雨�
 # 有情緒風格可以套的聲音；其他聲音帶 style 會被 Azure 拒絕
 STYLED_VOICES = {"zh-CN-XiaoxiaoMultilingualNeural", "zh-CN-XiaoyouMultilingualNeural"}
 TRIAL_VOICES = ZH_VOICES + ["zh-TW-HsiaoChen:DragonLatestNeural"]   # 曉臻新一代模型，試聽時一起比
-EN_VOICE = "zh-CN-XiaoxiaoMultilingualNeural"   # 英文用曉曉（multilingual，有 cheerful 風格）；更早是 en-US-AvaMultilingualNeural
+EN_VOICE = "en-US-AnaNeural"   # 英文用 Ana（美國小女孩）；更早是曉曉 multilingual＋cheerful、再更早是 en-US-AvaMultilingualNeural
 LANG = "all"   # --lang：zh／en／all
 OUTPUT_FORMAT = "riff-24khz-16bit-mono-pcm"
 
@@ -131,16 +133,17 @@ def synthesize(key, region, voice, text, rate, pitch, lang, style=None, degree=N
         "Ocp-Apim-Subscription-Key": key,
         "Content-Type": "application/ssml+xml",
         "X-Microsoft-OutputFormat": OUTPUT_FORMAT,
-        "User-Agent": "BabyApp-voices",
+        "User-Agent": "tts-client",
     })
-    for attempt in range(3):
+    # 免費層一分鐘只收二十幾個請求，整批做的時候會被 429 擋一下：等久一點再試，不要整批放棄
+    for attempt in range(7):
         try:
             with urllib.request.urlopen(req, timeout=60) as r:
                 return r.read()
         except urllib.error.HTTPError as e:
             body = e.read().decode("utf-8", "replace")[:300]
-            if e.code == 429 and attempt < 2:
-                time.sleep(2 + attempt * 2)
+            if e.code == 429 and attempt < 6:
+                time.sleep(5 + attempt * 5)
                 continue
             sys.exit("Azure 回 HTTP %d：%s" % (e.code, body))
 
@@ -263,7 +266,7 @@ def main():
     ap.add_argument("--only", default="", help="只做 cardId／檔名以這個開頭的（例如 shape_、prompt_feed），其他不動")
     ap.add_argument("--rate", default="-5%", help='語速，例如 -10%%、slow；預設 -5%%')
     ap.add_argument("--pitch", default="+12%", help='中文的音高，例如 +5%%；預設 +12%%')
-    ap.add_argument("--en-pitch", default="+5%", help='英文的音高；預設 +5%%')
+    ap.add_argument("--en-pitch", default="+0%", help='英文的音高；預設 +0%%')
     ap.add_argument("--style", default="cheerful", help="情緒風格（cheerful、excited…，none＝不要）；只會套在有風格的聲音上（STYLED_VOICES）")
     ap.add_argument("--style-degree", default="1.5", help="風格強度 0.01～2，預設 1.5")
     a = ap.parse_args()
