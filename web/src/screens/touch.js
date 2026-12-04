@@ -34,7 +34,7 @@ export function create(parent, app) {
             if (deck.id === 'colors') continue;
             let usable = 0;
             for (const card of deck.cards) {
-                if (card && card.hasImage && (card.sound || deck.fallbackSound)) usable++;
+                if (card && card.hasImage && deck.soundFor(card)) usable++;
             }
             if (usable >= 2) decks.push(deck);
         }

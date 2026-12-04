@@ -336,7 +336,7 @@ export function create(parent, app) {
         // 這張跟前後兩張的聲音、圖先抓好，翻過去不用等
         for (const offsetIndex of [0, 1, -1]) {
             const c = cards[(index + offsetIndex + cards.length) % cards.length];
-            VoiceService.preload(deck.soundFor(c), RecordingStore.tryGet(c.id) || c.localizedVoice);
+            VoiceService.preload(deck.soundFor(c), c.localizedVoice);
         }
         if (!covered) {
             delayedPlay = screen.start(function* () {
@@ -363,8 +363,8 @@ export function create(parent, app) {
     function playCurrentCard() {
         if (cards.length === 0) return;
         const current = cards[index];
-        // 有自己錄的就用自己錄的，沒有才用內建語音
-        const voice = RecordingStore.tryGet(current.id) || current.localizedVoice;
+        // 有自己錄的就用自己錄的，沒有才用內建語音（localizedVoice 自己會看）
+        const voice = current.localizedVoice;
         // 卡片自己沒有叫聲就用這組共用的（水果全部都是咬一口的咔滋）
         VoiceService.playCard(deck ? deck.soundFor(current) : current.sound, voice);
     }

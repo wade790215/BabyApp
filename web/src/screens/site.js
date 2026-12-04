@@ -247,11 +247,17 @@ export function create(parent, app) {
     /** 區域有幾個 S 寬。 */
     const laneW = lane => lane.w / Math.max(1, lane.h);
 
+    /** 每台車的叫聲（經過 deck.soundFor：家長在錄音室錄過的也算）。 */
+    const sounds = new Map();
+
     function findCards() {
         const ids = { construction_excavator: 'excavator', construction_bulldozer: 'bulldozer', construction_crane: 'crane' };
         for (const deck of DeckLibrary.all) {
             for (const card of deck.cards) {
-                if (card && ids[card.id]) cards[ids[card.id]] = card;
+                if (card && ids[card.id]) {
+                    cards[ids[card.id]] = card;
+                    sounds.set(card, deck.soundFor(card));
+                }
             }
         }
     }
@@ -301,7 +307,7 @@ export function create(parent, app) {
 
     /** 按下去當下：那台車的聲音（最多 2.5 秒）接名稱，小熊「喔！」一下。 */
     function announce(card) {
-        if (card) VoiceService.playCard(card.sound, card.localizedVoice);
+        if (card) VoiceService.playCard(sounds.get(card), card.localizedVoice);
         mascot.react(Pose.Surprised, 0.6, false);
     }
     const cheer = () => mascot.react(Pose.Happy, 0.8);
@@ -668,7 +674,7 @@ export function create(parent, app) {
         resetState();
         layout();
         VoiceService.preload(Prompts.comeOn,
-            ...Object.values(cards).flatMap(card => (card ? [card.sound, card.localizedVoice] : [])));
+            ...Object.values(cards).flatMap(card => (card ? [sounds.get(card), card.localizedVoice] : [])));
         screen.start(function* () {
             // 第一幀版面還沒算好大小，等一幀再排一次
             yield;

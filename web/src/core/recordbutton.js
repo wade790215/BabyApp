@@ -32,6 +32,8 @@ export function recordButton(parent, anchorPt, pos, sz) {
 
     button.started = null;
     button.recorded = null;
+    /** 設成 true：錄完順便把頭尾的空白剪掉、太小聲的放大（錄音室用；卡片頁與家人卡照原樣存）。 */
+    button.tidy = false;
 
     let pressing = false;  // 手指按著
     let holding = false;   // 真的在錄了
@@ -54,7 +56,7 @@ export function recordButton(parent, anchorPt, pos, sz) {
         }
         holding = false;
         idle();
-        Recorder.stop().then(blob => {
+        Recorder.stop({ tidy: button.tidy }).then(blob => {
             if (blob && button.recorded) button.recorded(blob);
         });
     }

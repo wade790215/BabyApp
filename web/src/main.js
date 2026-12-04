@@ -10,10 +10,10 @@ import { Offline } from './core/offline.js';
 
 // 畫面的名字＝ src/screens/ 底下的檔名。每個檔 export 一個 create(parent, app)，回傳那個畫面的 Node。
 // 還沒寫的畫面就是檔案不在，首頁那一格點了只會彈一下。
-// family 是家長編輯家人相片卡的那一頁，從設定頁進去（首頁沒有它的格子）。
+// family（家長編輯家人相片卡）與 studio（錄音室）從設定頁進去，首頁沒有它們的格子。
 const SCREEN_NAMES = [
     'home', 'deckpick', 'deck', 'touch', 'find', 'count', 'match', 'puzzle',
-    'paint', 'feed', 'dress', 'site', 'song', 'family', 'settings'
+    'paint', 'feed', 'dress', 'site', 'song', 'family', 'studio', 'settings'
 ];
 
 const errors = [];

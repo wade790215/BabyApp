@@ -171,13 +171,16 @@ def main():
             guess = nearest(key, used)
             problems.append('%s 對不上任何一張卡%s' % (table[key], '，是不是要叫 %s？' % guess if guess else ''))
 
-    # 台詞清單上有、但沒有聲音檔的
+    # 台詞清單上有、但沒有聲音檔的。順便把每一句的文字帶進清單：錄音室要把「這一段是哪一句話」顯示給家長看
+    prompt_text = {}
     if os.path.exists(PROMPTS_CSV):
         with io.open(PROMPTS_CSV, encoding='utf-8-sig', newline='') as f:
             for row in csv.DictReader(f):
                 name = (row.get('file') or '').strip()
                 if name and name.lower() not in audio['audio/prompts']:
                     problems.append('tools/prompts.csv 的 %s 沒有聲音檔（audio/prompts/%s.wav）' % (name, name))
+                elif name:
+                    prompt_text[name.lower()] = (row.get('text') or '').strip()
 
     # 內容一模一樣的叫聲（卡車與工程車共用聲是同一段錄音的兩個檔）：找一找要知道它們是同一個聲音，
     # 才不會出「這是誰的聲音」這種只能用猜的題目。路徑 → 同一組的代號
@@ -194,6 +197,7 @@ def main():
         'sameSound': same_sound,
         'art': {name: table for name, table in art.items() if name not in ('cards', 'covers')},
         'prompts': audio['audio/prompts'],
+        'promptText': prompt_text,
         'sfx': audio['audio/sfx'],
         'songs': audio['audio/songs'],
     }

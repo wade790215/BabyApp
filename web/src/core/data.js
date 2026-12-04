@@ -2,6 +2,7 @@
 // 紙娃娃（Outfit）、給家長看的小統計（UsageStats）。內容都跟 Unity 那邊同名的類別對得起來。
 import { AppSettings, prefs } from './settings.js';
 import * as assets from './assets.js';
+import { CustomSounds } from './custom.js';
 
 // ---------- 卡片 ----------
 
@@ -26,9 +27,14 @@ export class Card {
         return AppSettings.isEnglish && this.nameEn ? this.nameEn : this.name;
     }
 
-    /** 依目前語言的名稱語音；英文沒錄就不播（不會退回中文，免得小孩混淆）。 */
-    get localizedVoice() {
+    /** 內建的名稱語音（依目前語言）；英文沒有就不播（不會退回中文，免得小孩混淆）。 */
+    get builtinVoice() {
         return AppSettings.isEnglish ? this.voiceEn : this.voice;
+    }
+
+    /** 這張卡的名字要播哪一段：自己錄過的優先（卡片頁的錄音鈕、錄音室），沒錄用內建的。每個畫面都用這個。 */
+    get localizedVoice() {
+        return CustomSounds.cardVoice(this.id, AppSettings.isEnglish) || this.builtinVoice;
     }
 }
 
@@ -66,9 +72,15 @@ export class Deck {
         return !this.cards.some(c => c && c.hasImage);
     }
 
-    /** 這張卡該播的叫聲：自己的，沒有就用整組共用的。 */
+    /**
+     * 這張卡該播的叫聲：自己的，沒有就用整組共用的。
+     * 本來沒有叫聲的卡（兔子、每一種水果）家長在錄音室錄了之後，就有自己的了。
+     * 回傳的是素材路徑；有沒有被自己錄的蓋掉是播放那一層的事。
+     */
     soundFor(card) {
-        return card.sound || this.fallbackSound;
+        if (card.sound) return card.sound;
+        const key = CustomSounds.cardSoundKey(card.id);
+        return CustomSounds.has(key) ? key : this.fallbackSound;
     }
 }
 
@@ -113,6 +125,9 @@ const ColorTable = {
 export function sameSound(a, b) {
     if (!a || !b) return false;
     if (a === b) return true;
+    // 其中一個被家長重錄過：內建的那張「內容一樣」的表就不準了，直接比實際會播的是不是同一個檔
+    const ra = CustomSounds.resolve(a), rb = CustomSounds.resolve(b);
+    if (ra !== a || rb !== b) return ra === rb;
     const table = assets.getManifest().sameSound || {};
     return !!table[a] && table[a] === table[b];
 }

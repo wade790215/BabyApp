@@ -1,15 +1,15 @@
 // 家長用的設定頁：四個開關（音效、語音、顯示文字、會動的背景）、語言切換、六個背景色塊，
 // 還有一行小統計（今天翻了幾張、最愛哪張、錄了幾段、找對幾次、數了幾回）。改了就立刻存起來，不需要「儲存」按鈕。
 // 對應 Unity 的 SettingsScreen ＋ ToggleRow ＋ Builder 的 CreateSettingsScreen。
-// 底下三顆：清除錄音、回首頁、家人卡。照片與錄音存在這台裝置的瀏覽器裡（core/store.js）；
-// 存不了的瀏覽器（無痕模式之類）左右兩顆不出現。
+// 底下三顆：錄音室、回首頁、家人卡。照片與錄音存在這台裝置的瀏覽器裡（core/store.js）；
+// 存不了的瀏覽器（無痕模式之類）家人卡那顆不出現（錄音室還在：可以試聽）。
+// 「清除錄音」搬進錄音室了（2026-12-04），在那裡要按兩次才清。
 import * as ui from '../core/ui.js';
 import { AppSettings, Backgrounds } from '../core/settings.js';
 import { Strings } from '../core/strings.js';
 import { VoiceService } from '../core/audio.js';
 import { DeckLibrary, UsageStats } from '../core/data.js';
 import { Store } from '../core/store.js';
-import { RecordingStore } from '../core/recorder.js';
 import { FamilyLibrary } from '../core/family.js';
 import { Offline } from '../core/offline.js';
 
@@ -113,13 +113,12 @@ export function create(parent, app) {
         app.goHome();
     });
 
-    const clearRecordings = ui.textButton('ClearRecordingsButton', screen, 'clear_recordings', C.Peach, [0.2, 0.085], [0, 0], [340, 96]);
-    clearRecordings.button.onTap(() => {
-        clearRecordings.button.pulse.play();
-        VoiceService.stopVoice();
+    // 錄音室：每一段聲音都可以換成自己錄的；備份、還原、清除也在裡面
+    const studio = ui.textButton('StudioButton', screen, 'studio', C.Peach, [0.2, 0.085], [0, 0], [300, 96]);
+    studio.button.onTap(() => {
+        studio.button.pulse.play();
         tap();
-        RecordingStore.deleteAll().then(refresh)
-            .catch(e => console.warn('[BabyApp] 錄音清不掉：', e && e.message ? e.message : e));
+        app.show('studio');
     });
     // 家人相片卡的編輯入口：只有家長會到這裡
     const family = ui.textButton('FamilyButton', screen, 'family_cards', C.Rose, [0.8, 0.085], [0, 0], [300, 96]);
@@ -128,7 +127,7 @@ export function create(parent, app) {
         tap();
         app.show('family');
     });
-    clearRecordings.button.setActive(Store.available);
+    studio.button.setActive(app.has('studio'));
     family.button.setActive(Store.available && app.has('family'));
 
     function topCardName() {

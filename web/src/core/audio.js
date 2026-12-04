@@ -12,6 +12,7 @@
 import { AppSettings } from './settings.js';
 import { time } from './runtime.js';
 import * as assets from './assets.js';
+import { CustomSounds } from './custom.js';
 
 const MAX_CLIP_SECONDS = 2.5;
 const SFX_VOLUME = 0.45;
@@ -52,8 +53,10 @@ if (typeof window !== 'undefined') {
 
 const buffers = new Map(); // path → Promise<AudioBuffer|null>
 
-function load(path) {
-    if (!path || !ensure()) return Promise.resolve(null);
+function load(asked) {
+    if (!asked || !ensure()) return Promise.resolve(null);
+    // 家長在錄音室錄過這一段的話，播的是錄的那一份（core/custom.js）。每次都問，剛錄完下一次播就是新的
+    const path = CustomSounds.resolve(asked);
     let p = buffers.get(path);
     if (!p) {
         p = assets.bytes(path)
@@ -97,7 +100,7 @@ async function runSequence(list, token) {
         stopVoiceSource();
         const source = ctx.createBufferSource();
         source.buffer = buffer;
-        source.connect(voiceGain);
+        source.connect(list[i].sfx ? sfxGain : voiceGain);
         source.start();
         voiceSource = source;
         const last = i === list.length - 1;
@@ -194,7 +197,20 @@ export const VoiceService = {
 
     /** 這段聲音不會再用了（重錄、刪掉之後叫），把解好的那一份放掉。 */
     forget(path) {
-        if (path) buffers.delete(path);
+        if (!path) return;
+        buffers.delete(path);
+        buffers.delete(CustomSounds.resolve(path));
+    },
+
+    /**
+     * 試聽（錄音室用）：不管語音、音效的開關都播，家長才聽得到自己錄了什麼。
+     * asSfx 是 true 時走音效那一軌的音量，聽到的大小才跟實際在 App 裡一樣。
+     */
+    audition(path, asSfx = false) {
+        stopSequence();
+        if (!path || !ensure()) return;
+        speaking = true;
+        runSequence([{ path, capped: false, sfx: asSfx }], sequenceToken);
     },
 
     /** 給錄音用：同一個 AudioContext（解錄到的聲音要用它）。還沒有人碰過畫面的話可能是暫停的。 */

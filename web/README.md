@@ -70,6 +70,8 @@ web/
       store.js          這台裝置上的檔案櫃（IndexedDB）：家人照片與所有錄音，相當於 persistentDataPath
       family.js         FamilyLibrary（家人相片卡的 8 個槽位，組成一個 Deck）
       recorder.js       Recorder（VoiceRecorder ＋ WavFile：麥克風 → 22050 Hz 單聲道 WAV）＋ RecordingStore
+      custom.js         CustomSounds：自己錄的聲音放哪、怎麼蓋掉內建的（audio.js 播之前都先問它）
+      backup.js         Backup：把照片與錄音包成一個 zip 交給家長、再選回來
       recordbutton.js   RecordButton（按住錄、放開存的那顆鈕）
       photo.js          PhotoPicker（瀏覽器的選檔視窗 → 縮到長邊 1024 的 JPEG）
       offline.js        註冊 sw.js、在背景把還沒存的檔抓下來、開機時換新版
@@ -157,7 +159,14 @@ web/
 不會上傳、不需要帳號。換平板、清掉瀏覽器資料就沒了；iPad 上「Safari 裡開的」跟「加到主畫面開的」是兩份分開的資料。
 
 - 入口：設定頁右下「家人卡」→ 8 格；選主題頁最後多一格「家人」（至少一格可玩才出現）；卡片頁左下角的錄音鈕；
-  設定頁左下「清除錄音」（只清小孩在卡片上錄的，不動家人卡）。
+  設定頁左下「錄音室」（每一段聲音都可以換成自己錄的，備份、還原、全部清除也在裡面）。
+- **每一段聲音都可以自己錄（2026-12-04）**：有錄就用錄的，沒錄用內建的。卡片的名字存成 `recordings/{cardId}_{zh|en}.wav`，
+  `Card.localizedVoice` 會先看它；其他的（叫聲、小熊的話、歌名、配件名稱、介面音效）存成 `custom/` ＋素材路徑，
+  `audio.js` 載聲音之前一律先問 `CustomSounds.resolve(path)`。所以畫面照常用素材路徑播就好，不用管有沒有人錄過。
+  拿叫聲用 `deck.soundFor(card)`（本來沒有叫聲的卡錄了之後會有），不要直接讀 `card.sound`。
+- **備份檔是一般的 zip**（不壓縮），裡面的路徑就是檔案櫃裡的名字，另外一個 `babyapp.json` 記每個檔的類型。
+  還原只收 `family/`、`recordings/`、`custom/` 底下的檔，同名蓋掉、其他不動，完成後整頁重新整理。
+  「交出去」（下載或分享）一定要在點擊的當下做，所以備份鈕是兩段式：第一下包、第二下存。
 - **錄音鈕只在 HTTPS（或 localhost）才出現**。區網的 `http://192.168…` 上錄音鈕整顆藏起來：固定四格（爸爸、媽媽、阿公、阿嬤）
   選了照片還是能玩（用內建的稱呼），自訂四格因為一定要錄音所以玩不了。
 - 選照片用瀏覽器自己的選檔視窗（平板上會出現「照片圖庫／拍照／選擇檔案」），不用任何權限；
