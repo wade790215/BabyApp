@@ -11,7 +11,15 @@
 //   - 拼圖的圖不再是去背的卡片圖直接切：卡片圖四周是透明的，切成 9 片、16 片時角落那幾片是空白的，
 //     根本看不出要放哪。所以先把卡片畫在一張簡單的風景上（天空、太陽、雲、小山、草地上的花，顏色跟著主題色走），
 //     每一片上都有東西可以對。家人的照片本來就是滿版的，置中裁成正方形直接用。
-import { Texture, Rectangle, CanvasSource } from '../../vendor/pixi.min.mjs';
+//
+// 2026-12-04（使用者要的：不要正方形，要真的拼圖的形狀）：
+//   - 每一片是有凸有凹的拼圖形狀，凹凸每一題隨機產生（哪邊凸、凸的位置與胖瘦都不一樣），最外圈是平的。
+//     每片各畫成一張小圖（canvas：照形狀剪出那一塊、描白邊、帶一點影子），不是從大圖切一個長方形。
+//     抓得到的範圍還是那一格的方框（凸出去的小耳朵抓不到、凹進來的地方抓得到），放不放得進去也是看那一格的中心。
+//   - 凸出去的耳朵讓每一片要佔的地方變成 1.6 倍，原本底下那一條托盤放不下大的片。
+//     現在碎片散在板子的左邊、右邊、下面三塊空位（避開小熊與右上的三顆鈕），
+//     自動找「放得下所有片」的最大尺寸，位置每題隨機。
+import { Texture, CanvasSource } from '../../vendor/pixi.min.mjs';
 import * as ui from '../core/ui.js';
 import * as rt from '../core/runtime.js';
 import * as assets from '../core/assets.js';
@@ -39,9 +47,17 @@ const ThemeKey = 'babyapp.puzzle.theme';
 
 const NEXT_ROUND_DELAY = 2.4;
 const GHOST_ALPHA = 0.28;
-const PIECE_INSET = 6;        // 每片四邊露出的白邊
-const PIECE_RADIUS = 20;      // 白邊的圓角；要小到圖的直角不會從圓角外面露出來（白邊 ≥ 圓角的 0.29 倍）
-const TRAY_TWO_ROWS_FROM = 10; // 超過這麼多片，托盤排成兩排
+
+// 拼圖片的形狀。單位 u ＝一格比較短的那一邊。
+const TAB_MIN = 0.08, TAB_MAX = 0.09; // 耳朵的大小（耳朵凸出去大約是它的 3 倍）
+const TAB_JITTER = 0.03;              // 每個耳朵隨機歪一點、胖瘦不一樣
+const TAB_REACH = 0.30;               // 耳朵最多凸出去多遠（＝ 3 × TAB_MAX ＋ TAB_JITTER），排位置時要留的空間
+const OUTLINE = 12;                   // 白邊的粗細（合成圖的像素；一半在形狀外面）
+const SHADOW_BLUR = 14, SHADOW_DROP = 6;
+// 碎片放的地方要避開的東西（畫布單位，從螢幕上緣往下算）
+const MASCOT_BOTTOM = 215;            // 左上角的小熊
+const BUTTONS_BOTTOM = 500;           // 右上角的家、幾片、主題三顆鈕
+const MIN_REST_SCALE = 0.25;
 
 // ---------- 拼圖的圖：卡片畫在一張簡單的風景上 ----------
 
@@ -159,6 +175,124 @@ async function composePicture(card, deck) {
     return new Texture({ source: new CanvasSource({ resource: canvas, autoGenerateMipmaps: true }) });
 }
 
+// ---------- 拼圖片的形狀 ----------
+
+/**
+ * 一條兩片之間的邊：從 (ax, ay) 到 (bx, by)，中間一個耳朵，往哪一邊凸是隨機的。
+ * 回傳 12 個點：起點、耳朵開始、三段貝茲曲線各三個點、終點。整串倒過來念就是反方向走同一條邊，
+ * 所以相鄰兩片用的是同一條線，一片凸出去的地方剛好是另一片凹進來的地方。
+ * 耳朵的大小用 u（一格的短邊）算，不跟著邊長拉長：長方形的格子（2 片、6 片）耳朵才不會變成扁的。
+ */
+function makeEdge(ax, ay, bx, by, u) {
+    const length = Math.hypot(bx - ax, by - ay);
+    const dx = (bx - ax) / length, dy = (by - ay) / length;
+    const side = Math.random() < 0.5 ? 1 : -1;
+    const t = rt.lerp(TAB_MIN, TAB_MAX, Math.random());
+    const jitter = () => (Math.random() * 2 - 1) * TAB_JITTER;
+    const a = jitter(), b = jitter(), c = jitter(), d = jitter(), e = jitter();
+    // 邊比 u 長的時候，耳朵可以不在正中間
+    const shift = (Math.random() * 2 - 1) * (length - u) * 0.3;
+    const mx = (ax + bx) / 2 + dx * shift, my = (ay + by) / 2 + dy * shift;
+    // along：沿著邊走（0～1 是耳朵那一段），out：往旁邊凸出去多少
+    const at = (along, out) => [
+        mx + dx * (along - 0.5) * u - dy * out * u * side,
+        my + dy * (along - 0.5) * u + dx * out * u * side
+    ];
+    return [
+        [ax, ay], at(0, 0),
+        at(0.2, a), at(0.5 + b + d, -t + c), at(0.5 - t + b, t + c),
+        at(0.5 - 2 * t + b - d, 3 * t + c), at(0.5 + 2 * t + b - d, 3 * t + c), at(0.5 + t + b, t + c),
+        at(0.5 + b + d, -t + c), at(0.8, e), at(1, 0),
+        [bx, by]
+    ];
+}
+
+/** 這一題所有的邊：across[r][c] 是第 r 排與第 r+1 排之間、第 c 欄的那條橫的；down[r][c] 是第 c 欄與第 c+1 欄之間的直的。 */
+function makeEdges(cols, rows, pw, ph) {
+    const u = Math.min(pw, ph);
+    const across = [], down = [];
+    for (let r = 0; r < rows; r++) {
+        across.push([]);
+        down.push([]);
+        for (let c = 0; c < cols; c++) {
+            if (r < rows - 1) across[r].push(makeEdge(c * pw, (r + 1) * ph, (c + 1) * pw, (r + 1) * ph, u));
+            if (c < cols - 1) down[r].push(makeEdge((c + 1) * pw, r * ph, (c + 1) * pw, (r + 1) * ph, u));
+        }
+    }
+    return { across, down };
+}
+
+/**
+ * 沿著一條邊走（backwards＝反方向），把線接到 path 上；順便把曲線真的走到哪裡記進 box
+ * （控制點比曲線本身凸得遠，拿控制點算會高估，所以沿著曲線取幾個點）。
+ */
+function traceEdge(path, box, edge, backwards) {
+    const q = backwards ? [...edge].reverse() : edge;
+    path.lineTo(q[1][0], q[1][1]);
+    for (let i = 2; i < 11; i += 3) {
+        path.bezierCurveTo(q[i][0], q[i][1], q[i + 1][0], q[i + 1][1], q[i + 2][0], q[i + 2][1]);
+        const p0 = q[i - 1], p1 = q[i], p2 = q[i + 1], p3 = q[i + 2];
+        for (let step = 1; step <= 8; step++) {
+            const t = step / 8, m = 1 - t;
+            const k0 = m * m * m, k1 = 3 * m * m * t, k2 = 3 * m * t * t, k3 = t * t * t;
+            const x = k0 * p0[0] + k1 * p1[0] + k2 * p2[0] + k3 * p3[0];
+            const y = k0 * p0[1] + k1 * p1[1] + k2 * p2[1] + k3 * p3[1];
+            box.minX = Math.min(box.minX, x); box.maxX = Math.max(box.maxX, x);
+            box.minY = Math.min(box.minY, y); box.maxY = Math.max(box.maxY, y);
+        }
+    }
+    path.lineTo(q[11][0], q[11][1]);
+}
+
+/**
+ * 第 col 欄第 row 排那一片的外形（整張圖的像素座標，y 往下）：上、右、下、左順時針繞一圈。
+ * 回傳 { path, out }：out 是這一片比自己那一格多凸出去多少（left／right／top／bottom，像素；凹進去的那幾邊是 0）。
+ */
+function pieceOutline(edges, col, row, cols, rows, pw, ph) {
+    const x0 = col * pw, y0 = row * ph, x1 = x0 + pw, y1 = y0 + ph;
+    const box = { minX: x0, maxX: x1, minY: y0, maxY: y1 };
+    const path = new Path2D();
+    path.moveTo(x0, y0);
+    if (row > 0) traceEdge(path, box, edges.across[row - 1][col], false); else path.lineTo(x1, y0);
+    if (col < cols - 1) traceEdge(path, box, edges.down[row][col], false); else path.lineTo(x1, y1);
+    if (row < rows - 1) traceEdge(path, box, edges.across[row][col], true); else path.lineTo(x0, y1);
+    if (col > 0) traceEdge(path, box, edges.down[row][col - 1], true); else path.lineTo(x0, y0);
+    path.closePath();
+    return { path, out: { left: x0 - box.minX, right: box.maxX - x1, top: y0 - box.minY, bottom: box.maxY - y1 } };
+}
+
+/**
+ * 把一片畫成自己的一張小圖：那一格四邊各多留 margin（耳朵、白邊、影子都在這一圈裡）。
+ * picture 是整張合成圖的 canvas。回傳貼圖（用完要 destroy(true)）。
+ */
+function pieceTexture(picture, outline, col, row, pw, ph, margin) {
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.ceil(pw + margin * 2);
+    canvas.height = Math.ceil(ph + margin * 2);
+    const ctx = canvas.getContext('2d');
+    ctx.translate(margin - col * pw, margin - row * ph);
+
+    // 先鋪一片白的帶影子，形狀才有立體感
+    ctx.save();
+    ctx.shadowColor = 'rgba(40, 40, 70, 0.30)';
+    ctx.shadowBlur = SHADOW_BLUR;
+    ctx.shadowOffsetY = SHADOW_DROP;
+    ctx.fillStyle = '#ffffff';
+    ctx.fill(outline);
+    ctx.restore();
+
+    ctx.save();
+    ctx.clip(outline);
+    ctx.drawImage(picture, 0, 0);
+    ctx.restore();
+
+    ctx.lineWidth = OUTLINE;
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke(outline);
+    return new Texture({ source: new CanvasSource({ resource: canvas, autoGenerateMipmaps: true }) });
+}
+
 // ---------- 小積木 ----------
 
 /** 一個「切成幾格」的小圖：cols×rows 個圓角小方塊。鋪滿 parent 給的框。 */
@@ -216,11 +350,7 @@ export function create(parent, app) {
     const ghost = ui.image('Ghost', inner, null, { alpha: GHOST_ALPHA, maxSize: 1024 });
     ui.stretch(ghost);
 
-    // 托盤：底下一條，散放拼圖片（片多的時候排兩排）
-    const tray = ui.child('Tray', screen);
-    ui.anchor(tray, [0.08, 0.03], [0.92, 0.27]);
-
-    // 拼圖片的父層：鋪滿整個畫面，片才能從托盤拖到底盤
+    // 拼圖片的父層：鋪滿整個畫面。還沒拼的片散在板子的左邊、右邊、下面（位置在 restSpots 算）
     const layer = ui.child('Pieces', screen);
     ui.stretch(layer);
 
@@ -245,7 +375,7 @@ export function create(parent, app) {
 
     let pool = [];
     let pieces = [];
-    let slices = [];      // 這一題切出來的小貼圖，換題時要丟掉
+    let slices = [];      // 這一題每一片自己的小圖，換題時要丟掉
     let picture = null;   // 這一題合成出來的整張圖
     let current = null;
     let placed = 0;
@@ -306,35 +436,25 @@ export function create(parent, app) {
     function clearPieces() {
         for (const piece of pieces) piece.node.remove();
         pieces = [];
-        for (const slice of slices) slice.destroy(false);
+        for (const slice of slices) slice.destroy(true);
         slices = [];
     }
 
     // ---------- 一片拼圖 ----------
 
-    /** 跟著手指走，放手時夠靠近自己的位置就吸進去、鎖住；不夠近就滑回原處。 */
-    function createPiece(texture, fullW, fullH, col, row, target, rest, snapDistance, restScale, onPlaced) {
-        const pw = fullW / layout.cols, ph = fullH / layout.rows;
-        const node = ui.rounded('Piece', layer, C.Frame, 1, PIECE_RADIUS);
+    /**
+     * 跟著手指走，放手時夠靠近自己的位置就吸進去、鎖住；不夠近就滑回原處。
+     * texture 是這一片自己的小圖（比那一格四邊各大 margin），node 的大小還是那一格。
+     */
+    function createPiece(texture, pw, ph, margin, target, rest, snapDistance, restScale, onPlaced) {
+        const node = ui.child('Piece', layer);
         ui.place(node, center, center, [rest.x, rest.y], [pw, ph]);
-        ui.addShadow(node);
         node.setScale(restScale);
 
-        // 只露出自己那一格（row 0 在最上面），四邊各縮一點露出白邊
         const pic = ui.image('Pic', node, null);
-        ui.inset(pic, PIECE_INSET);
-        const kx = texture.width / fullW, ky = texture.height / fullH;
-        const frame = texture.frame;
-        const slice = new Texture({
-            source: texture.source,
-            frame: new Rectangle(
-                frame.x + (col * pw + PIECE_INSET) * kx,
-                frame.y + (row * ph + PIECE_INSET) * ky,
-                (pw - PIECE_INSET * 2) * kx,
-                (ph - PIECE_INSET * 2) * ky)
-        });
-        slices.push(slice);
-        pic.setTexture(slice);
+        ui.anchor(pic, [0, 0], [1, 1], [-margin, -margin], [margin, margin]);
+        slices.push(texture);
+        pic.setTexture(texture);
 
         const piece = { node, isPlaced: false };
         let dragging = false, move = null;
@@ -434,43 +554,96 @@ export function create(parent, app) {
         });
     }
 
+    /**
+     * 還沒拼的片可以放在哪：板子左邊一整條（小熊下面）、右邊一整條（三顆鈕下面）、板子正下方。
+     * 每一片要佔 slotW × slotH（那一格加上四邊可能凸出去的耳朵），找放得下 count 片的最大縮放。
+     * 回傳 { scale, spots }：spots 是每個位置的中心（Pieces 那層的座標，原點在中間、y 往上）。
+     */
+    function restSpots(count, slotW, slotH) {
+        const W = layer.w, H = layer.h;
+        const boardCenter = ui.convert(board, 0, 0, layer);
+        const half = board.w / 2, GAP = 14;
+        const floor = -H / 2 + H * 0.03;
+        const left = boardCenter.x - half - GAP, right = boardCenter.x + half + GAP;
+        const regions = [
+            { x0: -W / 2 + W * 0.02, x1: left, y0: floor, y1: H / 2 - MASCOT_BOTTOM },
+            { x0: right, x1: W / 2 - W * 0.02, y0: floor, y1: H / 2 - BUTTONS_BOTTOM },
+            { x0: left + GAP, x1: right - GAP, y0: floor, y1: boardCenter.y - half - GAP }
+        ];
+        const spotsAt = scale => {
+            const w = slotW * scale, h = slotH * scale;
+            const spots = [];
+            for (const r of regions) {
+                const across = Math.floor((r.x1 - r.x0) / w), up = Math.floor((r.y1 - r.y0) / h);
+                if (across < 1 || up < 1) continue;
+                // 這一塊裡平均攤開
+                const stepX = (r.x1 - r.x0) / across, stepY = (r.y1 - r.y0) / up;
+                for (let j = 0; j < up; j++) {
+                    for (let i = 0; i < across; i++) spots.push({ x: r.x0 + (i + 0.5) * stepX, y: r.y0 + (j + 0.5) * stepY });
+                }
+            }
+            return spots;
+        };
+        // 縮放越小放得下越多：二分找剛好放得下的最大值
+        let low = MIN_REST_SCALE, high = 1;
+        if (spotsAt(high).length < count) {
+            for (let i = 0; i < 18; i++) {
+                const mid = (low + high) / 2;
+                if (spotsAt(mid).length >= count) low = mid; else high = mid;
+            }
+            high = low;
+        }
+        const spots = spotsAt(high);
+        rt.shuffle(spots);
+        return { scale: high, spots };
+    }
+
     function dealPieces(texture) {
         // 底盤內緣是正方形，整張圖就鋪滿它
         const fullW = inner.w, fullH = inner.h;
         const { cols, rows, count } = layout;
         const pw = fullW / cols, ph = fullH / rows;
 
+        // 每一片先畫成自己的小圖（在合成圖的像素裡算，k ＝一個畫布單位是幾個像素）
+        const picture = texture.source.resource;
+        const k = picture.width / fullW;
+        const ppw = picture.width / cols, pph = picture.height / rows;
+        const edges = makeEdges(cols, rows, ppw, pph);
+        const pixelMargin = Math.ceil(TAB_REACH * Math.min(ppw, pph) + OUTLINE + SHADOW_BLUR + SHADOW_DROP);
+        const margin = pixelMargin / k;
+
+        // 每一片的外形，與它實際佔多大（那一格加上凸出去的耳朵）。位置要留的大小用最大的那一片算：
+        // 2×2 每片最多只有兩邊會凸，比「四邊都凸」省很多空間，片就可以放大一點
+        const shapes = [];
+        let slotW = 0, slotH = 0;
+        for (let index = 0; index < count; index++) {
+            const shape = pieceOutline(edges, index % cols, Math.floor(index / cols), cols, rows, ppw, pph);
+            shapes.push(shape);
+            slotW = Math.max(slotW, pw + (shape.out.left + shape.out.right) / k);
+            slotH = Math.max(slotH, ph + (shape.out.top + shape.out.bottom) / k);
+        }
+        const PAD = OUTLINE / k + 10;
+        const { scale: restScale, spots } = restSpots(count, slotW + PAD, slotH + PAD);
+
         // 每片的正確位置（在 Pieces 那層的座標裡），要把底盤的位置換算過來
         const boardCenter = ui.convert(inner, 0, 0, layer);
-        const trayCenter = ui.convert(tray, 0, 0, layer);
-
-        const order = [];
-        for (let i = 0; i < count; i++) order.push(i);
-        rt.shuffle(order);
-
-        // 托盤：片少排一排，片多排兩排；太寬或太高都整片等比縮小
-        const trayRows = count >= TRAY_TWO_ROWS_FROM ? 2 : 1;
-        const perRow = Math.ceil(count / trayRows);
-        const STEP_X = 1.1, STEP_Y = 1.07;
-        const trayScale = Math.min(1,
-            (tray.w - 40) / (perRow * pw * STEP_X),
-            tray.h / (trayRows * ph * STEP_Y));
-        const stepX = pw * STEP_X * trayScale, stepY = ph * STEP_Y * trayScale;
-
-        for (let k = 0; k < count; k++) {
-            const index = order[k];
+        for (let index = 0; index < count; index++) {
             const col = index % cols, row = Math.floor(index / cols);
             const target = {
                 x: boardCenter.x - (cols - 1) * 0.5 * pw + col * pw,
                 y: boardCenter.y + (rows - 1) * 0.5 * ph - row * ph
             };
-            const trayCol = k % perRow, trayRow = Math.floor(k / perRow);
+            // 位置不夠（螢幕太怪）就重複用，疊在一起也比跑到畫面外好
+            const spot = spots.length > 0 ? spots[index % spots.length] : { x: boardCenter.x, y: boardCenter.y };
+            // 讓「整片含耳朵」的中心落在那個位置上：右邊凸得多就往左挪一點（圖的 y 往下、畫面的 y 往上）
+            const { path, out } = shapes[index];
             const rest = {
-                x: trayCenter.x + (trayCol - (perRow - 1) * 0.5) * stepX,
-                y: trayCenter.y + ((trayRows - 1) * 0.5 - trayRow) * stepY
+                x: spot.x - (out.right - out.left) / k * 0.5 * restScale,
+                y: spot.y - (out.top - out.bottom) / k * 0.5 * restScale
             };
-            pieces.push(createPiece(texture, fullW, fullH, col, row, target, rest,
-                Math.min(pw, ph) * 0.5, trayScale, onPiecePlaced));
+            const pieceArt = pieceTexture(picture, path, col, row, ppw, pph, pixelMargin);
+            pieces.push(createPiece(pieceArt, pw, ph, margin, target, rest,
+                Math.min(pw, ph) * 0.5, restScale, onPiecePlaced));
         }
     }
 
