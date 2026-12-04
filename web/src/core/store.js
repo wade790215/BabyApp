@@ -18,6 +18,13 @@ let dbPromise = null;
 const known = new Map();
 let revision = 0;
 let ready = false;
+const watchers = new Set();
+
+function changed(name, what) {
+    for (const fn of [...watchers]) {
+        try { fn(name, what); } catch (e) { console.warn('[BabyApp] 檔案櫃的通知出錯', e); }
+    }
+}
 
 function openDb() {
     if (dbPromise) return dbPromise;
@@ -94,13 +101,18 @@ export const Store = {
         known.set(name, ++revision);
         // 第一次真的存了東西：請瀏覽器不要在空間緊的時候自己把它清掉（不保證會答應）
         if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+        changed(name, 'write');
     },
 
     async remove(name) {
         if (!known.has(name)) return;
         await run('readwrite', store => store.delete(name));
         known.delete(name);
+        changed(name, 'remove');
     },
+
+    /** 有檔存進來或被刪掉時叫 fn(名字, 'write' 或 'remove')。備份用它知道「包好的檔舊了」「有新的還沒備份」。 */
+    onChanged(fn) { watchers.add(fn); },
 
     /** 名字以 prefix 開頭的檔有哪些。 */
     names(prefix) {
@@ -113,6 +125,7 @@ export const Store = {
         if (names.length === 0) return 0;
         await run('readwrite', store => { for (const name of names) store.delete(name); });
         for (const name of names) known.delete(name);
+        for (const name of names) changed(name, 'remove');
         return names.length;
     }
 };

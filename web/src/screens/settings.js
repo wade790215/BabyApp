@@ -4,6 +4,7 @@
 // 底下三顆：錄音室、回首頁、家人卡。照片與錄音存在這台裝置的瀏覽器裡（core/store.js）；
 // 存不了的瀏覽器（無痕模式之類）家人卡那顆不出現（錄音室還在：可以試聽）。
 // 「清除錄音」搬進錄音室了（2026-12-04），在那裡要按兩次才清。
+// 面板裡還有一長條「備份」（2026-12-05）：有新的照片或錄音還沒備份就變黃，按一下就把備份檔交出去。
 import * as ui from '../core/ui.js';
 import { AppSettings, Backgrounds } from '../core/settings.js';
 import { Strings } from '../core/strings.js';
@@ -12,9 +13,11 @@ import { DeckLibrary, UsageStats } from '../core/data.js';
 import { Store } from '../core/store.js';
 import { FamilyLibrary } from '../core/family.js';
 import { Offline } from '../core/offline.js';
+import { Backup } from '../core/backup.js';
 
 const C = ui.Colors;
 const ON_COLOR = 0x34C759, OFF_COLOR = 0xBDBDBD;
+const BACKUP_OK = 0xE9ECF3; // 都備份過了：那一條是不搶眼的淡灰
 
 /** 設定頁一列左邊的名稱，x、y 是面板寬高的百分比。 */
 function rowLabel(parent, key, y, x = 0.22) {
@@ -63,23 +66,23 @@ export function create(parent, app) {
     ui.anchor(panel, [0.08, 0.17], [0.92, 0.84]);
 
     // 四個開關排兩欄兩列
-    const sfx = toggleRow(panel, 'sfx', 0.86, 0.155, 0.38, v => { AppSettings.sfxEnabled = v; tap(); });
-    const voice = toggleRow(panel, 'voice', 0.86, 0.645, 0.87, v => { AppSettings.voiceEnabled = v; tap(); });
-    const labels = toggleRow(panel, 'labels', 0.68, 0.155, 0.38, v => { AppSettings.showLabels = v; tap(); });
-    const ambient = toggleRow(panel, 'ambient', 0.68, 0.645, 0.87, v => { AppSettings.ambientEnabled = v; tap(); });
+    const sfx = toggleRow(panel, 'sfx', 0.89, 0.155, 0.38, v => { AppSettings.sfxEnabled = v; tap(); });
+    const voice = toggleRow(panel, 'voice', 0.89, 0.645, 0.87, v => { AppSettings.voiceEnabled = v; tap(); });
+    const labels = toggleRow(panel, 'labels', 0.735, 0.155, 0.38, v => { AppSettings.showLabels = v; tap(); });
+    const ambient = toggleRow(panel, 'ambient', 0.735, 0.645, 0.87, v => { AppSettings.ambientEnabled = v; tap(); });
 
-    rowLabel(panel, 'language', 0.49);
-    const language = ui.textButton('LanguageButton', panel, 'language_name', C.Mint, [0.78, 0.49], [0, 0], [240, 80]);
+    rowLabel(panel, 'language', 0.575);
+    const language = ui.textButton('LanguageButton', panel, 'language_name', C.Mint, [0.78, 0.575], [0, 0], [240, 80]);
     language.button.onTap(() => {
         language.button.pulse.play();
         AppSettings.isEnglish = !AppSettings.isEnglish;
         tap();
     });
 
-    rowLabel(panel, 'background', 0.29);
+    rowLabel(panel, 'background', 0.41);
     const rings = [];
     Backgrounds.forEach((option, i) => {
-        const { button, ring } = ui.colorButton('Background' + i, panel, option.color, [0.42 + 0.085 * i, 0.29]);
+        const { button, ring } = ui.colorButton('Background' + i, panel, option.color, [0.42 + 0.085 * i, 0.41]);
         button.onTap(() => {
             button.pulse.play();
             AppSettings.backgroundIndex = i;
@@ -106,6 +109,72 @@ export function create(parent, app) {
     };
     screen.onEnable(() => Offline.onChanged(showOffline));
     screen.onDisable(() => Offline.offChanged(showOffline));
+
+    // 備份：一長條的鈕，寫著照片和錄音備份過了沒；有新的還沒備份就變黃。按一下就把備份檔交出去
+    // （進設定頁時先偷偷包好，見 core/backup.js）。這台上沒有照片也沒有錄音時整條不出現。
+    const backup = ui.tile('BackupButton', panel, 1000, 66, BACKUP_OK);
+    ui.place(backup.root, [0.5, 0.25], [0.5, 0.25], [0, 0], [1000, 66]);
+    backup.root.setRaycast(true);
+    ui.addPulse(backup.root);
+    const backupLabel = ui.text('Label', backup.root, '', 30, C.Ink);
+    ui.inset(backupLabel, ui.BORDER);
+    ui.fitText(backupLabel, 14);
+    let backupBusy = false;     // 還在包
+    let backupNote = null;      // 暫時蓋掉平常那行字的話（'backup_share'、'backup_again'）
+
+    function when(at) {
+        const day = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+        const days = Math.round((day(Date.now()) - day(at)) / 86400000);
+        if (days <= 0) return Strings.get('backup_today');
+        if (days === 1) return Strings.get('backup_yesterday');
+        return Strings.format('backup_days', days);
+    }
+
+    function showBackup() {
+        const status = Store.available ? Backup.status : { files: 0 };
+        backup.root.setActive(status.files > 0);
+        if (status.files === 0) return;
+        let text;
+        if (backupBusy) text = Strings.get('backup_wait');
+        else if (backupNote) text = Strings.get(backupNote);
+        else if (status.at <= 0) text = Strings.format('backup_never', status.files);
+        else if (status.needed) text = Strings.format('backup_stale', when(status.at));
+        else text = Strings.format('backup_ok', when(status.at));
+        backupLabel.setText(text);
+        backup.fill.setColor(status.needed || backupNote === 'backup_again' ? C.Sun : BACKUP_OK);
+    }
+
+    backup.root.onTap(() => {
+        backup.root.pulse.play();
+        tap();
+        if (backupBusy) return;
+        backupBusy = !Backup.ready;
+        backupNote = null;
+        showBackup();
+        Backup.run(how => {
+            backupBusy = false;
+            // 分享選單這時候才剛跳出來，存好了沒有要等它回來才知道
+            backupNote = how === 'share' ? 'backup_share' : null;
+            showBackup();
+        }).then(result => {
+            backupBusy = false;
+            backupNote = result.state === 'again' ? 'backup_again' : null;
+            showBackup();
+        }).catch(e => {
+            backupBusy = false;
+            backupNote = null;
+            showBackup();
+            console.warn('[BabyApp] 備份包不起來：', e && e.message ? e.message : e);
+        });
+    });
+
+    screen.onEnable(() => {
+        backupBusy = false;
+        backupNote = null;
+        // 有新的還沒備份才先包（都備份過了的話，家長多半不會按）
+        if (Store.available && Backup.status.needed) Backup.prepare().catch(() => {});
+    });
+    screen.onDisable(() => Backup.release());
 
     const close = ui.textButton('CloseButton', screen, 'back_home', C.Mint, [0.5, 0.085], [0, 0], [300, 96]);
     close.button.onTap(() => {
@@ -154,6 +223,7 @@ export function create(parent, app) {
         stats.setText(Strings.format('stats', UsageStats.todayViews, topCardName(), UsageStats.recordings,
             UsageStats.findCorrect, UsageStats.countRounds));
         showOffline();
+        showBackup();
     }
     ui.bindSettings(screen, refresh);
 

@@ -73,8 +73,10 @@ const Table = {
     studio_backup: ['備份', 'Back up'],
     studio_backup_wait: ['準備中…', 'Preparing…'],
     studio_backup_save: ['存檔（{0} MB）', 'Save ({0} MB)'],
-    studio_backup_ready: ['備份包好了（{0} 個檔：照片與錄音）。再按一次黃色的「存檔」把它存到你要放的地方。',
+    studio_backup_ready: ['備份包好了（{0} 個檔：照片與錄音）。再按一次黃色的「存檔」把它存起來。',
         'Backup ready ({0} files: photos and recordings). Tap the yellow "Save" to store it.'],
+    studio_backup_saved: ['備份好了（{0}）。換平板時在這裡按「還原」把它選回來。',
+        'Backed up ({0}). On another tablet, tap "Restore" here and choose it.'],
     studio_backup_done: ['備份檔 {0} 已經下載。換平板時在這裡按「還原」把它選回來。',
         'Downloaded {0}. On another tablet, tap "Restore" here and choose it.'],
     studio_backup_shared: ['請在跳出來的選單選「儲存到檔案」。換平板時在這裡按「還原」把 {0} 選回來。',
@@ -114,7 +116,17 @@ const Table = {
     back_settings: ['回設定', 'Back'],
     // 下面兩句只有網頁版有（Unity 的 App 本來就整個裝在平板上）
     offline_ready: ['已經存在這台平板上，沒有網路也能玩', 'Saved on this tablet: works without internet'],
-    offline_progress: ['正在存到這台平板上（{0}／{1}），存完沒有網路也能玩', 'Saving to this tablet ({0}/{1}) for offline play']
+    offline_progress: ['正在存到這台平板上（{0}／{1}），存完沒有網路也能玩', 'Saving to this tablet ({0}/{1}) for offline play'],
+    // 設定頁那顆「備份」：照片和錄音有新的還沒備份就變黃，按一下就把備份檔交出去
+    backup_never: ['照片和錄音還沒備份（{0} 個檔）　按這裡備份', 'Photos & recordings not backed up yet ({0} files) · Tap to back up'],
+    backup_stale: ['有新的照片或錄音還沒備份（上次：{0}）　按這裡備份', 'New photos or recordings since the last backup ({0}) · Tap to back up'],
+    backup_ok: ['照片和錄音都備份過了（{0}）', 'Photos & recordings are backed up ({0})'],
+    backup_today: ['今天', 'today'],
+    backup_yesterday: ['昨天', 'yesterday'],
+    backup_days: ['{0} 天前', '{0} days ago'],
+    backup_wait: ['備份準備中…', 'Preparing backup…'],
+    backup_share: ['請在跳出來的選單選「儲存到檔案」', 'Choose "Save to Files" in the menu'],
+    backup_again: ['備份包好了，再按一次這裡存檔', 'Backup ready · Tap here again to save']
 };
 
 export const Strings = {

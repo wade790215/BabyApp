@@ -8,9 +8,19 @@
 // 還原是「合併」：同名的蓋掉，備份裡沒有的不動。
 //
 // 兩個都得在「手指剛點下去」的那個處理函式裡做的事：
-//   - 把檔交出去（下載／分享）：所以分成兩步，build() 先慢慢包好，save() 在下一次點擊裡同步交出去。
+//   - 把檔交出去（下載／分享）。包起來要時間（要把每個檔從檔案櫃讀出來），所以：
+//       畫面一打開就先 prepare() 偷偷包好，家長按下去時 run() 當場交出去＝按一下就好；
+//       還沒包好就按了，run() 包完之後看瀏覽器還認不認剛剛那一下點擊，認就直接交，
+//       不認才回 'again' 請家長再按一次（那一次一定是當場交）。
 //   - 打開選檔視窗：pick() 要直接在點擊裡叫。
+//
+// 「多久沒備份」：記兩個時間（localStorage）——上次把備份檔交出去、上次有照片或錄音存進來。
+// 後面那個比較晚＝有新的還沒備份（status.needed），設定頁拿來提醒家長。刪東西不算（舊的備份檔裡還有）。
 import { Store } from './store.js';
+import { prefs } from './settings.js';
+
+const AT_KEY = 'babyapp.backup.at';
+const CHANGED_KEY = 'babyapp.backup.changed';
 
 const INFO_NAME = 'babyapp.json';
 /** 只收這幾個資料夾的檔，別的東西不會被寫進檔案櫃。 */
@@ -151,11 +161,84 @@ async function unzip(buffer) {
 // ---------- 備份 ----------
 
 let picking = null; // 正在等的那一次選檔：{ finish }
+let prepared = null; // 先包好等著的那一份：{ promise, built }
+let version = 0;     // 要備份的東西每變一次加一
+let restoring = false;
+
+Store.onChanged((name, what) => {
+    if (!FOLDERS.some(folder => name.startsWith(folder))) return;
+    version++;
+    prepared = null; // 包好的那一份舊了
+    // 還原進來的檔本來就是從備份檔來的，不算「新的還沒備份」
+    if (what === 'write' && !restoring) prefs.set(CHANGED_KEY, Date.now());
+});
 
 export const Backup = {
     /** 這台裝置上現在有沒有東西可以備份。 */
     get hasAnything() {
         return FOLDERS.some(folder => Store.names(folder).length > 0);
+    },
+
+    /** 給設定頁提醒用：{ files 幾個檔, at 上次備份的時間（毫秒，沒備份過是 0）, needed 有沒有新的還沒備份 }。 */
+    get status() {
+        let files = 0;
+        for (const folder of FOLDERS) files += Store.names(folder).length;
+        const at = prefs.getFloat(AT_KEY, 0);
+        const changed = prefs.getFloat(CHANGED_KEY, 0);
+        return { files, at, needed: files > 0 && (at <= 0 || changed > at) };
+    },
+
+    /** 先把備份檔包好等著（重複叫只會包一次；東西變了會自己作廢）。回傳 Promise<built 或 null>。 */
+    prepare() {
+        if (prepared) return prepared.promise;
+        const mine = { built: null, promise: null };
+        mine.promise = this.build().then(built => {
+            mine.built = built;
+            return built;
+        }, e => {
+            if (prepared === mine) prepared = null;
+            throw e;
+        });
+        prepared = mine;
+        return mine.promise;
+    },
+
+    /** 已經包好、可以當場交出去的那一份；還沒有就是 null。 */
+    get ready() { return prepared ? prepared.built : null; },
+
+    /** 離開畫面時叫：包好的那一份不用留著佔記憶體。 */
+    release() { prepared = null; },
+
+    /**
+     * 備份（要在點擊裡叫）。回傳 Promise<{ state, how, built }>：
+     *   'saved'      交出去了（開始下載了／在分享選單裡存好了）
+     *   'cancelled'  分享選單按了取消
+     *   'again'      包好了，但瀏覽器不讓我們隔了這麼久才交：請家長再按一次（那一次會當場交）
+     *   'empty'      沒有東西可以備份
+     * 包不起來會丟例外。onHandOff(how, built) 在檔交出去的那一刻叫（分享選單這時候才剛跳出來）。
+     */
+    async run(onHandOff) {
+        if (!this.hasAnything) return { state: 'empty' };
+        let built = this.ready;
+        if (!built) {
+            let seen;
+            do {
+                seen = version;
+                built = await this.prepare();
+            } while (seen !== version); // 包到一半東西又變了：重包
+            if (!built) return { state: 'empty' };
+            const activation = navigator.userActivation;
+            if (activation && !activation.isActive) return { state: 'again', built };
+        }
+        const { how, finished } = this.save(built);
+        if (onHandOff) onHandOff(how, built);
+        const outcome = await finished;
+        if (outcome === 'saved') {
+            prefs.set(AT_KEY, Date.now());
+            return { state: 'saved', how, built };
+        }
+        if (outcome === 'cancelled') return { state: 'cancelled', how, built };
+        return { state: 'again', built };
     },
 
     /** 把檔案櫃裡的東西包成一個 zip。回傳 { blob, name, files, bytes }；一個檔都沒有回 null。 */
@@ -183,18 +266,23 @@ export const Backup = {
 
     /**
      * 把包好的檔交給家長（要在點擊裡叫）。加到主畫面的 App 沒有「下載」這回事，走系統的分享選單
-     * （「儲存到檔案」）；一般的瀏覽器分頁就是下載。回傳 'share' 或 'download'。
+     * （「儲存到檔案」）；一般的瀏覽器分頁就是下載。
+     * 回傳 { how: 'share' 或 'download', finished: Promise<'saved'｜'cancelled'｜'blocked'> }。
+     * 'blocked'＝分享選單跳不出來（多半是離點擊太久）；同一份再交一次就改用下載，不會卡在那裡。
      */
     save(built) {
-        if (!built) return null;
         const standalone = navigator.standalone === true ||
             (typeof matchMedia === 'function' &&
                 (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches));
-        if (standalone && typeof File === 'function' && navigator.canShare) {
+        if (standalone && !built.shareBlocked && typeof File === 'function' && navigator.canShare) {
             const file = new File([built.blob], built.name, { type: 'application/zip' });
             if (navigator.canShare({ files: [file] })) {
-                navigator.share({ files: [file] }).catch(() => { /* 家長按了取消 */ });
-                return 'share';
+                const finished = navigator.share({ files: [file] }).then(() => 'saved', e => {
+                    if (e && e.name === 'AbortError') return 'cancelled';
+                    built.shareBlocked = true;
+                    return 'blocked';
+                });
+                return { how: 'share', finished };
             }
         }
         const address = URL.createObjectURL(built.blob);
@@ -206,7 +294,7 @@ export const Backup = {
         link.click();
         link.remove();
         setTimeout(() => URL.revokeObjectURL(address), 60000);
-        return 'download';
+        return { how: 'download', finished: Promise.resolve('saved') };
     },
 
     /** 打開選檔視窗挑備份檔（要在點擊裡叫）。回傳 Promise<File|null>，按取消是 null。 */
@@ -249,15 +337,23 @@ export const Backup = {
                 // 沒有或壞了就照副檔名猜
             }
         }
+        // 還原之前這台上的東西都備份過了（或根本是空的）＝還原完也都在某個備份檔裡，不用再提醒
+        const covered = !this.status.needed;
         let restored = 0;
-        for (const entry of entries) {
-            if (!FOLDERS.some(folder => entry.name.startsWith(folder))) continue;
-            if (entry.name.includes('..') || entry.name.includes('\\')) continue;
-            const type = typeof types[entry.name] === 'string' ? types[entry.name] : guessType(entry.name);
-            await Store.write(entry.name, new Blob([entry.bytes], { type }));
-            restored++;
+        restoring = true;
+        try {
+            for (const entry of entries) {
+                if (!FOLDERS.some(folder => entry.name.startsWith(folder))) continue;
+                if (entry.name.includes('..') || entry.name.includes('\\')) continue;
+                const type = typeof types[entry.name] === 'string' ? types[entry.name] : guessType(entry.name);
+                await Store.write(entry.name, new Blob([entry.bytes], { type }));
+                restored++;
+            }
+        } finally {
+            restoring = false;
         }
         if (restored === 0) throw new Error('這個檔裡沒有可以還原的東西');
+        if (covered) prefs.set(AT_KEY, Date.now());
         return restored;
     }
 };

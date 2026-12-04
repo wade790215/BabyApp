@@ -278,8 +278,8 @@ export function create(parent, app) {
     let page = 0;
     let items = [];
     let message = null, messageLeft = 0;
-    let built = null;           // 包好、等家長按第二下交出去的備份檔
-    let building = false;
+    let building = false;       // 按了備份、還在包
+    let again = false;          // 包好了但沒能當場交出去：鈕變黃，等家長再按一下
     let clearArmed = 0;         // 「再按一次」還剩幾秒
     let busy = false;           // 正在還原
 
@@ -305,10 +305,11 @@ export function create(parent, app) {
     function refreshBottom() {
         back.label.setText(Strings.get('back_settings'));
         restoreAll.label.setText(Strings.get('studio_restore'));
+        const waiting = again ? Backup.ready : null;
         if (building) backup.label.setText(Strings.get('studio_backup_wait'));
-        else if (built) backup.label.setText(Strings.format('studio_backup_save', (built.bytes / 1048576).toFixed(1)));
+        else if (waiting) backup.label.setText(Strings.format('studio_backup_save', (waiting.bytes / 1048576).toFixed(1)));
         else backup.label.setText(Strings.get('studio_backup'));
-        backup.fill.setColor(built ? C.Sun : C.Lavender);
+        backup.fill.setColor(waiting && !building ? C.Sun : C.Lavender);
         clear.label.setText(Strings.get(clearArmed > 0 ? 'studio_clear_confirm' : 'studio_clear'));
         clear.fill.setColor(clearArmed > 0 ? C.Rose : C.Peach);
         pageLabel.setText((page + 1) + ' / ' + pageCount());
@@ -316,8 +317,8 @@ export function create(parent, app) {
 
     function refreshRows() {
         for (const row of rows) row.refresh();
-        // 存的東西變了，包好的備份就舊了
-        if (built) { built = null; refreshBottom(); }
+        // 存的東西變了，包好的備份就舊了（Backup 自己會作廢那一份）
+        if (again) { again = false; refreshBottom(); }
     }
 
     /** 分類、語言、頁數變了：整頁重排。 */
@@ -353,29 +354,31 @@ export function create(parent, app) {
         app.show('settings');
     });
 
-    // ----- 備份：第一下包起來，第二下交出去（交出去那一步一定要在點擊的當下做）-----
+    // ----- 備份：按一下就交出去。一進錄音室就先偷偷包好（onEnable），所以按下去的當下檔已經在手上；
+    //       還沒包好就按了、瀏覽器又不讓隔太久才交的時候，才會退成「鈕變黃、再按一次」-----
 
     backup.root.onTap(() => {
         backup.root.pulse.play();
         tap();
         if (building || busy) return;
-        if (built) {
-            const how = Backup.save(built);
-            say(Strings.format(how === 'share' ? 'studio_backup_shared' : 'studio_backup_done', built.name));
-            built = null;
-            refreshBottom();
-            return;
-        }
-        if (!Backup.hasAnything) {
-            say(Strings.get('studio_backup_empty'));
-            return;
-        }
-        building = true;
+        building = !Backup.ready && Backup.hasAnything;
+        again = false;
         refreshBottom();
-        Backup.build().then(result => {
+        Backup.run((how, built) => {
             building = false;
-            built = screen.activeInHierarchy ? result : null;
-            if (built) say(Strings.format('studio_backup_ready', built.files));
+            refreshBottom();
+            // 分享選單這時候才剛跳出來，存好了沒有要等它回來才知道
+            if (how === 'share') say(Strings.format('studio_backup_shared', built.name));
+        }).then(result => {
+            building = false;
+            if (!screen.activeInHierarchy) return;
+            if (result.state === 'empty') say(Strings.get('studio_backup_empty'));
+            else if (result.state === 'saved') {
+                say(Strings.format(result.how === 'share' ? 'studio_backup_saved' : 'studio_backup_done', result.built.name));
+            } else if (result.state === 'again') {
+                again = true;
+                say(Strings.format('studio_backup_ready', result.built.files));
+            }
             refreshBottom();
         }).catch(e => {
             building = false;
@@ -446,15 +449,21 @@ export function create(parent, app) {
         clearArmed = 0;
         rebuild();
     });
+    const storeOk = Store.available;
+    // 先把備份檔包好等著，家長按「備份」的那一下才能當場交出去
+    screen.onEnable(() => {
+        if (storeOk && Backup.hasAnything) Backup.prepare().catch(warn('備份包不起來'));
+    });
     screen.onDisable(() => {
         VoiceService.stopVoice();
         message = null;
         messageLeft = 0;
-        built = null;
+        again = false;
+        building = false;
         clearArmed = 0;
+        Backup.release();
     });
 
-    const storeOk = Store.available;
     backup.root.setActive(storeOk);
     restoreAll.root.setActive(storeOk);
     clear.root.setActive(storeOk);
@@ -466,7 +475,8 @@ export function create(parent, app) {
         get page() { return page; },
         get pages() { return pageCount(); },
         get items() { return items; },
-        get built() { return built; },
+        get built() { return Backup.ready; },
+        get again() { return again; },
         get notice() { return notice.text; }
     };
     return screen;
