@@ -11,10 +11,11 @@ import { mascotArt } from './core/mascot.js';
 
 // 畫面的名字＝ src/screens/ 底下的檔名。每個檔 export 一個 create(parent, app)，回傳那個畫面的 Node。
 // 還沒寫的畫面就是檔案不在，首頁那一格點了只會彈一下。
-// family（家長編輯家人相片卡）與 studio（錄音室）從設定頁進去，首頁沒有它們的格子。
+// family（家長編輯家人相片卡）、studio（錄音室）、help（給大人看的說明）從設定頁進去，首頁沒有它們的格子。
+// 畫面照這個順序建；設定頁建的時候用 app.has(…) 決定那三個入口要不要出現，所以它們要排在 settings 前面。
 const SCREEN_NAMES = [
     'home', 'deckpick', 'deck', 'touch', 'find', 'count', 'match', 'puzzle',
-    'paint', 'feed', 'dress', 'site', 'song', 'family', 'studio', 'settings'
+    'paint', 'feed', 'dress', 'site', 'song', 'family', 'studio', 'help', 'settings'
 ];
 
 const errors = [];

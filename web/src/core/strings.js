@@ -114,6 +114,33 @@ const Table = {
     family_ready: ['可以玩了', 'Ready'],
     family_pick_title: ['選一張照片', 'Choose a photo'],
     back_settings: ['回設定', 'Back'],
+    // 給大人看的說明（設定頁右上的「？」；第一次長按齒輪進設定時自動開一次）。
+    // 首頁那顆是齒輪圖示、回首頁那顆是小房子圖示，畫面上沒有「設」「家」這兩個字，所以這裡講圖示。
+    // 中文裡夾英文字的地方用  （不換行的空白）：用一般空白的話，折行會把後面整串中文推到下一行
+    help: ['給大人看的說明', 'For grown-ups'],
+    help_intro: ['給 2～3 歲小孩的認知遊戲：沒有分數、沒有計時、沒有關卡。點錯不算錯，小熊會指出對的那張。',
+        'Learning play for 2–3 year olds: no scores, no timers, no levels. A wrong tap is fine: the bear shows the right one.'],
+    help_hold_title: ['要「按住」的鈕', 'Press and hold'],
+    help_hold: ['首頁右上的齒輪要按住、等外圈繞滿一圈才進設定；遊戲裡右上的小房子也一樣，按住才回首頁。只點一下它只會晃一晃，小孩才不會不小心跑出去。',
+        'Hold the gear on the home screen until its ring fills to open Settings; hold the house in a game to go home. A quick tap only wiggles it, so little fingers stay put.'],
+    help_home_title: ['加到主畫面（iPad）', 'Add to Home Screen (iPad)'],
+    help_home: ['Safari 按分享（或「⋯」）→「加入主畫面」，之後從那個圖示開，才會全螢幕、沒有網路也能玩。建議先加好再放照片和錄音（兩邊存的可能不相通）。改版後要開兩次才換成新版。',
+        'In Safari: Share (or "⋯") → Add to Home Screen, then open it from that icon for full screen and offline play. Best done before adding photos or recordings, which may not carry over. After an update, open it twice.'],
+    help_family_title: ['家人卡', 'Family cards'],
+    help_family: ['設定頁右下的「家人卡」：放家人的照片、錄下稱呼。小孩在「卡片」選主題的最後一格、拼圖的主題裡就會看到。',
+        'Settings → Family cards: add family photos and record what your child calls them. They show up as the last theme in Cards and in Puzzle.'],
+    help_studio_title: ['錄音室', 'Recording studio'],
+    help_studio: ['設定頁左下的「錄音室」：卡片名稱、叫聲、小熊的話、音效，每一段都能換成你自己錄的。有錄就用你的，沒錄用內建的；橡皮擦可以還原。',
+        'Settings → Recording studio: replace any name, animal sound, bear line or effect with your own voice. Yours is used when there is one; the eraser restores the built-in sound.'],
+    help_settings_title: ['設定頁的開關', 'Switches in Settings'],
+    help_settings: ['「顯示文字」在格子上加名稱（預設關）；語言可以切中文／English；「會動的背景」關掉畫面比較安靜；背景有六種顏色，深藍色適合睡前。',
+        '"Show labels" adds names to the tiles (off by default). Switch between Chinese and English, turn off "Motion" for a calmer screen, and pick a background colour (dark blue for bedtime).'],
+    help_backup_title: ['備份', 'Backup'],
+    help_backup: ['照片和錄音只存在這台平板，換平板或刪掉 App 就沒了。設定頁那一條「備份」變黃＝有新的還沒備份，按一下就存起來；要還原到錄音室裡按「還原」。',
+        'Photos and recordings live only on this tablet. When the Backup bar in Settings turns yellow, tap it to save a file; to bring it back, use Restore in the Recording studio.'],
+    // 設定頁：在 iPad／iPhone 的 Safari 分頁裡開時才出現的那一條（navigator.standalone === false）
+    add_home: ['建議加到主畫面：Safari 按分享（或「⋯」）→「加入主畫面」，再從那個圖示開　按這裡看說明',
+        'Tip: in Safari tap Share (or "⋯") → Add to Home Screen, then open from that icon · Tap for help'],
     // 下面兩句只有網頁版有（Unity 的 App 本來就整個裝在平板上）
     offline_ready: ['已經存在這台平板上，沒有網路也能玩', 'Saved on this tablet: works without internet'],
     offline_progress: ['正在存到這台平板上（{0}／{1}），存完沒有網路也能玩', 'Saving to this tablet ({0}/{1}) for offline play'],

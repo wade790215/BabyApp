@@ -1211,6 +1211,7 @@ export function clientToGlobal(e) {
 /**
  * CreateHoldButton：要按住才觸發的圓形按鈕。外圈桃色進度環、白邊、彩色面、一個圖示。
  * 按住時外圈浮出一圈白色軌道、圓頭的色帶從正上方順時針長出來、最前面帶一顆白珠子，整顆按鈕微微縮一下。
+ * 沒按夠久就放開的話整顆晃一下（給大人的提示：這顆要按住）；每一顆長按鈕都有，所以不要另外去轉長按鈕。
  * 回傳 { button, face }；觸發時叫 button.triggered（自己設成函式），也可以用 button.onTriggered(fn)。
  */
 export function holdButton(name, parent, iconName, faceColor, anchorPt, pos, sz, holdSeconds = 0.8) {
@@ -1242,7 +1243,11 @@ export function holdButton(name, parent, iconName, faceColor, anchorPt, pos, sz,
     tipCap.setEnabled(false);
 
     const TRACK_ALPHA = 0.65, PRESSED_SCALE = 0.94;
+    // 沒按夠久就放開：整顆左右晃一下、外圈的軌道淡淡亮一下再淡掉，讓大人知道「這顆要按住」。
+    // 沒有字、不出聲、不擋畫面；小孩一直敲也最多 HINT_COOLDOWN 秒晃一次
+    const HINT_SECONDS = 0.45, HINT_ANGLE = 7, HINT_COOLDOWN = 1.2;
     let holding = false, held = 0, press = 0, pointerId = -1;
+    let hint = -1, hintCooldown = 0; // hint：晃到第幾秒，-1＝沒在晃
     const listeners = [];
     button.triggered = null;
     button.onTriggered = fn => { listeners.push(fn); return button; };
@@ -1258,7 +1263,7 @@ export function holdButton(name, parent, iconName, faceColor, anchorPt, pos, sz,
             const angle = progress * 2 * Math.PI;
             tipCap.setPos(Math.sin(angle) * radius, Math.cos(angle) * radius);
         }
-        track.setGAlpha(TRACK_ALPHA * press);
+        track.setGAlpha(TRACK_ALPHA * Math.max(press, hint >= 0 ? 1 - hint / HINT_SECONDS : 0));
         button.setScale(rt.lerp(1, PRESSED_SCALE, press));
     };
     const release = () => {
@@ -1274,11 +1279,27 @@ export function holdButton(name, parent, iconName, faceColor, anchorPt, pos, sz,
         pointerId = e.pointerId;
     });
     button.onUpdate(dt => {
-        if (!holding && press <= 0) return;
-        // 手指放開了、或滑出按鈕外面，就算放開
+        if (hintCooldown > 0) hintCooldown -= dt;
+        if (!holding && press <= 0 && hint < 0) return;
+        // 手指放開了、或滑出按鈕外面，就算放開（還沒按滿：晃一下提示）
         if (holding) {
             const at = pointers.get(pointerId);
-            if (!at || !button.containsWorld(at)) release();
+            if (!at || !button.containsWorld(at)) {
+                release();
+                if (hintCooldown <= 0) {
+                    hint = 0;
+                    hintCooldown = HINT_COOLDOWN;
+                }
+            }
+        }
+        if (hint >= 0) {
+            hint += dt;
+            const p = rt.clamp01(hint / HINT_SECONDS);
+            button.setRot(Math.sin(p * Math.PI * 4) * HINT_ANGLE * (1 - p));
+            if (p >= 1) {
+                hint = -1;
+                button.setRot(0);
+            }
         }
         press = rt.moveTowards(press, holding ? 1 : 0, dt / 0.1);
         if (holding) {
@@ -1299,6 +1320,9 @@ export function holdButton(name, parent, iconName, faceColor, anchorPt, pos, sz,
         holding = false;
         held = 0;
         press = 0;
+        hint = -1;
+        hintCooldown = 0;
+        button.setRot(0);
         show();
     });
     return { button, face };

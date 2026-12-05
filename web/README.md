@@ -157,7 +157,7 @@ web/
 ## 家人相片卡與錄音（2026-12-03）
 
 照片、家長錄的稱呼、小孩在卡片上錄的聲音，全部存在**這台裝置的這個瀏覽器裡**（IndexedDB，`core/store.js`），
-不會上傳、不需要帳號。換平板、清掉瀏覽器資料就沒了；iPad 上「Safari 裡開的」跟「加到主畫面開的」是兩份分開的資料。
+不會上傳、不需要帳號。換平板、清掉瀏覽器資料就沒了；iPad 上「Safari 裡開的」跟「加到主畫面開的」照文章說是兩份分開的資料（我們沒有在實機上驗過），所以說明頁（設定頁右上的「？」）寫的是「建議先加到主畫面再放照片和錄音」。
 
 - 入口：設定頁右下「家人卡」→ 8 格；選主題頁最後多一格「家人」（至少一格可玩才出現）；卡片頁左下角的錄音鈕；
   設定頁左下「錄音室」（每一段聲音都可以換成自己錄的，備份、還原、全部清除也在裡面）。
@@ -231,6 +231,11 @@ web/
 長按、錄音鈕、協程都會卡住不動，看起來像壞掉。那時自己推時鐘：`setInterval(() => __babyapp.app.pixi.ticker.update(performance.now()), 16)`。
 麥克風與選檔視窗程式按不了：錄音用假的 `getUserMedia`（振盪器接 `createMediaStreamDestination`）、
 選照片用 `DataTransfer` 把檔塞進那個 `<input type=file>` 再發 `change`。
+
+給大人看的說明（`screens/help.js`，設定頁右上的「？」）：第一次長按首頁的齒輪會先到說明頁一次，之後直接進設定。
+要再測「第一次」，先 `localStorage.removeItem('babyapp.help.seen')` 再真的長按齒輪（`app.show('settings')` 直接跳不會自動開）。
+設定頁「加到主畫面」那一條只在 `navigator.standalone === false` 時出現，電腦上用
+`Object.defineProperty(navigator, 'standalone', { value: false, configurable: true })` 之後重新進設定頁來看。
 
 ## 還沒做、還沒驗的
 

@@ -4,6 +4,7 @@
 import * as ui from '../core/ui.js';
 import * as assets from '../core/assets.js';
 import { Strings } from '../core/strings.js';
+import { AppSettings } from '../core/settings.js';
 import { VoiceService } from '../core/audio.js';
 import { PaintPalette } from '../core/data.js';
 import { createMascot, Pose } from '../core/mascot.js';
@@ -89,7 +90,9 @@ export function create(parent, app) {
             if (!app.show(target)) tile.pulse.play();
         });
     }
-    settingsButton.onTriggered(() => app.show('settings'));
+    // 第一次進設定先看一次給大人的說明（看過就記在這台裝置，之後從設定頁右上的「？」再看）。
+    // 在這裡決定、不在設定頁的 onEnable 裡切：畫面打開到一半再切畫面，剩下的 onEnable 會掛在已經關掉的畫面上
+    settingsButton.onTriggered(() => app.show(app.has('help') && !AppSettings.helpSeen ? 'help' : 'settings'));
 
     return screen;
 }

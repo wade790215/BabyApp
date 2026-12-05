@@ -57,6 +57,7 @@ const BackgroundKey = 'babyapp.background';
 const LanguageKey = 'babyapp.language';
 const LabelsKey = 'babyapp.labels';
 const AmbientKey = 'babyapp.ambient';
+const HelpSeenKey = 'babyapp.help.seen';
 
 const listeners = new Set();
 
@@ -107,5 +108,9 @@ export const AppSettings = {
 
     /** 會動的背景（飄的色塊、可以點的雲／泡泡／星星、點空白處的漣漪）。預設開。 */
     get ambientEnabled() { return flag(AmbientKey, 1).get(); },
-    set ambientEnabled(v) { flag(AmbientKey, 1).set(v); }
+    set ambientEnabled(v) { flag(AmbientKey, 1).set(v); },
+
+    /** 給大人的說明看過了沒（第一次長按齒輪進設定時會先開它一次）。不走 set()：這不是設定，不用通知別人。 */
+    get helpSeen() { return prefs.has(HelpSeenKey); },
+    markHelpSeen() { prefs.set(HelpSeenKey, 1); }
 };

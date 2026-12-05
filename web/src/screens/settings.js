@@ -5,6 +5,8 @@
 // 存不了的瀏覽器（無痕模式之類）家人卡那顆不出現（錄音室還在：可以試聽）。
 // 「清除錄音」搬進錄音室了（2026-12-04），在那裡要按兩次才清。
 // 面板裡還有一長條「備份」（2026-12-05）：有新的照片或錄音還沒備份就變黃，按一下就把備份檔交出去。
+// 右上角一顆「？」開給大人看的說明（screens/help.js）；在 iPad 的 Safari 分頁裡開的時候，
+// 離線那行小字的位置換成一條「加到主畫面」。
 import * as ui from '../core/ui.js';
 import { AppSettings, Backgrounds } from '../core/settings.js';
 import { Strings } from '../core/strings.js';
@@ -110,6 +112,23 @@ export function create(parent, app) {
     screen.onEnable(() => Offline.onChanged(showOffline));
     screen.onDisable(() => Offline.offChanged(showOffline));
 
+    // 在 iPad／iPhone 的 Safari 分頁裡開的（navigator.standalone === false）：離線那行的位置換成一條淡黃底的
+    // 「加到主畫面」，點了打開說明頁。從主畫面開（true）、不是 iOS（undefined）都不出現。只看這個屬性、不讀 User-Agent
+    // （iPadOS 的 Safari 預設送桌面版的）。顏色不用備份條的那種黃：兩條緊鄰，同色會像兩個警告。
+    const addHome = ui.rounded('AddToHome', panel, C.CoverYellow, 1, 24);
+    ui.anchor(addHome, [0.03, 0.115], [0.97, 0.185]);
+    addHome.setRaycast(true);
+    ui.addPulse(addHome, 1.02);
+    const addHomeLabel = ui.text('Label', addHome, Strings.get('add_home'), 26, C.Ink);
+    ui.inset(addHomeLabel, 6);
+    ui.fitText(addHomeLabel, 14);
+    ui.localize(addHomeLabel, 'add_home');
+    addHome.onTap(() => {
+        addHome.pulse.play();
+        tap();
+        app.show('help');
+    });
+
     // 備份：一長條的鈕，寫著照片和錄音備份過了沒；有新的還沒備份就變黃。按一下就把備份檔交出去
     // （進設定頁時先偷偷包好，見 core/backup.js）。這台上沒有照片也沒有錄音時整條不出現。
     const backup = ui.tile('BackupButton', panel, 1000, 66, BACKUP_OK);
@@ -199,6 +218,17 @@ export function create(parent, app) {
     studio.button.setActive(app.has('studio'));
     family.button.setActive(Store.available && app.has('family'));
 
+    // 給大人看的說明：畫面右上角一顆「？」（設定頁是大人的地方，鈕上可以用字）
+    const help = ui.roundButtonBase('HelpButton', screen, C.Sky, [1, 1], [-75, -72], 100);
+    const helpMark = ui.text('Mark', help.button, '?', 60, C.Ink);
+    ui.inset(helpMark, ui.BORDER);
+    help.button.onTap(() => {
+        help.button.pulse.play();
+        tap();
+        app.show('help');
+    });
+    help.button.setActive(app.has('help'));
+
     function topCardName() {
         const id = UsageStats.topCardId();
         if (!id) return Strings.get('none');
@@ -224,6 +254,10 @@ export function create(parent, app) {
             UsageStats.findCorrect, UsageStats.countRounds));
         showOffline();
         showBackup();
+        // 每次進來重看一次（不在建畫面時算死）
+        const inSafariTab = app.has('help') && navigator.standalone === false;
+        addHome.setActive(inSafariTab);
+        offline.setActive(!inSafariTab);
     }
     ui.bindSettings(screen, refresh);
 
