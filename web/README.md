@@ -222,6 +222,7 @@ web/
 | `core/routines.js` 的台詞（`hi`、`line`、`lines`、`fallLine`；畫面會在前面加 `routine_{流程}_`） | `tools/prompts.csv` 與 `assets/audio/prompts/routine_{流程}_*.wav` | 東西動了但小熊沒說話 |
 | `core/caredata.js` 的台詞代號 `care_*` | `tools/prompts.csv` 與 `assets/audio/prompts/` | 小熊做了動作但沒說話 |
 | `core/ambient.js` 的 `ZONES` | 各畫面的版面（格子、小熊在哪） | 雲和星星跑到格子後面點不到 |
+| `core/routinerig.js` 的 `care`（小熊的框 `bear`、櫃子四格 `slots`） | `tools/paper-scenes/shots.js` 的 `care`、`props-care.js` 的櫃子 | 工具沒有落在櫃子的格子裡、小熊沒站在墊子上。改了房間要重跑 `python tools/paper-scenes.py care` |
 | `screens/site.js` 裡挖土機的關節、插銷（1024 圖上的像素） | `tools/site-digger-layers.py` 開頭同一組數字，與挖土機的卡片圖 | 換了挖土機的圖手臂會脫臼、露縫 |
 
 **背景的泡泡**（2026-12-03，使用者要「可以戳破的感覺」）：八顆大小不一的泡泡從底下慢慢飄上去，戳到就破掉、濺出一圈小水珠與一圈往外擴的圓，
@@ -247,7 +248,7 @@ web/
 `Object.defineProperty(navigator, 'standalone', { value: false, configurable: true })` 之後重新進設定頁來看。
 
 小熊的拆片動畫（`core/mascot.js`，2026-12-06）：每一隻小熊的節點上有 `puppet`，看得到現在的狀態——
-`puppet.pose` 現在的表情、`puppet.lively` 這個畫面會不會做小動作（照 `ambient.js` 的 `ZONES`）、`puppet.blink.count` 眨了幾次、
+`puppet.pose` 現在的表情、`puppet.lively` 這個畫面會不會做小動作（照 `ambient.js` 的 `ZONES`，加上 `COVERED_FREE_PLAY`）、`puppet.blink.count` 眨了幾次、
 `puppet.fidget.count` 做了幾次小動作、`puppet.mouth.frame` 嘴在哪一格（0 閉、1 小開、2 大開）、`puppet.parts` 每一片的 Node。
 小熊的節點名字叫 `Mascot`（`app.screens.home.nodes.find(n => n.label === 'Mascot')`；注意 `nodes` 只列直接的子物件，要找格子那種包在裡面的得一層一層往下找）。
 要測動嘴，聲音得先解鎖（用工具真的點一下），然後看 `VoiceService.mouthLevel`（0～1；叫聲、音效、兒歌旋律播的時候是 0）。

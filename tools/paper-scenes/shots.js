@@ -4,20 +4,32 @@
 //   view    鏡頭：across＝畫面橫著看得到幾個世界單位（越小越近；小熊 3.3 高，20 左右時牠大約佔畫面高的兩成）
 //   omit    這個世界固定的東西裡，這個地點不要的
 //   extra   這個地點自己多擺的背景（不能點）：[{ make, x, z, yaw }]
-//   harness 這個地點自己的光和色調（蓋掉世界的：grade、light…）
+//   harness 這個地點自己的光和色調（蓋掉世界的：grade、light…）；只在 'paper' 畫法用
+//   tint    平塗的畫法（soft／sticker）下這個地點多加的色調（接在那個畫法的 grade 後面的 canvas filter，例如下午的暖色）
 //   filler  草叢、小花、石頭的密度（1＝原本，近景用 0.5 左右，留空位給可以點的）
 //   things  可以點的：id 就是 web/src/core/routines.js 裡的名字。make 怎麼畫、x／z 放在世界的哪裡；
 //           id 跟世界裡固定的東西同名、又沒寫 make／x／z 的，就是「把那一樣變成可以點的」。
 //           alts 是同一樣東西的其他樣子（開／關、難過的臉），站在同一個位置。
 //           float: true＝不落地的（掛在牆上、板子上），沒有影子。
+//   patches 戶外的世界：這個地點自己的一塊草地 [[中心 x, 中心 z, 寬, 深]]；omit 裡寫 'fence'＝不要大門兩邊那一排籬笆（鏡頭在院子裡面的地點）、
+//           'edge'＝不要壓在下面兩個角的大樹、'tree5'＝不要第 5 棵樹（world-school.js 的 TREES，從 0 數）
+//   look    這個地點自己再調的畫法選項（蓋在情境的 look 上面；鏡頭特別近的把 printQ 調高，紙卡才不會糊）
+//   r       戶外的世界：這樣東西周圍多大的範圍不要長草叢小花（預設 1.6；很寬的東西給大一點）
 // 改完跑：python tools/paper-scenes.py kindergarten [地點…]，它會重畫、重寫位置表、自己檢查。
 import * as props from './props.js';
+import * as care from './props-care.js';
+import * as day from './props-day.js';
 
 const C = props.C;
 const kid = (o) => props.bear({ hat: true, ...o });
+// 照顧小熊：App 的小熊站的框、放工具的櫃子（四個房間同一個位置）
+const BEAR = [0.135, 0.06, 0.535, 0.771];
+const SHELF = (room) => ({ id: 'shelf', make: () => care.toolShelf(room), x: 2.33, z: 4.0, cells: care.shelfCells });
+const PLANT = { make: () => props.plant(), x: 5.15, z: 2.2 };      // 櫃子右邊的盆栽：寬螢幕才看得到（4:3 的平板那裡被裁掉）
 
 export const Shots = {
   kindergarten: {
+    style: 'soft',      // 畫法（shoot.js 的 STYLES）：往 App 靠的平塗。'paper' 是原本的剪紙、'sticker' 是平塗加白邊
     gate: {
       world: 'school', at: [1, -0.9], view: { across: 21, focus: 0.5 }, filler: 0.5, omit: ['bench', 'bus'],
       things: [
@@ -44,9 +56,77 @@ export const Shots = {
         { id: 'xylo', make: () => props.xylophone(), x: 1.7, z: 4.6 },
       ],
     },
+    // ---- 第二批 ----
+    pe: {       // 體能課：鏡頭在院子裡面（沒有大門和籬笆），後面是教室
+      world: 'school', at: [2.2, -8], view: { across: 21, focus: 0.5 }, filler: 0.4,
+      omit: ['gate', 'fence', 'rabbit', 'mailbox', 'bench', 'bus', 'blocks', 'bucket', 'ball2', 'slide', 'swing'],
+      things: [
+        { id: 'teacher', make: () => props.elephant(), x: -3.1, z: -9.1 },
+        { id: 'beam', make: () => day.beam(), x: 3.5, z: -9.0, r: 3.4 },
+        { id: 'hoop', make: () => day.hoops(), x: -1.1, z: -5.85, float: true, r: 2.8 },
+        { id: 'cones', make: () => day.cones(), x: 5.8, z: -6.4, r: 2.2 },
+        { id: 'ball', make: () => props.ball(1, 2), x: -3.4, z: -3.65 },
+        { id: 'bear', make: () => kid(), x: 2.2, z: -2.9 },
+        { id: 'cat', x: 7.0, z: -3.5, yaw: 0 },
+      ],
+    },
+    play: {     // 操場：溜滑梯和鞦韆搬到沙坑後面（世界裡原本的位置離太遠，一個鏡頭裝不下）
+      world: 'school', at: [16.5, -9.3], view: { across: 22, focus: 0.5 }, filler: 0.4,
+      omit: ['gate', 'fence', 'tree7', 'teacher', 'cat', 'mailbox', 'bench', 'bus', 'blocks', 'ball', 'ball2'],
+      things: [
+        { id: 'slide', x: 12.1, z: -9.3, yaw: 0, r: 3.4 },
+        { id: 'swing', x: 18.9, z: -9.3, yaw: 0, r: 3.4 },
+        { id: 'sandbox', make: () => day.sandHeap(), alts: { castle: () => day.sandCastle(), flat: () => day.sandFlat() }, x: 16.5, z: -5.6 },
+        { id: 'bucket', make: () => day.pail(), x: 14.2, z: -4.55 },
+        { id: 'shovel', make: () => day.shovel(), x: 18.8, z: -4.55 },
+        { id: 'bear', make: () => kid(), x: 10.6, z: -4.9 },
+        { id: 'rabbit', x: 22.4, z: -4.9 },
+      ],
+    },
+    pets: {     // 看小動物：院子西邊的一塊草地，後面是小木屋和圍欄。學校養的是兔子、羊、雞（使用者說的）
+      world: 'school', at: [-17, -9], view: { across: 20, focus: 0.5 }, filler: 0.4,
+      omit: ['gate', 'fence', 'tree5', 'teacher', 'rabbit', 'cat', 'mailbox', 'bench', 'bus', 'blocks', 'bucket', 'ball', 'ball2', 'slide', 'swing'],
+      patches: [[-17, -6.6, 15, 8.4]],
+      extra: [{ make: () => day.hutch(), x: -21.6, z: -11.4 }, { make: () => day.penFence(), x: -16.3, z: -11.2 }, { make: () => day.penFence(), x: -11.7, z: -11.2 }],
+      things: [
+        { id: 'bunny', make: () => day.bunnyPet(), x: -20.6, z: -7.6 },
+        { id: 'sheep', make: () => day.sheep(), x: -17, z: -7.6, r: 2.2 },
+        { id: 'chicken', make: () => day.chicken(), x: -12.7, z: -7.6 },
+        { id: 'bear', make: () => kid(), x: -22.6, z: -4.5 },
+        { id: 'carrot', make: () => day.carrot(), x: -19.7, z: -4.35 },
+        { id: 'grass', make: () => day.grassBundle(), x: -17, z: -4.05 },
+        { id: 'corn', make: () => day.corn(), x: -14.3, z: -4.35 },
+      ],
+    },
+    nap: {      // 午睡：教室裡，暗一點；窗簾掛在牆上那扇窗前面
+      world: 'indoor', at: [0, -1], view: { across: 21 }, omit: ['table'], tint: 'brightness(0.92) saturate(0.9)',
+      things: [
+        { id: 'curtain', make: () => day.curtains(), alts: { on: () => day.curtains({ closed: true }) }, x: -1.65, z: -1.7, float: true },
+        { id: 'pillow', make: () => day.pillows(), x: -5.9, z: -1.3 },
+        { id: 'lamp', make: () => day.floorLamp(), x: 3.8, z: -1.0 },
+        { id: 'bear', make: () => day.sleepingBear(), x: -2.85, z: 2.0 },
+        { id: 'rabbit', make: () => day.sleepingRabbit(), x: 2.85, z: 2.0 },
+        { id: 'nightlight', make: () => day.nightLight(), x: 0, z: 5.0 },
+      ],
+    },
+    snack: {    // 吃點心（午睡起來之後）：鏡頭比教室近，桌上的東西是 float 的卡、放在桌子前面一點點
+      world: 'indoor', at: [0, 0], view: { across: 17 }, omit: ['table'], look: { printQ: 110 },
+      extra: [{ make: () => day.snackTable(), x: 0, z: 3.5 }, { make: () => day.foodCart(), x: -2.35, z: -1.3 }],     // 餐車在老師旁邊（原本這裡是洗手台，位置讓給餐車）
+      things: [
+        { id: 'rice', make: () => day.riceBowl(), x: -4.25, z: -1.2, float: true },                // 飯、麵、菜：點了飛去給小熊吃
+        { id: 'noodle', make: () => day.noodleBowl(), x: -2.35, z: -1.2, float: true },
+        { id: 'veg', make: () => day.vegPlate(), x: -0.4, z: -1.2, float: true },
+        { id: 'teacher', make: () => props.elephant(), x: 2.4, z: -0.8 },
+        { id: 'bear', make: () => kid({ seat: true }), x: -4.45, z: 3.5 },                     // 兩個小朋友各坐一張小椅子（椅子畫在同一張卡裡）
+        { id: 'rabbit', make: () => props.rabbit({ seat: true }), x: 4.2, z: 3.5 },
+        { id: 'fruit', make: () => day.fruitPlate(), alts: { empty: () => day.fruitPlate({ empty: true }) }, x: -1.9, z: 3.62, float: true },
+        { id: 'milk', make: () => day.milk(), x: 0, z: 3.6, float: true },
+        { id: 'napkin', make: () => day.napkin(), x: 1.85, z: 3.61, float: true },
+      ],
+    },
     pickup: {
       world: 'school', at: [1, -0.9], view: { across: 21, focus: 0.5 }, filler: 0.5, omit: ['bench', 'bus'],
-      harness: { grade: 'saturate(1.12) contrast(1.05) sepia(0.2)', light: [0.75, 1.0, 0.4] },     // 下午：偏暖的光，影子倒向另一邊
+      harness: { grade: 'saturate(1.12) contrast(1.05) sepia(0.2)', light: [0.75, 1.0, 0.4] }, tint: 'sepia(0.18) saturate(1.15)',     // 下午：偏暖的光，影子倒向另一邊
       things: [
         { id: 'teacher', make: () => props.elephant(), x: -2.4, z: -0.6 },
         { id: 'cat', x: 6.6, z: 0.3, yaw: 0 },
@@ -55,6 +135,36 @@ export const Shots = {
         { id: 'dad', make: () => props.dad(), x: 3.5, z: 1.9 },
         { id: 'bus', make: () => props.bus(0.62), x: -0.9, z: 4.7 },
       ],
+    },
+  },
+  // 照顧小熊的四個房間（畫面是 web/src/screens/care.js，不是「一天的流程」那一支）。這裡的地點名字＝caredata.js 的情境 id。
+  //   bear   App 的那隻大小熊站的框（[左, 下, 右, 上]，16:9 場景的比例；正方形）。原樣寫進位置表，畫面照它擺小熊。
+  //   marks  畫進背景、但要知道在哪的東西：放工具的櫃子，cells 是它的每一格（寫進位置表的 slots，畫面把工具擺在那裡）
+  //   things 這裡不是拿來點的，是「疊在小熊前面」的片（still: true）：浴缸的前半
+  //   rug    小熊腳下那塊墊子 [x, z, 寬, 深]
+  // 鏡頭很近（across 12），所以 look 把紙卡和地面都印細一點。小熊的框、櫃子的位置四間一樣，換房間不會跳。
+  care: {
+    style: 'soft', look: { printQ: 170, groundQ: 110 },
+    doctor: {
+      world: 'room', room: 'doctor', at: [0, 0], view: { across: 12 }, bear: BEAR,
+      extra: [{ make: () => care.examBed(), x: -2.1, z: 2.6 }, PLANT],
+      marks: [SHELF('doctor')],
+    },
+    dentist: {
+      world: 'room', room: 'dentist', at: [0, 0], view: { across: 12 }, bear: BEAR,
+      extra: [{ make: () => care.dentistChair(), x: -1.9, z: 2.6 }, PLANT],
+      marks: [SHELF('dentist')],
+    },
+    hair: {
+      world: 'room', room: 'hair', at: [0, 0], view: { across: 12 }, bear: BEAR,
+      extra: [{ make: () => care.barberChair(), x: -1.9, z: 2.6 }, PLANT],
+      marks: [SHELF('hair')],
+    },
+    bath: {
+      world: 'room', room: 'bath', at: [0, 0], view: { across: 12 }, bear: BEAR, rug: [-1.9, 4.3, 6.2, 1.9],
+      extra: [{ make: () => care.tubBack(), x: -1.9, z: 3.45 }, PLANT],
+      marks: [SHELF('bath')],
+      things: [{ id: 'tub', make: () => care.tubFront(), x: -1.9, z: 3.95, still: true }],
     },
   },
 };

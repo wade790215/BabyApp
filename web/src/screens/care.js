@@ -11,6 +11,12 @@
 //
 // 一次只做一個動作：打針那一串（怕 → 戳 → 哎唷 → 好了）中途被別的工具打斷的話，弧線就斷了。
 // 忙的時候點別的工具，它會晃一下（按到了），但不會做。
+//
+// 每個情境有自己的房間（2026-12-07，使用者要「像幼稚園那樣先有一個場景，再去用道具」）：診間、牙醫、理髮店、浴室。
+// 房間是 tools/paper-scenes.py care 畫的（跟上幼稚園同一套工具、同一種平塗畫法），圖在 assets/routines/routine_care_*，
+// 位置在 core/routinerig.js 的 care 那一段：bg 背景、bear 小熊站的框、slots 櫃子的四格（工具放那裡）、
+// pieces 疊在小熊前面的片（浴缸的前半）。場景鋪滿整個螢幕（4:3 的平板左右會裁掉一點），小熊、工具都在場景的座標裡。
+// 位置表裡沒有的情境（新加的、還沒畫房間）退回原本的樣子：淡色背景上左邊小熊、右邊幾個盤子。
 import * as ui from '../core/ui.js';
 import * as rt from '../core/runtime.js';
 import * as assets from '../core/assets.js';
@@ -19,9 +25,14 @@ import { Outfit, Prompts } from '../core/data.js';
 import { Fur } from '../core/fur.js';
 import { createMascot, Pose } from '../core/mascot.js';
 import { CareScenes, CareSpots } from '../core/caredata.js';
+import { RoutineRig } from '../core/routinerig.js';
 
 const CLOSE_AFTER = 6;       // 做幾樣之後小熊說謝謝（收尾；之後照樣可以玩）
 const TOOL_SCALE = 0.85;     // 工具佔盤子的比例
+const SHELF_TOOL_SCALE = 0.92; // 有房間的時候：工具佔櫃子那一格的比例
+const BG_SIZE = 2048;        // 房間的背景圖載多大
+const PIECE_SIZE = 1024;     // 疊在小熊前面的片
+const BEAR_BOX = [[0.06, 0.08], [0.50, 0.92]];   // 沒有房間的時候小熊的框
 const TAP_SLOP = 40;         // 拖不到這麼遠（版面單位）就放手，算點一下
 const BACK_OFF = 0.16;       // 工具先停在離小熊多遠的地方（以小熊邊長為單位），再靠上去
 const MAX_FOAM = 8;          // 頭上、身上各最多幾顆泡泡
@@ -50,20 +61,27 @@ const say = (...keys) => VoiceService.playSequence(...keys.map(key => Prompts.na
 export function create(parent, app) {
     const screen = ui.screen('CareScreen', parent);
 
-    // 建立順序就是疊放順序：小熊 → 盤子 → Field（工具和飛出來的小東西）→ 回家鈕。
+    // 建立順序就是疊放順序：房間的背景 → 前面那幾片的影子 → 小熊 → 盤子 → 疊在小熊前面的片 → Field（工具和飛出來的小東西）→ 回家鈕。
+    // 全部放在 Room 裡：有房間的時候 Room 是一張鋪滿螢幕的 16:9 場景，沒有的時候就是整個畫面
+    const stage = ui.stretch(ui.child('Stage', screen));
+    const room = ui.child('Room', stage);
+    const bg = ui.stretch(ui.image('Bg', room, null, { maxSize: BG_SIZE }));
+    const shadows = ui.stretch(ui.child('Shadows', room));
     // 這頁的小熊是工具的目標，被拖走就對不到了，所以不能拖
-    const mascot = createMascot(screen, [0.5, 0.5], [0, 0], 190, { draggable: false, maxSize: 1024 });
-    ui.anchor(mascot, [0.06, 0.08], [0.50, 0.92]);
+    const mascot = createMascot(room, [0.5, 0.5], [0, 0], 190, { draggable: false, maxSize: 1024 });
+    ui.anchor(mascot, ...BEAR_BOX);
     mascot.onTapped(() => { if (!busy) mascot.react(Pose.Happy, 0.8); });
 
-    const plates = ui.stretch(ui.child('Plates', screen));
-    const field = ui.stretch(ui.child('Field', screen));
+    const plates = ui.stretch(ui.child('Plates', room));
+    const front = ui.stretch(ui.child('Front', room));
+    const field = ui.stretch(ui.child('Field', room));
 
     // 家＝回「小熊的家」換一個情境；再長按一次才是首頁
     const { button: home } = ui.homeButton(screen);
     home.onTriggered(() => app.show(app.has('bearhome') ? 'bearhome' : 'home'));
 
     let scene = null;
+    let rig = null;          // 這個情境的房間（位置表的那一筆）；沒有就是 null
     let lastId = null, pendingId = null;
     let items = [];
     let busy = false;
@@ -76,6 +94,18 @@ export function create(parent, app) {
     // 給 ?debug 看的：__babyapp.app.screens.care.care
     screen.care = {
         get sceneId() { return scene ? scene.id : null; },
+        get room() { return rig ? rig.bg : null; },
+        /** 版面檢查：小熊和每樣工具（在盤子上的位置）在螢幕上的框，[左, 上, 右, 下]（螢幕的比例）。 */
+        layout() {
+            const box = (node, w, h) => {
+                const a = node.toWorld(-w / 2, h / 2), b = node.toWorld(w / 2, -h / 2);
+                const W = app.pixi.screen.width, H = app.pixi.screen.height;
+                return [a.x / W, a.y / H, b.x / W, b.y / H].map(n => +n.toFixed(3));
+            };
+            const out = { bear: box(mascot, mascot.w * 0.46, mascot.h * 0.8) };
+            for (const item of items) out[item.tool.id] = box(item.node, item.size, item.size);
+            return out;
+        },
         get busy() { return busy; },
         get touching() { return touching; },
         get actions() { return actions; },
@@ -90,6 +120,73 @@ export function create(parent, app) {
     };
 
     const side = () => Math.min(mascot.w, mascot.h);
+
+    // ---------- 版面：有房間就鋪滿、裁掉多的（跟「一天的流程」同一種鋪法） ----------
+
+    function fitRoom() {
+        const k = rig ? Math.max(stage._w / 1600, stage._h / 900) : 0;
+        room.anchorMin.x = room.anchorMin.y = room.anchorMax.x = room.anchorMax.y = 0.5;
+        room.pivotUV.x = room.pivotUV.y = 0.5;
+        room.anchoredPosition.x = room.anchoredPosition.y = 0;
+        room.sizeDelta.x = rig ? 1600 * k : stage._w;
+        room.sizeDelta.y = rig ? 900 * k : stage._h;
+    }
+    // 畫面大小變了（瀏覽器視窗被拉、Safari 的工具列收起來）：櫃子的格子會跟著房間移動，工具的「家」是進場時算的一個點，要重算。
+    // 排版當下格子還沒排好，所以只記一筆，下一幀再搬
+    let rehome = false;
+    stage.layoutFn = () => { fitRoom(); rehome = true; };
+    screen.onUpdate(() => {
+        if (!rehome) return;
+        rehome = false;
+        for (const item of items) {
+            const at = ui.convert(item.slot, 0, 0, field);
+            const size = Math.min(item.slot.w, item.slot.h) * (rig ? SHELF_TOOL_SCALE : TOOL_SCALE);
+            if (Math.abs(at.x - item.homePos.x) < 0.5 && Math.abs(at.y - item.homePos.y) < 0.5 && Math.abs(size - item.size) < 0.5) continue;
+            item.homePos.x = at.x;
+            item.homePos.y = at.y;
+            item.size = size;
+            item.node.setSizeDelta(size, size);
+            if (item.resting()) item.node.setPos(at.x, at.y);   // 正在飛、被拿著的不動它：做完自己會回新的家
+        }
+    });
+
+    const span = r => [[r.u - r.w / 2, r.v], [r.u + r.w / 2, r.v + r.h]];   // 位置表的一筆 → 錨點（左下、右上）
+    const roomArt = name => assets.art('routines', name);
+
+    /** 這個情境的房間：位置表裡有、而且櫃子的格子夠放它的工具才算有。 */
+    function roomOf(s) {
+        const table = s && (RoutineRig.care || {})[s.id];
+        return table && table.slots && table.slots.length >= s.tools.length ? table : null;
+    }
+
+    /** 換房間：背景、小熊站哪、疊在小熊前面的片。next 是 null 就收掉房間。已經是這一間就不動。 */
+    function setRoom(next) {
+        if ((next || null) === rig) return;
+        rig = next || null;
+        for (const node of [...shadows.nodes, ...front.nodes]) node.remove();
+        // 背景圖載好才淡進來，不要「啪」一下換掉
+        bg.stopAll();
+        bg.setGAlpha(0);
+        const loading = bg.setImage(rig ? roomArt(rig.bg) : null, BG_SIZE);
+        if (rig) {
+            bg.start(function* () {
+                yield loading;
+                let t = 0;
+                while (t < 0.2) { t += rt.time.dt; bg.setGAlpha(rt.clamp01(t / 0.2)); yield; }
+                bg.setGAlpha(1);
+            });
+        }
+        // 房間蓋住整個螢幕：後面那層會動的背景看不到了，點擊也不要漏下去（不然會戳破看不見的泡泡）
+        bg.setRaycast(!!rig);
+        if (rig && rig.bear) ui.anchor(mascot, [rig.bear[0], rig.bear[1]], [rig.bear[2], rig.bear[3]]);
+        else ui.anchor(mascot, ...BEAR_BOX);
+        for (const piece of (rig && rig.pieces) || []) {
+            if (piece.shadow) ui.anchor(ui.image('Shadow_' + piece.id, shadows, roomArt(piece.shadow.art), { maxSize: PIECE_SIZE }), ...span(piece.shadow));
+            ui.anchor(ui.image('Front_' + piece.id, front, roomArt(piece.art), { maxSize: PIECE_SIZE }), ...span(piece));
+        }
+        fitRoom();
+        room.setSizeDelta(room.sizeDelta.x, room.sizeDelta.y);   // 叫版面重排一次
+    }
 
     /** 小熊身上那一點現在在 Field 座標的哪裡（可以再往右、往上偏一點，單位是小熊的邊長）。小熊在呼吸、在跳，所以每次重算。 */
     function spotPoint(name, right = 0, up = 0) {
@@ -334,6 +431,8 @@ export function create(parent, app) {
 
         const stopAnim = () => { if (anim) node.stop(anim); anim = null; };
         item.stopAnim = stopAnim;
+        /** 乖乖待在自己的位置上（沒在做動作、沒被拿著、沒在滑回去的路上）。 */
+        item.resting = () => !item.working && !dragging && !anim;
 
         /** 從盤子上「啵」地冒出來。 */
         item.popIn = () => {
@@ -676,11 +775,14 @@ export function create(parent, app) {
         lastId = scene.id;
         hideOutfit(scene.id);
 
-        const layout = SLOT_LAYOUTS[scene.tools.length] || SLOT_LAYOUTS[4];
+        // 有房間：工具放在櫃子的格子裡；不然就是原本的盤子
+        setRoom(roomOf(scene));
+        const shelf = rig ? rig.slots : null;
+        const layout = shelf ? shelf.map(span) : SLOT_LAYOUTS[scene.tools.length] || SLOT_LAYOUTS[4];
         const slots = scene.tools.slice(0, layout.length).map((tool, i) => {
             const slot = ui.child('Slot' + i, plates);
             ui.anchor(slot, layout[i][0], layout[i][1]);
-            ui.stretch(ui.image('Plate', slot, assets.art('ui', 'plate'), { preserveAspect: true, maxSize: 512 }));
+            if (!shelf) ui.stretch(ui.image('Plate', slot, assets.art('ui', 'plate'), { preserveAspect: true, maxSize: 512 }));
             return slot;
         });
 
@@ -694,7 +796,8 @@ export function create(parent, app) {
         yield 0.1;
         for (let i = 0; i < slots.length; i++) {
             const slot = slots[i];
-            const item = createTool(scene.tools[i], ui.convert(slot, 0, 0, field), Math.min(slot.w, slot.h) * TOOL_SCALE);
+            const item = createTool(scene.tools[i], ui.convert(slot, 0, 0, field), Math.min(slot.w, slot.h) * (rig ? SHELF_TOOL_SCALE : TOOL_SCALE));
+            item.slot = slot;
             item.popIn();
             items.push(item);
             yield 0.12;
@@ -707,6 +810,7 @@ export function create(parent, app) {
     screen.open = id => {
         pendingId = id;
         hideOutfit(id);
+        setRoom(roomOf(CareScenes.find(s => s.id === id)));   // 房間先鋪好，不等工具
     };
 
     screen.onEnable(() => {
@@ -720,6 +824,7 @@ export function create(parent, app) {
     screen.onDisable(() => {
         screen.stopAll();
         clear();
+        setRoom(null);   // 背景那張大圖放掉
         VoiceService.stopVoice();
     });
 

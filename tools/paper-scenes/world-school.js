@@ -70,6 +70,10 @@ export function build(H, shot, put) {
       else { x.fillStyle = [C.pink, '#fff6e0', C.sun][Math.floor(rnd() * 3)]; for (let q = 0; q < 5; q++) { const a = q / 5 * 6.283; x.beginPath(); x.arc(px + Math.cos(a) * 0.11 * GQ, py + Math.sin(a) * 0.11 * GQ, 0.08 * GQ, 0, 7); x.fill(); } x.fillStyle = '#e59a2e'; x.beginPath(); x.arc(px, py, 0.06 * GQ, 0, 7); x.fill(); }
     }, { n: 9000 });
     blob(0, P2.rgba(C.yard, 0.86)); ribbon(3.3, P2.rgba(C.path, 0.8)); stones(false, 0.9); sandbox();   // 草和花是整張撒的，院子和步道再蓋回去一層
+    for (const [px, pz, pw, pd] of shot.patches || []) {          // 這個地點自己的一塊草地（看小動物）：[中心 x, 中心 z, 寬, 深]
+      rr(px, pz, pw + 0.7, pd + 0.7, 1.6, P2.rgba('#fffaf0', 0.75)); rr(px, pz, pw, pd, 1.3, C.lawn2);
+      for (let k = 0; k < pw * pd * 1.6; k++) { const wx = px + (rnd() - 0.5) * (pw - 1), wz = pz + (rnd() - 0.5) * (pd - 1); x.strokeStyle = P2.rgba(rnd() < 0.5 ? '#8fae6a' : '#a9bf78', 0.8); x.lineWidth = 0.08 * GQ; x.lineCap = 'round'; x.beginPath(); x.moveTo(X(wx), Z(wz)); x.lineTo(X(wx) + (rnd() - 0.5) * 0.15 * GQ, Z(wz) - (0.22 + rnd() * 0.22) * GQ); x.stroke(); }
+    }
   });
 
   const taken = (shot.things || []).filter((t) => t.x != null).map((t) => [t.x, t.z, t.r ?? 1.6]);   // [x, z, 半徑]：已經有東西的地方
@@ -80,8 +84,8 @@ export function build(H, shot, put) {
     taken.push([at.x, at.z, f.r]);
   }
   taken.push([SAND.x, SAND.z, 4.4]);
-  for (const [x, z, i] of TREES) { put('tree', () => props.tree(11 + i * 5, i % 3 === 1), x, z, { sway: 0.7, slotted: true }); taken.push([x, z, 2.6]); }
-  for (let i = 0; i < 7; i++) {
+  for (const [x, z, i] of TREES) { if (omit.has('tree' + i)) continue; put('tree', () => props.tree(11 + i * 5, i % 3 === 1), x, z, { sway: 0.7, slotted: true }); taken.push([x, z, 2.6]); }
+  for (let i = 0; i < 7 && !omit.has('fence'); i++) {             // 鏡頭在院子裡面的地點（體能課、操場、看動物）不要前面那一排籬笆
     put('fence', () => props.fence(i), GATE_X - 4.3 - 2.3 - i * 4.5, GATE_Z, { yaw: (i % 2 ? 0.1 : -0.1), seed: 300 + i });
     put('fence', () => props.fence(i + 2), GATE_X + 4.3 + 2.3 + i * 4.5, GATE_Z, { yaw: (i % 2 ? -0.1 : 0.1), seed: 320 + i });
   }
@@ -110,8 +114,8 @@ export function build(H, shot, put) {
     });
   }
   // 最下面壓著畫面邊緣、糊糊的大東西（讓整個世界看起來像小模型）；放在兩個角，中間留給可以點的
-  for (const [f, dz, kind, s] of [[-1.02, 3, 'tree', 41], [1.0, 3.4, 'tree', 46]]) {
+  for (const [f, dz, kind, s] of omit.has('edge') ? [] : [[-1.02, 3, 'tree', 41], [1.0, 3.4, 'tree', 46]]) {
     const z = H.zBot + dz, x = H.frame.cx + f * H.frame.half(z);
-    put('edge', () => (kind === 'tree' ? props.tree(s, s === 46) : props.bush(s)), x + ox, z + oz, { sway: 0.6, slotted: kind === 'tree' });
+    put('edge', () => (kind === 'tree' ? props.tree(s, s === 46) : props.bush(s)), x + ox, z + oz, { sway: 0.6, slotted: kind === 'tree' && !H.look.plain });   // 平塗的畫法不畫交叉的那一片（沒有模糊蓋著，看起來是一塊深色）
   }
 }

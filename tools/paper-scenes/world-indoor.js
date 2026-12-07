@@ -36,7 +36,8 @@ export function build(H, shot, put) {
   });
   const omit = new Set(shot.omit || []);
   for (const [name, f] of Object.entries(FIXED)) if (!omit.has(name)) put(name, f.make, f.x, f.z, { yaw: f.yaw || 0, sway: f.sway || 0 });
-  // 最下面壓著畫面兩個角、糊糊的大東西（跟外面的世界一樣，讓它看起來像小模型）
+  // 最下面壓著畫面兩個角、糊糊的大東西（跟外面的世界一樣，讓它看起來像小模型）。平塗的畫法沒有模糊，不擺。
+  if (H.look.plain) return;
   put('edge', () => props.ball(1, 3.2), H.frame.cx - H.frame.half(H.zBot + 2.4) * 0.98 + ox, H.zBot + 2.4 + oz, {});
   put('edge', () => props.cushion(C.pink, 2.4), H.frame.cx + H.frame.half(H.zBot + 2.8) * 0.98 + ox, H.zBot + 2.8 + oz, {});
 }

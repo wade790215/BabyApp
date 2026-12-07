@@ -25,10 +25,15 @@ export const D = {
 };
 export const many = (g, fn) => { g.beginPath(); batching = true; fn(); batching = false; g.fill(); };
 
+// 每一片的「紙層」效果有多重：finish＝整片的小斑點和內側的暗邊；layer＝每一塊顏色的亮邊、短影子、暗面（P.layer 的選項）。
+// shoot.js 依畫法（STYLES）在畫之前設好。
+export const STYLE = { finish: true, layer: {} };
+export const setStyle = (s) => Object.assign(STYLE, { finish: true, layer: {} }, s || {});
+
 export const piece = (draw, w, h, name, res = 60) => P2.drawnPiece((g, ink) => {
   g.save(); g.beginPath(); g.rect(-w, 0, 2 * w, h + 1); g.clip();   // 底線是摺線：畫到底線下面的部分剪掉，底才是平的
   draw(g, ink); g.restore();
-}, { w, h, res, name });
+}, { w, h, res, name, finish: STYLE.finish, layer: STYLE.layer });
 
 export const school = () => piece((g, ink) => {
   g.fillStyle = ink(C.wall); D.rect(g, -6.5, 0, 13, 5.5, 0.25);
@@ -120,6 +125,7 @@ export const pebble = (seed) => piece((g, ink) => {
 }, 2.0, 1.0, '石頭');
 
 export const slide = () => piece((g, ink) => {
+  g.fillStyle = ink('#fbe9bd'); D.rect(g, -2.55, 3.4, 1.6, 1.15);                                                    // 小屋裡面（不畫的話，被柱子、平台、屋頂圍起來的洞會變成一塊白紙）
   g.fillStyle = ink(C.sky); D.rect(g, -2.5, 0, 1.5, 3.3, 0.12);                                                    // 樓梯那一面（紙板，上面印梯子）
   g.fillStyle = ink(C.cream, 'print'); many(g, () => { for (let i = 0; i < 5; i++) D.rect(g, -2.3, 0.4 + i * 0.58, 1.1, 0.16, 0.06); });
   g.fillStyle = ink(C.sun); D.poly(g, [[-1.2, 3.1], [-0.9, 3.45], [2.9, 0.5], [2.9, 0], [2.3, 0]]);                // 滑道
@@ -187,17 +193,29 @@ export const blocks = () => piece((g, ink) => {
 }, 2.3, 2.0, '積木');
 
 // 朋友與老師（都是站著的紙卡，會跟著風輕輕晃）
-export const rabbit = () => piece((g, ink) => {
+// seat：坐在小椅子上（給椅背的顏色，或 true 用預設的）。椅子畫在同一張卡裡，整隻往上墊高 SEAT_UP，腳掌朝前伸出椅面
+const SEAT_UP = 0.5, CHAIR_WOOD = '#c98f58', CHAIR_SEAT = '#e6c08a';
+const chair = (g, ink, col) => {
+  g.fillStyle = ink(col); D.rect(g, -1.05, 0.55, 2.1, 2.05, 0.34);                                                  // 椅背（在身體後面，兩邊和肩膀上面露出來）
+  g.fillStyle = ink(CHAIR_WOOD); many(g, () => { D.rect(g, -0.98, 0, 0.26, 0.7, 0.1); D.rect(g, 0.72, 0, 0.26, 0.7, 0.1); });   // 椅腳
+  g.fillStyle = ink(CHAIR_SEAT); D.rect(g, -1.1, 0.62, 2.2, 0.3, 0.13);                                              // 椅面
+};
+export const rabbit = ({ seat = null } = {}) => piece((g, ink) => {
+  if (seat) { chair(g, ink, seat === true ? C.pink : seat); g.translate(0, SEAT_UP); }
   g.fillStyle = ink('#f6eedb'); D.ell(g, -0.3, 2.95, 0.19, 0.6, -0.12); D.ell(g, 0.3, 2.95, 0.19, 0.6, 0.12);
   g.fillStyle = ink(C.pink, 'print'); D.ell(g, -0.3, 2.95, 0.08, 0.38, -0.12); D.ell(g, 0.3, 2.95, 0.08, 0.38, 0.12);
-  g.fillStyle = ink('#f6eedb'); D.ell(g, -0.28, 0.2, 0.28, 0.2); D.ell(g, 0.28, 0.2, 0.28, 0.2);
+  if (!seat) { g.fillStyle = ink('#f6eedb'); D.ell(g, -0.28, 0.2, 0.28, 0.2); D.ell(g, 0.28, 0.2, 0.28, 0.2); }
   g.fillStyle = ink('#f6eedb'); D.ell(g, 0.72, 1.55, 0.16, 0.42, -0.9);                                           // 舉起來揮的手
   g.fillStyle = ink(C.sky); D.poly(g, [[-0.62, 0.3], [0.62, 0.3], [0.42, 1.65], [-0.42, 1.65]]);
   g.fillStyle = ink(C.cream, 'print'); D.ell(g, -0.2, 0.8, 0.09, 0.09); D.ell(g, 0.2, 0.8, 0.09, 0.09); D.ell(g, 0, 1.15, 0.09, 0.09);
+  if (seat) {                                                                                                      // 坐著：兩隻腳掌朝前
+    g.fillStyle = ink('#f6eedb'); many(g, () => { D.ell(g, -0.36, 0.34, 0.27, 0.25); D.ell(g, 0.36, 0.34, 0.27, 0.25); });
+    g.fillStyle = ink(C.pink, 'print'); many(g, () => { D.ell(g, -0.36, 0.32, 0.13, 0.12); D.ell(g, 0.36, 0.32, 0.13, 0.12); });
+  }
   g.fillStyle = ink('#f6eedb'); D.ell(g, 0, 2.05, 0.66, 0.58);
   g.fillStyle = ink(C.ink, 'print'); D.ell(g, -0.24, 2.12, 0.06, 0.08); D.ell(g, 0.24, 2.12, 0.06, 0.08); D.ell(g, 0, 1.96, 0.07, 0.05);
   g.fillStyle = ink(C.pink, 'print'); D.ell(g, -0.42, 1.92, 0.11, 0.07); D.ell(g, 0.42, 1.92, 0.11, 0.07);
-}, 2.2, 3.7, '兔子');
+}, seat ? 2.6 : 2.2, seat ? 4.25 : 3.7, seat ? '坐著的兔子' : '兔子');
 
 export const cat = () => piece((g, ink) => {
   const fur = '#e89a4a';
@@ -231,19 +249,26 @@ export const elephant = () => piece((g, ink) => {
 // 一隻熊一張卡（腳、書包、帽子都畫在同一張上，進 App 之後整隻一起動）。
 //   s 放大倍數（爸爸 1.32）、fur／dark 毛色、pack 背書包、hat 戴小帽、scarf 圍巾的顏色、vest 背心的顏色、
 //   face 'smile' | 'sad'（有一點點難過：眉毛往下、嘴巴小小的；不哭）
-export const bear = ({ s = 1, fur = C.honey, dark = C.honeyDark, pack = false, hat = false, scarf = C.roof, vest = null, face = 'smile', name = '小熊' } = {}) => piece((g, ink) => {
+export const bear = ({ s = 1, fur = C.honey, dark = C.honeyDark, pack = false, hat = false, scarf = C.roof, vest = null, face = 'smile', seat = null, name = '小熊' } = {}) => piece((g, ink) => {
   g.scale(s, s);
+  if (seat) { chair(g, ink, seat === true ? '#8fc7c2' : seat); g.translate(0, SEAT_UP); }
   if (pack) {                                                                                                      // 書包（在身體後面）
     g.fillStyle = ink(C.sky); D.rect(g, -1.08, 0.78, 0.84, 1.0, 0.26);
     g.fillStyle = ink(C.sun); D.rect(g, -0.92, 0.88, 0.52, 0.38, 0.1);
   }
-  g.fillStyle = ink(dark); many(g, () => { D.rect(g, -0.43, 0.1, 0.34, 0.6, 0.12); D.rect(g, 0.09, 0.1, 0.34, 0.6, 0.12); });      // 腳
-  g.fillStyle = ink(fur); many(g, () => { D.rect(g, -0.46, 0, 0.5, 0.26, 0.11); D.rect(g, 0.06, 0, 0.5, 0.26, 0.11); });
+  if (!seat) {
+    g.fillStyle = ink(dark); many(g, () => { D.rect(g, -0.43, 0.1, 0.34, 0.6, 0.12); D.rect(g, 0.09, 0.1, 0.34, 0.6, 0.12); });    // 腳
+    g.fillStyle = ink(fur); many(g, () => { D.rect(g, -0.46, 0, 0.5, 0.26, 0.11); D.rect(g, 0.06, 0, 0.5, 0.26, 0.11); });
+  }
   g.fillStyle = ink(dark); D.ell(g, -0.62, 2.95, 0.3, 0.3); D.ell(g, 0.62, 2.95, 0.3, 0.3);                        // 耳朵
   g.fillStyle = ink(C.cream, 'print'); D.ell(g, -0.62, 2.95, 0.15, 0.15); D.ell(g, 0.62, 2.95, 0.15, 0.15);
   g.fillStyle = ink(fur); D.ell(g, 0, 1.22, 0.74, 0.86);                                                           // 身體
   if (vest) { g.fillStyle = ink(vest); D.rect(g, -0.6, 0.62, 1.2, 1.1, 0.3); g.fillStyle = ink(C.cream, 'print'); many(g, () => { D.ell(g, 0, 1.3, 0.07, 0.07); D.ell(g, 0, 1.0, 0.07, 0.07); }); }
   else { g.fillStyle = ink(C.cream); D.ell(g, 0.05, 1.1, 0.44, 0.52); }                                            // 肚子
+  if (seat) {                                                                                                      // 坐著：兩隻腳掌朝前
+    g.fillStyle = ink(dark); many(g, () => { D.ell(g, -0.42, 0.36, 0.3, 0.28); D.ell(g, 0.42, 0.36, 0.3, 0.28); });
+    g.fillStyle = ink(C.cream, 'print'); many(g, () => { D.ell(g, -0.42, 0.34, 0.16, 0.15); D.ell(g, 0.42, 0.34, 0.16, 0.15); });
+  }
   if (scarf) { g.fillStyle = ink(scarf); D.rect(g, -0.52, 1.72, 1.04, 0.24, 0.1); }                                // 圍巾
   g.fillStyle = ink(dark); D.rect(g, 0.44, 0.9, 0.3, 0.82, 0.15);                                                  // 手臂
   g.fillStyle = ink(fur); D.ell(g, 0, 2.38, 0.82, 0.72);                                                           // 頭
@@ -257,7 +282,7 @@ export const bear = ({ s = 1, fur = C.honey, dark = C.honeyDark, pack = false, h
     g.fillStyle = ink(C.tealDark); D.rect(g, -0.1, 2.94, 1.0, 0.14, 0.07);
     g.fillStyle = ink(C.sun, 'print'); D.ell(g, 0, 3.44, 0.1, 0.07);
   }
-}, 2.6 * s, 3.7 * s, name);
+}, 2.6 * s, (seat ? 4.25 : 3.7) * s, name);
 
 export const dad = (o = {}) => bear({ s: 1.32, fur: '#eeb93c', dark: '#d79a2a', scarf: null, vest: C.teal, name: '爸爸熊', ...o });
 

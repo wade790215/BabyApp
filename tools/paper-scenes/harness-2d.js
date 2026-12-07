@@ -36,7 +36,12 @@ import { PaperSound } from './lib/paper-sound.js';
  * (raised surfaces), walk (WalkField), setHero(piece, { parts }), start().
  */
 export function createHarness2D({ view = {}, light = [-0.7, 1.1, 0.4], grade = 'saturate(1.3) contrast(1.08)', ground = '#d9d2c2',
-  shadow = '#6e3010', kraft = '#c9a77c', walk: walkOpts = { step: 0.6, radius: 0.45 }, play = true, size = null, aspect = null, subject = null } = {}) {
+  shadow = '#6e3010', kraft = '#c9a77c', walk: walkOpts = { step: 0.6, radius: 0.45 }, play = true, size = null, aspect = null, subject = null, look = {} } = {}) {
+  // 我們加的：look 調「紙的感覺」有多重（預設值＝原本的樣子）。paper：紙張的顆粒（paperSheet 的參數）、tooth：印上去的紙紋、
+  // rim：紙邊的厚度、base：底部那一道暗、shade：背光的卡片變暗多少、shadow／contact：地上的影子有多深、vignette：四周的暗角、
+  // washes：地面的水彩斑（0 不畫）、outline：每一片外面一圈白邊（世界單位，0 沒有）、groundQ：地面印多細（每單位幾個像素；沒有顆粒蓋著的時候要印細一點邊緣才不會糊）、
+  // printQ：紙卡最細印到每單位幾個像素（0＝原本的上限，大約 50；鏡頭拉很近的場景要給大一點，不然每一片都是放大的、邊緣會糊）。
+  const LOOK = { paper: {}, tooth: 0.45, rim: 0.08, base: 0.14, shade: 1, shadow: 0.5, contact: 0.68, vignette: 0.08, washes: 1, outline: 0, groundQ: 20, printQ: 0, ...look };
   const T0 = performance.now();
   const Q_ = new URLSearchParams(location.search);
   const flags = { WALK: Q_.has('walk') || (play && !Q_.has('still')) };
@@ -91,17 +96,17 @@ export function createHarness2D({ view = {}, light = [-0.7, 1.1, 0.4], grade = '
   const S0 = S, H0 = cv.height, SHORT0 = Math.min(cv.width, cv.height);   // prints and blurs are made once for this size; resizes just rescale them
   const BLUR = VIEW.maxBlur * (SHORT0 / 1080) * MAG;     // the band's full blur in px at this size
   // print px per unit: near the on-screen size (a big downscale rings into halos); a big frame prints finer
-  const Q = Math.min(48 * Math.max(1, SHORT0 / 1080 * MAG / Math.min(SS, 2)), Math.max(16, S0 * 1.25));
+  const Q = Math.min(LOOK.printQ || 48 * Math.max(1, SHORT0 / 1080 * MAG / Math.min(SS, 2)), Math.max(16, S0 * 1.25));
   const mk = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return c; };
   const blurAt = (fy) => { const d = Math.max(0, Math.abs(fy - FOCUS) - BAND / 2); return BLUR * Math.min(1, d / RAMP); };
-  const sheet = P2.paperSheet({ size: 512, color: '#fbf4e8', seed: 9 });
+  const sheet = P2.paperSheet({ size: 512, color: '#fbf4e8', seed: 9, ...LOOK.paper });
   // the visible ground of the frame the page opened with: fixed, so the world never depends on later resizes
   const zAt = (fy) => { const v = (fy * H0 - CY) / S0; return v * VIEW.dist / (sinP * VIEW.dist + v * cosP); };
   const zTop = zAt(0), zBot = zAt(1), halfAt = (z) => (FW / 2 + Math.abs(AX)) / depthK(z);
   const frame = { w: B0.w, h: B0.h, aspect: A, mag: MAG, focusY: FOCUS, cx: AX, half: (z) => FW / 2 / depthK(z) };   // cx: the world x at its middle; half(z): its half-width there
 
   // ---- the printed ground: one continuous sheet, larger than the frame --------------------------------------------
-  const GX0 = -Math.ceil(halfAt(zTop) + 8), GX1 = -GX0, GZ0 = Math.floor(zTop - 8), GZ1 = Math.ceil(zBot + 6), GQ = Math.min(20, Q);
+  const GX0 = -Math.ceil(halfAt(zTop) + 8), GX1 = -GX0, GZ0 = Math.floor(zTop - 8), GZ1 = Math.ceil(zBot + 6), GQ = Math.min(LOOK.groundQ, Q);
   let groundSheet = null, groundLayer = null;
   /**
    * printGround(draw): draw(t) paints the ground sheet with t = { x (2D context, sheet px), W, H, GQ (px per unit), X(wx),
@@ -115,6 +120,7 @@ export function createHarness2D({ view = {}, light = [-0.7, 1.1, 0.4], grade = '
     const X = (wx) => (wx - GX0) * GQ, Z = (wz) => (wz - GZ0) * GQ;
     x.fillStyle = ground; x.fillRect(0, 0, W, H);
     const washes = (cols) => {
+      if (!LOOK.washes) return;
       for (const [n, r0, r1, a] of [[50, 8, 20, 0.3], [180, 2.5, 7, 0.2], [600, 0.5, 1.6, 0.12]]) for (let i = 0; i < n; i++) {
         const px = rnd() * W, py = rnd() * H, r = (r0 + rnd() * (r1 - r0)) * GQ, col = cols[Math.floor(rnd() * cols.length)];
         const gr = x.createRadialGradient(px, py, 0, px, py, r);
@@ -170,17 +176,20 @@ export function createHarness2D({ view = {}, light = [-0.7, 1.1, 0.4], grade = '
    * pool), bob (world units: a floating piece bobs on the water), reflect (a faint dark mirrored silhouette under a floating piece; prefer printed reflection marks on the water).
    */
   function piece(pts, paint, { x = 0, z = 0, y = 0, seed = pieces.length * 7 + 3, sway = 0, yaw = 0, slotted = false, sharp = false, holes = null, float = false, bob = 0, reflect = false } = {}) {
-    const pr = P2.printCard(pts, { pxPerUnit: Q, sheet, seed, holes, paint: (P) => {
+    const pr = P2.printCard(pts, { pxPerUnit: Q, sheet, seed, holes, tooth: LOOK.tooth, paint: (P) => {
       paint(P);
-      P.draw((gg) => { const gr = gg.createLinearGradient(0, P.box.y0, 0, P.box.y0 + 0.4); gr.addColorStop(0, 'rgba(60,34,14,0.14)'); gr.addColorStop(1, 'rgba(60,34,14,0)'); gg.fillStyle = gr; gg.fillRect(P.box.x0 - 1, P.box.y0 - 1, P.box.w + 2, 1.4); });
-      P.rim({ width: 0.08, skip: (x0, y0, x1, y1) => Math.abs(y0 - P.box.y0) < 1e-6 && Math.abs(y1 - P.box.y0) < 1e-6 }); // the base is a fold: no edge
+      if (LOOK.base > 0) P.draw((gg) => { const gr = gg.createLinearGradient(0, P.box.y0, 0, P.box.y0 + 0.4); gr.addColorStop(0, `rgba(60,34,14,${LOOK.base})`); gr.addColorStop(1, 'rgba(60,34,14,0)'); gg.fillStyle = gr; gg.fillRect(P.box.x0 - 1, P.box.y0 - 1, P.box.w + 2, 1.4); });
+      if (LOOK.rim > 0) P.rim({ width: LOOK.rim, skip: (x0, y0, x1, y1) => Math.abs(y0 - P.box.y0) < 1e-6 && Math.abs(y1 - P.box.y0) < 1e-6 }); // the base is a fold: no edge
     } });
     const q = pr.pxPerUnit, box = pr.box, [, by0, k0] = proj(x, 0, z);
     const fy = (by0 - box.h * 0.5 * cosP * S0 * k0) / H0;                        // the card's middle, as a fraction of the frame
-    const blur = sharp ? 0 : blurAt(fy) * q / (S0 * k0), pad = Math.ceil(blur * 2 + 4);
+    const ol = LOOK.outline > 0 ? Math.max(2, Math.round(LOOK.outline * q)) : 0;   // 白邊幾個像素
+    const blur = sharp ? 0 : blurAt(fy) * q / (S0 * k0), pad = Math.ceil(blur * 2 + 4) + ol;
     const img = mk(pr.canvas.width + 2 * pad, pr.canvas.height + 2 * pad);
-    { const c = img.getContext('2d'); c.filter = (blur > 0.4 ? `blur(${blur}px) ` : '') + grade; c.drawImage(pr.canvas, pad, pad); }
     const tint = (src, col) => { const c = mk(src.width, src.height), xx = c.getContext('2d'); xx.drawImage(src, 0, 0); xx.globalCompositeOperation = 'source-in'; xx.fillStyle = col; xx.fillRect(0, 0, c.width, c.height); return c; };
+    { const c = img.getContext('2d');
+      if (ol) { const white = tint(pr.canvas, '#ffffff'); if (blur > 0.4) c.filter = `blur(${blur}px)`; for (let i = 0; i < 28; i++) c.drawImage(white, pad + Math.cos(i / 28 * 6.2832) * ol, pad + Math.sin(i / 28 * 6.2832) * ol); }
+      c.filter = (blur > 0.4 ? `blur(${blur}px) ` : '') + grade; c.drawImage(pr.canvas, pad, pad); }
     const dark = tint(img, '#2a1608');
     const back = tint(img, P2.mix(pr.mean || kraft, kraft, 0.6));
     { const xx = back.getContext('2d'); xx.globalCompositeOperation = 'multiply'; xx.fillStyle = xx.createPattern(sheet, 'repeat'); xx.fillRect(0, 0, back.width, back.height); xx.globalCompositeOperation = 'destination-in'; xx.drawImage(img, 0, 0); }
@@ -229,14 +238,14 @@ export function createHarness2D({ view = {}, light = [-0.7, 1.1, 0.4], grade = '
     const { p, phi, bx, by } = s, open01 = Math.min(1, Math.max(0, p.spring.p)); if (open01 < 0.02) return;
     const a = -Math.cos(phi) * L[0] / L[1], bz = Math.sin(phi) - Math.cos(phi) * L[2] / L[1], qs = p.q / 2, sp = p.sp, { box } = p, Sk = s.s, f = p.flip ?? 1;
     const A = Sk * p.cy * f / qs, Cc = -Sk * a / qs, Dd = -Sk * sinP * bz / qs;
-    g.globalAlpha = 0.5 * open01;
+    g.globalAlpha = LOOK.shadow * open01;
     g.setTransform(A, 0, Cc, Dd, bx + Sk * p.cy * f * box.x0 + Sk * a * box.y1 - sp * A - sp * Cc, by + Sk * sinP * bz * box.y1 - sp * Dd);
     g.drawImage(p.shadow, 0, 0);
   }
   function drawContact(s) {              // every standing piece visibly touches what it stands on
     const o = Math.min(1, Math.max(0, s.p.spring.p)); if (o < 0.05) return;
     const w = s.p.box.w * s.s * s.p.cy * 0.52, h = Math.max(2, 0.4 * s.s * sinP), cx = s.bx + s.s * s.p.cy * (s.p.box.x0 + s.p.box.x1) / 2 + w * 0.1;
-    g.setTransform(w, 0, 0, h, cx, s.by); g.globalAlpha = 0.68 * o; g.drawImage(pool, -1, -1, 2, 2);
+    g.setTransform(w, 0, 0, h, cx, s.by); g.globalAlpha = LOOK.contact * o; g.drawImage(pool, -1, -1, 2, 2);
   }
   function drawReflection(s) {           // a darker mirrored copy below the base, on the water
     const { p, k, bx, by } = s, o = Math.min(1, Math.max(0, p.spring.p)); if (o < 0.05 || k <= 0) return;
@@ -282,19 +291,19 @@ export function createHarness2D({ view = {}, light = [-0.7, 1.1, 0.4], grade = '
       const draw = (scaleX, darkK) => {
         g.setTransform(sx * scaleX / q, 0, 0, k * Sk / q, bx + sx * scaleX * box.x0 - pad * sx * scaleX / q, by - k * Sk * box.y1 - k * pad * Sk / q);
         g.drawImage(front ? p.img : p.back, 0, 0);
-        const a = Math.min(0.9, (1 - lit) * 0.9 + darkK); if (a > 0.005) { g.globalAlpha = a; g.drawImage(p.dark, 0, 0); g.globalAlpha = 1; }
+        const a = Math.min(0.9, (1 - lit) * 0.9 * LOOK.shade + darkK); if (a > 0.005) { g.globalAlpha = a; g.drawImage(p.dark, 0, 0); g.globalAlpha = 1; }
       };
       draw(1, 0);
       if (p.slotted && front && k > 0.2) draw(0.16, 0.22);                               // the crossed half of a slotted tree
     }
     g.setTransform(1, 0, 0, 1, 0, 0);
-    if (pass && pass.vignette === false) return;
+    if ((pass && pass.vignette === false) || !LOOK.vignette) return;
     const vg = g.createRadialGradient(cv.width / 2, cv.height / 2, cv.height * 0.45, cv.width / 2, cv.height / 2, cv.height);
-    vg.addColorStop(0, 'rgba(42,23,11,0)'); vg.addColorStop(1, 'rgba(42,23,11,0.08)'); g.fillStyle = vg; g.fillRect(0, 0, cv.width, cv.height);
+    vg.addColorStop(0, 'rgba(42,23,11,0)'); vg.addColorStop(1, `rgba(42,23,11,${LOOK.vignette})`); g.fillStyle = vg; g.fillRect(0, 0, cv.width, cv.height);
   }
 
   // ---- motion, input, loop, capture hook -------------------------------------------------------------------------------
-  const H = { P2, g, proj, view: VIEW, L, flags, zTop, zBot, zAt, halfAt, frame, sheet, Q, mk, grade, printGround, piece, decks, walk, setHero, start, render, pieces, canvas: cv,
+  const H = { look: LOOK, P2, g, proj, view: VIEW, L, flags, zTop, zBot, zAt, halfAt, frame, sheet, Q, mk, grade, printGround, piece, decks, walk, setHero, start, render, pieces, canvas: cv,
     get rnd() { return rnd; }, reseed: (n) => { rnd = P2.rng(n); return rnd; }, get hero() { return hero; } };
 
   function start() {

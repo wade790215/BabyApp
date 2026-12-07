@@ -57,7 +57,7 @@ export const Routines = [
                     flowers: { act: 'wiggle', sfx: [['page', 1.5]] }
                 }
             },
-            {   // 教室：掛書包、洗手、積木、齒輪、木琴
+            {   // 教室：掛書包、洗手、智高（積木和齒輪；台詞說「智高」是使用者定的）、木琴
                 id: 'class', hi: 'class_hi',
                 things: {
                     bear: { act: 'hop', sfx: [['bloop', 1.2]] },
@@ -69,6 +69,67 @@ export const Routines = [
                     gear1: { act: 'spin', pivot: 'center', with: 'gear2', turns: 1, ratio: 1.25, sfx: [['page', 0.8], ['page', 0.8, 0.4], ['page', 0.8, 0.8]] },
                     gear2: { act: 'spin', pivot: 'center', with: 'gear1', turns: 1.25, ratio: 0.8, sfx: [['page', 1.1], ['page', 1.1, 0.4], ['page', 1.1, 0.8]] },
                     xylo: { act: 'keys', n: 6, scale: [1, 1.12, 1.26, 1.33, 1.5, 1.68] }
+                }
+            },
+            {   // 體能課：圈圈、平衡木（紙小熊自己過去一下再回來）
+                id: 'pe', hi: 'pe_hi',
+                things: {
+                    bear: { act: 'hop', sfx: [['bloop', 1.2]] },
+                    hoop: { act: 'visit', style: 'hop', offset: [0, 0.55], sfx: [['bloop', 1.0], ['bloop', 1.4, 0.6]], line: 'pe_hoop' },
+                    beam: { act: 'visit', style: 'walk', offset: [0, 0.4], sfx: [['tap', 1.2], ['tap', 1.2, 0.24], ['tap', 1.2, 0.48], ['tap', 1.2, 0.72]], line: 'pe_beam' },
+                    cones: { act: 'wiggle', sfx: [['tap', 1.7]] },
+                    ball: { act: 'hop', height: 0.5, sfx: [['bloop', 1.5]] },
+                    teacher: { act: 'wave', sfx: WAVE },
+                    cat: { act: 'hop', sfx: [['bloop', 1.3]] }
+                }
+            },
+            {   // 操場：溜滑梯、鞦韆、沙坑（沙堆 → 沙堡 → 拍扁 → 沙堆；點水桶也會變出沙堡）
+                id: 'play', hi: 'play_hi',
+                things: {
+                    bear: { act: 'hop', sfx: [['bloop', 1.2]] },
+                    slide: { act: 'visit', style: 'hop', offset: [-0.29, 0.62], sfx: [['bloop', 1.6], ['bloop', 1.2, 0.15]], line: 'play_slide' },
+                    swing: { act: 'wiggle', long: true, sfx: [['page', 0.9]] },
+                    sandbox: { act: 'cycle', cycle: ['castle', 'flat'], sfx: [['bloop', 0.9]], lines: { castle: 'play_sand' } },
+                    bucket: { act: 'wiggle', sfx: [['bloop', 0.9]], then: { thing: 'sandbox', alt: 'castle' } },
+                    shovel: { act: 'splash', particles: 'sand', from: [0.5, 0.3], sfx: [['page', 1.3]] },
+                    rabbit: { act: 'hop', sfx: [['bloop', 1.5]] }
+                }
+            },
+            {   // 看小動物：學校養的是兔子、羊、雞（使用者說的）。卡片裡沒有羊和雞，所以沒有叫聲，用木頭聲；三樣吃的各餵一隻
+                id: 'pets', hi: 'pets_hi',
+                things: {
+                    bear: { act: 'hop', sfx: [['bloop', 1.2]] },
+                    bunny: { act: 'hop', sfx: [['bloop', 1.4]] },
+                    sheep: { act: 'bounce', sfx: [['bloop', 0.75], ['bloop', 0.7, 0.18]] },
+                    chicken: { act: 'hop', height: 0.3, sfx: [['tap', 1.9], ['tap', 2.1, 0.12], ['tap', 1.9, 0.24]] },
+                    carrot: { act: 'feed', target: 'bunny', sfx: [['chew', 1, 0.45]], line: 'pets_carrot' },
+                    grass: { act: 'feed', target: 'sheep', sfx: [['chew', 0.85, 0.45]], line: 'pets_grass' },
+                    corn: { act: 'feed', target: 'chicken', sfx: [['chew', 1.3, 0.45]], line: 'pets_corn' }
+                }
+            },
+            {   // 午睡（安靜的地方）：立燈關燈、小夜燈發光、窗簾拉上
+                id: 'nap', hi: 'nap_hi', quiet: true,
+                things: {
+                    bear: { act: 'bounce', amount: 0.5, stars: 2, from: [0.2, 1], sfx: [['bloop', 0.6]], line: 'nap_bear' },
+                    rabbit: { act: 'bounce', amount: 0.5, stars: 1, from: [0.2, 1], sfx: [['bloop', 0.8]] },
+                    lamp: { act: 'dim', sfx: [['tap', 0.8]] },
+                    nightlight: { act: 'bounce', glow: true, sfx: [['bloop', 1.2]] },
+                    curtain: { act: 'toggle', sfx: [['page', 0.7]] },
+                    pillow: { act: 'bounce', sfx: [['bloop', 0.7]] }
+                }
+            },
+            {   // 吃點心：午睡起來之後（使用者說的）。小熊和兔子坐在小椅子上（使用者說吃飯要有坐在椅子上的感覺）。水果吃掉過一下補回來、餐巾飛去小熊嘴邊擦一下再回來
+                id: 'snack', hi: 'snack_hi',
+                things: {
+                    bear: { act: 'wiggle', sfx: [['bloop', 1.2]] },          // 兩個小朋友坐在椅子上：點了坐著晃一下，不跳（椅子畫在同一張圖裡，跳的話椅子會跟著飛）
+                    teacher: { act: 'wave', sfx: WAVE },
+                    rabbit: { act: 'wiggle', sfx: [['bloop', 1.5]] },
+                    rice: { act: 'feed', target: 'bear', at: [0.5, 0.67], sfx: [['chew', 1, 0.45]], line: 'snack_rice' },          // 餐車上的飯、麵、菜：點了飛去給小熊吃，過一下從餐車上冒回來
+                    noodle: { act: 'feed', target: 'bear', at: [0.5, 0.67], sfx: [['chew', 1.15, 0.45]], line: 'snack_noodle' },
+                    veg: { act: 'feed', target: 'bear', at: [0.5, 0.67], sfx: [['chew', 0.9, 0.45]], line: 'snack_veg' },
+                    fruit: { act: 'eat', refill: 3, sfx: [['chew', 1]], say: 'prompt_yummy' },
+                    milk: { act: 'wiggle', sfx: [['bloop', 0.8], ['bloop', 0.8, 0.2], ['bloop', 0.8, 0.4]], line: 'snack_milk' },
+                    napkin: { act: 'feed', target: 'bear', keep: true, at: [0.5, 0.67], sfx: [['page', 1.4]], line: 'snack_napkin' }
                 }
             },
             {   // 放學：爸爸來接

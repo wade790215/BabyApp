@@ -6,6 +6,9 @@
 //   2. tools/draw-care.py 加每樣工具的畫法 → python tools/draw-care.py
 //   3. core/strings.js 加 care_{id}（選單那一格的名字）
 //   4. tools/prompts.csv 加台詞 → python tools/make-voices-azure.py --prompts --only care_{id}_ → python tools/web-manifest.py
+//   5. 房間（可以晚一點做：沒有房間的情境是淡色背景上幾個盤子）：tools/paper-scenes/shots.js 的 care 加一筆（地點名字＝這裡的 id）、
+//      props-care.js 加那一間的顏色和家具 → python tools/paper-scenes.py care {id} → python tools/web-manifest.py。
+//      櫃子只有四格：工具超過四樣的情境不會用房間。工具的順序＝櫃子的左上、右上、左下、右下。
 // 「小熊的家」那一頁會自動多一格。
 //
 // 會讓小孩緊張的工具（針筒、探針、剪刀、吹風機、蓮蓬頭）都走同一個弧線：

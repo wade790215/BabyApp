@@ -148,10 +148,28 @@ routine_kindergarten_gate_teacher,zh,老師早！
 routine_kindergarten_class_hi,zh,進教室囉！掛書包、洗洗手。
 routine_kindergarten_class_hook,zh,書包掛好了！
 routine_kindergarten_class_sink,zh,洗洗手，乾乾淨淨。
-routine_kindergarten_class_fall,zh,嘩啦！倒下來了！
+routine_kindergarten_class_fall,zh,嘩啦！智高倒下來了！
 routine_kindergarten_pickup_hi,zh,爸爸來接我了！
 routine_kindergarten_pickup_dad,zh,抱抱！好開心！
 routine_kindergarten_pickup_bear,zh,我們回家吧！
+routine_kindergarten_pe_hi,zh,體能課！動一動！
+routine_kindergarten_pe_hoop,zh,跳進圈圈！
+routine_kindergarten_pe_beam,zh,走平衡木，慢慢走。
+routine_kindergarten_play_hi,zh,去操場玩！
+routine_kindergarten_play_slide,zh,咻——溜下來！
+routine_kindergarten_play_sand,zh,蓋好沙堡了！
+routine_kindergarten_pets_hi,zh,去看小動物！
+routine_kindergarten_pets_carrot,zh,兔子吃紅蘿蔔！
+routine_kindergarten_pets_grass,zh,小羊吃草！
+routine_kindergarten_pets_corn,zh,小雞吃玉米！
+routine_kindergarten_nap_hi,zh,睡午覺囉，噓——
+routine_kindergarten_nap_bear,zh,好舒服……
+routine_kindergarten_snack_hi,zh,起床囉！點心時間到了！
+routine_kindergarten_snack_milk,zh,喝牛奶！
+routine_kindergarten_snack_napkin,zh,擦擦嘴。
+routine_kindergarten_snack_rice,zh,吃白飯！
+routine_kindergarten_snack_noodle,zh,吃麵麵！
+routine_kindergarten_snack_veg,zh,吃青菜！
 routine_kindergarten_gate_hi_en,en,Here's my school! Time to say bye-bye to Daddy.
 routine_kindergarten_gate_hug_en,en,I feel a little sad... Hug!
 routine_kindergarten_gate_bye_en,en,"Bye-bye, Daddy! See you after school!"
@@ -163,3 +181,21 @@ routine_kindergarten_class_fall_en,en,Crash! They fell down!
 routine_kindergarten_pickup_hi_en,en,Daddy's here to pick me up!
 routine_kindergarten_pickup_dad_en,en,A big hug! I'm so happy!
 routine_kindergarten_pickup_bear_en,en,Let's go home!
+routine_kindergarten_pe_hi_en,en,Gym time! Let's move!
+routine_kindergarten_pe_hoop_en,en,Jump in the hoop!
+routine_kindergarten_pe_beam_en,en,"Walking on the beam, nice and slow."
+routine_kindergarten_play_hi_en,en,Playground time!
+routine_kindergarten_play_slide_en,en,Whee! Down the slide!
+routine_kindergarten_play_sand_en,en,I made a sandcastle!
+routine_kindergarten_pets_hi_en,en,Let's see the animals!
+routine_kindergarten_pets_carrot_en,en,The bunny eats a carrot!
+routine_kindergarten_pets_grass_en,en,The sheep eats grass!
+routine_kindergarten_pets_corn_en,en,The chicken eats corn!
+routine_kindergarten_nap_hi_en,en,Nap time. Shh...
+routine_kindergarten_nap_bear_en,en,So cozy...
+routine_kindergarten_snack_hi_en,en,Wake up! It's snack time!
+routine_kindergarten_snack_milk_en,en,Drinking milk!
+routine_kindergarten_snack_napkin_en,en,Wipe my mouth.
+routine_kindergarten_snack_rice_en,en,Eating rice!
+routine_kindergarten_snack_noodle_en,en,Eating noodles!
+routine_kindergarten_snack_veg_en,en,Eating veggies!
