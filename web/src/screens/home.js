@@ -1,4 +1,4 @@
-// 首頁：十一個大格——卡片、摸一摸、找一找、數數、配對、拼圖、畫畫、餵小熊、換裝、工地、兒歌，自動排 4×3。
+// 首頁：十一個大格——卡片、摸一摸、找一找、數數、配對、拼圖、畫畫、小熊的家、換裝、工地、兒歌，自動排 4×3。
 // 第三排剩下的那個位置站著小熊。角落一顆要長按的「設」給家長進設定。
 // 對應 Unity 的 HomeScreen ＋ Builder 的 CreateHomeScreen。
 import * as ui from '../core/ui.js';
@@ -71,7 +71,8 @@ export function create(parent, app) {
         [featureTile('MatchButton', grid, 'match', 'match', C.Mint), 'match'],
         [featureTile('PuzzleButton', grid, 'puzzle', 'puzzle', C.CoverYellow), 'puzzle'],
         [paintTile(grid), 'paint'],
-        [featureTile('FeedButton', grid, 'bowl', 'feed', C.Lime), 'feed'],
+        // 這一格原本直接進餵小熊；2026-12-06 起是「小熊的家」，餵小熊和照顧小熊的幾個情境都在裡面
+        [featureTile('BearHomeButton', grid, ui.icon('bearhome') ? 'bearhome' : 'bowl', 'bearhome', C.Lime), 'bearhome'],
         [featureTile('DressButton', grid, 'hat', 'dress', C.Aqua), 'dress'],
         [featureTile('SiteButton', grid, 'digger', 'site', C.Amber), 'site'],
         [featureTile('SongsButton', grid, 'note', 'songs', C.Orchid), 'song']

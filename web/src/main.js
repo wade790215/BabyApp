@@ -13,9 +13,10 @@ import { mascotArt } from './core/mascot.js';
 // 還沒寫的畫面就是檔案不在，首頁那一格點了只會彈一下。
 // family（家長編輯家人相片卡）、studio（錄音室）、help（給大人看的說明）從設定頁進去，首頁沒有它們的格子。
 // 畫面照這個順序建；設定頁建的時候用 app.has(…) 決定那三個入口要不要出現，所以它們要排在 settings 前面。
+// bearhome（小熊的家：首頁那一格進去的選單）也一樣，它的格子是照 feed、care、routine 在不在決定的，要排在這三個後面。
 const SCREEN_NAMES = [
     'home', 'deckpick', 'deck', 'touch', 'find', 'count', 'match', 'puzzle',
-    'paint', 'feed', 'dress', 'site', 'song', 'family', 'studio', 'help', 'settings'
+    'paint', 'feed', 'dress', 'site', 'song', 'care', 'routine', 'bearhome', 'family', 'studio', 'help', 'settings'
 ];
 
 const errors = [];
@@ -57,7 +58,7 @@ async function boot() {
     // 到處都會用到的圖先載好、永遠留著：圖示、小熊（大小兩種）、配件、背景的小東西
     const always = [];
     for (const path of Object.values(manifest.art.ui || {})) always.push([path, 256]);
-    always.push(...mascotArt()); // 現在這個毛色的五個表情
+    always.push(...mascotArt()); // 小熊的每一片（帶毛的是現在這個毛色的）
     for (const path of Object.values(manifest.art.outfits || {})) always.push([path, 512]);
     for (const path of Object.values(manifest.art.ambient || {})) always.push([path, 512]);
     await assets.preload(always);
@@ -134,6 +135,8 @@ async function boot() {
         }
         try {
             app.screens[name] = result.value.create(safe, app);
+            // 畫面的根記著自己叫什麼：小熊靠這個知道自己在哪個畫面（自由玩的才會東張西望）
+            app.screens[name].screenName = name;
         } catch (e) {
             report('畫面 ' + name + ' 建不起來：' + (e && e.stack ? e.stack : e));
         }

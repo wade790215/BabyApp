@@ -6,6 +6,13 @@ const Table = {
     title: ['我會認東西', 'Look and Learn'],
     paint: ['畫畫', 'Paint'],
     feed: ['餵小熊', 'Feed Bear'],
+    bearhome: ['小熊的家', "Bear's House"],
+    // 照顧小熊的情境：代號跟 core/caredata.js 的 id 一樣
+    care_doctor: ['看醫生', 'Doctor'],
+    care_dentist: ['看牙醫', 'Dentist'],
+    care_hair: ['剪頭髮', 'Haircut'],
+    care_bath: ['洗澡', 'Bath'],
+    routine_kindergarten: ['上幼稚園', 'Kindergarten'],
     dress: ['換裝', 'Dress Up'],
     site: ['工地', 'Diggers'],
     songs: ['兒歌', 'Songs'],

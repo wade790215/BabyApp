@@ -81,3 +81,85 @@ song_bus,zh,公車輪子轉呀轉
 song_spider_en,en,Itsy Bitsy Spider
 song_birthday_en,en,Happy Birthday
 song_bus_en,en,The Wheels on the Bus
+care_doctor_hi,zh,醫生好！
+care_doctor_stetho,zh,咚咚咚，我的心跳！
+care_doctor_thermo,zh,嗶！沒有發燒。
+care_doctor_shot_before,zh,打針……我有一點點怕。
+care_doctor_shot_ouch,zh,哎唷！像捏一下。
+care_doctor_shot_done,zh,好了！一下下就好了。
+care_doctor_bandaid,zh,貼OK繃，好了！
+care_doctor_bye,zh,謝謝醫生！
+care_dentist_hi,zh,牙醫你好！
+care_dentist_mirror,zh,啊——看看我的牙齒。
+care_dentist_brush,zh,刷刷刷，亮晶晶！
+care_dentist_probe_before,zh,這是什麼？有一點點怕。
+care_dentist_probe_after,zh,輕輕碰一下，好了！
+care_dentist_rinse,zh,咕嚕咕嚕，呸！
+care_dentist_bye,zh,謝謝牙醫！
+care_hair_hi,zh,我要剪頭髮！
+care_hair_comb,zh,梳一梳，順順的。
+care_hair_spray,zh,噴一噴，涼涼的！
+care_hair_scissors_before,zh,喀嚓喀嚓，有一點點怕。
+care_hair_scissors,zh,剪好了，癢癢的耶！
+care_hair_dryer_before,zh,呼——好大聲喔！
+care_hair_dryer,zh,暖暖的，好舒服。
+care_hair_bye,zh,剪好了，謝謝！
+care_bath_hi,zh,洗澡囉！
+care_bath_shampoo,zh,搓搓搓，好多泡泡！
+care_bath_soap,zh,抹肥皂，香香的。
+care_bath_shower_before,zh,沖水囉，閉上眼睛。
+care_bath_shower,zh,嘩啦啦，洗乾淨了！
+care_bath_towel,zh,擦乾乾，好舒服。
+care_bath_bye,zh,洗好了，香噴噴！
+care_doctor_hi_en,en,"Hi, doctor!"
+care_doctor_stetho_en,en,"Thump thump, my heart!"
+care_doctor_thermo_en,en,Beep! No fever.
+care_doctor_shot_before_en,en,A shot... I'm a little scared.
+care_doctor_shot_ouch_en,en,Ouch! Like a little pinch.
+care_doctor_shot_done_en,en,All done! That was quick.
+care_doctor_bandaid_en,en,A bandage. All better!
+care_doctor_bye_en,en,"Thank you, doctor!"
+care_dentist_hi_en,en,"Hi, dentist!"
+care_dentist_mirror_en,en,Ahh! Look at my teeth.
+care_dentist_brush_en,en,"Brush brush, so shiny!"
+care_dentist_probe_before_en,en,What's that? I'm a little scared.
+care_dentist_probe_after_en,en,Just a gentle touch. All done!
+care_dentist_rinse_en,en,"Gargle gargle, spit!"
+care_dentist_bye_en,en,"Thank you, dentist!"
+care_hair_hi_en,en,Haircut time!
+care_hair_comb_en,en,"Comb comb, so smooth."
+care_hair_spray_en,en,"Spritz, it's cool!"
+care_hair_scissors_before_en,en,"Snip snip, I'm a little scared."
+care_hair_scissors_en,en,All done! It tickles!
+care_hair_dryer_before_en,en,Whoosh! So loud!
+care_hair_dryer_en,en,Warm and cozy.
+care_hair_bye_en,en,"All done, thank you!"
+care_bath_hi_en,en,Bath time!
+care_bath_shampoo_en,en,"Rub rub, so many bubbles!"
+care_bath_soap_en,en,Soap! I smell nice.
+care_bath_shower_before_en,en,Here comes the water. Eyes closed!
+care_bath_shower_en,en,"Splash, all clean!"
+care_bath_towel_en,en,All dry and cozy.
+care_bath_bye_en,en,All clean and fresh!
+routine_kindergarten_gate_hi,zh,到幼稚園了！要跟爸爸說掰掰了。
+routine_kindergarten_gate_hug,zh,我有一點點難過……抱一下。
+routine_kindergarten_gate_bye,zh,爸爸掰掰！放學見！
+routine_kindergarten_gate_teacher,zh,老師早！
+routine_kindergarten_class_hi,zh,進教室囉！掛書包、洗洗手。
+routine_kindergarten_class_hook,zh,書包掛好了！
+routine_kindergarten_class_sink,zh,洗洗手，乾乾淨淨。
+routine_kindergarten_class_fall,zh,嘩啦！倒下來了！
+routine_kindergarten_pickup_hi,zh,爸爸來接我了！
+routine_kindergarten_pickup_dad,zh,抱抱！好開心！
+routine_kindergarten_pickup_bear,zh,我們回家吧！
+routine_kindergarten_gate_hi_en,en,Here's my school! Time to say bye-bye to Daddy.
+routine_kindergarten_gate_hug_en,en,I feel a little sad... Hug!
+routine_kindergarten_gate_bye_en,en,"Bye-bye, Daddy! See you after school!"
+routine_kindergarten_gate_teacher_en,en,"Good morning, teacher!"
+routine_kindergarten_class_hi_en,en,"Into my classroom! Backpack up, then wash my hands."
+routine_kindergarten_class_hook_en,en,My backpack is hung up!
+routine_kindergarten_class_sink_en,en,"Wash, wash. All clean!"
+routine_kindergarten_class_fall_en,en,Crash! They fell down!
+routine_kindergarten_pickup_hi_en,en,Daddy's here to pick me up!
+routine_kindergarten_pickup_dad_en,en,A big hug! I'm so happy!
+routine_kindergarten_pickup_bear_en,en,Let's go home!

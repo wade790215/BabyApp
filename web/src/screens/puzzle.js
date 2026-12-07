@@ -58,6 +58,7 @@ const SHADOW_BLUR = 14, SHADOW_DROP = 6;
 const MASCOT_BOTTOM = 215;            // 左上角的小熊
 const BUTTONS_BOTTOM = 500;           // 右上角的家、幾片、主題三顆鈕
 const MIN_REST_SCALE = 0.25;
+const BOARD_INSET = ui.BORDER + 6;    // 圖離板子的外緣多遠（白邊多寬）
 
 // ---------- 拼圖的圖：卡片畫在一張簡單的風景上 ----------
 
@@ -147,11 +148,23 @@ function drawScene(ctx, theme) {
     flower(850, 900, 22); flower(955, 965, 26);
 }
 
+/** 一個圓角的正方形（邊長 side、圓角 r），畫進 ctx 現在的路徑。不用 ctx.roundRect：舊一點的 iPad 沒有。 */
+function roundedSquare(ctx, side, r) {
+    ctx.beginPath();
+    ctx.moveTo(r, 0);
+    ctx.arcTo(side, 0, side, side, r);
+    ctx.arcTo(side, side, 0, side, r);
+    ctx.arcTo(0, side, 0, 0, r);
+    ctx.arcTo(0, 0, side, 0, r);
+    ctx.closePath();
+}
+
 /**
  * 做出這一題的圖（1024 見方的貼圖）。載不到圖回 null。
+ * corner＝四個角要修成多圓（這張圖上的像素）：板子是圓角的，圖的角是尖的話會戳出去。
  * 用完要自己 destroy(true)——它不在 assets 的快取裡。
  */
-async function composePicture(card, deck) {
+async function composePicture(card, deck, corner) {
     const source = await assets.texture(card.image, PICTURE);
     const img = source && source.source ? source.source.resource : null;
     if (!img) return null;
@@ -171,6 +184,13 @@ async function composePicture(card, deck) {
         drawScene(ctx, deck.themeColor);
         const k = SUBJECT * PICTURE / Math.max(w, h);
         ctx.drawImage(img, PICTURE / 2 - w * k / 2, PICTURE * 0.535 - h * k / 2, w * k, h * k);
+    }
+    if (corner > 0) {
+        // 只留圓角正方形裡面的：四個角變透明
+        ctx.globalCompositeOperation = 'destination-in';
+        roundedSquare(ctx, PICTURE, corner);
+        ctx.fill();
+        ctx.globalCompositeOperation = 'source-over';
     }
     return new Texture({ source: new CanvasSource({ resource: canvas, autoGenerateMipmaps: true }) });
 }
@@ -247,16 +267,27 @@ function traceEdge(path, box, edge, backwards) {
 /**
  * 第 col 欄第 row 排那一片的外形（整張圖的像素座標，y 往下）：上、右、下、左順時針繞一圈。
  * 回傳 { path, out }：out 是這一片比自己那一格多凸出去多少（left／right／top／bottom，像素；凹進去的那幾邊是 0）。
+ * corner＝整張圖四個角的圓角：剛好在角落的那幾片，那個角跟著是圓的（兩邊都是平的才會是整張圖的角）。
  */
-function pieceOutline(edges, col, row, cols, rows, pw, ph) {
+function pieceOutline(edges, col, row, cols, rows, pw, ph, corner = 0) {
     const x0 = col * pw, y0 = row * ph, x1 = x0 + pw, y1 = y0 + ph;
     const box = { minX: x0, maxX: x1, minY: y0, maxY: y1 };
+    const r = Math.min(corner, pw / 2, ph / 2);
+    const top = row === 0, bottom = row === rows - 1, left = col === 0, right = col === cols - 1;
     const path = new Path2D();
-    path.moveTo(x0, y0);
-    if (row > 0) traceEdge(path, box, edges.across[row - 1][col], false); else path.lineTo(x1, y0);
-    if (col < cols - 1) traceEdge(path, box, edges.down[row][col], false); else path.lineTo(x1, y1);
-    if (row < rows - 1) traceEdge(path, box, edges.across[row][col], true); else path.lineTo(x0, y1);
-    if (col > 0) traceEdge(path, box, edges.down[row][col - 1], true); else path.lineTo(x0, y0);
+    path.moveTo(top && left ? x0 + r : x0, y0);
+    if (!top) traceEdge(path, box, edges.across[row - 1][col], false);
+    else if (right) path.arcTo(x1, y0, x1, y1, r);
+    else path.lineTo(x1, y0);
+    if (!right) traceEdge(path, box, edges.down[row][col], false);
+    else if (bottom) path.arcTo(x1, y1, x0, y1, r);
+    else path.lineTo(x1, y1);
+    if (!bottom) traceEdge(path, box, edges.across[row][col], true);
+    else if (left) path.arcTo(x0, y1, x0, y0, r);
+    else path.lineTo(x0, y1);
+    if (!left) traceEdge(path, box, edges.down[row][col - 1], true);
+    else if (top) path.arcTo(x0, y0, x1, y0, r);
+    else path.lineTo(x0, y0);
     path.closePath();
     return { path, out: { left: x0 - box.minX, right: box.maxX - x1, top: y0 - box.minY, bottom: box.maxY - y1 } };
 }
@@ -346,7 +377,9 @@ export function create(parent, app) {
     });
 
     const inner = ui.child('Inner', board);
-    ui.inset(inner, ui.BORDER + 6);
+    ui.inset(inner, BOARD_INSET);
+    // 圖的四個角要多圓：跟板子的圓角同一個圓心，白邊才會一樣寬。回傳的是合成圖上的像素
+    const pictureCorner = () => (inner.w > 0 ? Math.max(0, ui.ROUND_RADIUS - BOARD_INSET) * PICTURE / inner.w : 0);
     const ghost = ui.image('Ghost', inner, null, { alpha: GHOST_ALPHA, maxSize: 1024 });
     ui.stretch(ghost);
 
@@ -536,7 +569,7 @@ export function create(parent, app) {
         sayName();
 
         // 要等圖做好才知道怎麼切
-        composePicture(current.card, current.deck).then(texture => {
+        composePicture(current.card, current.deck, pictureCorner()).then(texture => {
             if (token !== roundToken || !screen.activeInHierarchy) {
                 if (texture) texture.destroy(true);
                 return;
@@ -609,6 +642,7 @@ export function create(parent, app) {
         const k = picture.width / fullW;
         const ppw = picture.width / cols, pph = picture.height / rows;
         const edges = makeEdges(cols, rows, ppw, pph);
+        const corner = pictureCorner() * picture.width / PICTURE;
         const pixelMargin = Math.ceil(TAB_REACH * Math.min(ppw, pph) + OUTLINE + SHADOW_BLUR + SHADOW_DROP);
         const margin = pixelMargin / k;
 
@@ -617,7 +651,7 @@ export function create(parent, app) {
         const shapes = [];
         let slotW = 0, slotH = 0;
         for (let index = 0; index < count; index++) {
-            const shape = pieceOutline(edges, index % cols, Math.floor(index / cols), cols, rows, ppw, pph);
+            const shape = pieceOutline(edges, index % cols, Math.floor(index / cols), cols, rows, ppw, pph, corner);
             shapes.push(shape);
             slotW = Math.max(slotW, pw + (shape.out.left + shape.out.right) / k);
             slotH = Math.max(slotH, ph + (shape.out.top + shape.out.bottom) / k);

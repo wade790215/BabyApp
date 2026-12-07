@@ -1,0 +1,124 @@
+// 把一個地點畫出來、拆開、存檔（python tools/paper-scenes.py 會開這一頁；不用手動開）。
+//   ?routine=kindergarten&places=gate,yard        一個地點畫完自己換下一個
+//   ?routine=kindergarten&places=gate&look        只看不存（調位置的時候用）
+// 一個地點輸出：背景（地面＋不能點的東西和它們的影子）、每一樣可以點的東西各一張去背圖（含 alts）和它自己的影子、位置表、對照圖。
+// 位置不是算出來的：每一樣東西單獨畫在透明的畫布上，有顏色的範圍就是它的框，所以跟整張場景一定對得上。
+import { createHarness2D } from './harness-2d.js';
+import { Shots } from './shots.js';
+
+const q = new URLSearchParams(location.search), routine = q.get('routine'), places = (q.get('places') || '').split(',').filter(Boolean), index = Number(q.get('i')) || 0;
+const LOOK = q.has('look'), W = 2048, HH = 1152, UNIT = W / 1600;          // 輸出的大小；UNIT＝App 的一個畫布單位是幾個像素
+const MIN_ART = 110, MIN_HIT = 160, SAFE = [0.15, 0.85];                   // 畫布單位；安全區是 4:3 的平板裁掉兩邊之後還看得到的範圍
+const CORNERS = [['右上（回家鈕）', (u, v) => u > 0.75 && v > 0.78], ['右下（下一個）', (u, v) => u > 0.75 && v < 0.22], ['左下（上一個）', (u, v) => u < 0.25 && v < 0.22]];
+const logEl = document.getElementById('log'), lines = [];
+const say = (s) => { lines.push(s); logEl.textContent = lines.join('\n'); };
+const post = (path, body, type) => (LOOK ? Promise.resolve() : fetch(path, { method: 'POST', body, headers: type ? { 'Content-Type': type } : {} }).then((r) => { if (!r.ok) throw new Error(path + ' → ' + r.status); }));
+const blobOf = (cv, type, quality) => new Promise((res) => cv.toBlob(res, type, quality));
+
+async function shoot(placeId) {
+  const shot = Shots[routine]?.[placeId];
+  if (!shot) throw new Error(`shots.js 裡沒有 ${routine} / ${placeId}`);
+  const world = await import(`./world-${shot.world}.js`);
+  const VIEW = { pitch: 40, dist: 70, across: 22, focus: 0.5, band: 0.5, ramp: 0.4, maxBlur: 6, ...(world.view || {}), ...(shot.view || {}) };
+  const H = createHarness2D({ ...world.harness, ...(shot.harness || {}), play: false, size: [W, HH], view: VIEW });
+  const [ox, oz] = shot.at, things = new Map((shot.things || []).map((t) => [t.id, { ...t }]));
+  // 世界固定的東西：跟可以點的同名就先不擺（記下世界原本要怎麼做、放哪，可以點的那一樣沒寫的就用這些）
+  const put = (name, make, x, z, o = {}) => {
+    const t = things.get(name);
+    if (t) { t.make ??= make; t.x ??= x; t.z ??= z; t.yaw ??= o.yaw || 0; return { x: t.x, z: t.z }; }
+    const [pts, paint] = make(); H.piece(pts, paint, { x: x - ox, z: z - oz, ...o });
+    return { x, z };
+  };
+  world.build(H, shot, put);
+  for (const e of shot.extra || []) put('extra', e.make, e.x, e.z, { yaw: e.yaw || 0 });
+  let hero = null;
+  for (const t of things.values()) {
+    if (!t.make || t.x == null) throw new Error(`${placeId} 的 ${t.id}：沒寫 make／x／z，世界裡也沒有同名的東西`);
+    const stand = (make, alt) => { const [pts, paint] = make(); const p = H.piece(pts, paint, { x: t.x - ox, z: t.z - oz, yaw: t.yaw || 0, float: !!t.float, sharp: true }); p.thing = t.id; if (alt) p.alt = alt; return p; };
+    t.piece = stand(t.make); hero ??= t.piece;
+    for (const [alt, make] of Object.entries(t.alts || {})) stand(make, alt);
+  }
+  H.setHero(hero, { parts: [] }); H.start();
+  window.__papercraft.step(0.05);
+  for (const p of H.pieces) p.spring.reset(1);                              // 每一張卡都立好（不等它慢慢翻起來）
+
+  const cv = H.canvas, g = cv.getContext('2d', { willReadFrequently: true });
+  const copy = (x = 0, y = 0, w = cv.width, h = cv.height) => { const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(cv, x, y, w, h, 0, 0, w, h); return c; };
+  H.render({ shadow: (p) => !p.alt, card: (p) => !p.alt }); const full = copy();
+  H.render({ shadow: (p) => !p.alt && !p.thing, card: (p) => !p.alt && !p.thing }); const bg = copy();
+  const alone = (id, alt, shadow = false) => {                              // 單獨畫一樣東西（或只畫它的影子），回它的圖和框
+    const mine = (p) => p.thing === id && (p.alt || '') === alt;
+    H.render({ ground: false, vignette: false, shadow: (p) => shadow && mine(p), card: (p) => !shadow && mine(p) });
+    const d = g.getImageData(0, 0, cv.width, cv.height).data; let x0 = cv.width, y0 = cv.height, x1 = -1, y1 = -1;
+    for (let y = 0; y < cv.height; y++) for (let x = 0, i = y * cv.width * 4 + 3; x < cv.width; x++, i += 4) if (d[i] > 2) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 < 0) { if (shadow) return null; throw new Error(`${placeId} 的 ${id}${alt ? '（' + alt + '）' : ''}：畫出來是空的（跑到畫面外面了？）`); }
+    x1++; y1++;
+    return { img: copy(x0, y0, x1 - x0, y1 - y0), x0, y0, x1, y1, art: `routine_${routine}_${placeId}_${id}${alt ? '_' + alt : ''}${shadow ? '_shadow' : ''}`,
+      u: +((x0 + x1) / 2 / W).toFixed(4), v: +(1 - y1 / HH).toFixed(4), w: +((x1 - x0) / W).toFixed(4), h: +((y1 - y0) / HH).toFixed(4) };
+  };
+  const list = [...things.values()].sort((a, b) => a.piece.z - b.piece.z || a.piece.id - b.piece.id);   // 遠的先畫
+  const out = list.map((t, order) => ({ id: t.id, order, main: alone(t.id, ''), shadow: alone(t.id, '', true), alts: Object.fromEntries(Object.keys(t.alts || {}).map((alt) => [alt, alone(t.id, alt)])) }));
+
+  // ---- 檢查 ---------------------------------------------------------------------------------------------------------
+  const problems = [], notes = [];
+  const comp = document.createElement('canvas'); comp.width = W; comp.height = HH; const cg = comp.getContext('2d', { willReadFrequently: true });
+  cg.drawImage(bg, 0, 0); for (const o of out) if (o.shadow) cg.drawImage(o.shadow.img, o.shadow.x0, o.shadow.y0);
+  for (const o of out) cg.drawImage(o.main.img, o.main.x0, o.main.y0);
+  const fg = full.getContext('2d', { willReadFrequently: true });
+  for (const o of out) {
+    const m = o.main, wU = (m.x1 - m.x0) / UNIT, hU = (m.y1 - m.y0) / UNIT;
+    const a = fg.getImageData(m.x0, m.y0, m.x1 - m.x0, m.y1 - m.y0).data, b = cg.getImageData(m.x0, m.y0, m.x1 - m.x0, m.y1 - m.y0).data;
+    let sum = 0; for (let i = 0; i < a.length; i += 4) sum += Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]);
+    const diff = sum / (a.length / 4) / 3;
+    o.hit = { x0: (m.x0 + m.x1) / 2 / UNIT - Math.max(wU, MIN_HIT) / 2, x1: (m.x0 + m.x1) / 2 / UNIT + Math.max(wU, MIN_HIT) / 2, y1: m.y1 / UNIT, y0: m.y1 / UNIT - Math.max(hU, MIN_HIT) };
+    notes.push(`  ${o.id.padEnd(10)} ${Math.round(wU)}×${Math.round(hU)} 單位  位置 u=${m.u} v=${m.v}  跟整張比差 ${diff.toFixed(1)}`);
+    if (diff > 12) problems.push(`${o.id}：照位置擺回去跟整張場景差 ${diff.toFixed(1)}（> 12）——被不能點的東西擋到了，或它擋到別的`);
+    if (Math.min(wU, hU) < MIN_ART) problems.push(`${o.id}：畫出來只有 ${Math.round(wU)}×${Math.round(hU)} 單位，最短邊要 ${MIN_ART} 以上`);
+    if (m.x0 / W < SAFE[0] || m.x1 / W > SAFE[1]) problems.push(`${o.id}：超出安全區（左右要在 ${SAFE[0]}～${SAFE[1]}，現在 ${(m.x0 / W).toFixed(3)}～${(m.x1 / W).toFixed(3)}），4:3 的平板上會被裁到`);
+    if (m.y0 < 0 || m.y1 > HH - 2) problems.push(`${o.id}：碰到畫面上下邊`);
+    for (const [name, inside] of CORNERS) for (const [x, y] of [[m.x0, m.y0], [m.x1, m.y0], [m.x0, m.y1], [m.x1, m.y1]]) if (inside(x / W, 1 - y / HH)) { problems.push(`${o.id}：進到${name}那個角了`); break; }
+    for (const [alt, r] of Object.entries(o.alts)) if (Math.abs(r.u - m.u) > 0.03 || Math.abs(r.v - m.v) > 0.03) notes.push(`  （${o.id} 的 ${alt} 位置跟原本差比較多：u=${r.u} v=${r.v}）`);
+  }
+  const area = (r) => Math.max(0, r.x1 - r.x0) * Math.max(0, r.y1 - r.y0);
+  for (let i = 0; i < out.length; i++) for (let j = i + 1; j < out.length; j++) {
+    const A = out[i].hit, B = out[j].hit, over = area({ x0: Math.max(A.x0, B.x0), x1: Math.min(A.x1, B.x1), y0: Math.max(A.y0, B.y0), y1: Math.min(A.y1, B.y1) });
+    if (over > 0.25 * Math.min(area(A), area(B))) problems.push(`${out[i].id} 和 ${out[j].id}：點得到的範圍重疊 ${Math.round(over / Math.min(area(A), area(B)) * 100)}%（上限 25%）`);
+    const cx = (A.x0 + A.x1) / 2, cy = (A.y0 + A.y1) / 2;
+    if (cx > B.x0 && cx < B.x1 && cy > B.y0 && cy < B.y1) problems.push(`${out[i].id} 的正中間被前面的 ${out[j].id} 蓋住，點不到`);
+  }
+  // 對照圖：擺回去的樣子＋每一樣點得到的範圍
+  cg.lineWidth = 3; cg.font = '28px sans-serif';
+  for (const o of out) { cg.strokeStyle = 'rgba(255,40,40,0.9)'; cg.strokeRect(o.hit.x0 * UNIT, o.hit.y0 * UNIT, (o.hit.x1 - o.hit.x0) * UNIT, (o.hit.y1 - o.hit.y0) * UNIT); cg.fillStyle = '#b00'; cg.fillText(o.id, o.hit.x0 * UNIT + 6, o.hit.y0 * UNIT + 30); }
+  cg.strokeStyle = 'rgba(40,90,255,0.8)'; cg.setLineDash([14, 10]); cg.strokeRect(SAFE[0] * W, 0, (SAFE[1] - SAFE[0]) * W, HH);   // 4:3 看得到的範圍
+  cg.strokeRect(0.75 * W, 0, 0.25 * W, 0.22 * HH); cg.strokeRect(0.75 * W, 0.78 * HH, 0.25 * W, 0.22 * HH); cg.strokeRect(0, 0.78 * HH, 0.25 * W, 0.22 * HH);
+
+  // ---- 存 -----------------------------------------------------------------------------------------------------------
+  const half = (c) => { const s = document.createElement('canvas'); s.width = Math.max(1, Math.round(c.width / 2)); s.height = Math.max(1, Math.round(c.height / 2)); s.getContext('2d').drawImage(c, 0, 0, s.width, s.height); return s; };
+  let bytes = 0; const save = async (name, canvas, quality) => { const b = await blobOf(canvas, 'image/webp', quality); bytes += b.size; await post(`/save/${name}.webp`, b); };
+  const rig = { bg: `routine_${routine}_${placeId}_bg`, tilt: +Math.cos(VIEW.pitch * Math.PI / 180).toFixed(4), pieces: [] };   // tilt：立著的紙卡在畫面上被壓扁成幾倍高（轉的東西要先還原再轉）
+  await save(rig.bg, bg, 0.86);
+  for (const o of out) {
+    const entry = ({ art, u, v, w, h }) => ({ art, u, v, w, h });
+    await save(o.main.art, o.main.img, 0.92);
+    if (o.shadow) await save(o.shadow.art, half(o.shadow.img), 0.8);          // 影子本來就是糊的，存一半大
+    const alts = {}; for (const [alt, r] of Object.entries(o.alts)) { await save(r.art, r.img, 0.92); alts[alt] = entry(r); }
+    rig.pieces.push({ id: o.id, ...entry(o.main), order: o.order, ...(o.shadow ? { shadow: entry(o.shadow) } : {}), ...(Object.keys(alts).length ? { alts } : {}) });
+  }
+  await post(`/check/${routine}_${placeId}.png`, await blobOf(comp, 'image/png'));
+  if (!problems.length) await post(`/rig/${routine}/${placeId}`, JSON.stringify(rig), 'application/json');
+  const report = [`${routine} / ${placeId}：${out.length} 樣可以點的，圖共 ${Math.round(bytes / 1024)} KB，場景裡 ${H.pieces.length} 張紙卡`, ...notes,
+    problems.length ? '  沒過（位置表沒有更新）：\n' + problems.map((p) => '    ✗ ' + p).join('\n') : '  都過了'].join('\n');
+  say(report); await post('/report', JSON.stringify({ place: placeId, ok: !problems.length, text: report }), 'application/json');
+  window.__shoot = { place: placeId, ok: !problems.length, problems, rig };
+  g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(comp, 0, 0);               // 畫面上留著對照圖
+}
+
+try {
+  await shoot(places[index]);
+  if (index + 1 < places.length && !LOOK) { q.set('i', index + 1); location.search = q.toString(); }
+  else { await post('/done', '{}', 'application/json'); window.__shootDone = true; }
+} catch (e) {
+  say('出錯了：' + (e.stack || e)); window.__shoot = { ok: false, error: String(e) };
+  await post('/report', JSON.stringify({ place: places[index], ok: false, text: `${routine} / ${places[index]}：出錯了：${e.message}` }), 'application/json').catch(() => {});
+  await post('/done', '{}', 'application/json').catch(() => {});
+}

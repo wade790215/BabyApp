@@ -16,10 +16,13 @@
     web/assets/audio/cards/{cardId}_sound.*  叫聲            {deckId}_sound.*  整組共用的叫聲
     web/assets/audio/prompts/{名字}.wav      小熊台詞、歌名、配件名稱（清單在 tools/prompts.csv）
     web/assets/audio/sfx/、audio/songs/      介面音效、兒歌旋律
-    web/assets/{mascot,ui,songs,site,outfits,ambient}/   其他的圖，程式用檔名去拿
+    web/assets/{mascot,ui,songs,site,outfits,ambient,care}/   其他的圖，程式用檔名去拿
+    web/assets/routines/routine_{情境}_{地點}_*.webp          互動情境的場景圖（python tools/paper-scenes.py 產生的，
+                                                               位置表在 web/src/core/routinerig.js）
 
 跑完會順便講哪裡沒接上（不會報錯、但東西其實沒出現的那種）：清單上的卡缺圖或缺名稱語音、
-檔名對不上任何一張卡的檔（多半是打錯字）、同一個名字有兩個檔、台詞清單上有但沒有聲音檔的。
+檔名對不上任何一張卡的檔（多半是打錯字）、同一個名字有兩個檔、台詞清單上有但沒有聲音檔的、
+互動情境的位置表（routinerig.js）寫了但沒有圖檔的。
 沒有叫聲、沒有封面不算問題（兔子本來就沒叫聲，顏色、生活用品、身體本來就沒封面）。
 """
 import csv
@@ -37,12 +40,13 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ASSETS = os.path.join(ROOT, 'web', 'assets')
 CARDS_CSV = os.path.join(ROOT, 'tools', 'CardManifest.csv')
 PROMPTS_CSV = os.path.join(ROOT, 'tools', 'prompts.csv')
+ROUTINE_RIG = os.path.join(ROOT, 'web', 'src', 'core', 'routinerig.js')
 
-IMAGE_EXT = ('.png', '.jpg', '.jpeg')
+IMAGE_EXT = ('.png', '.jpg', '.jpeg', '.webp')
 # 同名有兩個檔時的優先順序
 AUDIO_EXT = ('.wav', '.mp3', '.ogg')
 
-ART_DIRS = ['cards', 'covers', 'mascot', 'ui', 'songs', 'site', 'outfits', 'ambient']
+ART_DIRS = ['cards', 'covers', 'mascot', 'ui', 'songs', 'site', 'outfits', 'ambient', 'care', 'routines']
 AUDIO_DIRS = ['audio/cards', 'audio/prompts', 'audio/sfx', 'audio/songs']
 
 
@@ -181,6 +185,26 @@ def main():
                     problems.append('tools/prompts.csv 的 %s 沒有聲音檔（audio/prompts/%s.wav）' % (name, name))
                 elif name:
                     prompt_text[name.lower()] = (row.get('text') or '').strip()
+
+    # 互動情境的位置表（工具產生的 routinerig.js）寫到的每一張圖都要在 web/assets/routines/ 裡
+    if os.path.exists(ROUTINE_RIG):
+        text = io.open(ROUTINE_RIG, encoding='utf-8').read()
+        try:
+            rig = json.loads(text[text.index('{', text.index('RoutineRig')):text.rindex('}') + 1])
+        except ValueError:
+            rig = None
+            problems.append('web/src/core/routinerig.js 讀不懂（它是工具產生的，重跑 python tools/paper-scenes.py）')
+        for routine, places in sorted((rig or {}).items()):
+            for place, entry in sorted(places.items()):
+                names = [entry.get('bg')]
+                for piece in entry.get('pieces', []):
+                    names.append(piece.get('art'))
+                    names.append((piece.get('shadow') or {}).get('art'))
+                    names.extend(alt.get('art') for alt in (piece.get('alts') or {}).values())
+                for name in names:
+                    if name and name.lower() not in art['routines']:
+                        problems.append('位置表的 %s / %s 要用 routines/%s.webp，但沒有這張圖（重跑 python tools/paper-scenes.py %s %s）'
+                                        % (routine, place, name, routine, place))
 
     # 內容一模一樣的叫聲（卡車與工程車共用聲是同一段錄音的兩個檔）：找一找要知道它們是同一個聲音，
     # 才不會出「這是誰的聲音」這種只能用猜的題目。路徑 → 同一組的代號

@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""剪紙風的場景圖：把 tools/paper-scenes/ 裡用程式畫的場景，輸出成 App 用的圖和位置表。
+
+    python tools/paper-scenes.py kindergarten              # 這個情境的每個地點全部重畫
+    python tools/paper-scenes.py kindergarten gate yard    # 只畫這幾個地點
+    python tools/paper-scenes.py --serve                   # 只開伺服器不開瀏覽器（Claude 的內建瀏覽器用）
+    python tools/web-manifest.py                           # 畫完要跑這個
+
+一個地點會寫出：
+    web/assets/routines/routine_{情境}_{地點}_bg.webp              背景（地面＋不能點的東西和它們的影子），2048×1152
+    web/assets/routines/routine_{情境}_{地點}_{東西}[_{樣子}].webp  每一樣可以點的東西，去背
+    web/assets/routines/routine_{情境}_{地點}_{東西}_shadow.webp    它在地上的影子（一半大）
+    web/src/core/routinerig.js                                      每一樣東西在畫面上的位置（工具產生，不要手改）
+    Builds/paper-check/{情境}_{地點}.png                            對照圖：照位置表擺回去的樣子＋點得到的範圍
+
+圖是瀏覽器畫的（場景是 JavaScript 寫的）：這支只開一個只聽本機的伺服器、用預設瀏覽器開那一頁、收它交回來的檔。
+預設瀏覽器要是 Chrome／Edge／Firefox（Safari 的 canvas 存不出 WebP）。每個地點都印「都過了」才算好；
+有地點沒過的話那個地點的位置表不會更新，結束碼不是 0。地點有哪些、每樣東西放哪：tools/paper-scenes/shots.js。
+"""
+import functools
+import http.server
+import json
+import os
+import re
+import sys
+import threading
+import webbrowser
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PROJECT = os.path.dirname(HERE)
+ROOT = os.path.join(HERE, 'paper-scenes')
+ART = os.path.join(PROJECT, 'web', 'assets', 'routines')
+CHECK = os.path.join(PROJECT, 'Builds', 'paper-check')
+RIG = os.path.join(PROJECT, 'web', 'src', 'core', 'routinerig.js')
+RIG_HEAD = ('// 互動情境每一樣東西在畫面上的位置：工具產生的（python tools/paper-scenes.py），不要手改。\n'
+            '// u、v＝那一片底邊的中點在 16:9 畫面裡的位置（0～1，v 從下往上）；w、h＝佔畫面寬、高的比例；order 越大越前面。\n'
+            'export const RoutineRig = ')
+PORT = 8139
+LIMIT = 40 * 1024 * 1024
+
+state = {'reports': [], 'done': threading.Event()}
+
+
+def read_rig():
+    if not os.path.exists(RIG):
+        return {}
+    text = open(RIG, encoding='utf-8').read()
+    return json.loads(text[text.index('export const RoutineRig = ') + len('export const RoutineRig = '):].rstrip().rstrip(';'))
+
+
+def write_rig(rig):
+    with open(RIG, 'w', encoding='utf-8', newline='\n') as f:
+        f.write(RIG_HEAD + json.dumps(rig, ensure_ascii=False, indent=2) + ';\n')
+
+
+class Handler(http.server.SimpleHTTPRequestHandler):
+    extensions_map = dict(http.server.SimpleHTTPRequestHandler.extensions_map, **{
+        '.mjs': 'text/javascript', '.js': 'text/javascript', '.json': 'application/json', '.webp': 'image/webp',
+    })
+
+    def end_headers(self):
+        self.send_header('Cache-Control', 'no-cache')
+        super().end_headers()
+
+    def reply(self, code, text=''):
+        body = text.encode('utf-8')
+        self.send_response(code)
+        self.send_header('Content-Type', 'text/plain; charset=utf-8')
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self):
+        size = int(self.headers.get('Content-Length') or 0)
+        if not 0 < size <= LIMIT:
+            return self.reply(400, 'size')
+        data = self.rfile.read(size)
+        m = re.match(r'^/save/(routine_[a-z0-9_]{1,80}\.webp)$', self.path)
+        if m:
+            if data[:4] != b'RIFF' or data[8:12] != b'WEBP':
+                return self.reply(400, 'not webp')
+            os.makedirs(ART, exist_ok=True)
+            with open(os.path.join(ART, m.group(1)), 'wb') as f:
+                f.write(data)
+            return self.reply(200, m.group(1))
+        m = re.match(r'^/check/([a-z0-9_]{1,80}\.png)$', self.path)
+        if m:
+            if data[:8] != b'\x89PNG\r\n\x1a\n':
+                return self.reply(400, 'not png')
+            os.makedirs(CHECK, exist_ok=True)
+            with open(os.path.join(CHECK, m.group(1)), 'wb') as f:
+                f.write(data)
+            return self.reply(200, m.group(1))
+        m = re.match(r'^/rig/([a-z0-9]{1,40})/([a-z0-9]{1,40})$', self.path)
+        if m:
+            place = json.loads(data.decode('utf-8'))
+            if not isinstance(place.get('pieces'), list) or not isinstance(place.get('bg'), str):
+                return self.reply(400, 'rig')
+            rig = read_rig()
+            rig.setdefault(m.group(1), {})[m.group(2)] = place
+            write_rig(rig)
+            return self.reply(200, 'rig')
+        if self.path == '/report':
+            report = json.loads(data.decode('utf-8'))
+            state['reports'].append(report)
+            print(report.get('text', ''), flush=True)
+            return self.reply(200, 'ok')
+        if self.path == '/done':
+            state['done'].set()
+            return self.reply(200, 'ok')
+        return self.reply(404, 'no')
+
+    def log_message(self, fmt, *args):
+        if len(args) >= 2 and str(args[1]).startswith(('4', '5')):
+            super().log_message(fmt, *args)
+
+
+def places_of(routine):
+    """shots.js 裡這個情境有哪些地點（照寫的順序）。只認「四個空白＋名字: {」這種寫法。"""
+    text = open(os.path.join(ROOT, 'shots.js'), encoding='utf-8').read()
+    m = re.search(r'^  %s: \{\n(.*?)^  \},' % re.escape(routine), text, re.S | re.M)
+    return re.findall(r'^    ([a-z0-9]+): \{', m.group(1), re.M) if m else []
+
+
+def main():
+    args = sys.argv[1:]
+    serve_only = '--serve' in args
+    args = [a for a in args if not a.startswith('--')]
+    server = http.server.ThreadingHTTPServer(('127.0.0.1', PORT), functools.partial(Handler, directory=ROOT))
+    if serve_only:
+        print('剪紙風場景： http://localhost:%d/shoot.html?routine=…&places=…' % PORT, flush=True)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+        return 0
+    if not args:
+        print(__doc__)
+        return 1
+    routine, places = args[0], args[1:] or places_of(args[0])
+    if not places:
+        print('tools/paper-scenes/shots.js 裡找不到情境：' + routine)
+        return 1
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = 'http://localhost:%d/shoot.html?routine=%s&places=%s' % (PORT, routine, ','.join(places))
+    print('用瀏覽器畫：' + url, flush=True)
+    webbrowser.open(url)
+    finished = state['done'].wait(600)
+    server.shutdown()
+    ok = [r for r in state['reports'] if r.get('ok')]
+    if not finished:
+        print('等了 10 分鐘沒畫完（分頁被關掉了？預設瀏覽器不是 Chrome／Edge／Firefox？）')
+    print('%d 個地點裡 %d 個都過了。' % (len(places), len(ok)) + ('接著跑：python tools/web-manifest.py' if ok else ''))
+    return 0 if finished and len(ok) == len(places) else 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())

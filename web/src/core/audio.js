@@ -9,6 +9,10 @@
 // 聲音檔要用才抓、抓過就留著；第一次播會多等一下下載的時間，那段時間也算「正在講話」。
 //
 // 瀏覽器規定要先有人碰過畫面才能出聲：第一次點擊時解鎖（iPad 上尤其如此）。
+//
+// 小熊講話時嘴巴會動（core/mascot.js）：每一段語音第一次播的時候先算好「哪裡大聲、哪裡小聲」，
+// 播的時候照聲音卡的時鐘去查（mouthLevel）。不是即時去聽喇叭的聲音（iPad 上那條路有人回報會失靈），
+// 而且自己錄的聲音走的是同一條 load()，所以一樣會動。叫聲、音效、兒歌不算講話，嘴不動。
 import { AppSettings } from './settings.js';
 import { time } from './runtime.js';
 import * as assets from './assets.js';
@@ -72,6 +76,38 @@ function load(asked) {
 
 const sleep = seconds => new Promise(resolve => setTimeout(resolve, seconds * 1000));
 
+// ---------- 講話動嘴用的音量 ----------
+
+const ENVELOPE_STEP = 0.03; // 每幾秒量一次音量
+const envelopes = new WeakMap(); // AudioBuffer → Float32Array（每一格 0～1）
+
+/** 這段聲音每 ENVELOPE_STEP 秒的音量（0～1）。照這一段自己最大聲的地方當 1，所以錄得小聲的也一樣會動。 */
+function envelopeOf(buffer) {
+    let env = envelopes.get(buffer);
+    if (env) return env;
+    const data = buffer.getChannelData(0);
+    const hop = Math.max(1, Math.round(buffer.sampleRate * ENVELOPE_STEP));
+    env = new Float32Array(Math.ceil(data.length / hop));
+    for (let i = 0; i < env.length; i++) {
+        const end = Math.min(data.length, (i + 1) * hop);
+        let sum = 0;
+        for (let j = i * hop; j < end; j++) sum += data[j] * data[j];
+        env[i] = Math.sqrt(sum / Math.max(1, end - i * hop));
+    }
+    // 拿「比 95% 的格子都大聲」的那個音量當 1（不拿最大的那一格：一個爆音會讓其他地方全部變很小）；
+    // 整段幾乎沒聲音的話不要硬放大，很小聲的地方當成沒聲音（不然換氣聲嘴也在動）
+    const sorted = Float32Array.from(env).sort();
+    const loud = Math.max(0.02, sorted[Math.floor(sorted.length * 0.95)] || 0);
+    for (let i = 0; i < env.length; i++) {
+        const v = env[i] / loud;
+        env[i] = v < 0.08 ? 0 : Math.min(1, v);
+    }
+    envelopes.set(buffer, env);
+    return env;
+}
+
+let voiceNow = null; // 語音軌現在這一段：{ env, start（開始播的那一刻，AudioContext 的時間）}；不算講話的段落是 null
+
 // ---------- 語音軌 ----------
 
 let sequenceToken = 0;
@@ -84,6 +120,7 @@ function stopVoiceSource() {
         voiceSource.disconnect();
         voiceSource = null;
     }
+    voiceNow = null;
 }
 
 function stopSequence() {
@@ -103,13 +140,19 @@ async function runSequence(list, token) {
         source.connect(list[i].sfx ? sfxGain : voiceGain);
         source.start();
         voiceSource = source;
+        // 叫聲（capped）、走音效那一軌的、試聽的，都不是小熊在講話
+        const talk = !list[i].capped && !list[i].sfx && !list[i].silentMouth;
+        voiceNow = talk ? { env: envelopeOf(buffer), start: ctx.currentTime } : null;
         const last = i === list.length - 1;
         // 語音檔頭尾靜音都剪掉了，念多久就等多久；叫聲才砍
         const wait = list[i].capped ? Math.min(buffer.duration, MAX_CLIP_SECONDS) : buffer.duration;
         await sleep(wait + (last ? 0 : 0.12));
         if (token !== sequenceToken) return;
     }
-    if (token === sequenceToken) speaking = false;
+    if (token === sequenceToken) {
+        speaking = false;
+        voiceNow = null;
+    }
 }
 
 // ---------- 兒歌（第三軌）----------
@@ -151,6 +194,22 @@ export const VoiceService = {
 
     /** 語音軌是不是還在播一串。 */
     get isSpeaking() { return speaking; },
+
+    /**
+     * 小熊的嘴現在該張多大：語音軌正在念的那一段此刻的音量，0～1；沒在講話（或在播叫聲）是 0。
+     * 跟 songTime 一樣讀聲音卡的時鐘、扣掉輸出延遲。聲音還沒解鎖（時鐘沒在走）的時候是 0。
+     */
+    get mouthLevel() {
+        if (!voiceNow || !ctx || ctx.state !== 'running') return 0;
+        const latency = (ctx.outputLatency || 0) + (ctx.baseLatency || 0);
+        const i = Math.floor((ctx.currentTime - voiceNow.start - latency) / ENVELOPE_STEP);
+        return i >= 0 && i < voiceNow.env.length ? voiceNow.env[i] : 0;
+    },
+
+    /** 檢查用：某一段聲音的音量表（Promise<Float32Array|null>），一格是 ENVELOPE_STEP 秒。 */
+    envelopeFor(path) {
+        return load(path).then(buffer => (buffer ? envelopeOf(buffer) : null));
+    },
 
     /** 播一串，每段都念完，null 的段落自動跳過。再叫一次會從頭換成新的一串。可以傳陣列或一個一個傳。 */
     playSequence(...segments) {
@@ -210,7 +269,7 @@ export const VoiceService = {
         stopSequence();
         if (!path || !ensure()) return;
         speaking = true;
-        runSequence([{ path, capped: false, sfx: asSfx }], sequenceToken);
+        runSequence([{ path, capped: false, sfx: asSfx, silentMouth: true }], sequenceToken);
     },
 
     /** 給錄音用：同一個 AudioContext（解錄到的聲音要用它）。還沒有人碰過畫面的話可能是暫停的。 */
@@ -232,6 +291,8 @@ export const VoiceService = {
     playChew() { playSfx('sfx_chew'); },
     /** 點到背景的小東西：一小聲「噗」。rate 是播放速度（＝音高）：小泡泡給高一點、大泡泡低一點。 */
     playBloop(rate = 1) { playSfx('sfx_bloop', rate); },
+    /** 介面音效換個音高再播：playEffect('tap', 1.6)。照顧小熊拿這六個木頭聲湊工具的聲音用。gain 是音量（1＝原本；午睡那種安靜的地方給小一點）。 */
+    playEffect(name, rate = 1, gain = 1) { playSfx('sfx_' + name, rate, gain); },
 
     // ---------- 兒歌 ----------
 
@@ -279,7 +340,7 @@ export const VoiceService = {
     }
 };
 
-function playSfx(name, rate = 1) {
+function playSfx(name, rate = 1, gain = 1) {
     if (!AppSettings.sfxEnabled) return;
     const path = assets.sfx(name);
     if (!path || !ensure()) return;
@@ -288,7 +349,14 @@ function playSfx(name, rate = 1) {
         const source = ctx.createBufferSource();
         source.buffer = buffer;
         if (rate !== 1) source.playbackRate.value = rate;
-        source.connect(sfxGain);
+        if (gain !== 1) {
+            const quiet = ctx.createGain();
+            quiet.gain.value = gain;
+            source.connect(quiet);
+            quiet.connect(sfxGain);
+        } else {
+            source.connect(sfxGain);
+        }
         source.start();
     });
 }

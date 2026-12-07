@@ -28,6 +28,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         '.json': 'application/json',
         '.webmanifest': 'application/manifest+json',
         '.wav': 'audio/wav',
+        '.webp': 'image/webp',
     })
 
     def end_headers(self):

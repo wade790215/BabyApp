@@ -64,8 +64,12 @@ web/
       assets.js         manifest、圖（要用才載、有上限）、聲音檔的路徑
       audio.js          VoiceService（語音／音效／兒歌三軌，Web Audio）
       data.js           DeckLibrary / Deck / Card、ColorPalette、Prompts、Outfit、UsageStats
-      mascot.js         小熊（Mascot ＋ DraggableWidget）
+      mascot.js         小熊（Mascot ＋ DraggableWidget）：一片一片疊的，會眨眼、講話動嘴、沒事看旁邊和歪頭
+      mascotrig.js      小熊每一片在哪、每個表情用哪幾片（tools/mascot-parts.py 產生的，不要手改）
       fur.js            小熊的毛色（在 canvas 上只換「毛」的像素）
+      caredata.js       照顧小熊的四個情境（看醫生、看牙醫、剪頭髮、洗澡）：每樣工具碰哪裡、怎麼動、說什麼
+      routines.js       「一天的流程」（上幼稚園）：哪幾個地點、每個地點哪些東西點了做什麼、說什麼
+      routinerig.js     剪紙場景每一片的圖在哪、多大、影子、其他狀態（tools/paper-scenes.py 產生的，不要手改）
       songbook.js       兒歌的音符表（對拍子用；要跟 assets/audio/songs/ 的旋律檔對得上）
       ambient.js        會動的背景（AmbientBackground ＋ 各畫面飄浮物的範圍）
       store.js          這台裝置上的檔案櫃（IndexedDB）：家人照片與所有錄音，相當於 persistentDataPath
@@ -211,7 +215,12 @@ web/
 | `core/strings.js` 的 `song_{id}`、`outfit_{id}` 等 | `songbook.js`、`data.js` 的 `Outfit.all` 裡的代號 | 格子上的名字是空的 |
 | `core/data.js` 的 `Outfit.all`（配件戴在哪） | `assets/outfits/outfit_{id}.png`（配件置中、填滿 512 畫布）與五張小熊圖的頭的位置 | 配件戴歪 |
 | `core/fur.js` 的 `FUR`（毛的顏色）與門檻 | 五張小熊圖 `assets/mascot/mascot_*.png` 的顏色 | 換毛色後留黃邊、或把肚子和眼睛也染掉。換了小熊圖要重量 |
+| `core/mascotrig.js` 與 `assets/mascot/rig_*.png`（小熊的 19 片） | 五張小熊圖 `assets/mascot/mascot_*.png`，與 `tools/mascot-parts.py` 最上面那組手量的位置 | 這兩樣是工具一起產生的，**不用手動對**；但換了小熊圖沒重跑 `python tools/mascot-parts.py`，小熊的臉會是舊的、或五官貼歪。工具印「都過了」才算好 |
 | `core/family.js` 的槽位代號 | `assets/audio/prompts/family_{id}{,_en}.wav` | 固定四格沒有預設稱呼 |
+| `core/caredata.js` 的 `CareSpots`（小熊身上的點）與每樣工具的 `tip` | 五張小熊圖 `assets/mascot/mascot_*.png`，與 `tools/draw-care.py` 畫出來的工具圖 `assets/care/care_{id}.png` | 工具碰不到該碰的地方、OK 繃貼到肚子或罐子上。換了小熊圖、改了工具的畫法都要重量 |
+| `core/routines.js` 每個地點 `things` 的名字、`pieces`／`alts` 的名字 | `tools/paper-scenes/shots.js` 同一個地點的 `things`（`id`、`alts`），經過 `python tools/paper-scenes.py` 變成 `core/routinerig.js` 與 `assets/routines/routine_{流程}_{地點}_{東西}[_{狀態}].webp` | 資料裡有、圖裡沒有：那樣東西不會出現（除錯物件的 `skipped`）；圖裡有、資料裡沒有：站在那裡、點了只彈一下（`missing`）。改了 `shots.js` 要重跑工具再跑 `web-manifest.py` |
+| `core/routines.js` 的台詞（`hi`、`line`、`lines`、`fallLine`；畫面會在前面加 `routine_{流程}_`） | `tools/prompts.csv` 與 `assets/audio/prompts/routine_{流程}_*.wav` | 東西動了但小熊沒說話 |
+| `core/caredata.js` 的台詞代號 `care_*` | `tools/prompts.csv` 與 `assets/audio/prompts/` | 小熊做了動作但沒說話 |
 | `core/ambient.js` 的 `ZONES` | 各畫面的版面（格子、小熊在哪） | 雲和星星跑到格子後面點不到 |
 | `screens/site.js` 裡挖土機的關節、插銷（1024 圖上的像素） | `tools/site-digger-layers.py` 開頭同一組數字，與挖土機的卡片圖 | 換了挖土機的圖手臂會脫臼、露縫 |
 
@@ -236,6 +245,26 @@ web/
 要再測「第一次」，先 `localStorage.removeItem('babyapp.help.seen')` 再真的長按齒輪（`app.show('settings')` 直接跳不會自動開）。
 設定頁「加到主畫面」那一條只在 `navigator.standalone === false` 時出現，電腦上用
 `Object.defineProperty(navigator, 'standalone', { value: false, configurable: true })` 之後重新進設定頁來看。
+
+小熊的拆片動畫（`core/mascot.js`，2026-12-06）：每一隻小熊的節點上有 `puppet`，看得到現在的狀態——
+`puppet.pose` 現在的表情、`puppet.lively` 這個畫面會不會做小動作（照 `ambient.js` 的 `ZONES`）、`puppet.blink.count` 眨了幾次、
+`puppet.fidget.count` 做了幾次小動作、`puppet.mouth.frame` 嘴在哪一格（0 閉、1 小開、2 大開）、`puppet.parts` 每一片的 Node。
+小熊的節點名字叫 `Mascot`（`app.screens.home.nodes.find(n => n.label === 'Mascot')`；注意 `nodes` 只列直接的子物件，要找格子那種包在裡面的得一層一層往下找）。
+要測動嘴，聲音得先解鎖（用工具真的點一下），然後看 `VoiceService.mouthLevel`（0～1；叫聲、音效、兒歌旋律播的時候是 0）。
+眨眼和小動作隔好幾秒才一次，不想等就自己推時鐘推快一點（每次 `ticker.update(t)` 把 t 加 1/60 秒的毫秒數，連推幾千次）。
+切片對不對不用在瀏覽器裡看：`python tools/mascot-parts.py` 自己會把每個表情疊回去跟原圖比，對照圖在 `Builds/mascot-check/`。
+
+上幼稚園（`screens/routine.js`，2026-12-07）：`app.show('routine', 'kindergarten')` 進去（要從別的畫面過來），除錯物件是 `app.screens.routine.routine`——
+`placeId`／`placeIndex`／`places` 現在在哪個地點、`transitioning` 是不是正在換地點（換的時候點東西、按箭頭都不算）、`go(n)` 直接跳到第 n 個地點、
+`things` 場景上有哪些東西、`missing` 圖裡有但資料沒寫的、`skipped` 資料有但圖沒有的（兩個正常都是空的）、
+`busy` 正在動的、`steps` 有幾步的東西走到第幾步、`alts` 現在換成哪張圖、`toys` 積木疊了幾塊這種狀態、`taps`、`lastLine`、`lastSound`、`talking`。
+`layout()` 回四個陣列（東西跑出畫面的、點擊範圍小於 160 的、壓到三顆鈕的、點擊範圍互相蓋太多的），都是空的才對；改了場景或換了視窗比例都要再叫一次，
+至少量 1600×900 和 1024×768（4:3 左右會被裁掉）。`poses()` 列出沒回到原位的東西（動作做完應該是空的）。
+`testAct('bear', 'hop', { … })` 不管資料怎麼寫，直接叫某樣東西做某個動作——資料裡還沒用到的動作（visit、feed、eat、dim、cycle）用它試。
+場景上的東西是在**按下去**的那一刻反應（不是放開），所以對 canvas 發一個 `pointerdown` 就夠。
+**用工具改視窗大小之後畫布不會自己跟著變**（Pixi 的 resize 等 `requestAnimationFrame`，而測試的視窗不在前面時它不跑）：
+先叫 `__babyapp.app.pixi.renderer.resize(innerWidth, innerHeight)` 再量，不然量到的是舊尺寸。
+圖對不對不用在瀏覽器裡看：`python tools/paper-scenes.py kindergarten` 自己會把每一片疊回去跟整張圖比，對照圖在 `Builds/paper-check/`。
 
 ## 還沒做、還沒驗的
 

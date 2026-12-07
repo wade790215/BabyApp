@@ -49,7 +49,8 @@ export function create(parent, app) {
     ui.stretch(field);
 
     const { button: home } = ui.homeButton(screen);
-    home.onTriggered(() => app.goHome());
+    // 家＝回「小熊的家」（這一頁是從那裡進來的）；再長按一次才是首頁
+    home.onTriggered(() => app.show(app.has('bearhome') ? 'bearhome' : 'home'));
 
     let pool = [];
     let live = [];

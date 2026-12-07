@@ -39,7 +39,7 @@ export const Colors = {
 /** 白邊寬度，卡片與按鈕共用。 */
 export const BORDER = 10;
 const SHADOW_ALPHA = 0.16;
-const ROUND_RADIUS = 72;
+export const ROUND_RADIUS = 72;
 
 export const FONT = '"Noto Sans TC", "PingFang TC", "Heiti TC", "Microsoft JhengHei", "Noto Sans CJK TC", sans-serif';
 
@@ -1366,6 +1366,7 @@ export function dismissArea(dim) {
  *   onDrag(e)    拖著走
  *   onEnd(e)     放開（有拖過）
  *   onTap(e)     放開（沒拖過＝點一下）
+ *   onCancel(e)  按下去還沒拖就被系統收走（pointercancel）；有拖過的走 onEnd
  * e.global 是畫面座標，用 someNode.fromWorld(e.global) 換成那個 Node 自己的座標。
  * 一次只認一根手指。回傳 { cancel() }。
  */
@@ -1390,7 +1391,8 @@ export function draggable(node, handlers, threshold = 10) {
         detach();
         const e = { global: clientToGlobal(ev), pointerId: ev.pointerId };
         if (was.dragging) { if (handlers.onEnd) handlers.onEnd(e); }
-        else if (ev.type !== 'pointercancel' && handlers.onTap) handlers.onTap(e);
+        else if (ev.type === 'pointercancel') { if (handlers.onCancel) handlers.onCancel(e); }
+        else if (handlers.onTap) handlers.onTap(e);
     };
     function detach() {
         active = null;
