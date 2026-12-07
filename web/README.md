@@ -69,6 +69,7 @@ web/
       fur.js            小熊的毛色（在 canvas 上只換「毛」的像素）
       caredata.js       照顧小熊的四個情境（看醫生、看牙醫、剪頭髮、洗澡）：每樣工具碰哪裡、怎麼動、說什麼
       routines.js       「一天的流程」（上幼稚園）：哪幾個地點、每個地點哪些東西點了做什麼、說什麼
+      sortsets.js       「分類」用哪幾組卡當類別、哪幾張不出（現在只有動物／水果，番茄不出）
       routinerig.js     剪紙場景每一片的圖在哪、多大、影子、其他狀態（tools/paper-scenes.py 產生的，不要手改）
       songbook.js       兒歌的音符表（對拍子用；要跟 assets/audio/songs/ 的旋律檔對得上）
       ambient.js        會動的背景（AmbientBackground ＋ 各畫面飄浮物的範圍）
@@ -221,6 +222,8 @@ web/
 | `core/routines.js` 每個地點 `things` 的名字、`pieces`／`alts` 的名字 | `tools/paper-scenes/shots.js` 同一個地點的 `things`（`id`、`alts`），經過 `python tools/paper-scenes.py` 變成 `core/routinerig.js` 與 `assets/routines/routine_{流程}_{地點}_{東西}[_{狀態}].webp` | 資料裡有、圖裡沒有：那樣東西不會出現（除錯物件的 `skipped`）；圖裡有、資料裡沒有：站在那裡、點了只彈一下（`missing`）。改了 `shots.js` 要重跑工具再跑 `web-manifest.py` |
 | `core/routines.js` 的台詞（`hi`、`line`、`lines`、`fallLine`；畫面會在前面加 `routine_{流程}_`） | `tools/prompts.csv` 與 `assets/audio/prompts/routine_{流程}_*.wav` | 東西動了但小熊沒說話 |
 | `core/caredata.js` 的台詞代號 `care_*` | `tools/prompts.csv` 與 `assets/audio/prompts/` | 小熊做了動作但沒說話 |
+| `screens/sort.js` 最上面的 `BASKET`（籃口在哪、收進去的卡站哪、圓章貼哪；都是籃子圖的比例） | `tools/draw-sort.py` 開頭那幾個常數（`MOUTH_Y`、`MOUTH_RX`…），與它畫的 `assets/ui/sort_basket_{back,front}.png` | 卡飛不進籃口、收進去的卡整張露在外面或整張被蓋住、圓章跑出籃身 |
+| `core/sortsets.js` 的 `SORT_SETS` 裡每一組卡的代號 | `tools/prompts.csv` 的 `sort_is_{deckId}` 與 `assets/audio/prompts/sort_is_{deckId}{,_en}.wav` | 放進籃子只念卡名，沒有「是水果！」那一句 |
 | `core/ambient.js` 的 `ZONES` | 各畫面的版面（格子、小熊在哪） | 雲和星星跑到格子後面點不到 |
 | `core/routinerig.js` 的 `care`（小熊的框 `bear`、櫃子四格 `slots`） | `tools/paper-scenes/shots.js` 的 `care`、`props-care.js` 的櫃子 | 工具沒有落在櫃子的格子裡、小熊沒站在墊子上。改了房間要重跑 `python tools/paper-scenes.py care` |
 | `screens/site.js` 裡挖土機的關節、插銷（1024 圖上的像素） | `tools/site-digger-layers.py` 開頭同一組數字，與挖土機的卡片圖 | 換了挖土機的圖手臂會脫臼、露縫 |
@@ -232,7 +235,7 @@ web/
 ## 怎麼檢查
 
 沒有一鍵的自動檢查（Unity 版有過「每個畫面點一輪」，網頁版還沒做對應的）。網址加 `?debug` 之後，瀏覽器的 Console 裡有 `window.__babyapp`：
-`errors` 是到目前為止所有沒接住的錯誤（正常是空的），`app.current` 是現在的畫面，`app.show('find')` 直接跳到某個畫面，
+`errors` 是到目前為止所有沒接住的錯誤（正常是空的），`app.current` 是現在的畫面，`app.show('find')` 直接跳到某個畫面（網址加 `?show=find` 是開機後自動跳，平板上沒有 Console 時用），
 `app.screens` 是每個畫面的根 Node（`node.nodes` 子物件、`node.label` 名字、`node.toWorld(0, 0)` 在頁面上的位置），
 `app.ambient.info` 是背景那一層的狀態。2026-12-03 用這些從首頁真的點進每個畫面、把點得到的東西各點兩下、長按回首頁，
 每個畫面都沒有錯誤；那是當場在瀏覽器裡打的指令，沒有留成檔案。

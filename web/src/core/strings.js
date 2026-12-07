@@ -105,6 +105,7 @@ const Table = {
     touch: ['摸一摸', 'Touch'],
     match: ['配對', 'Match'],
     puzzle: ['拼圖', 'Puzzle'],
+    sort: ['分類', 'Sort'],
     puzzle_all: ['全部', 'All'],
     labels: ['顯示文字', 'Show labels'],
     ambient: ['會動的背景', 'Motion'],

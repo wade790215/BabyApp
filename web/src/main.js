@@ -15,7 +15,7 @@ import { mascotArt } from './core/mascot.js';
 // 畫面照這個順序建；設定頁建的時候用 app.has(…) 決定那三個入口要不要出現，所以它們要排在 settings 前面。
 // bearhome（小熊的家：首頁那一格進去的選單）也一樣，它的格子是照 feed、care、routine 在不在決定的，要排在這三個後面。
 const SCREEN_NAMES = [
-    'home', 'deckpick', 'deck', 'touch', 'find', 'count', 'match', 'puzzle',
+    'home', 'deckpick', 'deck', 'touch', 'find', 'count', 'match', 'puzzle', 'sort',
     'paint', 'feed', 'dress', 'site', 'song', 'care', 'routine', 'bearhome', 'family', 'studio', 'help', 'settings'
 ];
 
@@ -155,6 +155,9 @@ async function boot() {
 
     ui.goLive();
     app.goHome();
+    // 網址加 ?show=畫面名稱：開機後直接跳到那個畫面。給還沒有入口的新畫面在平板上試玩用（例如 ?show=sort）
+    const jump = new URLSearchParams(location.search).get('show');
+    if (jump && app.has(jump)) app.show(jump);
 
     pixi.ticker.add(ticker => {
         rt.tick(ticker.deltaMS / 1000);

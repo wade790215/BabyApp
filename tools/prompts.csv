@@ -199,3 +199,13 @@ routine_kindergarten_snack_napkin_en,en,Wipe my mouth.
 routine_kindergarten_snack_rice_en,en,Eating rice!
 routine_kindergarten_snack_noodle_en,en,Eating noodles!
 routine_kindergarten_snack_veg_en,en,Eating veggies!
+sort_ask,zh,放哪裡呢？
+sort_is_animals,zh,是動物！
+sort_is_fruits,zh,是水果！
+sort_is_vehicles,zh,是交通工具！
+sort_done,zh,全部放好了！
+sort_ask_en,en,Where does it go?
+sort_is_animals_en,en,That's an animal!
+sort_is_fruits_en,en,That's fruit!
+sort_is_vehicles_en,en,That's a vehicle!
+sort_done_en,en,All sorted!

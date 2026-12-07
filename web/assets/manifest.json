@@ -247,7 +247,10 @@
    "icon_puzzle": "ui/icon_puzzle.png",
    "plate": "ui/plate.png",
    "roundrect": "ui/roundrect.png",
-   "stripe": "ui/stripe.png"
+   "sort_basket_back": "ui/sort_basket_back.png",
+   "sort_basket_front": "ui/sort_basket_front.png",
+   "stripe": "ui/stripe.png",
+   "tile_sort": "ui/tile_sort.png"
   }
  },
  "decks": [
@@ -1233,7 +1236,17 @@
   "song_tigers": "兩隻老虎",
   "song_tigers_en": "Are You Sleeping",
   "song_twinkle": "小星星",
-  "song_twinkle_en": "Twinkle Twinkle Little Star"
+  "song_twinkle_en": "Twinkle Twinkle Little Star",
+  "sort_ask": "放哪裡呢？",
+  "sort_ask_en": "Where does it go?",
+  "sort_done": "全部放好了！",
+  "sort_done_en": "All sorted!",
+  "sort_is_animals": "是動物！",
+  "sort_is_animals_en": "That's an animal!",
+  "sort_is_fruits": "是水果！",
+  "sort_is_fruits_en": "That's fruit!",
+  "sort_is_vehicles": "是交通工具！",
+  "sort_is_vehicles_en": "That's a vehicle!"
  },
  "prompts": {
   "care_bath_bye": "audio/prompts/care_bath_bye.wav",
@@ -1435,7 +1448,17 @@
   "song_tigers": "audio/prompts/song_tigers.wav",
   "song_tigers_en": "audio/prompts/song_tigers_en.wav",
   "song_twinkle": "audio/prompts/song_twinkle.wav",
-  "song_twinkle_en": "audio/prompts/song_twinkle_en.wav"
+  "song_twinkle_en": "audio/prompts/song_twinkle_en.wav",
+  "sort_ask": "audio/prompts/sort_ask.wav",
+  "sort_ask_en": "audio/prompts/sort_ask_en.wav",
+  "sort_done": "audio/prompts/sort_done.wav",
+  "sort_done_en": "audio/prompts/sort_done_en.wav",
+  "sort_is_animals": "audio/prompts/sort_is_animals.wav",
+  "sort_is_animals_en": "audio/prompts/sort_is_animals_en.wav",
+  "sort_is_fruits": "audio/prompts/sort_is_fruits.wav",
+  "sort_is_fruits_en": "audio/prompts/sort_is_fruits_en.wav",
+  "sort_is_vehicles": "audio/prompts/sort_is_vehicles.wav",
+  "sort_is_vehicles_en": "audio/prompts/sort_is_vehicles_en.wav"
  },
  "sameSound": {
   "audio/cards/construction_sound.wav": "cfc3615f",
