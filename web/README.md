@@ -70,6 +70,7 @@ web/
       caredata.js       照顧小熊的四個情境（看醫生、看牙醫、剪頭髮、洗澡）：每樣工具碰哪裡、怎麼動、說什麼
       routines.js       「一天的流程」（上幼稚園）：哪幾個地點、每個地點哪些東西點了做什麼、說什麼
       sortsets.js       「分類」用哪幾組卡當類別、哪幾張不出（現在只有動物／水果，番茄不出）
+      folders.js        首頁的三個資料夾（動動腦、小熊的家、出去玩）：裡面有什麼、選單頁怎麼蓋、首頁那一格上的小預覽
       routinerig.js     剪紙場景每一片的圖在哪、多大、影子、其他狀態（tools/paper-scenes.py 產生的，不要手改）
       songbook.js       兒歌的音符表（對拍子用；要跟 assets/audio/songs/ 的旋律檔對得上）
       ambient.js        會動的背景（AmbientBackground ＋ 各畫面飄浮物的範圍）
@@ -224,6 +225,7 @@ web/
 | `core/caredata.js` 的台詞代號 `care_*` | `tools/prompts.csv` 與 `assets/audio/prompts/` | 小熊做了動作但沒說話 |
 | `screens/sort.js` 最上面的 `BASKET`（籃口在哪、收進去的卡站哪、圓章貼哪；都是籃子圖的比例） | `tools/draw-sort.py` 開頭那幾個常數（`MOUTH_Y`、`MOUTH_RX`…），與它畫的 `assets/ui/sort_basket_{back,front}.png` | 卡飛不進籃口、收進去的卡整張露在外面或整張被蓋住、圓章跑出籃身 |
 | `core/sortsets.js` 的 `SORT_SETS` 裡每一組卡的代號 | `tools/prompts.csv` 的 `sort_is_{deckId}` 與 `assets/audio/prompts/sort_is_{deckId}{,_en}.wav` | 放進籃子只念卡名，沒有「是水果！」那一句 |
+| `core/folders.js` 的 `Folders`（哪個畫面在哪個資料夾裡） | 那個畫面自己的回家鈕（`app.show(app.has('brain') ? 'brain' : 'home')` 這種）、`main.js` 的 `SCREEN_NAMES`（資料夾要排在它裡面的畫面後面） | 長按家回錯地方（直接回首頁或回到別的資料夾）；資料夾裡少一格 |
 | `core/ambient.js` 的 `ZONES` | 各畫面的版面（格子、小熊在哪） | 雲和星星跑到格子後面點不到 |
 | `core/routinerig.js` 的 `care`（小熊的框 `bear`、櫃子四格 `slots`） | `tools/paper-scenes/shots.js` 的 `care`、`props-care.js` 的櫃子 | 工具沒有落在櫃子的格子裡、小熊沒站在墊子上。改了房間要重跑 `python tools/paper-scenes.py care` |
 | `screens/site.js` 裡挖土機的關節、插銷（1024 圖上的像素） | `tools/site-digger-layers.py` 開頭同一組數字，與挖土機的卡片圖 | 換了挖土機的圖手臂會脫臼、露縫 |

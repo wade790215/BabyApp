@@ -388,7 +388,8 @@ export function create(parent, app) {
     ui.stretch(layer);
 
     const { button: home } = ui.homeButton(screen);
-    home.onTriggered(() => app.goHome());
+    // 家＝回「動動腦」那一頁；再長按一次才是首頁
+    home.onTriggered(() => app.show(app.has('brain') ? 'brain' : 'home'));
     const mascot = createMascot(screen, [0, 1], [130, -100], 190);
 
     // 家的下面：幾片、主題

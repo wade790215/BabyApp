@@ -82,7 +82,8 @@ export function create(parent, app) {
     });
 
     const { button: home } = ui.homeButton(screen);
-    home.onTriggered(() => app.goHome());
+    // 家＝回「動動腦」那一頁；再長按一次才是首頁
+    home.onTriggered(() => app.show(app.has('brain') ? 'brain' : 'home'));
 
     let set = null;            // 現在的組合 { id, decks }
     let baskets = [];          // 每一類一個籃子（建立的順序）

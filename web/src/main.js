@@ -13,10 +13,11 @@ import { mascotArt } from './core/mascot.js';
 // 還沒寫的畫面就是檔案不在，首頁那一格點了只會彈一下。
 // family（家長編輯家人相片卡）、studio（錄音室）、help（給大人看的說明）從設定頁進去，首頁沒有它們的格子。
 // 畫面照這個順序建；設定頁建的時候用 app.has(…) 決定那三個入口要不要出現，所以它們要排在 settings 前面。
-// bearhome（小熊的家：首頁那一格進去的選單）也一樣，它的格子是照 feed、care、routine 在不在決定的，要排在這三個後面。
+// 三個資料夾 brain（動動腦）、bearhome（小熊的家）、outing（出去玩）也一樣：格子是照裡面的畫面在不在決定的
+// （清單在 core/folders.js），所以要排在它們裡面那些畫面的後面。
 const SCREEN_NAMES = [
     'home', 'deckpick', 'deck', 'touch', 'find', 'count', 'match', 'puzzle', 'sort',
-    'paint', 'feed', 'dress', 'site', 'song', 'care', 'routine', 'bearhome', 'family', 'studio', 'help', 'settings'
+    'paint', 'feed', 'dress', 'site', 'song', 'care', 'routine', 'brain', 'bearhome', 'outing', 'family', 'studio', 'help', 'settings'
 ];
 
 const errors = [];

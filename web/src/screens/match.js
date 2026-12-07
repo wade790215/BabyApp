@@ -36,7 +36,8 @@ export function create(parent, app) {
     }
 
     const { button: home } = ui.homeButton(screen);
-    home.onTriggered(() => app.goHome());
+    // 家＝回「動動腦」那一頁；再長按一次才是首頁
+    home.onTriggered(() => app.show(app.has('brain') ? 'brain' : 'home'));
     const mascot = createMascot(screen, [0.5, 0], [0, 100], 190);
 
     let pool = [];

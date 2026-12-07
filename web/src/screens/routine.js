@@ -70,9 +70,9 @@ export function create(parent, app) {
     ui.addIcon(previous.button, 'arrow', 0.45).setRot(180);
     const next = ui.roundButtonBase('NextButton', screen, ui.Colors.Mint, [1, 0], [-110, 110], 160);
     ui.addIcon(next.button, 'arrow', 0.45);
-    // 家＝回「小熊的家」；再長按一次才是首頁
+    // 家＝回「出去玩」那一頁；再長按一次才是首頁
     const { button: home } = ui.homeButton(screen);
-    home.onTriggered(() => app.show(app.has('bearhome') ? 'bearhome' : 'home'));
+    home.onTriggered(() => app.show(app.has('outing') ? 'outing' : 'home'));
 
     let routine = null, places = [], skipped = [], missing = [];
     let place = null, rig = null, placeIndex = 0;

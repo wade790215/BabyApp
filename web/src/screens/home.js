@@ -1,5 +1,6 @@
-// 首頁：十一個大格——卡片、摸一摸、找一找、數數、配對、拼圖、畫畫、小熊的家、換裝、工地、兒歌，自動排 4×3。
-// 第三排剩下的那個位置站著小熊。角落一顆要長按的「設」給家長進設定。
+// 首頁：九個大格——卡片、摸一摸、動動腦、畫畫、小熊的家、換裝、工地、兒歌、出去玩。
+// 其中三格是資料夾（2026-12-08 首頁分層）：動動腦、小熊的家、出去玩，點進去是一頁選單，裡面才是玩法（core/folders.js）。
+// 格子自己挑排得最大的排法（寬螢幕上五下四、4:3 的平板三排三個），右下角站著小熊。角落一顆要長按的「設」給家長進設定。
 // 對應 Unity 的 HomeScreen ＋ Builder 的 CreateHomeScreen。
 import * as ui from '../core/ui.js';
 import * as assets from '../core/assets.js';
@@ -8,6 +9,7 @@ import { AppSettings } from '../core/settings.js';
 import { VoiceService } from '../core/audio.js';
 import { PaintPalette } from '../core/data.js';
 import { createMascot, Pose } from '../core/mascot.js';
+import { folderPreview } from '../core/folders.js';
 
 const C = ui.Colors;
 
@@ -27,6 +29,22 @@ function featureTile(name, parent, iconName, labelKey, color) {
     const { label, group } = ui.tileLabel(root, Strings.get(labelKey), 40);
     ui.localize(label, labelKey);
     ui.labelToggle(root, group, icon, withMin, withMax, art ? [0.1, 0.1] : [0.2, 0.2], art ? [0.9, 0.9] : [0.8, 0.8]);
+    return root;
+}
+
+/** 首頁的資料夾格：上面是裡面那幾樣東西的縮小版（像平板桌面上的資料夾），小孩看得到原本那幾格搬進這裡了。 */
+function folderTile(name, parent, folderId, color) {
+    const { root } = ui.tile(name, parent, 400, 400, color);
+    root.setRaycast(true);
+    ui.addPulse(root);
+
+    const preview = folderPreview(root, folderId);
+    const withMin = [0.1, 0.3], withMax = [0.9, 0.93];
+    ui.anchor(preview, withMin, withMax);
+
+    const { label, group } = ui.tileLabel(root, Strings.get(folderId), 40);
+    ui.localize(label, folderId);
+    ui.labelToggle(root, group, preview, withMin, withMax, [0.08, 0.08], [0.92, 0.92]);
     return root;
 }
 
@@ -58,28 +76,31 @@ function paintTile(parent) {
 export function create(parent, app) {
     const screen = ui.screen('HomeScreen', parent);
 
-    // 首頁不放標題：小孩不認字，空間留給格子。新玩法一律接在最後面，不要打亂前面幾格的位置
+    // 首頁不放標題：小孩不認字，空間留給格子。新的格子一律接在最後面，不要打亂前面幾格的位置
+    // （新玩法先想能不能放進現有的資料夾，不要直接加在首頁）
     const grid = ui.child('TileGrid', screen);
     ui.anchor(grid, [0.06, 0.05], [0.94, 0.9]);
-    ui.responsiveGrid(grid);
+    ui.responsiveGrid(grid, 36, 520, true);
 
     const tiles = [
         [featureTile('CardsButton', grid, 'cards', 'cards', C.Peach), 'deckpick'],
         [featureTile('TouchButton', grid, 'paw', 'touch', C.Rose), 'touch'],
-        [featureTile('FindButton', grid, 'magnifier', 'find', C.Sky), 'find'],
-        [featureTile('CountButton', grid, 'count', 'count', C.Sun), 'count'],
-        [featureTile('MatchButton', grid, 'match', 'match', C.Mint), 'match'],
-        [featureTile('PuzzleButton', grid, 'puzzle', 'puzzle', C.CoverYellow), 'puzzle'],
+        // 找一找、數數、配對、拼圖原本各佔一格，2026-12-08 起跟分類一起收進「動動腦」
+        [folderTile('BrainButton', grid, 'brain', C.Sun), 'brain'],
         [paintTile(grid), 'paint'],
         // 這一格原本直接進餵小熊；2026-12-06 起是「小熊的家」，餵小熊和照顧小熊的幾個情境都在裡面
+        // （圖示沿用原本那一張，沒有換成小預覽：使用者和小孩已經認得了）
         [featureTile('BearHomeButton', grid, ui.icon('bearhome') ? 'bearhome' : 'bowl', 'bearhome', C.Lime), 'bearhome'],
         [featureTile('DressButton', grid, 'hat', 'dress', C.Aqua), 'dress'],
         [featureTile('SiteButton', grid, 'digger', 'site', C.Amber), 'site'],
-        [featureTile('SongsButton', grid, 'note', 'songs', C.Orchid), 'song']
+        [featureTile('SongsButton', grid, 'note', 'songs', C.Orchid), 'song'],
+        // 出去玩：「一天的流程」（上幼稚園，之後的滑步車）
+        // 底色用天空藍：流程的圖是黃色的紙小熊，放在黃底上看不清楚
+        [folderTile('OutingButton', grid, 'outing', C.Sky), 'outing']
     ];
 
     const { button: settingsButton } = ui.holdButton('SettingsButton', screen, 'gear', C.Mint, [1, 1], [-90, -90], 130);
-    // 小熊放右下角：4×3 之後 iPad 上格子會長到左上角，第三排右邊還空著，牠站那裡不擋任何一格
+    // 小熊放右下角：最後一排右邊空著（寬螢幕是上五下四），4:3 的平板上三排三個、右邊整條空著，牠站那裡不擋任何一格
     const mascot = createMascot(screen, [1, 0], [-130, 120], 190);
     screen.mascot = mascot;
 

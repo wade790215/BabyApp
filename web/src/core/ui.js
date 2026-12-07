@@ -961,8 +961,9 @@ function activeNodes(node) {
 /**
  * ResponsiveGrid：格子永遠是正方形、剛好塞滿可用空間。
  * 1～3 顆一排、4 顆 2×2、5～6 顆 3×2、7 顆以上 4 欄；最後一排靠左（跟 GridLayoutGroup 一樣），整塊置中。
+ * fit＝true 時七顆以上不固定 4 欄，自己挑格子最大的欄數（首頁九格：寬螢幕上五下四、4:3 三排三個）。
  */
-export function responsiveGrid(node, spacing = 36, maxCell = 520) {
+export function responsiveGrid(node, spacing = 36, maxCell = 520, fit = false) {
     node.layoutFn = n => {
         const items = activeNodes(n);
         const count = items.length;
@@ -972,8 +973,14 @@ export function responsiveGrid(node, spacing = 36, maxCell = 520) {
         else if (count === 4) columns = 2;
         else if (count <= 6) columns = 3;
         else columns = 4;
+        const cellFor = c => Math.min((n._w - spacing * (c - 1)) / c, (n._h - spacing * (Math.ceil(count / c) - 1)) / Math.ceil(count / c), maxCell);
+        // fit：七格以上不固定四欄，試每一種欄數、挑格子最大的；一樣大就用欄數少的（比較方正）
+        if (fit && count > 6) {
+            columns = 3;
+            for (let c = 4; c <= count; c++) if (cellFor(c) > cellFor(columns) + 0.5) columns = c;
+        }
         const rows = Math.ceil(count / columns);
-        const cell = Math.min((n._w - spacing * (columns - 1)) / columns, (n._h - spacing * (rows - 1)) / rows, maxCell);
+        const cell = cellFor(columns);
         if (cell <= 0) return;
         const totalW = columns * cell + (columns - 1) * spacing;
         const totalH = rows * cell + (rows - 1) * spacing;
