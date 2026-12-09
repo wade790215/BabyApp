@@ -40,7 +40,7 @@ python tools/web-serve.py      # 開本機伺服器，http://localhost:8137
 | 小熊台詞、歌名、配件名稱 | `web/assets/audio/prompts/`（清單在 `tools/prompts.csv`） |
 
 要加卡片或主題：改 `tools/CardManifest.csv`（deckId, deckName, deckNameEn, sortOrder, themeColor, cardId, cardName, cardNameEn），丟圖和聲音，跑 `python tools/web-manifest.py`。程式不用改。
-名稱語音用 `python tools/make-voices-azure.py --cards --only <前綴>` 做（要 Azure 的金鑰，怎麼放寫在那支工具開頭的說明；其他做法見 [docs/語音素材指南.md](docs/語音素材指南.md)）；圖怎麼生見 [docs/AI圖片生成指南.md](docs/AI圖片生成指南.md)。
+名稱語音中文用 `python tools/make-voices-gemini.py --cards --only <前綴>`（做到暫存區，再加 `--apply` 搬進去）、英文用 `python tools/make-voices-azure.py --cards --only <前綴>` 做（各要一把金鑰，怎麼放寫在兩支工具開頭的說明；其他做法見 [docs/語音素材指南.md](docs/語音素材指南.md)）；圖怎麼生見 [docs/AI圖片生成指南.md](docs/AI圖片生成指南.md)。
 
 ## 資料夾
 
@@ -54,7 +54,8 @@ tools/
   web-serve.py        本機伺服器
   web-pack.py         打包成 Builds/web-site/（填離線清單）
   web-deploy.cmd      打包＋上傳到 Cloudflare Pages
-  make-voices-azure.py   用 Azure 語音做名稱與台詞
+  make-voices-gemini.py  用 Gemini 語音做中文的名稱與台詞
+  make-voices-azure.py   用 Azure 語音做英文的名稱與台詞
   knockout-white.py      去白底
   site-digger-layers.py  把挖土機的卡片圖切成工地用的八層
   ogg-strip-skeleton.py、fetch-commons-sounds.py、gen-images.py   處理叫聲與生圖的小工具

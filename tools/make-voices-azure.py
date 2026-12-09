@@ -1,6 +1,10 @@
 # 用 Azure AI Speech 的 neural 聲音產生名稱語音與小熊台詞，取代 Windows SAPI。
 # 純 Python 標準庫，不裝套件。
 #
+# **2026-12-09 起這支只管英文**：中文改用 Gemini 的聲音（tools/make-voices-gemini.py，使用者聽了試聽選的），
+# 所以 --lang 的預設從「兩種都做」改成只做英文——不然照舊的指令跑一次，中文檔就被曉雨蓋回去、
+# 同一句話裡兩種聲音。真的要回到曉雨才帶 --lang zh（那就要整批中文一起重做，不要只做幾個）。
+#
 # 金鑰放 tools/azure.key（已在 .gitignore，不會進版控）：第一行 KEY 1、第二行區域，例如
 #   a1b2c3...（一長串英數字）
 #   eastasia
@@ -8,17 +12,17 @@
 #
 #   python tools/make-voices-azure.py --list-voices          列出 zh-TW 有哪些聲音
 #   python tools/make-voices-azure.py --trial                 兩個女聲各念幾句到 tools/azure-trial/，先聽
-#   python tools/make-voices-azure.py --cards --prompts       整批產出到 web/assets/audio/ 底下（會蓋掉同名 .wav）
-#   python tools/make-voices-azure.py --prompts --only outfit_   只做檔名以 outfit_ 開頭的
+#   python tools/make-voices-azure.py --cards --prompts       整批英文產出到 web/assets/audio/ 底下（會蓋掉同名 .wav）
+#   python tools/make-voices-azure.py --prompts --only outfit_   只做檔名以 outfit_ 開頭的（英文）
 #
 # 產出是 24kHz 16-bit mono WAV，頭尾靜音會剪掉（留 60ms），不會再有 SAPI 那種墊 1.3 秒的事。
-# 預設值就是 App 現在用的那一套：
-#   中文 zh-TW-HsiaoYuNeural（曉雨，真正的台灣聲音）、語速 -5%、音高 +12%、沒有情緒風格。
+# 聲音的預設值：
+#   中文 zh-TW-HsiaoYuNeural（曉雨，真正的台灣聲音）、語速 -5%、音高 +12%、沒有情緒風格。**App 現在不用這個了**（見最上面）。
 #     2026-11-17 使用者先選了會講台灣腔的大陸聲音（曉曉 cheerful，試聽的 D），聽了之後說想要台灣腔，才換回曉雨。
-#   英文 en-US-AnaNeural（Ana，美國小女孩的聲音）、語速 -5%、音高 +0%、沒有情緒風格。
+#   英文 en-US-AnaNeural（Ana，美國小女孩的聲音）、語速 -5%、音高 +0%、沒有情緒風格。App 現在的英文就是這個。
 #     2026-12-04 以前是曉曉（zh-CN 的多語聲音包 en-US）＋cheerful 1.5，使用者說拼圖、餵小熊、換裝、兒歌那些感嘆句
 #     「發音或語氣怪」，聽了五種試聽（tools/azure-trial/english/）之後選了 Ana。
-#   只想重做其中一種語言：--lang zh 或 --lang en。
+#   --lang：en（預設）／zh／all。
 # 所以平常不用帶 --voice／--rate／--pitch／--style，帶了反而會做出跟其他檔不一樣的聲音。
 # zh-TW 的聲音（曉雨、曉臻、雲哲）都沒有情緒風格，硬套 Azure 會回錯；風格只會套在 STYLED_VOICES 列的聲音上。
 # 不要風格就 --style none。
@@ -45,7 +49,7 @@ DEFAULT_VOICE = "zh-TW-HsiaoYuNeural"   # App 現在用的中文聲音（曉雨�
 STYLED_VOICES = {"zh-CN-XiaoxiaoMultilingualNeural", "zh-CN-XiaoyouMultilingualNeural"}
 TRIAL_VOICES = ZH_VOICES + ["zh-TW-HsiaoChen:DragonLatestNeural"]   # 曉臻新一代模型，試聽時一起比
 EN_VOICE = "en-US-AnaNeural"   # 英文用 Ana（美國小女孩）；更早是曉曉 multilingual＋cheerful、再更早是 en-US-AvaMultilingualNeural
-LANG = "all"   # --lang：zh／en／all
+LANG = "en"   # --lang：en／zh／all。中文現在是 make-voices-gemini.py 做的，所以預設只做英文
 OUTPUT_FORMAT = "riff-24khz-16bit-mono-pcm"
 
 # 試聽用的句子：三個會露出「墊靜音」問題的短詞、兩句縮短後的台詞
@@ -261,7 +265,7 @@ def main():
     ap.add_argument("--prompts", action="store_true", help="整批產出小熊台詞（中英）")
     ap.add_argument("--voice", default=DEFAULT_VOICE, help="中文聲音，預設 %s" % DEFAULT_VOICE)
     ap.add_argument("--en-voice", default=EN_VOICE, help="英文聲音，預設 %s" % EN_VOICE)
-    ap.add_argument("--lang", default="all", choices=["all", "zh", "en"], help="只做其中一種語言")
+    ap.add_argument("--lang", default="en", choices=["all", "zh", "en"], help="做哪種語言，預設只做英文（中文現在用 make-voices-gemini.py）")
     ap.add_argument("--trial-lively", action="store_true", help="五種「活潑版」各念幾句到 tools/azure-trial/lively/")
     ap.add_argument("--only", default="", help="只做 cardId／檔名以這個開頭的（例如 shape_、prompt_feed），其他不動")
     ap.add_argument("--rate", default="-5%", help='語速，例如 -10%%、slow；預設 -5%%')

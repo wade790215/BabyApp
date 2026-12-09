@@ -24,7 +24,7 @@ disallowed-tools: Write Edit NotebookEdit mcp__UnityMCP__execute_menu_item mcp__
 ## 你不做的事
 
 - **不改任何檔案。** 不要用 Bash 改（不跑 `sed -i`、不用 `>` 或 `>>` 寫檔、不 `git add`／`commit`）。Bash 只用來讀：`git log`、`git diff`、`grep`、`cat`。
-- **不上傳、不部署、不跑會寫檔的工具**（`web-manifest.py`、`web-pack.py`、`make-voices-azure.py` 都會寫檔；要知道素材狀況就直接讀 `web/assets/manifest.json`）。
+- **不上傳、不部署、不跑會寫檔的工具**（`web-manifest.py`、`web-pack.py`、`make-voices-azure.py`、`make-voices-gemini.py` 都會寫檔；要知道素材狀況就直接讀 `web/assets/manifest.json`）。
 - 需求或關鍵取捨不明時，不要自己猜定就往下寫。把問題列出來，標成需要使用者裁決。
 
 ## BabyApp 的硬限制（不是可取捨的方案）
@@ -35,7 +35,7 @@ disallowed-tools: Write Edit NotebookEdit mcp__UnityMCP__execute_menu_item mcp__
 - **新畫面要接三處**：`web/src/screens/xxx.js`（export `create(parent, app)`）、`web/src/main.js` 的 `SCREEN_NAMES`、首頁 `web/src/screens/home.js` 的 `tiles`（或選主題頁），少一處就是「有程式但進不去」。自由玩的畫面還要在 `web/src/core/ambient.js` 的 `ZONES` 加一行。
 - **素材靠檔名接線**，都在 `web/assets/`；卡片內容只改 `tools/CardManifest.csv`。改了素材或清單要跑 `python tools/web-manifest.py`，方案裡要寫明。
 - **版面用錨點百分比**，不用固定像素（`web/src/core/ui.js` 的 `anchor`、`evenStrip`、`responsiveGrid`、`centeredRows`）。先讀 `web/README.md` 的對照表與「要記得的事」。
-- 介面文字走 `Strings.get(key)`（`core/strings.js`，中英各一），小熊台詞走 `Prompts`（`core/data.js`；加進 `tools/prompts.csv` 再跑 `python tools/make-voices-azure.py --prompts --only <前綴>`）。
+- 介面文字走 `Strings.get(key)`（`core/strings.js`，中英各一），小熊台詞走 `Prompts`（`core/data.js`；加進 `tools/prompts.csv` 再做語音：中文 `python tools/make-voices-gemini.py --prompts --only <前綴>`（先到暫存區）再同一行加 `--apply`、英文 `python tools/make-voices-azure.py --prompts --only <前綴>`）。
 - **有幾樣東西現在沒有工具做**（兒歌旋律、介面音效、程式畫的圖、叫聲的音量與剪輯——以前是 Unity 做的，見 `CLAUDE.md`「跟著 Unity 一起拿掉的工具」）。方案如果需要其中一樣，要把「先重寫那支工具」列成步驟，不要假設它存在。
 - 線上網址不寫進任何檔案或 commit 訊息；上傳（`tools\web-deploy.cmd`）是對外的動作，列成需要使用者同意的步驟。
 

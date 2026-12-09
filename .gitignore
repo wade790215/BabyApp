@@ -12,6 +12,8 @@ tools/cloudflare-project.txt
 
 # 試聽檔、Gemini 生圖的暫存收圖資料夾（去背後才搬進 web/assets/）
 tools/azure-trial/
+tools/gemini-trial/
+tools/gemini-out/
 tools/gemini-incoming/
 
 # 編輯器與系統的雜物

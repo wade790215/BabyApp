@@ -85,7 +85,7 @@ Planner 的輸出至少包含：
 **BabyApp 備註**：
 - 改了素材、`tools/CardManifest.csv` 或 `tools/prompts.csv` → 跑 `python tools/web-manifest.py`，回報時引用它的輸出（「沒有發現沒接上的東西」或列出的問題）。沒跑的話網頁版看到的還是舊清單。
 - 新畫面要接三處：`web/src/screens/xxx.js`、`main.js` 的 `SCREEN_NAMES`、首頁 `screens/home.js` 的 `tiles`（或選主題頁），少一處就是「有程式但進不去」。自由玩的畫面還要在 `core/ambient.js` 的 `ZONES` 加一行。
-- 新文字一律加進 `core/strings.js`（中英各一），新台詞加進 `tools/prompts.csv` 並跑 `python tools/make-voices-azure.py --prompts --only <前綴>`，再跑 `web-manifest.py`。
+- 新文字一律加進 `core/strings.js`（中英各一），新台詞加進 `tools/prompts.csv`（中英各一列）並做語音——中文 `python tools/make-voices-gemini.py --prompts --only <前綴>`（先到暫存區）再同一行加 `--apply`、英文 `python tools/make-voices-azure.py --prompts --only <前綴>`——再跑 `web-manifest.py`。
 - 要放上網路才算交付的改動（使用者要在平板上看）→ `tools\web-deploy.cmd`；上傳是對外的動作，使用者沒說要放就先問。網址不寫進任何檔案或 commit 訊息。
 
 ### 4. 驗收
