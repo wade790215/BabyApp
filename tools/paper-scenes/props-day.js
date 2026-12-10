@@ -3,7 +3,8 @@
 // 另外兩件事（照顧小熊的房間踩過的）：一張卡裡被圍起來的洞會被填成白紙；many() 裡圓和多邊形重疊的地方會被挖空。
 // 每一樣可以點的東西最短邊要 110 個版面單位以上（鏡頭 across 21 時大約是 1.5 寬、1.9 高），所以矮的東西都畫得比實際大。
 import * as P2 from './lib/paperkit-2d.js';
-import { C, D, many, piece } from './props.js';
+import { C, D, many, piece, bearInks } from './props.js';
+import { drawEar, drawHead, drawEye, drawMouth } from './bear.js';
 
 const SAND = '#ecc97e', SAND_DARK = '#d9ad5c', SAND_LIGHT = '#f6e0a6';
 const WOOD = '#c98f58', WOOD_LIGHT = '#e6c08a';
@@ -178,15 +179,21 @@ const sleeper = (who) => piece((g, ink) => {
   const mat = bear ? '#8fbfe0' : '#8fc7c2', quilt = bear ? C.pink : C.sun, dots = bear ? C.cream : '#fffaf0';
   g.fillStyle = ink(mat); D.rect(g, -2.15, 0, 4.3, 0.62, 0.22);                                                     // 床墊
   g.fillStyle = ink('#fffaf0'); D.ell(g, -1.4, 0.82, 0.78, 0.36);                                                   // 枕頭
-  if (bear) { g.fillStyle = ink(dark); many(g, () => { D.ell(g, -1.95, 1.75, 0.27, 0.27); D.ell(g, -0.88, 1.82, 0.27, 0.27); }); g.fillStyle = ink(C.cream, 'print'); many(g, () => { D.ell(g, -1.95, 1.75, 0.13, 0.13); D.ell(g, -0.88, 1.82, 0.13, 0.13); }); }
-  else { g.fillStyle = ink(fur); many(g, () => { D.ell(g, -1.95, 1.95, 0.18, 0.55, 0.5); D.ell(g, -1.5, 2.05, 0.18, 0.55, 0.15); }); g.fillStyle = ink(C.pink, 'print'); many(g, () => { D.ell(g, -1.95, 1.95, 0.08, 0.36, 0.5); D.ell(g, -1.5, 2.05, 0.08, 0.36, 0.15); }); }
-  g.fillStyle = ink(fur); D.ell(g, -1.4, 1.32, 0.74, 0.64);                                                         // 頭
+  if (bear) {                                                                                                      // 小熊的頭跟 App 的是同一份畫法（bear.js），縮小、歪一點躺在枕頭上
+    const k = 0.0028, B = bearInks(ink);
+    g.save(); g.translate(-1.3, 1.34); g.rotate(0.14); g.scale(k, -k); g.translate(-512, -378);
+    drawEar(g, B, 'l'); drawEar(g, B, 'r'); drawHead(g, B);
+    drawEye(g, B, 'l', 'sleep'); drawEye(g, B, 'r', 'sleep'); drawMouth(g, B, 'sleep');
+    g.restore();
+  } else { g.fillStyle = ink(fur); many(g, () => { D.ell(g, -1.95, 1.95, 0.18, 0.55, 0.5); D.ell(g, -1.5, 2.05, 0.18, 0.55, 0.15); }); g.fillStyle = ink(C.pink, 'print'); many(g, () => { D.ell(g, -1.95, 1.95, 0.08, 0.36, 0.5); D.ell(g, -1.5, 2.05, 0.08, 0.36, 0.15); }); }
+  if (!bear) { g.fillStyle = ink(fur); D.ell(g, -1.4, 1.32, 0.74, 0.64); }                                          // 頭
   g.fillStyle = ink(quilt); many(g, () => { D.ell(g, 0.35, 0.95, 1.5, 0.75); D.rect(g, -0.75, 0.4, 2.8, 0.6, 0.25); });  // 被子
   g.fillStyle = ink(dots, 'print'); many(g, () => { for (const [x, y] of [[-0.3, 1.05], [0.4, 1.35], [1.1, 1.0], [0.3, 0.7], [1.45, 0.62], [-0.45, 0.62]]) D.ell(g, x, y, 0.1, 0.1); });
-  if (bear) { g.fillStyle = ink(C.cream); D.ell(g, -1.32, 1.14, 0.32, 0.24); }
-  g.fillStyle = ink(C.ink, 'print'); many(g, () => { D.ell(g, -1.66, 1.42, 0.12, 0.035); D.ell(g, -1.08, 1.44, 0.12, 0.035); });   // 閉著的眼睛
-  g.fillStyle = ink(C.ink, 'print'); D.ell(g, -1.32, bear ? 1.22 : 1.2, 0.08, 0.055);
-  g.fillStyle = ink(C.pink, 'print'); many(g, () => { D.ell(g, -1.84, 1.2, 0.11, 0.07); D.ell(g, -0.86, 1.22, 0.1, 0.07); });
+  if (!bear) {
+    g.fillStyle = ink(C.ink, 'print'); many(g, () => { D.ell(g, -1.66, 1.42, 0.12, 0.035); D.ell(g, -1.08, 1.44, 0.12, 0.035); });   // 閉著的眼睛
+    g.fillStyle = ink(C.ink, 'print'); D.ell(g, -1.32, 1.2, 0.08, 0.055);
+    g.fillStyle = ink(C.pink, 'print'); many(g, () => { D.ell(g, -1.84, 1.2, 0.11, 0.07); D.ell(g, -0.86, 1.22, 0.1, 0.07); });
+  }
 }, 4.5, 2.7, who === 'bear' ? '睡覺的小熊' : '睡覺的兔子');
 export const sleepingBear = () => sleeper('bear');
 export const sleepingRabbit = () => sleeper('rabbit');

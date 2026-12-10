@@ -8,7 +8,7 @@
 //
 // 台詞原則跟 caredata.js 同一套：只講小熊自己的感覺；不哭、不騙、不說「勇敢」「乖」。接送的人是爸爸。
 //
-// 情境的欄位：id、color（小熊的家那一格的顏色）、tile（那一格的圖，routines/ 底下的檔名）、
+// 情境的欄位：id、color（小熊的家那一格的顏色）、tile（那一格的圖：ui/ 底下的檔名，沒有的話找 routines/ 底下的）、
 //             talker（哪一樣是會講話的紙小熊：台詞響的時候牠的身體跟著聲音一伸一縮）、places
 // 地點的欄位：id、hi（進來時說的那一句）、quiet（安靜的地方：動作放慢、聲音變低變小）、things
 // 東西的欄位（都可以不寫；什麼都沒寫＝點了彈一下）：
@@ -38,7 +38,7 @@ const WAVE = [['tap', 1.6], ['tap', 1.6, 0.3]];
 
 export const Routines = [
     {
-        id: 'kindergarten', color: Colors.Rose, tile: 'routine_kindergarten_gate_bear', talker: 'bear',
+        id: 'kindergarten', color: Colors.Rose, tile: 'tile_kindergarten', talker: 'bear',
         places: [
             {   // 校門口・早上：跟爸爸說再見（先說出感覺 → 抱一下 → 揮手說放學見）
                 id: 'gate', hi: 'gate_hi',
@@ -124,12 +124,12 @@ export const Routines = [
                     bear: { act: 'wiggle', sfx: [['bloop', 1.2]] },          // 兩個小朋友坐在椅子上：點了坐著晃一下，不跳（椅子畫在同一張圖裡，跳的話椅子會跟著飛）
                     teacher: { act: 'wave', sfx: WAVE },
                     rabbit: { act: 'wiggle', sfx: [['bloop', 1.5]] },
-                    rice: { act: 'feed', target: 'bear', at: [0.5, 0.67], sfx: [['chew', 1, 0.45]], line: 'snack_rice' },          // 餐車上的飯、麵、菜：點了飛去給小熊吃，過一下從餐車上冒回來
-                    noodle: { act: 'feed', target: 'bear', at: [0.5, 0.67], sfx: [['chew', 1.15, 0.45]], line: 'snack_noodle' },
-                    veg: { act: 'feed', target: 'bear', at: [0.5, 0.67], sfx: [['chew', 0.9, 0.45]], line: 'snack_veg' },
+                    rice: { act: 'feed', target: 'bear', at: [0.5, 0.61], sfx: [['chew', 1, 0.45]], line: 'snack_rice' },          // 餐車上的飯、麵、菜：點了飛去給小熊吃，過一下從餐車上冒回來
+                    noodle: { act: 'feed', target: 'bear', at: [0.5, 0.61], sfx: [['chew', 1.15, 0.45]], line: 'snack_noodle' },
+                    veg: { act: 'feed', target: 'bear', at: [0.5, 0.61], sfx: [['chew', 0.9, 0.45]], line: 'snack_veg' },
                     fruit: { act: 'eat', refill: 3, sfx: [['chew', 1]], say: 'prompt_yummy' },
                     milk: { act: 'wiggle', sfx: [['bloop', 0.8], ['bloop', 0.8, 0.2], ['bloop', 0.8, 0.4]], line: 'snack_milk' },
-                    napkin: { act: 'feed', target: 'bear', keep: true, at: [0.5, 0.67], sfx: [['page', 1.4]], line: 'snack_napkin' }
+                    napkin: { act: 'feed', target: 'bear', keep: true, at: [0.5, 0.61], sfx: [['page', 1.4]], line: 'snack_napkin' }
                 }
             },
             {   // 放學：爸爸來接

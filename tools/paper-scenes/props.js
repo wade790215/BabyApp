@@ -6,6 +6,7 @@
 //   3. kit 每 fill 一次就整張卡跑一輪紙層的效果，所以同一個顏色、彼此不重疊的東西用 many() 併成一次 fill。
 // 單位是「世界單位」，y 往上，底在 y = 0；小熊大約 3.3 高。
 import * as P2 from './lib/paperkit-2d.js';
+import { BEAR_COLORS, PAPER_POSES, drawBear, drawPackBack, drawPackStraps, drawCap, drawVest } from './bear.js';
 
 export const C = {
   ground: '#dfe0b8', lawn: '#c5d39c', lawn2: '#d3dba4', warm: '#ead9a8', yard: '#f1e2bd', yardEdge: '#fbf3da',
@@ -247,44 +248,38 @@ export const elephant = () => piece((g, ink) => {
 
 // ---- 小熊一家 ------------------------------------------------------------------------------------------------------
 // 一隻熊一張卡（腳、書包、帽子都畫在同一張上，進 App 之後整隻一起動）。
-//   s 放大倍數（爸爸 1.32）、fur／dark 毛色、pack 背書包、hat 戴小帽、scarf 圍巾的顏色、vest 背心的顏色、
-//   face 'smile' | 'sad'（有一點點難過：眉毛往下、嘴巴小小的；不哭）
-export const bear = ({ s = 1, fur = C.honey, dark = C.honeyDark, pack = false, hat = false, scarf = C.roof, vest = null, face = 'smile', seat = null, name = '小熊' } = {}) => piece((g, ink) => {
+// **畫法跟 App 的小熊是同一份**（bear.js，2026-12-11 重畫；改樣子改那支檔，App 和場景會一起變），這裡只管
+// 縮到場景的大小、把每個顏色過一手紙卡的 ink()、加上場景才有的東西（書包、小帽、背心、小椅子）。
+//   s 放大倍數（爸爸 1.32）、fur／dark 毛色、pack 背書包、hat 戴小帽、vest 背心的顏色、
+//   face 'smile' | 'sad'（有一點點難過：眉毛往下、嘴角往下；不哭）、seat 坐在小椅子上
+const BEAR_TALL = 3.25, BEAR_K = BEAR_TALL / 851;                     // bear.js 的設計座標：頭頂 y≈90、腳底 y=941
+/** 在紙卡的座標（y 往上、底在 0、左右置中）裡用 bear.js 的設計座標（1024、y 往下）畫。 */
+const inBearSpace = (g, fn) => { g.save(); g.scale(BEAR_K, -BEAR_K); g.translate(-512, -941); fn(); g.restore(); };
+/** bear.js 每次要用顏色才來拿，所以拿的那一刻順便告訴紙卡「這一筆是一層紙還是印上去的」：毛是一層紙，肚子、五官、腮紅是印的。 */
+export const bearInks = (ink, fur = BEAR_COLORS.fur, deep = BEAR_COLORS.deep) => ({
+  get fur() { return ink(fur); }, get deep() { return ink(deep); },
+  get cream() { return ink(BEAR_COLORS.cream, 'print'); }, get ink() { return ink(BEAR_COLORS.ink, 'print'); }, get blush() { return ink(BEAR_COLORS.blush, 'print'); },
+});
+export const bear = ({ s = 1, fur = BEAR_COLORS.fur, dark = BEAR_COLORS.deep, pack = false, hat = false, vest = null, face = 'smile', seat = null, name = '小熊' } = {}) => piece((g, ink) => {
   g.scale(s, s);
-  if (seat) { chair(g, ink, seat === true ? '#8fc7c2' : seat); g.translate(0, SEAT_UP); }
-  if (pack) {                                                                                                      // 書包（在身體後面）
-    g.fillStyle = ink(C.sky); D.rect(g, -1.08, 0.78, 0.84, 1.0, 0.26);
-    g.fillStyle = ink(C.sun); D.rect(g, -0.92, 0.88, 0.52, 0.38, 0.1);
-  }
-  if (!seat) {
-    g.fillStyle = ink(dark); many(g, () => { D.rect(g, -0.43, 0.1, 0.34, 0.6, 0.12); D.rect(g, 0.09, 0.1, 0.34, 0.6, 0.12); });    // 腳
-    g.fillStyle = ink(fur); many(g, () => { D.rect(g, -0.46, 0, 0.5, 0.26, 0.11); D.rect(g, 0.06, 0, 0.5, 0.26, 0.11); });
-  }
-  g.fillStyle = ink(dark); D.ell(g, -0.62, 2.95, 0.3, 0.3); D.ell(g, 0.62, 2.95, 0.3, 0.3);                        // 耳朵
-  g.fillStyle = ink(C.cream, 'print'); D.ell(g, -0.62, 2.95, 0.15, 0.15); D.ell(g, 0.62, 2.95, 0.15, 0.15);
-  g.fillStyle = ink(fur); D.ell(g, 0, 1.22, 0.74, 0.86);                                                           // 身體
-  if (vest) { g.fillStyle = ink(vest); D.rect(g, -0.6, 0.62, 1.2, 1.1, 0.3); g.fillStyle = ink(C.cream, 'print'); many(g, () => { D.ell(g, 0, 1.3, 0.07, 0.07); D.ell(g, 0, 1.0, 0.07, 0.07); }); }
-  else { g.fillStyle = ink(C.cream); D.ell(g, 0.05, 1.1, 0.44, 0.52); }                                            // 肚子
-  if (seat) {                                                                                                      // 坐著：兩隻腳掌朝前
-    g.fillStyle = ink(dark); many(g, () => { D.ell(g, -0.42, 0.36, 0.3, 0.28); D.ell(g, 0.42, 0.36, 0.3, 0.28); });
-    g.fillStyle = ink(C.cream, 'print'); many(g, () => { D.ell(g, -0.42, 0.34, 0.16, 0.15); D.ell(g, 0.42, 0.34, 0.16, 0.15); });
-  }
-  if (scarf) { g.fillStyle = ink(scarf); D.rect(g, -0.52, 1.72, 1.04, 0.24, 0.1); }                                // 圍巾
-  g.fillStyle = ink(dark); D.rect(g, 0.44, 0.9, 0.3, 0.82, 0.15);                                                  // 手臂
-  g.fillStyle = ink(fur); D.ell(g, 0, 2.38, 0.82, 0.72);                                                           // 頭
-  g.fillStyle = ink(C.cream); D.ell(g, 0.06, 2.17, 0.36, 0.27);                                                    // 嘴邊
-  g.fillStyle = ink(C.ink, 'print'); D.ell(g, 0.06, 2.26, 0.1, 0.07); D.ell(g, -0.26, 2.48, 0.07, 0.09); D.ell(g, 0.38, 2.48, 0.07, 0.09);
-  if (face === 'sad') { D.ell(g, 0.06, 2.07, 0.07, 0.045); D.ell(g, -0.28, 2.66, 0.13, 0.035, 0.45); D.ell(g, 0.4, 2.66, 0.13, 0.035, -0.45); }
-  else D.rect(g, -0.02, 2.07, 0.16, 0.04, 0.02);
-  g.fillStyle = ink(C.pink, 'print'); D.ell(g, -0.5, 2.22, 0.11, 0.07); D.ell(g, 0.58, 2.22, 0.1, 0.07);
-  if (hat) {                                                                                                       // 小帽子
-    g.fillStyle = ink(C.teal); many(g, () => { D.ell(g, 0, 3.1, 0.62, 0.4); D.rect(g, -0.62, 2.96, 1.24, 0.16, 0.06); });
-    g.fillStyle = ink(C.tealDark); D.rect(g, -0.1, 2.94, 1.0, 0.14, 0.07);
-    g.fillStyle = ink(C.sun, 'print'); D.ell(g, 0, 3.44, 0.1, 0.07);
-  }
+  if (seat) { chair(g, ink, seat === true ? '#8fc7c2' : seat); g.translate(0, SEAT_UP + 0.16); }                    // 坐著的腳掌比站著的腳底低一點，往上墊回來
+  const A = {                                                                                                      // 身上的東西的顏色
+    get pack() { return ink(C.sky); }, get buckle() { return ink(C.sun, 'print'); },
+    get cap() { return ink(C.teal); }, get capDark() { return ink(C.tealDark); },
+    get vest() { return ink(vest); }, get button() { return ink(vest ? C.cream : C.sun, 'print'); },
+  };
+  inBearSpace(g, () => drawBear(g, {
+    pose: PAPER_POSES[seat ? 'seat' : face === 'sad' ? 'sad' : 'stand'], colors: bearInks(ink, fur, dark),
+    extra: {
+      behind: pack ? (c) => drawPackBack(c, A) : null,
+      body: vest ? (c) => drawVest(c, A) : null,
+      arms: pack ? (c) => drawPackStraps(c, A) : null,
+      head: hat ? (c) => drawCap(c, A) : null,
+    },
+  }));
 }, 2.6 * s, (seat ? 4.25 : 3.7) * s, name);
 
-export const dad = (o = {}) => bear({ s: 1.32, fur: '#eeb93c', dark: '#d79a2a', scarf: null, vest: C.teal, name: '爸爸熊', ...o });
+export const dad = (o = {}) => bear({ s: 1.32, fur: '#eeb93c', dark: '#d79a2a', vest: C.teal, name: '爸爸熊', ...o });
 
 // ---- 教室裡面 ------------------------------------------------------------------------------------------------------
 // 後面那一大面牆是一張很寬的紙卡（窗戶、時鐘、掛畫都印／貼在上面），立在地板後面。

@@ -1,7 +1,8 @@
 // bear-rig.html 的程式：把 bear.js 的小熊畫出來，存對照圖（之後也存 App 的每一片）。由 tools/bear-rig.py 開。
-import { BEAR_SIZE, BEAR_COLORS, BEAR_POSES, BEAR_JOINTS, drawBear, drawArm, drawLeg, drawTorso, drawFold, drawEar, drawHead, drawEye, drawMouth } from './bear.js';
+import { BEAR_SIZE, BEAR_COLORS, BEAR_POSES, BEAR_JOINTS, drawBear, drawArm, drawLeg, drawTorso, drawFold, drawEar, drawHead, drawEye, drawMouth, PAPER_POSES, drawPackBack, drawPackStraps, drawCap } from './bear.js';
 
 const S = BEAR_SIZE;
+const WRITE = new URLSearchParams(location.search).has('write');       // 帶 ?write 才動 App 的檔，不帶只畫對照圖
 const log = [];
 const say = text => { log.push(text); document.getElementById('log').textContent = log.join('\n'); };
 
@@ -287,6 +288,21 @@ async function wearSheet() {
     return problems;
 }
 
+/**
+ * 「出去玩」裡上幼稚園那一格的圖（web/assets/ui/tile_kindergarten.png，512、去背）：戴小帽、背書包、揮手的小熊。
+ * 跟場景裡的紙小熊是同一份畫法、同一套帽子和書包（bear.js），只是用 App 的平塗顏色直接畫，不過紙卡那一手。
+ */
+function kindergartenTile() {
+    const A = { pack: '#6fb6e0', buckle: '#f6c84a', cap: '#3fa39d', capDark: '#2f8a85', button: '#f6c84a' };
+    const big = canvas(S, S), bctx = big.getContext('2d');
+    drawBear(bctx, { pose: PAPER_POSES.wave, extra: { behind: c => drawPackBack(c, A), arms: c => drawPackStraps(c, A), head: c => drawCap(c, A) } });
+    const b = bounds(big), w = b[2] - b[0] + 1, h = b[3] - b[1] + 1, T = 512, k = (T - 28) / Math.max(w, h);
+    const out = canvas(T, T), octx = out.getContext('2d');
+    octx.imageSmoothingQuality = 'high';
+    octx.drawImage(big, b[0], b[1], w, h, (T - w * k) / 2, (T - h * k) / 2, w * k, h * k);
+    return out;
+}
+
 async function main() {
     const names = Object.keys(BEAR_POSES);
     const sheet = canvas(S * names.length / 2, S / 2 + 150), sctx = sheet.getContext('2d');
@@ -304,6 +320,10 @@ async function main() {
         document.getElementById('poses').appendChild(c);
     }
     await savePng('sheet', sheet);
+    const tile = kindergartenTile();
+    await savePng('tile_kindergarten', tile);
+    if (WRITE) await post('/ui/tile_kindergarten.png', await new Promise(done => tile.toBlob(done, 'image/png')));
+    say('出去玩那一格的圖：tile_kindergarten.png' + (WRITE ? '（已寫進 web/assets/ui/）' : '（只畫對照圖）'));
     const fur = canvas(S * 5 / 2, S / 2), fctx = fur.getContext('2d');           // 五種毛色先看個大概（正式的換色在 App 裡做）
     fctx.fillStyle = '#c9e8fb'; fctx.fillRect(0, 0, fur.width, fur.height);
     const furs = [['#f8d144', '#e9b93a'], ['#b9834f', '#9c6a3a'], ['#f6a9c0', '#e98aa8'], ['#9fdcc0', '#7cc7a6'], ['#c5a8ee', '#a98ada']];
@@ -311,7 +331,7 @@ async function main() {
     await savePng('fur_preview', fur);
     const iou = await compareWithA();
     problems += await wearSheet();
-    if (new URLSearchParams(location.search).has('write')) problems += await writeRig();
+    if (WRITE) problems += await writeRig();
     say(problems ? '有 ' + problems + ' 個姿勢有問題，看上面。' : '都過了（對照圖在 Builds/mascot-check/）。');
     window.__bear = { log, problems, iou };
     try { await post('/report', JSON.stringify({ text: log.join('\n'), problems })); await post('/done', 'done'); } catch (e) { /* serve 模式沒人等 */ }

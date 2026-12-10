@@ -167,10 +167,18 @@ export function drawMouth(ctx, C, kind = 'idle') {
     } else if (kind === 'think') {
         stem(456);
         stroke(ctx, C.ink, 8, () => { ctx.moveTo(494, 462); ctx.quadraticCurveTo(512, 470, 532, 458); });
+    } else if (kind === 'sad') {                    // 有一點點難過：嘴角往下的小弧（不哭）
+        stem(454);
+        stroke(ctx, C.ink, 8, () => { ctx.moveTo(492, 472); ctx.quadraticCurveTo(512, 454, 532, 472); });
     } else {
         stem(456);
         stroke(ctx, C.ink, 8, () => { ctx.moveTo(497, 458); ctx.quadraticCurveTo(512, 470, 527, 458); });
     }
+}
+
+/** 眉毛：只有難過的臉有——兩道往外垂的短線。 */
+export function drawBrows(ctx, C) {
+    both(ctx, () => stroke(ctx, C.ink, 9, () => { ctx.moveTo(EYE.x - 30, EYE.y - 46); ctx.lineTo(EYE.x + 14, EYE.y - 60); }));
 }
 
 function torsoPath(ctx) {
@@ -279,8 +287,59 @@ export const BEAR_POSES = {
     sleep:     { arm: [-6, -6],   layer: ['mid', 'mid'],   tilt: -7, eyes: 'sleep', mouth: 'sleep', sit: true }
 };
 
+// 場景裡的紙小熊和入口圖用的姿勢（App 的小熊不用這幾個，所以不放進 BEAR_POSES——那五個會被工具切成 rig）
+export const PAPER_POSES = {
+    stand: { arm: [0, 0],     layer: ['mid', 'mid'],  tilt: 0,  eyes: 'dot', mouth: 'idle' },
+    sad:   { arm: [0, 0],     layer: ['mid', 'mid'],  tilt: -4, eyes: 'dot', mouth: 'sad', brows: true },
+    seat:  { arm: [-6, -6],   layer: ['mid', 'mid'],  tilt: 0,  eyes: 'dot', mouth: 'idle', sit: true },
+    wave:  { arm: [0, 100],   layer: ['mid', 'mid'], tilt: 4,  eyes: 'happy', mouth: 'happy' }
+};
+
+// ---- 身上的東西（場景裡的紙小熊和「出去玩」那一格用；App 的小熊不穿這些，牠戴的是換裝頁的配件）----
+// 顏色都從外面給（A）：場景那邊要把每個顏色過一手紙卡的 ink()，所以這裡不寫死色碼。
+
+/** 書包：身體後面露出兩邊的一塊（behind 那一層）＋兩條繞過肩膀的背帶（arms 那一層）。A：{ pack, buckle }。 */
+export function drawPackBack(ctx, A) {
+    ctx.fillStyle = A.pack;
+    ctx.beginPath(); ctx.roundRect(288, 640, 448, 196, 44); ctx.fill();
+}
+export function drawPackStraps(ctx, A) {
+    both(ctx, () => {
+        stroke(ctx, A.pack, 30, () => { ctx.moveTo(452, 566); ctx.quadraticCurveTo(404, 610, 396, 700); });
+        ctx.fillStyle = A.buckle;
+        oval(ctx, 400, 668, 12, 12); ctx.fill();
+    });
+}
+
+/** 小帽子：圓頂、往畫面右邊伸的帽舌、頂上一顆扣子。畫在頭那一層（跟著頭歪）。A：{ cap, capDark, button }。 */
+export function drawCap(ctx, A) {
+    ctx.fillStyle = A.cap;
+    ctx.beginPath();
+    ctx.moveTo(350, 176);
+    ctx.bezierCurveTo(352, 96, 430, 56, 512, 56);
+    ctx.bezierCurveTo(594, 56, 672, 96, 674, 176);
+    ctx.quadraticCurveTo(512, 150, 350, 176);
+    ctx.fill();
+    ctx.fillStyle = A.capDark;
+    ctx.beginPath(); ctx.roundRect(486, 150, 250, 36, 18); ctx.fill();
+    ctx.fillStyle = A.button;
+    oval(ctx, 512, 58, 20, 13); ctx.fill();
+}
+
+/** 背心（爸爸）：蓋住肚子的一件，中間兩顆扣子。畫在身體那一層。A：{ vest, button }。 */
+export function drawVest(ctx, A) {
+    ctx.save();
+    torsoPath(ctx); ctx.clip();
+    ctx.fillStyle = A.vest;
+    ctx.fillRect(330, 530, 364, 262);
+    ctx.restore();
+    ctx.fillStyle = A.button;
+    for (const y of [668, 738]) { oval(ctx, 512, y, 13, 13); ctx.fill(); }
+}
+
 /**
- * 整隻畫出來。opts：pose（名字或一個姿勢物件）、colors、face（false＝不畫眼睛和嘴，給 rig 當底）。
+ * 整隻畫出來。opts：pose（名字或一個姿勢物件）、colors、face（false＝不畫眼睛和嘴，給 rig 當底）、
+ * extra（疊在中間的東西，每個是 ctx => …）：behind 最後面、body 身體上（手的後面）、arms 手上面頭後面、head 頭上（跟著頭歪）。
  * 疊的順序（後到前）：後面的手 → 腿 → 身體 → 中間的手 → 下巴的影子 → 耳朵 → 頭 → 眼睛和嘴 → 前面的手。
  */
 export function drawBear(ctx, opts = {}) {
@@ -293,11 +352,15 @@ export function drawBear(ctx, opts = {}) {
     const arms = layer => ['l', 'r'].forEach((which, i) => {
         if (P.layer[i] === layer) drawArm(ctx, C, which, P.arm[i], layer === 'front' ? 'all' : layer === 'mid' ? 'line' : 'none');
     });
+    const X = opts.extra || {};
+    if (X.behind) X.behind(ctx);
     arms('back');
     if (!P.sit) { drawLeg(ctx, C, 'l'); drawLeg(ctx, C, 'r'); }
     drawTorso(ctx, C, !!P.sit);
+    if (X.body) X.body(ctx);
     if (P.sit) { drawSole(ctx, C, 'l'); drawSole(ctx, C, 'r'); }
     arms('mid');
+    if (X.arms) X.arms(ctx);
     ctx.save();                                     // 頭（繞脖子歪）
     if (P.headUp) ctx.translate(0, -P.headUp);
     if (P.tilt) {
@@ -311,7 +374,9 @@ export function drawBear(ctx, opts = {}) {
     if (face) {
         drawEye(ctx, C, 'l', P.eyes, P.look, P.big); drawEye(ctx, C, 'r', P.eyes, P.look, P.big);
         drawMouth(ctx, C, P.mouth);
+        if (P.brows) drawBrows(ctx, C);
     }
+    if (X.head) X.head(ctx);
     ctx.restore();
     arms('front');
     ctx.restore();

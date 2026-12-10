@@ -37,7 +37,7 @@ export const Folders = {
     ],
     outing: () => Routines.map(r => ({
         screen: 'routine', arg: r.id, label: 'routine_' + r.id, color: r.color,
-        art: assets.art('routines', r.tile), tinted: false
+        art: assets.art('ui', r.tile) || assets.art('routines', r.tile), tinted: false
     }))
 };
 
