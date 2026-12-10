@@ -1,75 +1,211 @@
-// 由 tools/mascot-parts.py 產生，不要手改；換了小熊圖就重跑那支工具。
-// 座標都是 1024 那張圖上的像素、y 往下。parts 是每一片的框 [x, y, 寬, 高]；
-// eyes 的 room 是瞳孔在眼白裡往旁邊還有幾個像素可以移；mouthTop 是嘴接著鼻子的那一點（嘴張開時從這裡往下拉）；
+// 由 tools/bear-rig.py 產生，不要手改；要改小熊的樣子改 tools/paper-scenes/bear.js 再重跑那支工具。
+// 座標都是小熊那個 1024 正方形裡的像素、y 往下。parts 是每一片的框 [x, y, 寬, 高]；
+// eyes：眼睛是實心圓點（沒有眼白），box 是眼睛那一格的框、room 是圓點看旁邊最多移幾個像素；
+// mouthTop 是嘴接著鼻子的那一點（嘴張開時從這裡往下拉）；blink 是眨眼閉上那一格用的弧線；
 // poses 是每個表情用哪幾片：rot、shift 是頭繞著 neck 逆時針歪幾度、再移多少，
-// look 是瞳孔比待機時偏多少、pupil 是瞳孔的大小比例，lids 是閉著的眼睛那兩道弧線。
+// look 是圓點比待機時偏多少、pupil 是圓點的大小比例，lids 是閉著的眼睛那兩道弧線；
+// spots 是小熊身上常用的點（u、v：0～1，原點左下；layer 是 head 跟著頭歪、body 不跟）；
+// maxTilt 是待機的頭歪幾度以內脖子不露洞（工具量的）。
 export const RIG = {
+    "version": 1,
     "size": 1024,
-    "neck": [512.0, 454.0],
+    "scale": 0.9,
+    "neck": [
+        512,
+        583.1
+    ],
     "parts": {
-        "rig_base_happy": [194, 99, 717, 843],
-        "rig_base_sleep": [200, 99, 624, 792],
-        "rig_base_surprised": [275, 99, 544, 828],
-        "rig_base_think": [219, 93, 640, 833],
-        "rig_body": [275, 422, 474, 504],
-        "rig_eye_l": [369, 287, 73, 75],
-        "rig_eye_r": [580, 276, 73, 75],
-        "rig_head": [278, 99, 451, 357],
-        "rig_lid_happy_l": [373, 298, 76, 52],
-        "rig_lid_happy_r": [578, 282, 74, 52],
-        "rig_lid_sleep_l": [370, 314, 77, 48],
-        "rig_lid_sleep_r": [573, 288, 77, 47],
-        "rig_mouth_happy": [475, 364, 84, 42],
-        "rig_mouth_idle": [486, 364, 73, 47],
-        "rig_mouth_sleep": [484, 364, 70, 34],
-        "rig_mouth_surprised": [498, 364, 39, 54],
-        "rig_mouth_think": [481, 364, 57, 34],
-        "rig_pupil_l": [387, 299, 50, 52],
-        "rig_pupil_r": [586, 292, 50, 50]
+        "rig_base_happy": [
+            236,
+            145,
+            552,
+            771
+        ],
+        "rig_base_sleep": [
+            200,
+            178,
+            540,
+            784
+        ],
+        "rig_base_surprised": [
+            236,
+            150,
+            551,
+            778
+        ],
+        "rig_base_think": [
+            271,
+            142,
+            542,
+            786
+        ],
+        "rig_body": [
+            276,
+            563,
+            472,
+            365
+        ],
+        "rig_head": [
+            240,
+            158,
+            544,
+            456
+        ],
+        "rig_lid_happy_l": [
+            375,
+            407,
+            58,
+            32
+        ],
+        "rig_lid_happy_r": [
+            591,
+            407,
+            58,
+            32
+        ],
+        "rig_lid_sleep_l": [
+            376,
+            412,
+            56,
+            26
+        ],
+        "rig_lid_sleep_r": [
+            592,
+            412,
+            56,
+            26
+        ],
+        "rig_mouth_happy": [
+            468,
+            464,
+            88,
+            69
+        ],
+        "rig_mouth_idle": [
+            469,
+            464,
+            86,
+            47
+        ],
+        "rig_mouth_sleep": [
+            493,
+            464,
+            38,
+            39
+        ],
+        "rig_mouth_surprised": [
+            496,
+            464,
+            32,
+            57
+        ],
+        "rig_mouth_think": [
+            490,
+            464,
+            46,
+            40
+        ],
+        "rig_pupil_l": [
+            382,
+            397,
+            44,
+            52
+        ],
+        "rig_pupil_r": [
+            598,
+            397,
+            44,
+            52
+        ]
     },
     "eyes": {
         "l": {
-            "white": "rig_eye_l",
+            "white": null,
+            "box": [
+                370,
+                385,
+                68,
+                76
+            ],
             "pupil": "rig_pupil_l",
-            "center": [405.5, 324.5],
-            "pupilCenter": [411.0, 326.0],
-            "room": 8.5
+            "center": [
+                404,
+                422.9
+            ],
+            "pupilCenter": [
+                404,
+                422.9
+            ],
+            "room": 12
         },
         "r": {
-            "white": "rig_eye_r",
+            "white": null,
+            "box": [
+                586,
+                385,
+                68,
+                76
+            ],
             "pupil": "rig_pupil_r",
-            "center": [616.5, 313.5],
-            "pupilCenter": [611.0, 317.0],
-            "room": 8.5
+            "center": [
+                620,
+                422.9
+            ],
+            "pupilCenter": [
+                620,
+                422.9
+            ],
+            "room": 12
         }
     },
-    "mouthTop": [516.5, 366],
+    "mouthTop": [
+        512,
+        469.7
+    ],
     "blink": {
         "l": "rig_lid_sleep_l",
         "r": "rig_lid_sleep_r",
-        "drop": 6
+        "drop": 3.6
     },
     "poses": {
         "idle": {
             "base": "rig_body",
             "head": "rig_head",
-            "rot": 0.0,
-            "shift": [0.0, 0.0],
+            "rot": 0,
+            "shift": [
+                0,
+                0
+            ],
             "mouth": "rig_mouth_idle",
             "look": {
-                "l": [0.0, 0.0],
-                "r": [0.0, 0.0]
+                "l": [
+                    0,
+                    0
+                ],
+                "r": [
+                    0,
+                    0
+                ]
             },
             "pupil": {
-                "l": [1.0, 1.0],
-                "r": [1.0, 1.0]
+                "l": [
+                    1,
+                    1
+                ],
+                "r": [
+                    1,
+                    1
+                ]
             }
         },
         "happy": {
             "base": "rig_base_happy",
             "head": null,
-            "rot": 0.0,
-            "shift": [0.0, 0.0],
+            "rot": 0,
+            "shift": [
+                0,
+                -12.6
+            ],
             "mouth": "rig_mouth_happy",
             "lids": {
                 "l": "rig_lid_happy_l",
@@ -79,43 +215,144 @@ export const RIG = {
         "surprised": {
             "base": "rig_base_surprised",
             "head": null,
-            "rot": 0.0,
-            "shift": [0.0, 0.0],
+            "rot": 0,
+            "shift": [
+                0,
+                -7.2
+            ],
             "mouth": "rig_mouth_surprised",
             "look": {
-                "l": [3.0, -0.5],
-                "r": [-2.0, -0.5]
+                "l": [
+                    0,
+                    0
+                ],
+                "r": [
+                    0,
+                    0
+                ]
             },
             "pupil": {
-                "l": [0.77, 0.74],
-                "r": [0.77, 0.74]
+                "l": [
+                    1.22,
+                    1.22
+                ],
+                "r": [
+                    1.22,
+                    1.22
+                ]
             }
         },
         "think": {
             "base": "rig_base_think",
             "head": null,
-            "rot": 2.43,
-            "shift": [5.2, -0.2],
+            "rot": -5,
+            "shift": [
+                0,
+                0
+            ],
             "mouth": "rig_mouth_think",
             "look": {
-                "l": [2.3, -7.7],
-                "r": [13.3, -10.7]
+                "l": [
+                    -6.3,
+                    -7.2
+                ],
+                "r": [
+                    -6.3,
+                    -7.2
+                ]
             },
             "pupil": {
-                "l": [0.98, 0.93],
-                "r": [0.98, 0.93]
+                "l": [
+                    1,
+                    1
+                ],
+                "r": [
+                    1,
+                    1
+                ]
             }
         },
         "sleep": {
             "base": "rig_base_sleep",
             "head": null,
-            "rot": 0.0,
-            "shift": [0.0, 0.0],
+            "rot": 7,
+            "shift": [
+                0,
+                41.4
+            ],
             "mouth": "rig_mouth_sleep",
             "lids": {
                 "l": "rig_lid_sleep_l",
                 "r": "rig_lid_sleep_r"
             }
         }
-    }
+    },
+    "spots": {
+        "crown": {
+            "layer": "head",
+            "u": 0.5,
+            "v": 0.831
+        },
+        "top": {
+            "layer": "head",
+            "u": 0.5,
+            "v": 0.81
+        },
+        "brow": {
+            "layer": "head",
+            "u": 0.424,
+            "v": 0.703
+        },
+        "ear": {
+            "layer": "head",
+            "u": 0.685,
+            "v": 0.766
+        },
+        "eyeLine": {
+            "layer": "head",
+            "u": 0.5,
+            "v": 0.587
+        },
+        "nose": {
+            "layer": "head",
+            "u": 0.5,
+            "v": 0.556
+        },
+        "mouth": {
+            "layer": "head",
+            "u": 0.5,
+            "v": 0.511
+        },
+        "chest": {
+            "layer": "body",
+            "u": 0.43,
+            "v": 0.369
+        },
+        "arm": {
+            "layer": "body",
+            "u": 0.377,
+            "v": 0.36
+        },
+        "sideL": {
+            "layer": "body",
+            "u": 0.388,
+            "v": 0.246
+        },
+        "sideR": {
+            "layer": "body",
+            "u": 0.612,
+            "v": 0.246
+        },
+        "belly": {
+            "layer": "body",
+            "u": 0.5,
+            "v": 0.294
+        },
+        "feet": {
+            "layer": "body",
+            "u": 0.5,
+            "v": 0.096
+        }
+    },
+    "maxTilt": 12
 };

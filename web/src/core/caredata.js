@@ -16,21 +16,23 @@
 // 台詞只講小熊自己的感覺：不講「不會痛」（連真的不痛的剪頭髮、探針也不講）、不說「不乖就打針」、不說「勇敢才是好孩子」
 // （docs/research/2026-12-06-生活情境模擬.md 第 5 節）。
 import { Colors } from './ui.js';
+import { RIG } from './mascotrig.js';
 
 /**
  * 小熊身上的幾個點：u、v 是小熊圖裡的位置（0～1，原點左下，跟 Outfit 的 center 同一套），
  * layer 是那一點在「頭」上還是「身體」上（頭會歪，頭上的點要跟著）。
- * **是照現在這五張小熊圖量的**：身體上的點要五張圖在那裡都是毛才能用（肚子正中間有蜂蜜罐，不能用）。換了小熊圖要重量。
+ * 位置表 core/mascotrig.js 的 spots 裡挑出來的（工具 tools/bear-rig.py 照畫法算的，不是量的；換了小熊的樣子重跑工具就會跟著變）。
  */
+const S = RIG.spots;
 export const CareSpots = {
-    top: { layer: 'head', u: 0.500, v: 0.880 },    // 頭頂
-    brow: { layer: 'head', u: 0.400, v: 0.790 },   // 額頭偏左（五張都是毛）
-    ear: { layer: 'head', u: 0.652, v: 0.850 },    // 畫面右邊那隻耳朵
-    mouth: { layer: 'head', u: 0.505, v: 0.625 },
-    chest: { layer: 'body', u: 0.430, v: 0.505 },
-    arm: { layer: 'body', u: 0.366, v: 0.482 },    // 畫面左邊的肩膀（五張都是毛的範圍很小，約 0.06）
-    sideL: { layer: 'body', u: 0.327, v: 0.355 },
-    sideR: { layer: 'body', u: 0.690, v: 0.375 }
+    top: S.top,       // 頭頂
+    brow: S.brow,     // 額頭偏左
+    ear: S.ear,       // 畫面右邊那隻耳朵
+    mouth: S.mouth,
+    chest: S.chest,   // 胸口偏左
+    arm: S.arm,       // 畫面左邊的上臂
+    sideL: S.sideL,
+    sideR: S.sideR
 };
 
 // 工具的欄位：

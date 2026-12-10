@@ -65,10 +65,11 @@ web/
       audio.js          VoiceService（語音／音效／兒歌三軌，Web Audio）
       data.js           DeckLibrary / Deck / Card、ColorPalette、Prompts、Outfit、UsageStats
       mascot.js         小熊（Mascot ＋ DraggableWidget）：一片一片疊的，會眨眼、講話動嘴、沒事看旁邊和歪頭
-      mascotrig.js      小熊每一片在哪、每個表情用哪幾片（tools/mascot-parts.py 產生的，不要手改）
+      mascotrig.js      小熊每一片在哪、每個表情用哪幾片、身上有名字的點（tools/bear-rig.py 產生的，不要手改）
       fur.js            小熊的毛色（在 canvas 上只換「毛」的像素）
       caredata.js       照顧小熊的四個情境（看醫生、看牙醫、剪頭髮、洗澡）：每樣工具碰哪裡、怎麼動、說什麼
       routines.js       「一天的流程」（上幼稚園）：哪幾個地點、每個地點哪些東西點了做什麼、說什麼
+      measures.js       數數用的量詞：哪張卡是「隻」哪張是「顆」（聲音檔 num_{數字}_{代號}，沒有檔就只念數字）
       sortsets.js       「分類」用哪幾組卡當類別、哪幾張不出（現在只有動物／水果，番茄不出）
       listendata.js     「聽小熊說」的題目：用哪幾組卡、台詞怎麼接、幾步（現在只有「給」、水果、一步／兩步）
       folders.js        首頁的三個資料夾（動動腦、小熊的家、出去玩）：裡面有什麼、選單頁怎麼蓋、首頁那一格上的小預覽
@@ -216,11 +217,12 @@ web/
 | `core/songbook.js`（音符表） | `assets/audio/songs/melody_{id}.wav`（旋律檔） | 小熊的拍子、冒出來的音符跟旋律錯開。**旋律檔現在沒有工具做**（見下面「還沒做的」） |
 | `core/data.js` 的 `Prompts`（哪句台詞叫什麼） | `tools/prompts.csv` 與 `assets/audio/prompts/` 的檔名 | 新台詞念不出來 |
 | `core/strings.js` 的 `song_{id}`、`outfit_{id}` 等 | `songbook.js`、`data.js` 的 `Outfit.all` 裡的代號 | 格子上的名字是空的 |
-| `core/data.js` 的 `Outfit.all`（配件戴在哪） | `assets/outfits/outfit_{id}.png`（配件置中、填滿 512 畫布）與五張小熊圖的頭的位置 | 配件戴歪 |
-| `core/fur.js` 的 `FUR`（毛的顏色）與門檻 | 五張小熊圖 `assets/mascot/mascot_*.png` 的顏色 | 換毛色後留黃邊、或把肚子和眼睛也染掉。換了小熊圖要重量 |
-| `core/mascotrig.js` 與 `assets/mascot/rig_*.png`（小熊的 19 片） | 五張小熊圖 `assets/mascot/mascot_*.png`，與 `tools/mascot-parts.py` 最上面那組手量的位置 | 這兩樣是工具一起產生的，**不用手動對**；但換了小熊圖沒重跑 `python tools/mascot-parts.py`，小熊的臉會是舊的、或五官貼歪。工具印「都過了」才算好 |
+| `core/data.js` 的 `Outfit.all`（配件戴在哪） | `assets/outfits/outfit_{id}.png`（配件置中、填滿 512 畫布）與小熊的頭的位置（`tools/paper-scenes/bear.js`） | 配件戴歪。改了任何一邊，看 `python tools/bear-rig.py` 畫的 `Builds/mascot-check/wear.png` |
+| `core/fur.js` 的 `FUR`（毛的顏色）與門檻 | `tools/paper-scenes/bear.js` 的 `BEAR_COLORS` | 換毛色後留黃邊、或把肚子和腮紅也染掉。改了小熊的顏色要重量 |
+| `core/mascotrig.js` 與 `assets/mascot/rig_*.png`、`mascot_*.png`（小熊的 17 片＋五張整張的） | `tools/paper-scenes/bear.js`（小熊怎麼畫） | 這些是 `python tools/bear-rig.py` 一起寫出來的，**不用手動對**；改了 `bear.js` 沒重跑，App 裡的小熊還是舊的。工具印「寫好了」才算好 |
 | `core/family.js` 的槽位代號 | `assets/audio/prompts/family_{id}{,_en}.wav` | 固定四格沒有預設稱呼 |
-| `core/caredata.js` 的 `CareSpots`（小熊身上的點）與每樣工具的 `tip` | 五張小熊圖 `assets/mascot/mascot_*.png`，與 `tools/draw-care.py` 畫出來的工具圖 `assets/care/care_{id}.png` | 工具碰不到該碰的地方、OK 繃貼到肚子或罐子上。換了小熊圖、改了工具的畫法都要重量 |
+| `core/caredata.js` 每樣工具的 `tip`（`CareSpots` 是從 `mascotrig.js` 的 `spots` 挑的，不用對） | `tools/draw-care.py` 畫出來的工具圖 `assets/care/care_{id}.png` | 工具碰不到該碰的地方。改了工具的畫法要重量 |
+| `core/measures.js` 的量詞代號 | `tools/prompts.csv` 的 `num_{數字}_{代號}` 與 `assets/audio/prompts/num_{數字}_{代號}.wav` | 數數只念數字、不帶量詞（不會壞） |
 | `core/routines.js` 每個地點 `things` 的名字、`pieces`／`alts` 的名字 | `tools/paper-scenes/shots.js` 同一個地點的 `things`（`id`、`alts`），經過 `python tools/paper-scenes.py` 變成 `core/routinerig.js` 與 `assets/routines/routine_{流程}_{地點}_{東西}[_{狀態}].webp` | 資料裡有、圖裡沒有：那樣東西不會出現（除錯物件的 `skipped`）；圖裡有、資料裡沒有：站在那裡、點了只彈一下（`missing`）。改了 `shots.js` 要重跑工具再跑 `web-manifest.py` |
 | `core/routines.js` 的台詞（`hi`、`line`、`lines`、`fallLine`；畫面會在前面加 `routine_{流程}_`） | `tools/prompts.csv` 與 `assets/audio/prompts/routine_{流程}_*.wav` | 東西動了但小熊沒說話 |
 | `core/caredata.js` 的台詞代號 `care_*` | `tools/prompts.csv` 與 `assets/audio/prompts/` | 小熊做了動作但沒說話 |
@@ -266,7 +268,9 @@ web/
 小熊的節點名字叫 `Mascot`（`app.screens.home.nodes.find(n => n.label === 'Mascot')`；注意 `nodes` 只列直接的子物件，要找格子那種包在裡面的得一層一層往下找）。
 要測動嘴，聲音得先解鎖（用工具真的點一下），然後看 `VoiceService.mouthLevel`（0～1；叫聲、音效、兒歌旋律播的時候是 0）。
 眨眼和小動作隔好幾秒才一次，不想等就自己推時鐘推快一點（每次 `ticker.update(t)` 把 t 加 1/60 秒的毫秒數，連推幾千次）。
-切片對不對不用在瀏覽器裡看：`python tools/mascot-parts.py` 自己會把每個表情疊回去跟原圖比，對照圖在 `Builds/mascot-check/`。
+每一片對不對不用在 App 裡看：`python tools/bear-rig.py` 自己會把每個表情疊回去跟整隻直接畫的比，對照圖在 `Builds/mascot-check/`（`wear.png` 是每樣配件戴起來的樣子）。小熊身上有名字的點問 `小熊節點.point('mouth')`（`mascotrig.js` 的 `spots`）。
+
+數數（`screens/count.js`）：除錯物件是 `app.screens.count.counting`——`card`、`deckId`、`food`（是不是吃的：只有水果才說好好吃）、`total`、`done`、`lastScript`（最後一次送去念的那一串）、`tap(i)` 走跟點一下一樣的路。
 
 上幼稚園（`screens/routine.js`，2026-12-07）：`app.show('routine', 'kindergarten')` 進去（要從別的畫面過來），除錯物件是 `app.screens.routine.routine`——
 `placeId`／`placeIndex`／`places` 現在在哪個地點、`transitioning` 是不是正在換地點（換的時候點東西、按箭頭都不算）、`go(n)` 直接跳到第 n 個地點、

@@ -214,12 +214,103 @@ def draw_heartglasses(c):
         c.fill(inner, 0xF7A6B8)
 
 
+# ---------- 節日的（2026-12-11）----------
+
+GREEN = 0x5FB66B
+ORANGE = 0xF08A2C
+PURPLE = 0x7A5BC9
+GOLD = 0xF6C03E
+TRIM = 0xEBD3A9          # 聖誕帽的毛邊：不能用白的也不能用淡奶油色（格子是奶油色 #FFFBF2，會融進去），用看得出輪廓的淺米色
+
+
+def draw_santa(c):
+    """聖誕帽：紅色的帽身往右邊垂下去，尾巴一顆毛球，底下一圈毛邊。"""
+    c.fill(polygon([(86, 372), (414, 372), (318, 150), (232, 96)], 34), RED)             # 帽身
+    c.fill(capsule(262, 118, 392, 176, 46), RED)                                          # 垂下去的那一段
+    c.fill(capsule(392, 176, 426, 262, 30), RED)
+    c.fill(circle(430, 286, 50), TRIM)                                                    # 毛球
+    c.fill(box(48, 340, 452, 444, 52), TRIM)                                              # 毛邊
+    c.fill(polygon([(150, 330), (250, 150), (290, 170), (200, 332)], 10), 0xF8947E)       # 一道亮面
+
+
+def draw_antlers(c):
+    """麋鹿角髮箍：兩支分叉的角、兩隻小耳朵，站在一條髮箍上。"""
+    horn = 0x9A6A44
+    for side in (-1, 1):
+        x = 256 + side * 96
+        c.fill(capsule(x, 404, x + side * 34, 150, 26), horn)                             # 主幹
+        c.fill(capsule(x + side * 16, 292, x + side * 108, 226, 22), horn)                # 外面那一叉
+        c.fill(capsule(x + side * 26, 216, x - side * 38, 150, 20), horn)                 # 裡面那一叉
+        c.fill(capsule(x + side * 34, 150, x + side * 86, 96, 20), horn)                  # 頂上再分一叉
+        ear = ellipse(256 + side * 196, 372, 44, 30)
+        c.fill(ear, 0xB9793F)
+        c.fill(ellipse(256 + side * 196, 376, 24, 15), 0xF9C3D2)
+    c.fill(box(60, 410, 452, 462, 26), RED)
+    c.fill(circle(256, 436, 34), GOLD)                                                    # 髮箍中間一顆鈴鐺
+
+
+def draw_witch(c):
+    """巫師帽：尖尖的紫色帽子歪一點，一圈寬帽簷，橘色帽帶上一顆金色的扣子。"""
+    c.fill(ellipse(256, 398, 238, 58), 0x5B3FA8)                                          # 帽簷
+    cone = polygon([(130, 392), (382, 392), (316, 96), (270, 70)], 22)
+    c.fill(cone, PURPLE)
+    c.fill(intersect(cone, box(0, 318, SIZE, 372)), ORANGE)                               # 帽帶
+    c.fill(box(226, 310, 286, 380, 12), GOLD)                                             # 扣子
+    c.fill(box(242, 328, 270, 362, 6), ORANGE)
+    c.fill(star(196, 222, 30, 13), GOLD)                                                  # 帽身上一顆星星
+
+
+def draw_pumpkin(c):
+    """南瓜帽：一顆橘色的南瓜，三瓣深淺，頂上一截綠色的蒂和一片葉子。"""
+    c.fill(box(232, 74, 284, 190, 22), 0x4F9A52)                                          # 蒂
+    c.fill(ellipse(332, 132, 62, 30), GREEN)                                              # 葉子
+    c.fill(ellipse(140, 302, 104, 138), 0xE47A1E)                                         # 左右兩瓣（深一點）
+    c.fill(ellipse(372, 302, 104, 138), 0xE47A1E)
+    c.fill(ellipse(256, 302, 142, 150), ORANGE)                                           # 中間那一瓣
+    c.fill(ellipse(256, 302, 58, 146), 0xF7A54A)                                          # 正中間一道亮面
+
+
+def draw_pomelo(c):
+    """柚子帽（中秋節）：一頂柚子皮剝成的帽子——綠色的圓頂、底下一圈尖尖的花邊、頂上一截蒂和葉子。"""
+    peel = 0xA9CF52
+    c.fill(box(236, 78, 276, 170, 18), 0x6E8F3A)                                          # 蒂
+    c.fill(ellipse(326, 122, 58, 28), GREEN)                                              # 葉子
+    points = []
+    for i in range(7):                                                                    # 底下一圈尖角
+        x = 64 + i * 64
+        points += [(x, 372), (x + 32, 452)]
+    points = [(64, 300)] + points[:-1] + [(448, 372), (448, 300)]
+    c.fill(polygon(points, 8), peel)
+    c.fill(intersect(ellipse(256, 330, 200, 196), box(0, 0, SIZE, 380)), peel)            # 圓頂
+    c.fill(intersect(ellipse(256, 330, 150, 150), box(0, 0, SIZE, 250)), 0xC2E06E)        # 頂上亮一塊
+    for x in (150, 256, 362):
+        c.fill(circle(x, 330, 9), 0x8FB53E)                                               # 柚子皮上的點
+
+
+def draw_newyear(c):
+    """新年帽：紅色的圓帽、一圈金邊、頂上一顆金球，兩邊各伸出一片小翅膀（財神帽的樣子）。"""
+    for side in (-1, 1):
+        c.fill(ellipse(256 + side * 190, 356, 62, 34), GOLD)                              # 兩邊的翅膀
+        c.fill(ellipse(256 + side * 196, 356, 30, 16), RED)
+    c.fill(intersect(ellipse(256, 384, 170, 240), box(0, 0, SIZE, 388)), RED)             # 帽身
+    c.fill(box(76, 356, 436, 440, 40), GOLD)                                              # 金邊
+    c.fill(circle(256, 136, 46), GOLD)                                                    # 頂上的金球
+    c.fill(polygon([(256, 230), (300, 274), (256, 318), (212, 274)], 8), GOLD)            # 帽身上一塊菱形
+    c.fill(circle(256, 274, 16), RED)
+
+
 DRAWINGS = {
     "cowboy": draw_cowboy,
     "ears": draw_ears,
     "nose": draw_nose,
     "mustache": draw_mustache,
     "heartglasses": draw_heartglasses,
+    "santa": draw_santa,
+    "antlers": draw_antlers,
+    "witch": draw_witch,
+    "pumpkin": draw_pumpkin,
+    "pomelo": draw_pomelo,
+    "newyear": draw_newyear,
 }
 
 

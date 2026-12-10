@@ -2,15 +2,17 @@
 // 講話的時候嘴巴會跟著聲音開合，自由玩的畫面上沒事還會東張西望、歪一下頭。
 // 對應 Unity 的 Mascot ＋ DraggableWidget ＋ Builder 的 CreateMascot。
 //
-// 小熊是一片一片疊起來的（2026-12-06；片是 tools/mascot-parts.py 從五張整張的圖切出來的，
-// 每一片在哪、每個表情用哪幾片都在它產生的 mascotrig.js，這裡不寫任何像素座標）：
+// 小熊是一片一片疊起來的（2026-12-06 拆片；2026-12-11 整隻重畫：片是 tools/bear-rig.py 照
+// tools/paper-scenes/bear.js 用程式畫出來的，每一片在哪、每個表情用哪幾片、小熊身上常用的點
+// 都在它產生的 mascotrig.js，這裡不寫任何像素座標）：
 //
 //   Mascot（整隻：呼吸、嚼、跟拍子、跳、拖曳都是動這一個，跟拆片之前一樣）
 //     Art（正中間的正方形＝原本那張小熊圖的範圍）
-//       Base      待機＝身體；其他表情＝整張圖（眼睛和嘴塗掉了）
+//       Base      待機＝身體；其他表情＝整隻擺好姿勢的圖（沒有眼睛和嘴）
 //       Head      「頭」這個位置：繞著脖子轉。think 的頭本來就歪兩度多，所以這一層也跟著歪
 //         HeadImage   頭的圖（只有待機用：只有待機的頭會自己歪，其他表情舉著的手貼在頭旁邊，轉了會分開）
-//         EyeL、EyeR  眼白（裡面一顆瞳孔 Pupil：看旁邊＝移它、驚訝＝縮它；眨眼＝把整隻眼睛壓扁）
+//         EyeL、EyeR  眼睛那一格（裡面一顆圓點 Pupil：看旁邊＝移它、驚訝＝放大它；眨眼＝把整格壓扁。
+//                     位置表有給眼白 white 的話會多一張 White，現在這隻的眼睛是實心圓點、沒有眼白）
 //         LidL、LidR  閉著的眼睛那兩道弧線（開心、睡覺，還有眨眼閉上的那一格）
 //         Mouth       這個表情的嘴        Talk   講話張開的嘴（「o」，照聲音大小拉長）
 //         NoseWear、FaceWear、HeadWear   配件三層：在頭裡面，所以跟著頭歪
@@ -50,7 +52,7 @@ const BLINK_SQUASH = 0.12;        // 眼睛壓扁到剩多少才換成閉眼的�
 const FIDGET_EVERY = [5, 10];
 const FIDGET_CALM = 2;            // 剛做完別的反應（換表情、跳、嚼）之後幾秒內不做
 const FIDGET_TILT = 4;            // 歪頭幾度；不要超過 6（身體藏在頭後面的那一段只夠到那裡）
-const FIDGET_LOOK = 8;            // 瞳孔移多遠（1024 那張圖上的像素；再多會跑出眼白）
+const FIDGET_LOOK = 8;            // 眼睛的圓點移多遠（1024 那張圖上的像素）
 const FIDGET_IN = 0.3, FIDGET_OUT = 0.35, FIDGET_STAY = [0.8, 1.6];
 // 講話動嘴：聲音的大小（VoiceService.mouthLevel，0～1）→ 閉／小開／大開三格
 const TALK_SHAPES = [null, [0.9, 0.55], [1.05, 1.0]]; // 「o」那張嘴的寬、高各放大幾倍
@@ -120,6 +122,7 @@ function placeBox(node, box, parentBox = [0, 0, RIG.size, RIG.size]) {
  *   onTapped(fn)    點一下（沒有拖）
  *   wear            部位 → 配件那一層的 Node          puppet   眨眼、待機、動嘴的狀態（給 ?debug 看的）
  *   overlay(where)  貼東西在小熊身上的那一層（'head'／'body'）   spot(u, v, where)  小熊圖上的一點現在在哪
+ *   point(name)     位置表裡有名字的點（'mouth'、'crown'、'belly'…，RIG.spots）現在在哪
  * options.maxSize：小熊圖的最長邊（角落的小熊 512 就夠，大隻的給 1024）。
  */
 export function createMascot(parent, anchor, pos, size, options = {}) {
@@ -137,9 +140,10 @@ export function createMascot(parent, anchor, pos, size, options = {}) {
     const eyes = {}, pupils = {}, lids = {};
     for (const side of SIDES) {
         const eye = RIG.eyes[side];
-        eyes[side] = placeBox(ui.child('Eye' + side.toUpperCase(), head), RIG.parts[eye.white]);
-        ui.stretch(ui.image('White', eyes[side], null, { maxSize }));
-        pupils[side] = placeBox(ui.image('Pupil', eyes[side], null, { maxSize }), RIG.parts[eye.pupil], RIG.parts[eye.white]);
+        const frame = eye.white ? RIG.parts[eye.white] : eye.box;
+        eyes[side] = placeBox(ui.child('Eye' + side.toUpperCase(), head), frame);
+        if (eye.white) ui.stretch(ui.image('White', eyes[side], null, { maxSize }));
+        pupils[side] = placeBox(ui.image('Pupil', eyes[side], null, { maxSize }), RIG.parts[eye.pupil], frame);
     }
     for (const side of SIDES) lids[side] = ui.image('Lid' + side.toUpperCase(), head, null, { maxSize });
     const mouth = ui.image('Mouth', head, null, { maxSize });
@@ -218,7 +222,7 @@ export function createMascot(parent, anchor, pos, size, options = {}) {
         if (!p.look) return;
         for (const side of SIDES) {
             const eye = RIG.eyes[side];
-            // 瞳孔離眼白中心不能超過 room，不然會跑出眼白
+            // 圓點離眼睛中心不能超過 room
             let x = eye.pupilCenter[0] - eye.center[0] + p.look[side][0] + puppet.look[0];
             let y = eye.pupilCenter[1] - eye.center[1] + p.look[side][1] + puppet.look[1];
             const far = Math.hypot(x, y);
@@ -270,7 +274,7 @@ export function createMascot(parent, anchor, pos, size, options = {}) {
     if (pieces) {
         for (const side of SIDES) {
             const eye = RIG.eyes[side];
-            eyes[side].nodes.find(n => n.label === 'White').setImage(partArt(eye.white), partMax(eye.white, maxSize));
+            if (eye.white) eyes[side].nodes.find(n => n.label === 'White').setImage(partArt(eye.white), partMax(eye.white, maxSize));
             pupils[side].setImage(partArt(eye.pupil), partMax(eye.pupil, maxSize));
         }
         // 講話張開的嘴：從接著鼻子的那一點往下拉
@@ -604,6 +608,12 @@ export function createMascot(parent, anchor, pos, size, options = {}) {
         return where === 'head'
             ? ui.convert(head, (u - head.pivotUV.x) * bear, (v - head.pivotUV.y) * bear, node)
             : ui.convert(art, (u - 0.5) * bear, (v - 0.5) * bear, node);
+    };
+
+    /** 位置表裡有名字的點（RIG.spots：mouth、nose、crown、belly…）現在在哪裡：小熊自己的座標。沒有那個名字就回正中間。 */
+    node.point = name => {
+        const s = (RIG.spots || {})[name];
+        return s ? node.spot(s.u, s.v, s.layer) : node.spot(0.5, 0.5, 'body');
     };
 
     // ----- 可以拖到別處，位置會記住；沒拖、只是點一下的話通知 onTapped -----

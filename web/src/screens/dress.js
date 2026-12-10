@@ -3,7 +3,7 @@
 // 也可以拖：拖起來放手，不管放在哪都會飛到頭上，沒有「放錯」這回事。點小熊頭上的東西也能脫掉。
 // 頭頂、臉、鼻子各戴一樣。造型記在 Outfit 裡，回首頁、去別的遊戲小熊都還戴著。
 //
-// 東西超過六樣之後分成三頁（2026-12-05），格子上面三顆圓鈕換頁，鈕上畫的就是那一頁的東西：
+// 東西超過六樣之後分頁（2026-12-05 三頁；2026-12-11 多一頁節日的帽子，四頁），格子上面一排圓鈕換頁，鈕上畫的就是那一頁的東西：
 //   帽子＝頭頂那六樣；眼鏡＝臉和鼻子那五樣；小熊＝毛色（五種，點了全 App 的小熊都換，見 core/fur.js）。
 // 每次進來都從頭頂那頁開始。一頁最多六格是故意的：格子再小 2 歲的手指就點不準了。
 //
@@ -24,10 +24,12 @@ const AWAY_ALPHA = 0.22; // 東西不在格子裡（戴在頭上、正在飛、�
 const TILE_FILL = 0xFFFBF2;
 const TAB_SIZE = 130;
 
-// 三頁：id、這一頁放哪幾個部位的配件（毛色那頁沒有配件）、分頁鈕上畫哪一樣配件
+// 每一頁：id、這一頁放哪幾個部位的配件（毛色那頁沒有配件）、分頁鈕上畫哪一樣配件
 const PAGES = [
     { id: 'head', slots: ['head'], icon: 'hat' },
     { id: 'face', slots: ['face', 'nose'], icon: 'glasses' },
+    // 節日的帽子（2026-12-11）：部位也是頭頂，但配件自己寫了 page: 'holiday' 才放這一頁
+    { id: 'holiday', slots: [], icon: 'santa' },
     { id: 'fur', slots: [], icon: null }
 ];
 
@@ -55,14 +57,15 @@ export function create(parent, app) {
     };
     for (const slot of Outfit.SLOTS) mascot.wear[slot].onTap(wearTap(slot));
 
-    // 三頁疊在同一個位置，一次只開一頁；5 格跟 6 格都排成 3 欄，所以每一頁的格子一樣大
+    // 每一頁疊在同一個位置，一次只開一頁；5 格跟 6 格都排成 3 欄，所以每一頁的格子一樣大
     const pages = PAGES.map(page => {
         const node = ui.child('Page_' + page.id, screen);
         ui.anchor(node, [0.50, 0.06], [0.97, 0.80]);
         ui.responsiveGrid(node);
         return node;
     });
-    const pageOfSlot = slot => PAGES.findIndex(page => page.slots.includes(slot));
+    // 一樣配件在哪一頁：自己有寫 page 的照它，沒寫的照部位
+    const pageOf = item => PAGES.findIndex(page => (item.page ? page.id === item.page : page.slots.includes(item.slot)));
     let currentPage = 0;
 
     const count = Outfit.all.length;
@@ -75,7 +78,7 @@ export function create(parent, app) {
     for (const slot of Outfit.SLOTS) incoming[slot] = -1;
 
     Outfit.all.forEach((item, index) => {
-        const { root } = ui.tile('Outfit_' + item.id, pages[pageOfSlot(item.slot)], 300, 300, TILE_FILL);
+        const { root } = ui.tile('Outfit_' + item.id, pages[pageOf(item)], 300, 300, TILE_FILL);
         const icon = ui.image('Icon', root, Outfit.art(index), { preserveAspect: true, maxSize: 512 });
         const withMin = [0.2, 0.3], withMax = [0.8, 0.9];
         ui.anchor(icon, withMin, withMax);
@@ -99,7 +102,7 @@ export function create(parent, app) {
     // ---------- 毛色那一頁：每格一隻那個顏色的小熊，現在用的那格外面多一圈深色 ----------
 
     const furTiles = Fur.all.map(fur => {
-        const cell = ui.child('Fur_' + fur.id, pages[2]);
+        const cell = ui.child('Fur_' + fur.id, pages[PAGES.findIndex(page => page.id === 'fur')]);
         ui.size(cell, 300, 300);
         const ring = ui.rounded('Ring', cell, ui.Colors.Ink);
         ui.inset(ring, -10);
@@ -142,7 +145,7 @@ export function create(parent, app) {
     // ---------- 分頁鈕 ----------
 
     const tabs = ui.child('Tabs', screen);
-    ui.anchor(tabs, [0.50, 0.82], [0.86, 0.98]);
+    ui.anchor(tabs, [0.42, 0.82], [0.86, 0.98]);   // 四顆鈕：往左多佔一點（小熊頭頂上面那一塊是空的）
     ui.evenStrip(tabs, true, 24, 60);
     let furTab = null;
     const tabButtons = PAGES.map((page, index) => {
@@ -350,7 +353,7 @@ export function create(parent, app) {
     function tilePose(index) {
         const icon = tiles[index].icon;
         if (!icon.activeInHierarchy) {
-            const tab = tabButtons[pageOfSlot(Outfit.all[index].slot)].button;
+            const tab = tabButtons[pageOf(Outfit.all[index])].button;
             const p = ui.convert(tab, 0, 0, field);
             return { x: p.x, y: p.y, side: 10 };
         }

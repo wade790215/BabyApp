@@ -47,14 +47,14 @@ const SLOT_LAYOUTS = {
         [[0.55, 0.10], [0.71, 0.34]], [[0.73, 0.10], [0.89, 0.34]]]
 };
 
-// OK 繃貼哪裡：第一張在打針的肩膀上，再貼一張在額頭（都是五張小熊圖在那裡全是毛的地方）
+// OK 繃貼哪裡：第一張在打針的手臂上，再貼一張在額頭
 const BANDAID_SPOTS = [
     { spot: 'arm', size: 0.085, rot: -20 },
     { spot: 'brow', size: 0.085, rot: 16 }
 ];
 // 泡泡冒在哪：[u 中心, v 中心, u 左右多遠, v 上下多遠]
-const FOAM_HEAD = [[0.50, 0.83, 0.15, 0.05]];
-const FOAM_BODY = [[0.327, 0.36, 0.025, 0.07], [0.690, 0.38, 0.02, 0.07]];
+const FOAM_HEAD = [[CareSpots.top.u, CareSpots.top.v - 0.045, 0.17, 0.04]];
+const FOAM_BODY = [[CareSpots.sideL.u, CareSpots.sideL.v + 0.02, 0.025, 0.06], [CareSpots.sideR.u, CareSpots.sideR.v + 0.02, 0.025, 0.06]];
 
 const say = (...keys) => VoiceService.playSequence(...keys.map(key => Prompts.named(key)));
 
@@ -375,7 +375,7 @@ export function create(parent, app) {
     function makeTuft() {
         // 一撮毛：根在頭頂。圖的根部在下面正中間（圖高的 0.156），所以以那裡為軸放大縮小、左右擺
         const node = ui.image('Tuft', mascot.overlay('head'), Fur.path(art('tuft')), { preserveAspect: true, maxSize: 512 });
-        const s = CareSpots.top, size = 0.22;
+        const s = CareSpots.top, size = 0.24;
         ui.anchor(node, [s.u - size / 2, s.v - 0.156 * size], [s.u + size / 2, s.v + (1 - 0.156) * size]);
         node.setPivot(0.5, 0.156);
         marks.tuft = node;

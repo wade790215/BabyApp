@@ -1,0 +1,320 @@
+// bear-rig.html 的程式：把 bear.js 的小熊畫出來，存對照圖（之後也存 App 的每一片）。由 tools/bear-rig.py 開。
+import { BEAR_SIZE, BEAR_COLORS, BEAR_POSES, BEAR_JOINTS, drawBear, drawArm, drawLeg, drawTorso, drawFold, drawEar, drawHead, drawEye, drawMouth } from './bear.js';
+
+const S = BEAR_SIZE;
+const log = [];
+const say = text => { log.push(text); document.getElementById('log').textContent = log.join('\n'); };
+
+function canvas(w, h) {
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    return c;
+}
+
+async function post(path, body) {
+    const r = await fetch(path, { method: 'POST', body });
+    if (!r.ok) throw new Error(path + ' → ' + r.status);
+}
+
+const savePng = async (name, c) => post('/check/' + name + '.png', await new Promise(done => c.toBlob(done, 'image/png')));
+
+function loadImage(url) {
+    return new Promise(done => {
+        const img = new Image();
+        img.onload = () => done(img);
+        img.onerror = () => done(null);
+        img.src = url;
+    });
+}
+
+function poseCanvas(pose, opts = {}) {
+    const c = canvas(S, S);
+    drawBear(c.getContext('2d'), { pose, ...opts });
+    return c;
+}
+
+/** 這張圖不透明的範圍。 */
+function bounds(c) {
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    let x0 = c.width, y0 = c.height, x1 = -1, y1 = -1;
+    for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) {
+        if (d[(y * c.width + x) * 4 + 3] > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    }
+    return [x0, y0, x1, y1];
+}
+
+/** 跟試畫 A 比：輪廓重疊多少（交集／聯集），並存一張左右並排＋疊在一起的對照圖。 */
+async function compareWithA() {
+    const ref = await loadImage('/ref/bear_a.png');
+    if (!ref) { say('沒有 tools/gemini-trial/img/bear_a.png，跳過跟 A 的對照。'); return null; }
+    const mine = poseCanvas('idle');
+    const a = canvas(S, S);
+    a.getContext('2d').drawImage(ref, 0, 0, S, S);
+    const da = a.getContext('2d').getImageData(0, 0, S, S).data, dm = mine.getContext('2d').getImageData(0, 0, S, S).data;
+    let both = 0, either = 0;
+    const diff = canvas(S, S), dctx = diff.getContext('2d'), out = dctx.createImageData(S, S);
+    for (let i = 0; i < S * S; i++) {
+        const ia = da[i * 4 + 3] > 128, im = dm[i * 4 + 3] > 128;
+        if (ia && im) both++;
+        if (ia || im) either++;
+        const o = i * 4;
+        if (ia && !im) { out.data[o] = 230; out.data[o + 1] = 60; out.data[o + 2] = 60; out.data[o + 3] = 255; }        // A 有、我沒有：紅
+        else if (!ia && im) { out.data[o] = 60; out.data[o + 1] = 90; out.data[o + 2] = 230; out.data[o + 3] = 255; }   // 我有、A 沒有：藍
+        else if (ia) { out.data[o] = dm[o]; out.data[o + 1] = dm[o + 1]; out.data[o + 2] = dm[o + 2]; out.data[o + 3] = 255; }
+    }
+    dctx.putImageData(out, 0, 0);
+    const sheet = canvas(S * 3, S), sctx = sheet.getContext('2d');
+    sctx.fillStyle = '#c9e8fb'; sctx.fillRect(0, 0, S * 3, S);
+    sctx.drawImage(a, 0, 0);
+    sctx.drawImage(mine, S, 0);
+    sctx.fillStyle = '#ffffff'; sctx.fillRect(S * 2, 0, S, S);
+    sctx.drawImage(diff, S * 2, 0);
+    await savePng('compare_a', sheet);
+    const iou = both / either;
+    say('跟 A 的輪廓重疊：' + (iou * 100).toFixed(1) + '%（compare_a.png：左 A、中 程式畫的、右 差異——紅是 A 多出來的、藍是我多出來的）');
+    return iou;
+}
+
+// ---- App 用的每一片 ----
+// 設計座標（A 那張圖的 1024）→ App 的小熊那個正方形：縮成 0.9 倍、腳底放在 y=950、左右置中。
+// 縮是為了頭頂上面留位置給帽子（配件整張圖要留在小熊的正方形裡）；腳底 926 是舊小熊腳底的高度——
+// 每個畫面的地板、浴缸、盤子都是照那條線擺的，所以不要動。
+const K = 0.9, FEET = 926, FEET_DESIGN = 941;
+const tx = x => 512 + (x - 512) * K, ty = y => FEET - (FEET_DESIGN - y) * K;
+const place = ctx => { ctx.translate(512 - 512 * K, FEET - FEET_DESIGN * K); ctx.scale(K, K); };
+const round1 = v => Math.round(v * 10) / 10;
+const uv = (x, y) => ({ u: Math.round(tx(x) / S * 1000) / 1000, v: Math.round((1 - ty(y) / S) * 1000) / 1000 });
+const C = BEAR_COLORS;
+
+/** 在 App 的正方形裡畫一樣東西，裁到剛好（四邊留 2px）。回傳 { box: [x, y, 寬, 高], canvas }。 */
+function part(draw) {
+    const full = canvas(S, S), ctx = full.getContext('2d');
+    ctx.save(); place(ctx); draw(ctx); ctx.restore();
+    const b = bounds(full);
+    const box = [Math.max(0, b[0] - 2), Math.max(0, b[1] - 2), 0, 0];
+    box[2] = Math.min(S, b[2] + 3) - box[0];
+    box[3] = Math.min(S, b[3] + 3) - box[1];
+    const c = canvas(box[2], box[3]);
+    c.getContext('2d').drawImage(full, -box[0], -box[1]);
+    return { box, canvas: c, full };
+}
+
+function buildRig() {
+    const parts = {};
+    const add = (name, draw) => { parts[name] = part(draw); };
+    add('rig_body', ctx => {                          // 待機的身體：手垂著、腿、軀幹（頭後面多藏一截）
+        drawLeg(ctx, C, 'l'); drawLeg(ctx, C, 'r');
+        drawTorso(ctx, C);
+        drawArm(ctx, C, 'l', 0, 'line'); drawArm(ctx, C, 'r', 0, 'line');
+    });
+    add('rig_head', ctx => { drawFold(ctx, C); drawEar(ctx, C, 'l'); drawEar(ctx, C, 'r'); drawHead(ctx, C); });
+    for (const name of Object.keys(BEAR_POSES)) {
+        if (name !== 'idle') add('rig_base_' + name, ctx => drawBear(ctx, { pose: name, face: false }));
+    }
+    for (const side of ['l', 'r']) {
+        add('rig_pupil_' + side, ctx => drawEye(ctx, C, side, 'dot'));
+        add('rig_lid_happy_' + side, ctx => drawEye(ctx, C, side, 'happy'));
+        add('rig_lid_sleep_' + side, ctx => drawEye(ctx, C, side, 'sleep'));
+    }
+    for (const kind of ['idle', 'happy', 'surprised', 'think', 'sleep']) add('rig_mouth_' + kind, ctx => drawMouth(ctx, C, kind));
+
+    const ROOM = 12;                                  // 圓點眼睛看旁邊最多移幾個像素
+    const eyes = {};
+    for (const side of ['l', 'r']) {
+        const [x, y, w, h] = parts['rig_pupil_' + side].box;
+        const j = BEAR_JOINTS[side === 'l' ? 'eyeL' : 'eyeR'];
+        const center = [round1(tx(j[0])), round1(ty(j[1]))];
+        eyes[side] = { white: null, box: [x - ROOM, y - ROOM, w + ROOM * 2, h + ROOM * 2], pupil: 'rig_pupil_' + side, center, pupilCenter: center, room: ROOM };
+    }
+    const same = v => ({ l: v, r: v });
+    const poses = {};
+    for (const [name, P] of Object.entries(BEAR_POSES)) {
+        const open = P.eyes === 'dot';
+        poses[name] = {
+            base: name === 'idle' ? 'rig_body' : 'rig_base_' + name,
+            head: name === 'idle' ? 'rig_head' : null,
+            rot: -(P.tilt || 0),                      // App 那邊逆時針為正
+            shift: [0, round1(((P.sit ? 46 : 0) - (P.lift || 0) - (P.headUp || 0)) * K)],
+            mouth: 'rig_mouth_' + P.mouth
+        };
+        if (open) {
+            poses[name].look = same([round1((P.look ? P.look[0] : 0) * K), round1((P.look ? P.look[1] : 0) * K)]);
+            poses[name].pupil = same([P.big || 1, P.big || 1]);
+        } else {
+            poses[name].lids = { l: 'rig_lid_' + P.eyes + '_l', r: 'rig_lid_' + P.eyes + '_r' };
+        }
+    }
+    const J = BEAR_JOINTS;
+    const rig = {
+        version: 1, size: S, scale: K,
+        neck: [round1(tx(J.neck[0])), round1(ty(J.neck[1]))],
+        parts: Object.fromEntries(Object.keys(parts).sort().map(name => [name, parts[name].box])),
+        eyes,
+        mouthTop: [round1(tx(512)), round1(ty(434))],
+        blink: { l: 'rig_lid_sleep_l', r: 'rig_lid_sleep_r', drop: round1(4 * K) },
+        poses,
+        // 小熊身上常用的點（u、v：0～1，原點左下——跟配件的 center 同一套）。layer：'head' 跟著頭歪、'body' 不跟。
+        spots: {
+            crown: { layer: 'head', ...uv(512, 104) },       // 頭頂最高的地方
+            top: { layer: 'head', ...uv(512, 128) },         // 頭頂（貼東西用，往裡面一點）
+            brow: { layer: 'head', ...uv(425, 250) },        // 額頭偏左
+            ear: { layer: 'head', ...uv(723, 178) },         // 畫面右邊那隻耳朵
+            eyeLine: { layer: 'head', ...uv(512, 382) },     // 兩眼中間
+            nose: { layer: 'head', ...uv(512, 417) },
+            mouth: { layer: 'head', ...uv(512, 468) },
+            chest: { layer: 'body', ...uv(432, 630) },       // 胸口偏左（肚子那塊奶油色的左上）
+            arm: { layer: 'body', ...uv(372, 640) },         // 畫面左邊的上臂
+            sideL: { layer: 'body', ...uv(385, 770) },
+            sideR: { layer: 'body', ...uv(639, 770) },
+            belly: { layer: 'body', ...uv(512, 715) },
+            feet: { layer: 'body', ...uv(512, 941) }
+        }
+    };
+    return { parts, rig };
+}
+
+/** 照 App 疊圖的方式（底 → 頭繞脖子歪 → 眼睛或閉眼的弧 → 嘴）把一個表情疊出來，給檢查用。extraTilt 是待機時多歪幾度。 */
+function assemble(parts, rig, name, extraTilt = 0) {
+    const p = rig.poses[name], c = canvas(S, S), ctx = c.getContext('2d');
+    const put = n => ctx.drawImage(parts[n].canvas, parts[n].box[0], parts[n].box[1]);
+    put(p.base);
+    ctx.save();
+    ctx.translate(p.shift[0], p.shift[1]);
+    ctx.translate(rig.neck[0], rig.neck[1]);
+    ctx.rotate(-(p.rot + extraTilt) * Math.PI / 180);
+    ctx.translate(-rig.neck[0], -rig.neck[1]);
+    if (p.head) put(p.head);
+    for (const side of ['l', 'r']) {
+        if (p.lids) { put(p.lids[side]); continue; }
+        const n = rig.eyes[side].pupil, b = parts[n].box, cx = b[0] + b[2] / 2, cy = b[1] + b[3] / 2;
+        ctx.save();
+        ctx.translate(cx + p.look[side][0], cy + p.look[side][1]);
+        ctx.scale(p.pupil[side][0], p.pupil[side][1]);
+        ctx.drawImage(parts[n].canvas, -b[2] / 2, -b[3] / 2);
+        ctx.restore();
+    }
+    put(p.mouth);
+    ctx.restore();
+    return c;
+}
+
+/** 兩張圖差多少：每個像素四個值差的平均（0～255）。 */
+function difference(a, b) {
+    const da = a.getContext('2d').getImageData(0, 0, S, S).data, db = b.getContext('2d').getImageData(0, 0, S, S).data;
+    let sum = 0;
+    for (let i = 0; i < da.length; i += 4) {
+        const wa = da[i + 3] / 255, wb = db[i + 3] / 255;
+        sum += Math.abs(da[i] * wa - db[i] * wb) + Math.abs(da[i + 1] * wa - db[i + 1] * wb) + Math.abs(da[i + 2] * wa - db[i + 2] * wb) + Math.abs(da[i + 3] - db[i + 3]);
+    }
+    return sum / (da.length);
+}
+
+async function writeRig() {
+    const { parts, rig } = buildRig();
+    let problems = 0;
+    for (const name of Object.keys(BEAR_POSES)) {             // 疊回去跟整隻直接畫的像不像
+        const whole = canvas(S, S), wctx = whole.getContext('2d');
+        place(wctx); drawBear(wctx, { pose: name });
+        const diff = difference(assemble(parts, rig, name), whole);
+        const ok = diff < 0.5;
+        if (!ok) problems++;
+        say('疊回去 ' + name.padEnd(10) + ' 平均差 ' + diff.toFixed(3) + (ok ? '' : '  ← 差太多'));
+        await post('/part/mascot_' + name + '.png', await new Promise(done => whole.toBlob(done, 'image/png')));
+    }
+    let maxTilt = 0;                                          // 待機的頭歪幾度以內脖子不會露洞
+    for (let deg = 1; deg <= 12; deg++) {
+        let hole = false;
+        for (const sign of [-1, 1]) {
+            const d = assemble(parts, rig, 'idle', deg * sign).getContext('2d').getImageData(0, 0, S, S).data;
+            for (let y = Math.round(ty(520)); y <= Math.round(ty(600)) && !hole; y++) {
+                for (let x = Math.round(tx(400)); x <= Math.round(tx(624)); x++) if (d[(y * S + x) * 4 + 3] < 250) { hole = true; break; }
+            }
+        }
+        if (hole) break;
+        maxTilt = deg;
+    }
+    rig.maxTilt = maxTilt;
+    if (maxTilt < 6) { problems++; say('頭歪 ' + (maxTilt + 1) + ' 度脖子就露洞了  ← 至少要撐到 6 度'); }
+    else say('頭歪到 ' + maxTilt + ' 度脖子都不露洞');
+    for (const [name, p] of Object.entries(parts)) {
+        if (p.box[0] <= 0 || p.box[1] <= 0 || p.box[0] + p.box[2] >= S || p.box[1] + p.box[3] >= S) { problems++; say(name + '  ← 碰到正方形的邊了'); }
+        await post('/part/' + name + '.png', await new Promise(done => p.canvas.toBlob(done, 'image/png')));
+    }
+    if (!problems) await post('/rig', JSON.stringify(rig));
+    say(problems ? '有 ' + problems + ' 個問題，位置表沒有寫。' : '寫好了 ' + Object.keys(parts).length + ' 片、五張整張的圖與 web/src/core/mascotrig.js。接著跑 python tools/web-manifest.py。');
+    return problems;
+}
+
+/** 配件戴起來的對照圖：照 App 的 Outfit.all（位置、大小、歪幾度）一樣一樣戴在小熊上，最後幾格是戴著換表情。 */
+async function wearSheet() {
+    const text = await fetch('/app/src/core/data.js').then(r => (r.ok ? r.text() : ''), () => '');
+    const items = [...text.matchAll(/item\('(\w+)', '(\w+)', ([\d.]+), ([\d.]+), ([\d.]+)(?:, (-?[\d.]+))?(?:, '\w+')?\)/g)]
+        .map(m => ({ id: m[1], slot: m[2], u: +m[3], v: +m[4], size: +m[5], tilt: +(m[6] || 0) }));
+    if (!items.length) { say('讀不到 web/src/core/data.js 的配件表，跳過配件的對照圖。'); return 0; }
+    for (const it of items) it.img = await loadImage('/app/assets/outfits/outfit_' + it.id + '.png');
+    const by = id => items.find(it => it.id === id);
+    const cells = items.map(it => ({ pose: 'idle', wear: [it] }));
+    for (const [pose, ids] of [['happy', ['cowboy', 'sunglasses']], ['think', ['hat', 'glasses', 'mustache']], ['sleep', ['crown', 'nose']], ['surprised', ['ears', 'heartglasses']], ['idle', ['bow', 'glasses', 'nose']], ['happy', ['santa']], ['think', ['witch']]]) {
+        cells.push({ pose, wear: ids.map(by).filter(Boolean) });
+    }
+    const cols = 6, cell = 384, rows = Math.ceil(cells.length / cols);
+    const sheet = canvas(cols * cell, rows * cell), sctx = sheet.getContext('2d');
+    sctx.fillStyle = '#c9e8fb'; sctx.fillRect(0, 0, sheet.width, sheet.height);
+    const order = ['nose', 'face', 'head'];
+    let problems = 0;
+    cells.forEach((c, i) => {
+        const one = canvas(S, S), ctx = one.getContext('2d'), P = BEAR_POSES[c.pose];
+        ctx.save(); place(ctx); drawBear(ctx, { pose: c.pose }); ctx.restore();
+        const neck = [tx(BEAR_JOINTS.neck[0]), ty(BEAR_JOINTS.neck[1])];
+        ctx.save();                                   // 配件掛在頭上：跟著這個表情的頭移、歪
+        ctx.translate(0, ((P.sit ? 46 : 0) - (P.lift || 0) - (P.headUp || 0)) * K);
+        ctx.translate(neck[0], neck[1]); ctx.rotate((P.tilt || 0) * Math.PI / 180); ctx.translate(-neck[0], -neck[1]);
+        for (const it of [...c.wear].sort((a, b) => order.indexOf(a.slot) - order.indexOf(b.slot))) {
+            if (!it.img) continue;
+            const half = it.size * S / 2, cx = it.u * S, cy = (1 - it.v) * S;
+            ctx.save(); ctx.translate(cx, cy); ctx.rotate(-it.tilt * Math.PI / 180);
+            ctx.drawImage(it.img, -half, -half, half * 2, half * 2);
+            ctx.restore();
+            if (c.pose === 'idle' && (cx - half < 0 || cy - half < 0 || cx + half > S || cy + half > S)) { problems++; say('配件 ' + it.id + ' 的圖超出小熊的正方形  ← 小熊貼著螢幕邊時會被切掉'); }
+        }
+        ctx.restore();
+        const x = (i % cols) * cell, y = Math.floor(i / cols) * cell;
+        sctx.strokeStyle = '#9ccdea'; sctx.strokeRect(x + 4, y + 4, cell - 8, cell - 8);   // 框＝小熊那個正方形
+        sctx.drawImage(one, x + 4, y + 4, cell - 8, cell - 8);
+    });
+    await savePng('wear', sheet);
+    say('配件戴起來的對照圖：wear.png（' + items.length + ' 樣；框是小熊的正方形）');
+    return problems;
+}
+
+async function main() {
+    const names = Object.keys(BEAR_POSES);
+    const sheet = canvas(S * names.length / 2, S / 2 + 150), sctx = sheet.getContext('2d');
+    sctx.fillStyle = '#c9e8fb'; sctx.fillRect(0, 0, sheet.width, sheet.height);
+    let problems = 0;
+    for (const [i, name] of names.entries()) {
+        const c = poseCanvas(name);
+        await savePng('pose_' + name, c);
+        const b = bounds(c);
+        const ok = b[0] >= 8 && b[1] >= 8 && b[2] <= S - 9 && b[3] <= S - 9;
+        if (!ok) problems++;
+        say(name.padEnd(10) + ' 範圍 x ' + b[0] + '～' + b[2] + '、y ' + b[1] + '～' + b[3] + (ok ? '' : '  ← 太靠近畫布的邊'));
+        sctx.drawImage(c, i * S / 2, 0, S / 2, S / 2);
+        sctx.drawImage(c, i * S / 2 + S / 4 - 60, S / 2 + 15, 120, 120);      // 首頁角落的大小
+        document.getElementById('poses').appendChild(c);
+    }
+    await savePng('sheet', sheet);
+    const fur = canvas(S * 5 / 2, S / 2), fctx = fur.getContext('2d');           // 五種毛色先看個大概（正式的換色在 App 裡做）
+    fctx.fillStyle = '#c9e8fb'; fctx.fillRect(0, 0, fur.width, fur.height);
+    const furs = [['#f8d144', '#e9b93a'], ['#b9834f', '#9c6a3a'], ['#f6a9c0', '#e98aa8'], ['#9fdcc0', '#7cc7a6'], ['#c5a8ee', '#a98ada']];
+    furs.forEach(([f, d], i) => fctx.drawImage(poseCanvas('idle', { colors: { ...BEAR_COLORS, fur: f, deep: d } }), i * S / 2, 0, S / 2, S / 2));
+    await savePng('fur_preview', fur);
+    const iou = await compareWithA();
+    problems += await wearSheet();
+    if (new URLSearchParams(location.search).has('write')) problems += await writeRig();
+    say(problems ? '有 ' + problems + ' 個姿勢有問題，看上面。' : '都過了（對照圖在 Builds/mascot-check/）。');
+    window.__bear = { log, problems, iou };
+    try { await post('/report', JSON.stringify({ text: log.join('\n'), problems })); await post('/done', 'done'); } catch (e) { /* serve 模式沒人等 */ }
+}
+
+main().catch(e => { say('出錯了：' + (e && e.stack || e)); window.__bear = { log, error: String(e) }; });

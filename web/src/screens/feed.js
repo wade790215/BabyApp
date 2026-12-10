@@ -16,7 +16,6 @@ const FLY_SECONDS = 0.45;          // 點一下：水果飛進嘴裡要幾秒
 const DROP_FLY_SECONDS = 0.18;     // 拖到小熊身上放手：已經在嘴邊了，很快吸進去
 const REFILL_DELAY = 0.5;
 const FULL_HOLD_SECONDS = 2.4;
-const MOUTH_OFFSET = { x: 0, y: 0.12 }; // 嘴在小熊框中心的哪裡，以框的短邊為單位（從圖上量的）
 const FOOD_SCALE = 0.85;           // 水果佔盤子的比例
 const TAP_SLOP = 40;               // 拖不到這麼遠（版面單位）就放手，算點一下
 
@@ -73,8 +72,8 @@ export function create(parent, app) {
 
     /** 嘴在 Field 座標裡的位置。小熊在呼吸、在跳，所以每次都重算。 */
     function mouthPoint() {
-        const side = Math.min(mascot.w, mascot.h);
-        return ui.convert(mascot, MOUTH_OFFSET.x * side, MOUTH_OFFSET.y * side, field);
+        const p = mascot.point('mouth');   // 嘴在哪是小熊自己知道的（位置表）
+        return ui.convert(mascot, p.x, p.y, field);
     }
 
     // ---------- 盤子上的一樣食物（FoodItem）----------

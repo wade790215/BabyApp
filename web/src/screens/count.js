@@ -1,5 +1,8 @@
-// 數數：畫面上排 1～5 個一樣的東西，點一個念一個數（一、二、三…），那個東西就飛進小熊嘴裡，
-// 咔滋一聲；點完全部小熊說「全部數完了！」。
+// 數數：畫面上排 1～5 個一樣的東西，點一個念一個數，那個東西就飛到小熊那裡；點完全部小熊說「全部數完了！」。
+// 念的數帶量詞（2026-12-11）：「一隻、兩隻、三隻」，最後一個接卡名——「三隻狗狗！」（最後念到的數＝總共幾個）。
+// 哪張卡用哪個量詞在 core/measures.js；英文、或那個量詞的聲音檔還沒做，就照舊只念數字。
+// **只有吃的（水果）才飛進嘴裡、咔滋、說「好好吃」**；其他的（動物、車子…）是飛到小熊懷裡「噗」一聲收起來——
+// 以前不管數什麼都吃掉說好好吃，連推土機也是（2026-12-11 使用者發現的）。
 // 「點一下念一個數」是 2～3 歲最自然的數數方式；點過的飛走了，看得出「這個算過了」。點小熊可以再聽一次這是什麼。
 // 對應 Unity 的 CountScreen ＋ Builder 的 CreateCountScreen。
 import * as ui from '../core/ui.js';
@@ -7,10 +10,12 @@ import * as rt from '../core/runtime.js';
 import { VoiceService } from '../core/audio.js';
 import { DeckLibrary, Prompts, UsageStats } from '../core/data.js';
 import { createMascot, Pose } from '../core/mascot.js';
+import { countVoice } from '../core/measures.js';
 
 const MAX_COUNT = 5;
 const NEXT_ROUND_DELAY = 2.2;
-const FLY_SECONDS = 0.45; // 東西飛進小熊嘴裡要幾秒
+const FLY_SECONDS = 0.45; // 東西飛到小熊那裡要幾秒
+const FOOD_DECK_IDS = ['fruits'];   // 哪幾組是吃的（跟餵小熊同一份）：這些才飛進嘴裡、說好好吃
 
 export function create(parent, app) {
     const screen = ui.screen('CountScreen', parent);
@@ -29,9 +34,10 @@ export function create(parent, app) {
     let pool = [];
     let items = [];
     let counted = [];
-    let card = null;
+    let card = null, deckId = '', food = false;
     let total = 0, done = 0;
     let busy = false;
+    let lastScript = [];   // 上一次點完送去念的那一串（除錯用）
 
     function buildPool() {
         pool = [];
@@ -39,7 +45,7 @@ export function create(parent, app) {
             // 顏色那組不適合拿來數，跳過
             if (deck.id === 'colors') continue;
             for (const c of deck.cards) {
-                if (c && c.hasImage) pool.push(c);
+                if (c && c.hasImage) pool.push({ card: c, deckId: deck.id });
             }
         }
     }
@@ -61,7 +67,10 @@ export function create(parent, app) {
     function newRound() {
         if (pool.length === 0) return;
         clearItems();
-        card = pool[rt.randomInt(0, pool.length)];
+        const pick = pool[rt.randomInt(0, pool.length)];
+        card = pick.card;
+        deckId = pick.deckId;
+        food = FOOD_DECK_IDS.includes(deckId);
         total = rt.randomInt(1, MAX_COUNT + 1);
         done = 0;
         busy = false;
@@ -85,8 +94,8 @@ export function create(parent, app) {
         }
 
         const numbers = [];
-        for (let n = 1; n <= total; n++) numbers.push(Prompts.number(n));
-        VoiceService.preload(card.localizedVoice, Prompts.yummy, Prompts.allCounted, ...numbers);
+        for (let n = 1; n <= total; n++) numbers.push(numberVoice(n));
+        VoiceService.preload(card.localizedVoice, food ? Prompts.yummy : null, Prompts.allCounted, ...numbers);
 
         mascot.react(Pose.Think, 1.2, false);
         sayName();
@@ -105,43 +114,52 @@ export function create(parent, app) {
         counted[index] = true;
         done++;
 
-        // 飛進小熊嘴裡：餵牠，不是只是「算過了」
-        screen.start(feedBear(items[index]));
+        // 飛到小熊那裡：點過的不見了，看得出「這個算過了」
+        screen.start(giveBear(items[index]));
         numberLabel.setText(String(done));
 
-        const number = Prompts.number(done);
+        const number = numberVoice(done);
         if (done >= total) {
             busy = true;
             VoiceService.playCorrect();
-            VoiceService.playSequence(number, Prompts.yummy, Prompts.allCounted);
+            // 「三隻」→「狗狗！」（有量詞才接卡名；只念「三」的話接卡名很怪）→ 吃的才說好好吃 → 全部數完了
+            lastScript = [number, countVoice(done, card, deckId) ? card.localizedVoice : null, food ? Prompts.yummy : null, Prompts.allCounted];
+            VoiceService.playSequence(...lastScript);
             mascot.react(Pose.Happy, NEXT_ROUND_DELAY);
             UsageStats.countRoundFinished();
             screen.start(startAfter(NEXT_ROUND_DELAY));
         } else {
+            lastScript = [number];
             VoiceService.playSequence(number);
         }
     }
 
-    /** 東西縮小著飛到小熊那裡，到了就咔滋一聲、小熊開心一下，東西消失。 */
-    function* feedBear(item) {
+    /** 「三隻」；沒有量詞的聲音（英文、還沒做）就只念「三」。 */
+    function numberVoice(n) {
+        return countVoice(n, card, deckId) || Prompts.number(n);
+    }
+
+    /** 東西縮小著飛到小熊那裡，東西消失、小熊開心一下。吃的飛進嘴裡咔滋一聲；其他的飛到懷裡「噗」一聲。 */
+    function* giveBear(item) {
         item.toFront();
         item.setInteractable(false);
         const fromX = item.posX, fromY = item.posY;
         // 小熊可能被拖到別處，每次都重新算牠在欄位裡的位置
-        const to = ui.convert(mascot, 0, 0, field);
+        const at = mascot.point(food ? 'mouth' : 'belly');
+        const to = ui.convert(mascot, at.x, at.y, field);
 
         let t = 0;
         while (t < FLY_SECONDS) {
             t += rt.time.dt;
             const p = rt.clamp01(t / FLY_SECONDS);
             const eased = p * p;
-            // 弧線：先往上拋一點再落到嘴邊
+            // 弧線：先往上拋一點再落下來
             item.setPos(rt.lerp(fromX, to.x, eased), rt.lerp(fromY, to.y, eased) + Math.sin(p * Math.PI) * 80);
             item.setScale(rt.lerp(1, 0.15, eased));
             yield;
         }
         item.setActive(false);
-        VoiceService.playChew();
+        if (food) VoiceService.playChew(); else VoiceService.playBloop();
         if (!busy) mascot.react(Pose.Happy, 0.7, false);
     }
 
@@ -154,6 +172,18 @@ export function create(parent, app) {
         clearItems();
         VoiceService.stopVoice();
     });
+
+    // 除錯用（?debug）：現在數的是什麼、念了哪一串
+    screen.counting = {
+        get card() { return card && card.id; },
+        get deckId() { return deckId; },
+        get food() { return food; },
+        get total() { return total; },
+        get done() { return done; },
+        get busy() { return busy; },
+        get lastScript() { return lastScript; },
+        tap(i) { onItemTapped(i); }
+    };
 
     return screen;
 }

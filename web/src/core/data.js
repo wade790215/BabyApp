@@ -188,8 +188,9 @@ export const Prompts = {
 // ---------- 紙娃娃 ----------
 
 const outfitListeners = new Set();
-const item = (id, slot, centerX, centerY, size, tilt = 0) =>
-    ({ id, slot, center: { x: centerX, y: centerY }, size, tilt, labelKey: 'outfit_' + id });
+// page：換裝頁上放在哪一頁（沒寫就照部位：頭頂的在第一頁、臉和鼻子的在第二頁）。節日的帽子部位也是頭頂，但自己一頁。
+const item = (id, slot, centerX, centerY, size, tilt = 0, page = null) =>
+    ({ id, slot, center: { x: centerX, y: centerY }, size, tilt, page, labelKey: 'outfit_' + id });
 
 /**
  * 小熊現在戴著什麼。三個部位（'head' 頭頂、'face' 眼睛那一帶、'nose' 鼻子）各戴一樣，存在裝置上，
@@ -200,21 +201,28 @@ export const Outfit = {
     // 也是疊的順序的相反：畫的時候先鼻子、再臉、最後頭頂（眼鏡蓋在紅鼻子上面、帽子在最上面）
     SLOTS: ['head', 'face', 'nose'],
 
-    // 位置是照 mascot 的五張小熊圖量的：center 是配件圖的中心在小熊圖（正方形）裡的位置（0～1，原點左下），
+    // 位置是照小熊量的（2026-12-11 換成大頭的新小熊，整張表重填過；頭頂、眼睛、鼻子在哪看 mascotrig.js 的 spots）：center 是配件圖的中心在小熊圖（正方形）裡的位置（0～1，原點左下），
     // size 是配件圖的邊長佔小熊圖邊長的比例，tilt 是歪幾度（逆時針為正）。跟 Unity 的 Outfit.All 同一張表。
     all: [
-        item('hat', 'head', 0.505, 0.895, 0.21, -8),
-        item('crown', 'head', 0.500, 0.890, 0.22),
-        item('bow', 'head', 0.600, 0.845, 0.21, -16),
-        item('flower', 'head', 0.345, 0.830, 0.18),
-        item('glasses', 'face', 0.497, 0.689, 0.42),
-        item('sunglasses', 'face', 0.497, 0.687, 0.40),
+        item('hat', 'head', 0.505, 0.845, 0.25, -8),
+        item('crown', 'head', 0.500, 0.845, 0.26),
+        item('bow', 'head', 0.620, 0.813, 0.24, -16),
+        item('flower', 'head', 0.330, 0.798, 0.20),
+        item('glasses', 'face', 0.500, 0.586, 0.43),
+        item('sunglasses', 'face', 0.500, 0.584, 0.41),
         // 2026-12-05 加的五樣（圖是 tools/draw-outfits.py 畫的）。新的一律接在後面，前面六樣的順序不動
-        item('ears', 'head', 0.500, 0.870, 0.26),
-        item('cowboy', 'head', 0.500, 0.860, 0.28),
-        item('heartglasses', 'face', 0.497, 0.685, 0.38),
-        item('nose', 'nose', 0.500, 0.663, 0.085),
-        item('mustache', 'nose', 0.500, 0.632, 0.15)
+        item('ears', 'head', 0.500, 0.843, 0.30),
+        item('cowboy', 'head', 0.500, 0.813, 0.33),
+        item('heartglasses', 'face', 0.500, 0.582, 0.39),
+        item('nose', 'nose', 0.500, 0.556, 0.080),
+        item('mustache', 'nose', 0.500, 0.526, 0.15),
+        // 2026-12-11 節日的六樣（使用者要的；圖也是 tools/draw-outfits.py 畫的）：聖誕節兩樣、萬聖節兩樣、中秋節、過年
+        item('santa', 'head', 0.510, 0.835, 0.30, 0, 'holiday'),
+        item('antlers', 'head', 0.500, 0.825, 0.34, 0, 'holiday'),
+        item('witch', 'head', 0.500, 0.832, 0.31, 0, 'holiday'),
+        item('pumpkin', 'head', 0.500, 0.845, 0.27, 0, 'holiday'),
+        item('pomelo', 'head', 0.500, 0.820, 0.33, 0, 'holiday'),
+        item('newyear', 'head', 0.500, 0.832, 0.33, 0, 'holiday')
     ],
 
     onChanged(fn) { outfitListeners.add(fn); },

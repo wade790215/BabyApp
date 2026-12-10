@@ -40,6 +40,12 @@ const Table = {
     outfit_heartglasses: ['愛心眼鏡', 'Heart Glasses'],
     outfit_nose: ['紅鼻子', 'Red Nose'],
     outfit_mustache: ['鬍子', 'Mustache'],
+    outfit_santa: ['聖誕帽', 'Santa Hat'],
+    outfit_antlers: ['鹿角', 'Reindeer Antlers'],
+    outfit_witch: ['巫師帽', 'Witch Hat'],
+    outfit_pumpkin: ['南瓜帽', 'Pumpkin Hat'],
+    outfit_pomelo: ['柚子帽', 'Pomelo Hat'],
+    outfit_newyear: ['新年帽', 'New Year Hat'],
     // 小熊的毛色：key 是 fur_{id}
     fur_honey: ['蜂蜜', 'Honey'],
     fur_brown: ['可可', 'Cocoa'],

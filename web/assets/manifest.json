@@ -41,8 +41,6 @@
    "rig_base_surprised": "mascot/rig_base_surprised.png",
    "rig_base_think": "mascot/rig_base_think.png",
    "rig_body": "mascot/rig_body.png",
-   "rig_eye_l": "mascot/rig_eye_l.png",
-   "rig_eye_r": "mascot/rig_eye_r.png",
    "rig_head": "mascot/rig_head.png",
    "rig_lid_happy_l": "mascot/rig_lid_happy_l.png",
    "rig_lid_happy_r": "mascot/rig_lid_happy_r.png",
@@ -57,6 +55,7 @@
    "rig_pupil_r": "mascot/rig_pupil_r.png"
   },
   "outfits": {
+   "outfit_antlers": "outfits/outfit_antlers.png",
    "outfit_bow": "outfits/outfit_bow.png",
    "outfit_cowboy": "outfits/outfit_cowboy.png",
    "outfit_crown": "outfits/outfit_crown.png",
@@ -66,8 +65,13 @@
    "outfit_hat": "outfits/outfit_hat.png",
    "outfit_heartglasses": "outfits/outfit_heartglasses.png",
    "outfit_mustache": "outfits/outfit_mustache.png",
+   "outfit_newyear": "outfits/outfit_newyear.png",
    "outfit_nose": "outfits/outfit_nose.png",
-   "outfit_sunglasses": "outfits/outfit_sunglasses.png"
+   "outfit_pomelo": "outfits/outfit_pomelo.png",
+   "outfit_pumpkin": "outfits/outfit_pumpkin.png",
+   "outfit_santa": "outfits/outfit_santa.png",
+   "outfit_sunglasses": "outfits/outfit_sunglasses.png",
+   "outfit_witch": "outfits/outfit_witch.png"
   },
   "routines": {
    "routine_care_bath_bg": "routines/routine_care_bath_bg.webp",

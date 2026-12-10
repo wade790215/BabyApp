@@ -34,7 +34,6 @@ const ROUND_END_HOLD = 2.4;
 const POP_STAGGER = 0.12;         // 新的幾樣一個一個冒出來
 const ITEM_SCALE = 0.85;          // 東西佔那一格的比例
 const TAP_SLOP = 40;              // 拖不到這麼遠（版面單位）就放手，算點一下
-const MOUTH_OFFSET = { x: 0, y: 0.12 };   // 嘴在小熊框中心的哪裡，以框的短邊為單位（跟餵小熊同一個數字）
 const GLOW = 0xFFE8A3;
 
 // 版面（畫面的比例，y 往上）。改了要在 1600×900 和 1024×768 各看一次 layout().problems
@@ -218,8 +217,8 @@ export function create(parent, app) {
 
     /** 嘴在某個 Node 座標裡的位置。小熊在呼吸、在跳，所以每次都重算。 */
     function mouthIn(node) {
-        const side = Math.min(mascot.w, mascot.h);
-        return ui.convert(mascot, MOUTH_OFFSET.x * side, MOUTH_OFFSET.y * side, node);
+        const p = mascot.point('mouth');
+        return ui.convert(mascot, p.x, p.y, node);
     }
 
     /** 盤子上第 n 個位置在 Field 裡的哪裡。 */
