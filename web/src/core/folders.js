@@ -1,5 +1,5 @@
 // 首頁的資料夾（2026-12-08，首頁分層）：首頁上的一格點進去是一頁選單，裡面才是幾個玩法。
-// 三個：brain 動動腦（找一找、數數、配對、拼圖、分類）、bearhome 小熊的家（餵小熊＋照顧小熊的每個情境）、
+// 三個：brain 動動腦（找一找、數數、配對、拼圖、分類、聽小熊說——六格，滿了）、bearhome 小熊的家（餵小熊＋照顧小熊的每個情境）、
 // outing 出去玩（「一天的流程」的每個流程；現在只有上幼稚園）。
 // 這支管三件事：每個資料夾裡有什麼（Folders）、那一頁選單怎麼蓋（createFolderScreen，三個畫面檔都只叫它）、
 // 首頁那一格上面的小預覽（folderPreview：把裡面的東西縮小排上去，像平板桌面上的資料夾）。
@@ -25,7 +25,8 @@ export const Folders = {
         { screen: 'count', label: 'count', color: C.Sun, art: ui.icon('count'), tinted: true },
         { screen: 'match', label: 'match', color: C.Mint, art: ui.icon('match'), tinted: true },
         { screen: 'puzzle', label: 'puzzle', color: C.CoverYellow, art: ui.icon('puzzle'), tinted: true },
-        { screen: 'sort', label: 'sort', color: C.Lavender, art: assets.art('ui', 'tile_sort'), tinted: false }
+        { screen: 'sort', label: 'sort', color: C.Lavender, art: assets.art('ui', 'tile_sort'), tinted: false },
+        { screen: 'listen', label: 'listen', color: C.Rose, art: assets.art('ui', 'tile_listen'), tinted: false }
     ],
     bearhome: () => [
         { screen: 'feed', label: 'feed', color: C.Lime, art: ui.icon('bowl'), tinted: true },

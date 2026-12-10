@@ -70,6 +70,7 @@ web/
       caredata.js       照顧小熊的四個情境（看醫生、看牙醫、剪頭髮、洗澡）：每樣工具碰哪裡、怎麼動、說什麼
       routines.js       「一天的流程」（上幼稚園）：哪幾個地點、每個地點哪些東西點了做什麼、說什麼
       sortsets.js       「分類」用哪幾組卡當類別、哪幾張不出（現在只有動物／水果，番茄不出）
+      listendata.js     「聽小熊說」的題目：用哪幾組卡、台詞怎麼接、幾步（現在只有「給」、水果、一步／兩步）
       folders.js        首頁的三個資料夾（動動腦、小熊的家、出去玩）：裡面有什麼、選單頁怎麼蓋、首頁那一格上的小預覽
       routinerig.js     剪紙場景每一片的圖在哪、多大、影子、其他狀態（tools/paper-scenes.py 產生的，不要手改）
       songbook.js       兒歌的音符表（對拍子用；要跟 assets/audio/songs/ 的旋律檔對得上）
@@ -225,6 +226,7 @@ web/
 | `core/caredata.js` 的台詞代號 `care_*` | `tools/prompts.csv` 與 `assets/audio/prompts/` | 小熊做了動作但沒說話 |
 | `screens/sort.js` 最上面的 `BASKET`（籃口在哪、收進去的卡站哪、圓章貼哪；都是籃子圖的比例） | `tools/draw-sort.py` 開頭那幾個常數（`MOUTH_Y`、`MOUTH_RX`…），與它畫的 `assets/ui/sort_basket_{back,front}.png` | 卡飛不進籃口、收進去的卡整張露在外面或整張被蓋住、圓章跑出籃身 |
 | `core/sortsets.js` 的 `SORT_SETS` 裡每一組卡的代號 | `tools/prompts.csv` 的 `sort_is_{deckId}` 與 `assets/audio/prompts/sort_is_{deckId}{,_en}.wav` | 放進籃子只念卡名，沒有「是水果！」那一句 |
+| `core/listendata.js` 的 `ListenActs` 每個動作 `say` 裡的台詞代號（`listen_give`／`listen_first`／`listen_then`）、`ListenSets` 的 `taskLine`／`roundLine` | `tools/prompts.csv` 與 `assets/audio/prompts/{代號}{,_en}.wav` | 小熊只念東西的名字，沒有「給我」「先給我」「再給我」（沒有檔的那一段會自己跳過，不會出錯） |
 | `core/folders.js` 的 `Folders`（哪個畫面在哪個資料夾裡） | 那個畫面自己的回家鈕（`app.show(app.has('brain') ? 'brain' : 'home')` 這種）、`main.js` 的 `SCREEN_NAMES`（資料夾要排在它裡面的畫面後面） | 長按家回錯地方（直接回首頁或回到別的資料夾）；資料夾裡少一格 |
 | `core/ambient.js` 的 `ZONES` | 各畫面的版面（格子、小熊在哪） | 雲和星星跑到格子後面點不到 |
 | `core/routinerig.js` 的 `care`（小熊的框 `bear`、櫃子四格 `slots`） | `tools/paper-scenes/shots.js` 的 `care`、`props-care.js` 的櫃子 | 工具沒有落在櫃子的格子裡、小熊沒站在墊子上。改了房間要重跑 `python tools/paper-scenes.py care` |
@@ -251,6 +253,12 @@ web/
 要再測「第一次」，先 `localStorage.removeItem('babyapp.help.seen')` 再真的長按齒輪（`app.show('settings')` 直接跳不會自動開）。
 設定頁「加到主畫面」那一條只在 `navigator.standalone === false` 時出現，電腦上用
 `Object.defineProperty(navigator, 'standalone', { value: false, configurable: true })` 之後重新進設定頁來看。
+
+聽小熊說（`screens/listen.js`，2026-12-10）：除錯物件是 `app.screens.listen.game`（**不是 `.listen`**——那是 Node 接事件的方法）。
+`game.give(cardId)` 走跟點一下一樣的路；`game.targets` 是這一題要的幾樣、`game.expected` 是現在這一步要的、`game.phase` 要等到 `'waiting'` 而且 `game.busy === false` 才收東西（小熊念題目時不收）。
+要看小熊「想念什麼」看 `game.lastScript`（台詞鍵、卡的 id、`'pause'`；聲音檔還沒做也看得到），`game.lastLine` 是實際送去播的檔。
+拖曳要自己發事件：對 canvas 發 `pointerdown`（座標用 `game.itemCenter(cardId)`）、對 `window` 發幾個 `pointermove` 和一個 `pointerup`（終點用 `game.bearCenter()` 或 `game.emptyCenter()`）。
+版面看 `game.layout().problems`（要是空的；1600×900 和 1024×768 都要看，改了視窗大小先 `renderer.resize`）。要回到預設一步：`localStorage.removeItem('babyapp.listen.steps')`。
 
 小熊的拆片動畫（`core/mascot.js`，2026-12-06）：每一隻小熊的節點上有 `puppet`，看得到現在的狀態——
 `puppet.pose` 現在的表情、`puppet.lively` 這個畫面會不會做小動作（照 `ambient.js` 的 `ZONES`，加上 `COVERED_FREE_PLAY`）、`puppet.blink.count` 眨了幾次、

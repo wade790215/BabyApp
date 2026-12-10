@@ -250,6 +250,7 @@
    "sort_basket_back": "ui/sort_basket_back.png",
    "sort_basket_front": "ui/sort_basket_front.png",
    "stripe": "ui/stripe.png",
+   "tile_listen": "ui/tile_listen.png",
    "tile_sort": "ui/tile_sort.png"
   }
  },

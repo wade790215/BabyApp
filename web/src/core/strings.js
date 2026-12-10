@@ -108,6 +108,7 @@ const Table = {
     match: ['配對', 'Match'],
     puzzle: ['拼圖', 'Puzzle'],
     sort: ['分類', 'Sort'],
+    listen: ['聽小熊說', 'Bear Says'],
     puzzle_all: ['全部', 'All'],
     labels: ['顯示文字', 'Show labels'],
     ambient: ['會動的背景', 'Motion'],

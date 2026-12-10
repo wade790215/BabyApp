@@ -131,6 +131,13 @@ function stopSequence() {
 
 async function runSequence(list, token) {
     for (let i = 0; i < list.length; i++) {
+        if (list[i].pause) {
+            // 停頓：上一段已經念完了，這幾秒什麼都不播，但整串還算「在講」（waitForSpeech 會等）
+            voiceNow = null;
+            await sleep(list[i].pause);
+            if (token !== sequenceToken) return;
+            continue;
+        }
         const buffer = await load(list[i].path);
         if (token !== sequenceToken) return;
         if (!buffer) continue;
@@ -183,6 +190,7 @@ AppSettings.onChanged(applySettings);
 function normalize(segment) {
     if (!segment) return null;
     if (typeof segment === 'string') return { path: segment, capped: false };
+    if (segment.pause > 0) return { pause: segment.pause };
     return segment.path ? segment : null;
 }
 
@@ -190,6 +198,11 @@ export const VoiceService = {
     /** 把叫聲標成「最多播 2.5 秒」，串在語音裡用：playSequence(correct, sound(bark), name)。 */
     sound(path) {
         return path ? { path, capped: true } : null;
+    },
+
+    /** 一串語音中間停幾秒：playSequence(first, name, pause(0.5), then, name)。「先…（停一下）再…」用。 */
+    pause(seconds) {
+        return seconds > 0 ? { pause: seconds } : null;
     },
 
     /** 語音軌是不是還在播一串。 */
@@ -279,7 +292,7 @@ export const VoiceService = {
     preload(...paths) {
         for (const p of paths.flat()) {
             const seg = normalize(p);
-            if (seg) load(seg.path);
+            if (seg && seg.path) load(seg.path);
         }
     },
 

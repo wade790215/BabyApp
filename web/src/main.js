@@ -16,7 +16,7 @@ import { mascotArt } from './core/mascot.js';
 // 三個資料夾 brain（動動腦）、bearhome（小熊的家）、outing（出去玩）也一樣：格子是照裡面的畫面在不在決定的
 // （清單在 core/folders.js），所以要排在它們裡面那些畫面的後面。
 const SCREEN_NAMES = [
-    'home', 'deckpick', 'deck', 'touch', 'find', 'count', 'match', 'puzzle', 'sort',
+    'home', 'deckpick', 'deck', 'touch', 'find', 'count', 'match', 'puzzle', 'sort', 'listen',
     'paint', 'feed', 'dress', 'site', 'song', 'care', 'routine', 'brain', 'bearhome', 'outing', 'family', 'studio', 'help', 'settings'
 ];
 
