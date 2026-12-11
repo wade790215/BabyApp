@@ -7,49 +7,117 @@
 // spots 是小熊身上常用的點（u、v：0～1，原點左下；layer 是 head 跟著頭歪、body 不跟）；
 // maxTilt 是待機的頭歪幾度以內脖子不露洞（工具量的）。
 export const RIG = {
-    "version": 1,
+    "version": 2,
     "size": 1024,
     "scale": 0.9,
     "neck": [
         512,
         583.1
     ],
+    "joints": {
+        "shoulderL": [
+            400.4,
+            611.9
+        ],
+        "shoulderR": [
+            623.6,
+            611.9
+        ],
+        "earL": [
+            358.1,
+            284.3
+        ],
+        "earR": [
+            665.9,
+            284.3
+        ],
+        "pawL": [
+            320.3,
+            727.1
+        ],
+        "pawR": [
+            703.7,
+            727.1
+        ]
+    },
     "parts": {
-        "rig_base_happy": [
-            236,
-            145,
-            552,
-            771
+        "rig_arm_l": [
+            276,
+            564,
+            172,
+            207
         ],
-        "rig_base_sleep": [
-            200,
-            178,
-            540,
-            784
+        "rig_arm_plain_l": [
+            276,
+            564,
+            172,
+            207
         ],
-        "rig_base_surprised": [
-            236,
-            150,
-            551,
-            778
+        "rig_arm_plain_r": [
+            576,
+            564,
+            172,
+            207
         ],
-        "rig_base_think": [
+        "rig_arm_r": [
+            576,
+            564,
+            172,
+            207
+        ],
+        "rig_arm_rim_l": [
             271,
-            142,
-            542,
-            786
+            559,
+            182,
+            217
+        ],
+        "rig_arm_rim_r": [
+            571,
+            559,
+            182,
+            217
         ],
         "rig_body": [
-            276,
+            365,
             563,
-            472,
-            365
+            294,
+            302
         ],
-        "rig_head": [
+        "rig_body_sit": [
+            350,
+            563,
+            324,
+            357
+        ],
+        "rig_ear_l": [
             240,
             158,
-            544,
-            456
+            164,
+            163
+        ],
+        "rig_ear_r": [
+            620,
+            158,
+            164,
+            163
+        ],
+        "rig_head": [
+            271,
+            170,
+            482,
+            444
+        ],
+        "rig_leg_l": [
+            373,
+            815,
+            118,
+            113
+        ],
+        "rig_leg_r": [
+            533,
+            815,
+            118,
+            113
         ],
         "rig_lid_happy_l": [
             375,
@@ -118,6 +186,46 @@ export const RIG = {
             52
         ]
     },
+    "furry": [
+        "rig_arm_l",
+        "rig_arm_plain_l",
+        "rig_arm_plain_r",
+        "rig_arm_r",
+        "rig_arm_rim_l",
+        "rig_arm_rim_r",
+        "rig_body",
+        "rig_body_sit",
+        "rig_ear_l",
+        "rig_ear_r",
+        "rig_head",
+        "rig_leg_l",
+        "rig_leg_r"
+    ],
+    "head": "rig_head",
+    "ears": {
+        "l": "rig_ear_l",
+        "r": "rig_ear_r"
+    },
+    "body": {
+        "stand": "rig_body",
+        "sit": "rig_body_sit"
+    },
+    "legs": {
+        "l": "rig_leg_l",
+        "r": "rig_leg_r"
+    },
+    "arms": {
+        "l": {
+            "back": "rig_arm_plain_l",
+            "mid": "rig_arm_l",
+            "front": "rig_arm_rim_l"
+        },
+        "r": {
+            "back": "rig_arm_plain_r",
+            "mid": "rig_arm_r",
+            "front": "rig_arm_rim_r"
+        }
+    },
     "eyes": {
         "l": {
             "white": null,
@@ -169,13 +277,21 @@ export const RIG = {
     },
     "poses": {
         "idle": {
-            "base": "rig_body",
-            "head": "rig_head",
+            "arm": {
+                "l": 0,
+                "r": 0
+            },
+            "layer": {
+                "l": "mid",
+                "r": "mid"
+            },
             "rot": 0,
             "shift": [
                 0,
                 0
             ],
+            "drop": 0,
+            "sit": false,
             "mouth": "rig_mouth_idle",
             "look": {
                 "l": [
@@ -199,13 +315,21 @@ export const RIG = {
             }
         },
         "happy": {
-            "base": "rig_base_happy",
-            "head": null,
+            "arm": {
+                "l": -86,
+                "r": 86
+            },
+            "layer": {
+                "l": "back",
+                "r": "back"
+            },
             "rot": 0,
             "shift": [
                 0,
-                -12.6
+                0
             ],
+            "drop": -12.6,
+            "sit": false,
             "mouth": "rig_mouth_happy",
             "lids": {
                 "l": "rig_lid_happy_l",
@@ -213,13 +337,21 @@ export const RIG = {
             }
         },
         "surprised": {
-            "base": "rig_base_surprised",
-            "head": null,
+            "arm": {
+                "l": -24,
+                "r": 24
+            },
+            "layer": {
+                "l": "back",
+                "r": "back"
+            },
             "rot": 0,
             "shift": [
                 0,
                 -7.2
             ],
+            "drop": 0,
+            "sit": false,
             "mouth": "rig_mouth_surprised",
             "look": {
                 "l": [
@@ -243,13 +375,21 @@ export const RIG = {
             }
         },
         "think": {
-            "base": "rig_base_think",
-            "head": null,
+            "arm": {
+                "l": 0,
+                "r": 124
+            },
+            "layer": {
+                "l": "mid",
+                "r": "front"
+            },
             "rot": -5,
             "shift": [
                 0,
                 0
             ],
+            "drop": 0,
+            "sit": false,
             "mouth": "rig_mouth_think",
             "look": {
                 "l": [
@@ -273,13 +413,21 @@ export const RIG = {
             }
         },
         "sleep": {
-            "base": "rig_base_sleep",
-            "head": null,
+            "arm": {
+                "l": 6,
+                "r": -6
+            },
+            "layer": {
+                "l": "mid",
+                "r": "mid"
+            },
             "rot": 7,
             "shift": [
                 0,
-                41.4
+                0
             ],
+            "drop": 41.4,
+            "sit": true,
             "mouth": "rig_mouth_sleep",
             "lids": {
                 "l": "rig_lid_sleep_l",

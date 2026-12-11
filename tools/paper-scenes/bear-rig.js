@@ -1,5 +1,5 @@
 // bear-rig.html 的程式：把 bear.js 的小熊畫出來，存對照圖（之後也存 App 的每一片）。由 tools/bear-rig.py 開。
-import { BEAR_SIZE, BEAR_COLORS, BEAR_POSES, BEAR_JOINTS, drawBear, drawArm, drawLeg, drawTorso, drawFold, drawEar, drawHead, drawEye, drawMouth, PAPER_POSES, drawPackBack, drawPackStraps, drawCap } from './bear.js';
+import { BEAR_SIZE, BEAR_COLORS, BEAR_POSES, BEAR_JOINTS, drawBear, drawArm, drawLeg, drawSole, drawTorso, drawFold, drawEar, drawHead, drawEye, drawMouth, PAPER_POSES, drawPackBack, drawPackStraps, drawCap } from './bear.js';
 
 const S = BEAR_SIZE;
 const WRITE = new URLSearchParams(location.search).has('write');       // 帶 ?write 才動 App 的檔，不帶只畫對照圖
@@ -103,15 +103,18 @@ function part(draw) {
 function buildRig() {
     const parts = {};
     const add = (name, draw) => { parts[name] = part(draw); };
-    add('rig_body', ctx => {                          // 待機的身體：手垂著、腿、軀幹（頭後面多藏一截）
-        drawLeg(ctx, C, 'l'); drawLeg(ctx, C, 'r');
-        drawTorso(ctx, C);
-        drawArm(ctx, C, 'l', 0, 'line'); drawArm(ctx, C, 'r', 0, 'line');
-    });
-    add('rig_head', ctx => { drawFold(ctx, C); drawEar(ctx, C, 'l'); drawEar(ctx, C, 'r'); drawHead(ctx, C); });
-    for (const name of Object.keys(BEAR_POSES)) {
-        if (name !== 'idle') add('rig_base_' + name, ctx => drawBear(ctx, { pose: name, face: false }));
+    // 帶毛的片（跟著毛色換）：頭、耳朵、身體（站／坐）、腿、手（每隻三種邊：後面的不描邊、中間的靠身體那側一條線、頭前面的整圈深色）
+    add('rig_head', ctx => { drawFold(ctx, C); drawHead(ctx, C); });
+    add('rig_body', ctx => drawTorso(ctx, C));
+    add('rig_body_sit', ctx => { drawTorso(ctx, C, true); drawSole(ctx, C, 'l'); drawSole(ctx, C, 'r'); });
+    const RIMS = { back: ['rig_arm_plain_', 'none'], mid: ['rig_arm_', 'line'], front: ['rig_arm_rim_', 'all'] };
+    for (const side of ['l', 'r']) {
+        add('rig_ear_' + side, ctx => drawEar(ctx, C, side));
+        add('rig_leg_' + side, ctx => drawLeg(ctx, C, side));
+        for (const [prefix, rim] of Object.values(RIMS)) add(prefix + side, ctx => drawArm(ctx, C, side, 0, rim));
     }
+    const furry = Object.keys(parts).sort();
+    // 五官（不帶毛，每種毛色共用）
     for (const side of ['l', 'r']) {
         add('rig_pupil_' + side, ctx => drawEye(ctx, C, side, 'dot'));
         add('rig_lid_happy_' + side, ctx => drawEye(ctx, C, side, 'happy'));
@@ -132,10 +135,12 @@ function buildRig() {
     for (const [name, P] of Object.entries(BEAR_POSES)) {
         const open = P.eyes === 'dot';
         poses[name] = {
-            base: name === 'idle' ? 'rig_body' : 'rig_base_' + name,
-            head: name === 'idle' ? 'rig_head' : null,
-            rot: -(P.tilt || 0),                      // App 那邊逆時針為正
-            shift: [0, round1(((P.sit ? 46 : 0) - (P.lift || 0) - (P.headUp || 0)) * K)],
+            arm: { l: -P.arm[0], r: P.arm[1] },      // 每隻手繞肩膀轉幾度。App 那邊逆時針為正：畫面左邊那隻往外抬是負的、右邊那隻是正的
+            layer: { l: P.layer[0], r: P.layer[1] },  // 那隻手在哪一層：back 身體後面、mid 身體前面頭後面、front 頭前面
+            rot: -(P.tilt || 0),                      // 頭歪幾度（逆時針為正）
+            shift: [0, round1(-(P.headUp || 0) * K)], // 只有頭移多少（1024 圖上的像素，y 往下）
+            drop: round1(((P.sit ? 46 : 0) - (P.lift || 0)) * K),   // 整隻往下移多少（坐下是正的、開心踮起來是負的）
+            sit: !!P.sit,
             mouth: 'rig_mouth_' + P.mouth
         };
         if (open) {
@@ -145,11 +150,22 @@ function buildRig() {
             poses[name].lids = { l: 'rig_lid_' + P.eyes + '_l', r: 'rig_lid_' + P.eyes + '_r' };
         }
     }
-    const J = BEAR_JOINTS;
+    const J = BEAR_JOINTS, joint = name => [round1(tx(J[name][0])), round1(ty(J[name][1]))];
+    const hand = sideName => {                        // 垂著時掌心在哪（拿東西、指東西用；跟著手轉）
+        const x = sideName === 'l' ? 299 : 2 * 512 - 299;
+        return [round1(tx(x)), round1(ty(720))];
+    };
     const rig = {
-        version: 1, size: S, scale: K,
-        neck: [round1(tx(J.neck[0])), round1(ty(J.neck[1]))],
+        version: 2, size: S, scale: K,
+        neck: joint('neck'),
+        joints: { shoulderL: joint('shoulderL'), shoulderR: joint('shoulderR'), earL: joint('earL'), earR: joint('earR'), pawL: hand('l'), pawR: hand('r') },
         parts: Object.fromEntries(Object.keys(parts).sort().map(name => [name, parts[name].box])),
+        furry,
+        head: 'rig_head',
+        ears: { l: 'rig_ear_l', r: 'rig_ear_r' },
+        body: { stand: 'rig_body', sit: 'rig_body_sit' },
+        legs: { l: 'rig_leg_l', r: 'rig_leg_r' },
+        arms: Object.fromEntries(['l', 'r'].map(side => [side, Object.fromEntries(Object.entries(RIMS).map(([layer, [prefix]]) => [layer, prefix + side]))])),
         eyes,
         mouthTop: [round1(tx(512)), round1(ty(434))],
         blink: { l: 'rig_lid_sleep_l', r: 'rig_lid_sleep_r', drop: round1(4 * K) },
@@ -174,17 +190,36 @@ function buildRig() {
     return { parts, rig };
 }
 
-/** 照 App 疊圖的方式（底 → 頭繞脖子歪 → 眼睛或閉眼的弧 → 嘴）把一個表情疊出來，給檢查用。extraTilt 是待機時多歪幾度。 */
-function assemble(parts, rig, name, extraTilt = 0) {
+/**
+ * 照 App 疊圖的方式把一個表情疊出來，給檢查用（順序跟 mascot.js 的節點一樣）：
+ * 後面的手 → 腿 → 身體 → 中間的手 → 頭（耳朵 → 頭 → 眼睛或閉眼的弧 → 嘴；繞脖子歪）→ 前面的手。
+ * extraTilt 是多歪幾度；armTurn 是兩隻手各多轉幾度（{ l, r }，逆時針為正）。
+ */
+function assemble(parts, rig, name, extraTilt = 0, armTurn = { l: 0, r: 0 }) {
     const p = rig.poses[name], c = canvas(S, S), ctx = c.getContext('2d');
     const put = n => ctx.drawImage(parts[n].canvas, parts[n].box[0], parts[n].box[1]);
-    put(p.base);
+    const arms = layer => {
+        for (const side of ['l', 'r']) {
+            if (p.layer[side] !== layer) continue;
+            const j = rig.joints[side === 'l' ? 'shoulderL' : 'shoulderR'];
+            ctx.save();
+            ctx.translate(j[0], j[1]); ctx.rotate(-(p.arm[side] + armTurn[side]) * Math.PI / 180); ctx.translate(-j[0], -j[1]);
+            put(rig.arms[side][layer]);
+            ctx.restore();
+        }
+    };
+    ctx.save();
+    ctx.translate(0, p.drop);
+    arms('back');
+    if (!p.sit) { put(rig.legs.l); put(rig.legs.r); }
+    put(p.sit ? rig.body.sit : rig.body.stand);
+    arms('mid');
     ctx.save();
     ctx.translate(p.shift[0], p.shift[1]);
     ctx.translate(rig.neck[0], rig.neck[1]);
     ctx.rotate(-(p.rot + extraTilt) * Math.PI / 180);
     ctx.translate(-rig.neck[0], -rig.neck[1]);
-    if (p.head) put(p.head);
+    put(rig.ears.l); put(rig.ears.r); put(rig.head);
     for (const side of ['l', 'r']) {
         if (p.lids) { put(p.lids[side]); continue; }
         const n = rig.eyes[side].pupil, b = parts[n].box, cx = b[0] + b[2] / 2, cy = b[1] + b[3] / 2;
@@ -195,6 +230,8 @@ function assemble(parts, rig, name, extraTilt = 0) {
         ctx.restore();
     }
     put(p.mouth);
+    ctx.restore();
+    arms('front');
     ctx.restore();
     return c;
 }
@@ -217,7 +254,7 @@ async function writeRig() {
         const whole = canvas(S, S), wctx = whole.getContext('2d');
         place(wctx); drawBear(wctx, { pose: name });
         const diff = difference(assemble(parts, rig, name), whole);
-        const ok = diff < 0.5;
+        const ok = diff < 0.8;                                // 手是轉過的圖，邊緣跟直接畫的差一點點
         if (!ok) problems++;
         say('疊回去 ' + name.padEnd(10) + ' 平均差 ' + diff.toFixed(3) + (ok ? '' : '  ← 差太多'));
         await post('/part/mascot_' + name + '.png', await new Promise(done => whole.toBlob(done, 'image/png')));

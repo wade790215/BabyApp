@@ -2,24 +2,32 @@
 // 講話的時候嘴巴會跟著聲音開合，自由玩的畫面上沒事還會東張西望、歪一下頭。
 // 對應 Unity 的 Mascot ＋ DraggableWidget ＋ Builder 的 CreateMascot。
 //
-// 小熊是一片一片疊起來的（2026-12-06 拆片；2026-12-11 整隻重畫：片是 tools/bear-rig.py 照
-// tools/paper-scenes/bear.js 用程式畫出來的，每一片在哪、每個表情用哪幾片、小熊身上常用的點
-// 都在它產生的 mascotrig.js，這裡不寫任何像素座標）：
+// 小熊是一片一片疊起來的（2026-12-06 拆片；2026-12-11 整隻重畫，同一天手、腳、耳朵也各自拆成一片：
+// 片是 tools/bear-rig.py 照 tools/paper-scenes/bear.js 用程式畫出來的，每一片在哪、每個表情怎麼擺、
+// 小熊身上常用的點都在它產生的 mascotrig.js（第 2 版），這裡不寫任何像素座標）：
 //
 //   Mascot（整隻：呼吸、嚼、跟拍子、跳、拖曳都是動這一個，跟拆片之前一樣）
 //     Art（正中間的正方形＝原本那張小熊圖的範圍）
-//       Base      待機＝身體；其他表情＝整隻擺好姿勢的圖（沒有眼睛和嘴）
-//       Head      「頭」這個位置：繞著脖子轉。think 的頭本來就歪兩度多，所以這一層也跟著歪
-//         HeadImage   頭的圖（只有待機用：只有待機的頭會自己歪，其他表情舉著的手貼在頭旁邊，轉了會分開）
-//         EyeL、EyeR  眼睛那一格（裡面一顆圓點 Pupil：看旁邊＝移它、驚訝＝放大它；眨眼＝把整格壓扁。
-//                     位置表有給眼白 white 的話會多一張 White，現在這隻的眼睛是實心圓點、沒有眼白）
-//         LidL、LidR  閉著的眼睛那兩道弧線（開心、睡覺，還有眨眼閉上的那一格）
-//         Mouth       這個表情的嘴        Talk   講話張開的嘴（「o」，照聲音大小拉長）
-//         NoseWear、FaceWear、HeadWear   配件三層：在頭裡面，所以跟著頭歪
-//         HeadOverlay                    別的畫面要貼在頭上的東西（照顧小熊的泡泡、OK 繃、那撮毛）；有人要才建
-//       BodyOverlay                      同上，貼在身體上的；不跟著頭歪
+//       Figure    整隻小熊：坐下（睡覺）、踮起來（開心）是把這一層往下、往上移
+//         ArmBackL、ArmBackR    手在身體後面時用的（開心、驚訝舉著的手）。每隻手有後面、中間、前面三個節點，
+//                               同時只開一個（表情決定哪一個），都繞著肩膀轉
+//         LegL、LegR            腿（坐著的時候藏起來）
+//         Body                  身體（站著的／坐著的＝含朝前的腳掌）
+//         ArmMidL、ArmMidR      手在身體前面、頭後面（垂著的時候）
+//         Head      「頭」這個位置：繞著脖子轉
+//           EarL、EarR  耳朵（在頭的後面，繞耳根轉：開心時翹起來、沒事偶爾抖一下）
+//           HeadImage   頭的圖
+//           EyeL、EyeR  眼睛那一格（裡面一顆圓點 Pupil：看旁邊＝移它、驚訝＝放大它；眨眼＝把整格壓扁。
+//                       位置表有給眼白 white 的話會多一張 White，現在這隻的眼睛是實心圓點、沒有眼白）
+//           LidL、LidR  閉著的眼睛那兩道弧線（開心、睡覺，還有眨眼閉上的那一格）
+//           Mouth       這個表情的嘴        Talk   講話張開的嘴（「o」，照聲音大小拉長）
+//           NoseWear、FaceWear、HeadWear   配件三層：在頭裡面，所以跟著頭歪
+//           HeadOverlay                    別的畫面要貼在頭上的東西（照顧小熊的泡泡、OK 繃、那撮毛）；有人要才建
+//         ArmFrontL、ArmFrontR  手在頭前面（想事情時托著臉的那隻；這一張有一圈深色的邊，不然黃手疊在黃臉上看不見）
+//         BodyOverlay           同上，貼在身體上的；不跟著頭歪，跟著整隻坐下
 //
-// 拆片的圖不在的話（rig_head 沒有）退回整張的圖：照樣能玩，只是不會眨眼、不會動嘴。
+// 換表情不是瞬間換：手、頭、耳朵用 POSE_BLEND 秒轉過去（眼睛和嘴是直接換）。
+// 拆片的圖不在（rig_head 沒有）或位置表不是第 2 版的話退回整張的圖：照樣能玩，只是不會眨眼、不會動嘴、手不會動。
 import * as ui from './ui.js';
 import * as rt from './runtime.js';
 import * as assets from './assets.js';
@@ -41,6 +49,21 @@ const SWAY_DEGREES = 4;
 const SWAY_SPEED = 40;
 // 多久沒人碰螢幕就招手說「來玩吧」。60 秒：小孩發呆也是在玩，不要一直催
 const IDLE_NUDGE_SECONDS = 60;
+
+// ----- 手、耳朵的動作。都是起始值，等使用者和小孩看過再調 -----
+const POSE_BLEND = 0.15;          // 換表情時手、頭、耳朵花幾秒轉過去
+const ARM_BREATH = 2;             // 呼吸時兩隻手跟著往外擺幾度
+const ARM_BOP = 12;               // 跟拍子時頭歪向哪邊、哪邊的手抬幾度
+const ARM_JUMP = 20;              // 跳起來時兩隻手往上抬幾度
+const EAR_UP = { happy: 6 };      // 哪個表情耳朵翹幾度
+const WAVE_LOW = 58, WAVE_HIGH = 96;   // 揮手：手抬到這兩個角度之間來回（手掌剛好在臉頰旁邊露出來）
+const WAVE_BEAT = 0.22;           // 揮一下（往上或往下）幾秒
+const WAVE_IN = 0.18;             // 手舉起來、放回去各幾秒
+const EAR_TWITCH = 9;             // 耳朵抖一下幾度
+const EAR_TWITCH_SECONDS = 0.38;
+const FIDGET_EAR = 0.25;          // 待機小動作裡有多少次是「抖一下耳朵」（其他是看旁邊、歪頭）
+const LAYERS = ['back', 'mid', 'front'];
+const BLEND_KEYS = ['armL', 'armR', 'rot', 'shiftX', 'shiftY', 'drop', 'ear'];
 
 // ----- 眨眼、待機小動作、講話動嘴的節奏。都是起始值，等使用者和小孩看過再調 -----
 // 眨眼（每個畫面都有；只有眼睛睜著的待機和思考會眨）：閉得快、開得慢
@@ -66,9 +89,10 @@ export function poseArt(pose, fur) {
     return Fur.path(assets.art('mascot', 'mascot_' + pose) || assets.art('mascot', 'mascot_idle'), fur);
 }
 
-const rigged = () => !!assets.art('mascot', 'rig_head');
-// 帶毛的幾片（頭、身體、其他表情的底圖）要跟著毛色換；五官不帶毛，每種毛色共用同一張
-const FURRY = name => name === 'rig_head' || name === 'rig_body' || name.startsWith('rig_base_');
+const rigged = () => RIG.version === 2 && !!assets.art('mascot', 'rig_head');
+// 帶毛的幾片（頭、耳朵、身體、手、腿；位置表的 furry）要跟著毛色換；五官不帶毛，每種毛色共用同一張
+const FURRY_PARTS = new Set(RIG.furry || []);
+const FURRY = name => FURRY_PARTS.has(name);
 const partArt = (name, fur) => (FURRY(name) ? Fur.path(assets.art('mascot', name), fur) : assets.art('mascot', name));
 /** 這一片在「整張圖最長邊是 maxSize」的小熊身上要載多大。 */
 const partMax = (name, maxSize) => Math.ceil(Math.max(RIG.parts[name][2], RIG.parts[name][3]) * maxSize / RIG.size);
@@ -123,6 +147,7 @@ function placeBox(node, box, parentBox = [0, 0, RIG.size, RIG.size]) {
  *   wear            部位 → 配件那一層的 Node          puppet   眨眼、待機、動嘴的狀態（給 ?debug 看的）
  *   overlay(where)  貼東西在小熊身上的那一層（'head'／'body'）   spot(u, v, where)  小熊圖上的一點現在在哪
  *   point(name)     位置表裡有名字的點（'mouth'、'crown'、'belly'…，RIG.spots）現在在哪
+ *   wave(side = 'r', times = 2)  揮手（那隻手抬到臉頰旁邊來回擺幾下）   paw(side)  那隻手的掌心現在在哪（小熊自己的座標）
  * options.maxSize：小熊圖的最長邊（角落的小熊 512 就夠，大隻的給 1024）。
  */
 export function createMascot(parent, anchor, pos, size, options = {}) {
@@ -133,9 +158,22 @@ export function createMascot(parent, anchor, pos, size, options = {}) {
     node.setRaycast(true);
 
     const art = ui.size(ui.child('Art', node), size, size);
-    const base = ui.image('Base', art, null, { maxSize });
-    const head = ui.stretch(ui.child('Head', art));
+    const figure = ui.stretch(ui.child('Figure', art));
+    const base = ui.image('Base', figure, null, { maxSize });   // 沒有拆片的圖時用的那張整隻的圖
+    const arms = { l: {}, r: {} };                               // 每隻手三個節點，同時只開一個
+    const addArms = layer => {
+        for (const side of SIDES) {
+            arms[side][layer] = ui.image('Arm' + layer[0].toUpperCase() + layer.slice(1) + side.toUpperCase(), figure, null, { maxSize });
+        }
+    };
+    addArms('back');
+    const legs = {}, ears = {};
+    for (const side of SIDES) legs[side] = ui.image('Leg' + side.toUpperCase(), figure, null, { maxSize });
+    const body = ui.image('Body', figure, null, { maxSize });
+    addArms('mid');
+    const head = ui.stretch(ui.child('Head', figure));
     head.setPivot(RIG.neck[0] / RIG.size, 1 - RIG.neck[1] / RIG.size);
+    for (const side of SIDES) ears[side] = ui.image('Ear' + side.toUpperCase(), head, null, { maxSize });
     const headImage = ui.image('HeadImage', head, null, { maxSize });
     const eyes = {}, pupils = {}, lids = {};
     for (const side of SIDES) {
@@ -148,6 +186,7 @@ export function createMascot(parent, anchor, pos, size, options = {}) {
     for (const side of SIDES) lids[side] = ui.image('Lid' + side.toUpperCase(), head, null, { maxSize });
     const mouth = ui.image('Mouth', head, null, { maxSize });
     const talk = ui.image('Talk', head, null, { maxSize });
+    addArms('front');
 
     // 紙娃娃：每個部位一層配件圖疊在臉上（先鼻子、再臉、最後頭頂：眼鏡蓋在紅鼻子上、帽子在最上面）
     const wear = {}; // 部位 → 那一層的 Node
@@ -170,6 +209,7 @@ export function createMascot(parent, anchor, pos, size, options = {}) {
     let swaySign = 1;
     let jumpHome = { x: 0, y: 0 };
     let jumpLastSet = { x: 0, y: 0 };
+    let jumpArc = 0; // 跳到多高了（0～1；手跟著抬）
     let drag = null;
     const held = {}; // 部位 → 是不是先藏著
 
@@ -178,11 +218,17 @@ export function createMascot(parent, anchor, pos, size, options = {}) {
 
     // ----- 眨眼、待機小動作、講話的狀態 -----
     const puppet = {
-        pieces, pose: Pose.Idle, lively: null, parts: { base, head, headImage, eyes, pupils, lids, mouth, talk },
+        pieces, rigVersion: RIG.version, pose: Pose.Idle, lively: null,
+        parts: { base, figure, body, legs, arms, head, ears, headImage, eyes, pupils, lids, mouth, talk },
         blink: { wait: 0, phase: '', t: 0, again: false, count: 0 },
         fidget: { wait: 0, phase: '', t: 0, stay: 0, look: [0, 0], tilt: 0, count: 0 },
         look: [0, 0], tilt: 0,
-        mouth: { level: 0, frame: 0, held: 0, switches: 0 }
+        mouth: { level: 0, frame: 0, held: 0, switches: 0 },
+        // 每一節現在在哪：armL／armR 手轉幾度（逆時針為正，含呼吸、跟拍子、揮手）、rot 頭歪幾度、drop 整隻往下移多少、ear 耳朵翹幾度
+        joints: { armL: 0, armR: 0, rot: 0, shiftX: 0, shiftY: 0, drop: 0, ear: 0 },
+        blend: { from: null, to: null, t: POSE_BLEND },
+        wave: { side: null, t: 0, times: 0, weight: 0, raise: 0, count: 0 },
+        ear: { side: null, t: 0, angle: 0, count: 0 }
     };
     node.puppet = puppet;
     const between = range => rt.randomRange(range[0], range[1]);
@@ -214,11 +260,37 @@ export function createMascot(parent, anchor, pos, size, options = {}) {
         }
     };
 
-    /** 頭的角度、瞳孔的位置：表情本身的＋待機小動作的。 */
-    const applyHead = () => {
-        const p = info(), k = unit();
-        head.setRot((p.rot || 0) + puppet.tilt);
-        head.setPos((p.shift ? p.shift[0] : 0) * k, -(p.shift ? p.shift[1] : 0) * k);
+    /** 這個表情每一節要擺到哪。 */
+    const targetOf = p => ({
+        armL: p.arm.l, armR: p.arm.r, rot: p.rot || 0,
+        shiftX: p.shift ? p.shift[0] : 0, shiftY: p.shift ? p.shift[1] : 0,
+        drop: p.drop || 0, ear: EAR_UP[puppet.pose] || 0
+    });
+
+    /** 每一節現在的樣子：表情本身的（換表情時從舊的慢慢轉過去）＋呼吸、跟拍子、跳、揮手、待機小動作。 */
+    const applyPose = () => {
+        const p = info(), k = unit(), j = puppet.joints, b = puppet.blend;
+        const mix = rt.smoothStep(rt.clamp01(b.t / POSE_BLEND));
+        const now = {};
+        for (const key of BLEND_KEYS) now[key] = rt.lerp(b.from[key], b.to[key], mix);
+        figure.setPos(0, -now.drop * k);
+        head.setRot(now.rot + puppet.tilt);
+        head.setPos(now.shiftX * k, -now.shiftY * k);
+        const swing = sway / SWAY_DEGREES;                     // 跟拍子時頭歪到哪了（-1～1）
+        for (const side of SIDES) {
+            const out = side === 'l' ? -1 : 1;                  // 往外抬：畫面左邊那隻是順時針（負的）、右邊那隻是逆時針
+            const key = side === 'l' ? 'armL' : 'armR';
+            // 托著臉的那隻手（front）只跟著呼吸動一點點：跳、跟拍子時再抬的話手會滑到眼睛上
+            const lift = Math.sin(breathPhase) * ARM_BREATH
+                + (p.layer[side] === 'front' ? 0 : jumpArc * ARM_JUMP + Math.max(0, swing * out) * ARM_BOP);
+            let angle = now[key] + out * lift;
+            const w = puppet.wave;
+            if (w.side === side && w.weight > 0) angle = rt.lerp(angle, out * w.raise, w.weight);
+            arms[side][p.layer[side]].setRot(angle);
+            now[key] = angle;
+            ears[side].setRot(out * (now.ear + (puppet.ear.side === side ? puppet.ear.angle : 0)));
+        }
+        Object.assign(j, now);
         if (!p.look) return;
         for (const side of SIDES) {
             const eye = RIG.eyes[side];
@@ -253,23 +325,55 @@ export function createMascot(parent, anchor, pos, size, options = {}) {
     };
 
     let furShown = null;
-    const show = pose => {
+    /** 換表情。snap＝不要漸變，直接擺好（剛建好、畫面關掉、換毛色）。 */
+    const show = (pose, snap = false) => {
         puppet.pose = pose;
         furShown = Fur.current;
         if (!pieces) {
             base.setImage(poseArt(pose), maxSize);
             return;
         }
-        const p = info();
-        setPart(base, p.base);
-        headImage.setActive(!!p.head);
-        if (p.head) setPart(headImage, p.head);
+        const p = info(), b = puppet.blend;
+        // 從現在擺到的地方轉過去（手的部分要扣掉呼吸那些加上去的：直接拿上一次的目標和進度重算）
+        const mix = b.from ? rt.smoothStep(rt.clamp01(b.t / POSE_BLEND)) : 1;
+        const from = {};
+        for (const key of BLEND_KEYS) from[key] = b.from ? rt.lerp(b.from[key], b.to[key], mix) : 0;
+        b.to = targetOf(p);
+        b.from = snap || !b.from ? { ...b.to } : from;
+        b.t = snap ? POSE_BLEND : 0;
+        setPart(body, p.sit ? RIG.body.sit : RIG.body.stand);
+        for (const side of SIDES) {
+            legs[side].setActive(!p.sit);
+            for (const layer of LAYERS) arms[side][layer].setActive(layer === p.layer[side]);
+        }
+        // 揮到一半換成「那隻手托著臉」的表情：揮手直接收掉，不然托著臉的手會跟著擺
+        if (puppet.wave.side && p.layer[puppet.wave.side] === 'front') {
+            puppet.wave.side = null;
+            puppet.wave.weight = 0;
+        }
         calmDown();
         setEyes(eyesOpen(), p.lids);
         setPart(mouth, p.mouth);
-        applyHead();
+        applyPose();
     };
-    const applyFur = () => show(puppet.pose);
+    const pivotAt = (target, name, point) => {
+        const box = RIG.parts[name];
+        return target.setPivot((point[0] - box[0]) / box[2], 1 - (point[1] - box[1]) / box[3]);
+    };
+    /** 不隨表情換的那幾片（頭、耳朵、腿、手）：剛建好、換了毛色的時候擺一次。 */
+    const dressParts = () => {
+        setPart(headImage, RIG.head);
+        for (const side of SIDES) {
+            const up = side.toUpperCase();
+            pivotAt(setPart(ears[side], RIG.ears[side]), RIG.ears[side], RIG.joints['ear' + up]);
+            setPart(legs[side], RIG.legs[side]);
+            for (const layer of LAYERS) pivotAt(setPart(arms[side][layer], RIG.arms[side][layer]), RIG.arms[side][layer], RIG.joints['shoulder' + up]);
+        }
+    };
+    const applyFur = () => {
+        if (pieces) dressParts();
+        show(puppet.pose, true);
+    };
 
     if (pieces) {
         for (const side of SIDES) {
@@ -282,12 +386,14 @@ export function createMascot(parent, anchor, pos, size, options = {}) {
         setPart(talk, open);
         talk.setPivot((RIG.mouthTop[0] - box[0]) / box[2], 1 - (RIG.mouthTop[1] - box[1]) / box[3]);
         talk.setActive(false);
+        base.setActive(false);
+        dressParts();
     } else {
         ui.stretch(base);
-        for (const part of [headImage, eyes.l, eyes.r, lids.l, lids.r, mouth, talk]) part.setActive(false);
-        console.warn('[BabyApp] 沒有拆片的小熊圖（rig_*.png），用整張的：不會眨眼、不會動嘴');
+        for (const part of [body, head, legs.l, legs.r, ...SIDES.flatMap(side => LAYERS.map(layer => arms[side][layer]))]) part.setActive(false);
+        console.warn('[BabyApp] 沒有拆片的小熊圖（rig_*.png，位置表第 2 版），用整張的：不會眨眼、不會動嘴、手不會動');
     }
-    show(Pose.Idle);
+    show(Pose.Idle, true);
 
     const placeWear = (layer, slot) => {
         const index = Outfit.worn(slot);
@@ -321,7 +427,12 @@ export function createMascot(parent, anchor, pos, size, options = {}) {
     });
     node.onDisable(() => {
         hold = null;
-        show(Pose.Idle);
+        show(Pose.Idle, true);
+        puppet.wave.side = null;
+        puppet.wave.weight = 0;
+        puppet.ear.side = null;
+        puppet.ear.angle = 0;
+        jumpArc = 0;
         setMouth(0);
         puppet.mouth.level = 0;
         // 跳到一半被關掉，先放回地面，不然下次打開會浮在半空
@@ -391,6 +502,13 @@ export function createMascot(parent, anchor, pos, size, options = {}) {
             if (!quiet) return;
             f.wait -= dt;
             if (f.wait > 0) return;
+            if (Math.random() < FIDGET_EAR) {
+                // 抖一下耳朵：不看旁邊也不歪頭，抖完就算做完一次
+                Object.assign(puppet.ear, { side: Math.random() < 0.5 ? 'l' : 'r', t: 0, angle: 0 });
+                f.wait = between(FIDGET_EVERY);
+                f.count++;
+                return;
+            }
             const pick = Math.random(), way = Math.random() < 0.5 ? -1 : 1;
             const looks = pick < 0.45 || pick >= 0.75, tilts = pick >= 0.45;
             // 看旁邊：往左或往右，一半的時候順便往上；歪頭跟看的是同一邊（頭往右歪＝順時針＝負的）
@@ -425,7 +543,33 @@ export function createMascot(parent, anchor, pos, size, options = {}) {
         }
         puppet.look = [f.look[0] * amount, f.look[1] * amount];
         puppet.tilt = f.tilt * amount;
-        applyHead();
+    };
+
+    // ----- 每幀：揮手、抖耳朵 -----
+    const waveStep = dt => {
+        const w = puppet.wave;
+        if (!w.side) return;
+        w.t += dt;
+        const swing = w.times * 2 * WAVE_BEAT, total = swing + WAVE_IN * 2;
+        // 舉起來 → 上下擺幾下 → 放回去
+        w.weight = rt.smoothStep(rt.clamp01(Math.min(w.t, total - w.t) / WAVE_IN));
+        w.raise = rt.lerp(WAVE_LOW, WAVE_HIGH, 0.5 - 0.5 * Math.cos(rt.clamp(w.t - WAVE_IN, 0, swing) / WAVE_BEAT * Math.PI));
+        if (w.t >= total) {
+            w.side = null;
+            w.weight = 0;
+            w.count++;
+        }
+    };
+    const earStep = dt => {
+        const e = puppet.ear;
+        if (!e.side) return;
+        e.t += dt;
+        const p = e.t / EAR_TWITCH_SECONDS;
+        e.angle = p >= 1 ? 0 : Math.sin(p * Math.PI * 2) * EAR_TWITCH * (1 - p * 0.5);
+        if (p >= 1) {
+            e.side = null;
+            e.count++;
+        }
     };
 
     // ----- 每幀：講話動嘴 -----
@@ -452,7 +596,6 @@ export function createMascot(parent, anchor, pos, size, options = {}) {
             lastSide = side;
             art.setSizeDelta(side, side);
             applyOutfit();
-            if (pieces) applyHead();
         }
 
         // 慢慢呼吸，活著的感覺
@@ -492,14 +635,19 @@ export function createMascot(parent, anchor, pos, size, options = {}) {
             }
             if (puppet.lively) fidgetStep(dt);
             talkStep(dt);
+            puppet.blend.t += dt;
+            waveStep(dt);
+            earStep(dt);
+            applyPose();
         }
 
-        // 小孩分心太久，小熊跳一下、喊一聲把他叫回來
+        // 小孩分心太久，小熊揮揮手、喊一聲把他叫回來
         if (rt.pointer.isDown) idle = 0;
         else idle += dt;
         if (idle >= IDLE_NUDGE_SECONDS) {
             idle = 0;
-            node.react(Pose.Happy, 1.6);
+            node.react(Pose.Happy, 1.6, !pieces);
+            node.wave('r', 3);
             if (!VoiceService.isSpeaking) VoiceService.playSequence(Prompts.comeOn);
         }
     });
@@ -556,15 +704,38 @@ export function createMascot(parent, anchor, pos, size, options = {}) {
                 // 位置不是我們上一幀放的 → 正在被拖，放棄這一跳、不要把牠拉回原地
                 if (node.posX !== jumpLastSet.x || node.posY !== jumpLastSet.y) {
                     jumpRoutine = null;
+                    jumpArc = 0;
                     return;
                 }
-                jumpLastSet = { x: jumpHome.x, y: jumpHome.y + Math.sin(p * Math.PI) * height };
+                jumpArc = Math.sin(p * Math.PI);
+                jumpLastSet = { x: jumpHome.x, y: jumpHome.y + jumpArc * height };
                 node.setPos(jumpLastSet.x, jumpLastSet.y);
                 yield;
             }
             node.setPos(jumpHome.x, jumpHome.y);
             jumpRoutine = null;
+            jumpArc = 0;
         });
+    };
+
+    /** 揮手：side 那隻手（'l' 畫面左邊、'r' 右邊）抬到臉頰旁邊來回擺 times 下再放回去。那隻手正托著臉（想事情）就換另一隻。 */
+    node.wave = (side = 'r', times = 2) => {
+        if (!pieces) return false;
+        const layer = info().layer;
+        if (layer[side] === 'front') side = side === 'l' ? 'r' : 'l';
+        if (layer[side] === 'front') return false;
+        idle = 0;
+        calm = 0;
+        Object.assign(puppet.wave, { side, t: 0, times: Math.max(1, times), weight: 0, raise: WAVE_LOW });
+        return true;
+    };
+
+    /** 那隻手的掌心現在在哪（小熊自己的座標，pivot 為原點）：拿東西、指東西用，手轉了會跟著。 */
+    node.paw = (side = 'r') => {
+        if (!pieces) return node.spot(side === 'l' ? 0.3 : 0.7, 0.35, 'body');
+        const up = side.toUpperCase(), k = unit();
+        const shoulder = RIG.joints['shoulder' + up], palm = RIG.joints['paw' + up];
+        return ui.convert(arms[side][info().layer[side]], (palm[0] - shoulder[0]) * k, -(palm[1] - shoulder[1]) * k, node);
     };
 
     /** 先把這個部位藏起來（造型已經換了，但配件還在飛過來）；落地後叫 releaseSlot。 */
@@ -591,13 +762,13 @@ export function createMascot(parent, anchor, pos, size, options = {}) {
 
     // ----- 照顧小熊用：把東西貼在小熊身上（OK 繃、泡泡、頭頂那撮毛）-----
     // 兩層，都是鋪滿「小熊圖那個正方形」的空 Node，裡面的東西用錨點（0～1，原點左下，跟 Outfit 的 center 同一套）擺：
-    //   'head'＝在頭裡面，跟著頭歪，蓋在配件上面；'body'＝在整張圖上（蓋在頭上面）。
+    //   'head'＝在頭裡面，跟著頭歪，蓋在配件上面；'body'＝在整隻上（蓋在頭上面；小熊坐下時跟著往下）。
     // 第一次要的時候才建。貼了什麼由要的那個畫面自己清，小熊不管。
     const overlays = {};
     node.overlay = where => {
         const key = where === 'head' ? 'head' : 'body';
         if (!overlays[key]) {
-            overlays[key] = ui.stretch(ui.child(key === 'head' ? 'HeadOverlay' : 'BodyOverlay', key === 'head' ? head : art));
+            overlays[key] = ui.stretch(ui.child(key === 'head' ? 'HeadOverlay' : 'BodyOverlay', key === 'head' ? head : figure));
         }
         return overlays[key];
     };
@@ -607,7 +778,7 @@ export function createMascot(parent, anchor, pos, size, options = {}) {
         const bear = bearSide();
         return where === 'head'
             ? ui.convert(head, (u - head.pivotUV.x) * bear, (v - head.pivotUV.y) * bear, node)
-            : ui.convert(art, (u - 0.5) * bear, (v - 0.5) * bear, node);
+            : ui.convert(figure, (u - 0.5) * bear, (v - 0.5) * bear, node);
     };
 
     /** 位置表裡有名字的點（RIG.spots：mouth、nose、crown、belly…）現在在哪裡：小熊自己的座標。沒有那個名字就回正中間。 */

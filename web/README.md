@@ -65,7 +65,7 @@ web/
       audio.js          VoiceService（語音／音效／兒歌三軌，Web Audio）
       data.js           DeckLibrary / Deck / Card、ColorPalette、Prompts、Outfit、UsageStats
       mascot.js         小熊（Mascot ＋ DraggableWidget）：一片一片疊的，會眨眼、講話動嘴、沒事看旁邊和歪頭
-      mascotrig.js      小熊每一片在哪、每個表情用哪幾片、身上有名字的點（tools/bear-rig.py 產生的，不要手改）
+      mascotrig.js      小熊每一片在哪、每個表情怎麼擺（手轉幾度、在哪一層…）、關節、身上有名字的點（tools/bear-rig.py 產生的，不要手改）
       fur.js            小熊的毛色（在 canvas 上只換「毛」的像素）
       caredata.js       照顧小熊的四個情境（看醫生、看牙醫、剪頭髮、洗澡）：每樣工具碰哪裡、怎麼動、說什麼
       routines.js       「一天的流程」（上幼稚園）：哪幾個地點、每個地點哪些東西點了做什麼、說什麼
@@ -219,7 +219,7 @@ web/
 | `core/strings.js` 的 `song_{id}`、`outfit_{id}` 等 | `songbook.js`、`data.js` 的 `Outfit.all` 裡的代號 | 格子上的名字是空的 |
 | `core/data.js` 的 `Outfit.all`（配件戴在哪） | `assets/outfits/outfit_{id}.png`（配件置中、填滿 512 畫布）與小熊的頭的位置（`tools/paper-scenes/bear.js`） | 配件戴歪。改了任何一邊，看 `python tools/bear-rig.py` 畫的 `Builds/mascot-check/wear.png` |
 | `core/fur.js` 的 `FUR`（毛的顏色）與門檻 | `tools/paper-scenes/bear.js` 的 `BEAR_COLORS` | 換毛色後留黃邊、或把肚子和腮紅也染掉。改了小熊的顏色要重量 |
-| `core/mascotrig.js` 與 `assets/mascot/rig_*.png`、`mascot_*.png`（小熊的 17 片＋五張整張的） | `tools/paper-scenes/bear.js`（小熊怎麼畫） | 這些是 `python tools/bear-rig.py` 一起寫出來的，**不用手動對**；改了 `bear.js` 沒重跑，App 裡的小熊還是舊的。工具印「寫好了」才算好 |
+| `core/mascotrig.js` 與 `assets/mascot/rig_*.png`、`mascot_*.png`（小熊的 24 片＋五張整張的） | `tools/paper-scenes/bear.js`（小熊怎麼畫） | 這些是 `python tools/bear-rig.py` 一起寫出來的，**不用手動對**；改了 `bear.js` 沒重跑，App 裡的小熊還是舊的。工具印「寫好了」才算好 |
 | `core/family.js` 的槽位代號 | `assets/audio/prompts/family_{id}{,_en}.wav` | 固定四格沒有預設稱呼 |
 | `core/caredata.js` 每樣工具的 `tip`（`CareSpots` 是從 `mascotrig.js` 的 `spots` 挑的，不用對） | `tools/draw-care.py` 畫出來的工具圖 `assets/care/care_{id}.png` | 工具碰不到該碰的地方。改了工具的畫法要重量 |
 | `core/measures.js` 的量詞代號 | `tools/prompts.csv` 的 `num_{數字}_{代號}` 與 `assets/audio/prompts/num_{數字}_{代號}.wav` | 數數只念數字、不帶量詞（不會壞） |
@@ -264,7 +264,9 @@ web/
 
 小熊的拆片動畫（`core/mascot.js`，2026-12-06）：每一隻小熊的節點上有 `puppet`，看得到現在的狀態——
 `puppet.pose` 現在的表情、`puppet.lively` 這個畫面會不會做小動作（照 `ambient.js` 的 `ZONES`，加上 `COVERED_FREE_PLAY`）、`puppet.blink.count` 眨了幾次、
-`puppet.fidget.count` 做了幾次小動作、`puppet.mouth.frame` 嘴在哪一格（0 閉、1 小開、2 大開）、`puppet.parts` 每一片的 Node。
+`puppet.fidget.count` 做了幾次小動作、`puppet.mouth.frame` 嘴在哪一格（0 閉、1 小開、2 大開）、`puppet.parts` 每一片的 Node、
+`puppet.joints` 每一節現在在哪（`armL`／`armR` 手轉幾度——逆時針為正，所以畫面左邊那隻往外抬是負的；`rot` 頭、`drop` 整隻往下移多少、`ear`）、
+`puppet.wave.count` 揮了幾次手、`puppet.ear.count` 抖了幾次耳朵、`puppet.rigVersion`（要是 2）。試動作：`小熊.wave('r', 3)`、`小熊.react('think', 3)`。
 小熊的節點名字叫 `Mascot`（`app.screens.home.nodes.find(n => n.label === 'Mascot')`；注意 `nodes` 只列直接的子物件，要找格子那種包在裡面的得一層一層往下找）。
 要測動嘴，聲音得先解鎖（用工具真的點一下），然後看 `VoiceService.mouthLevel`（0～1；叫聲、音效、兒歌旋律播的時候是 0）。
 眨眼和小動作隔好幾秒才一次，不想等就自己推時鐘推快一點（每次 `ticker.update(t)` 把 t 加 1/60 秒的毫秒數，連推幾千次）。

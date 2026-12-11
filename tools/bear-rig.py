@@ -28,7 +28,11 @@ RIG_HEAD = '''// 由 tools/bear-rig.py 產生，不要手改；要改小熊的�
 // 座標都是小熊那個 1024 正方形裡的像素、y 往下。parts 是每一片的框 [x, y, 寬, 高]；
 // eyes：眼睛是實心圓點（沒有眼白），box 是眼睛那一格的框、room 是圓點看旁邊最多移幾個像素；
 // mouthTop 是嘴接著鼻子的那一點（嘴張開時從這裡往下拉）；blink 是眨眼閉上那一格用的弧線；
-// poses 是每個表情用哪幾片：rot、shift 是頭繞著 neck 逆時針歪幾度、再移多少，
+// 第 2 版（手、腳、耳朵各自一片）：head／ears／body（站、坐）／legs／arms 是哪一片；furry 是帶毛、要跟著毛色換的片；
+// arms 每隻手三張（back 身體後面不描邊、mid 身體前面頭後面、front 頭前面整圈深色的邊），繞 joints 的 shoulderL／R 轉；
+// joints 還有耳根 earL／R、垂著時的掌心 pawL／R；
+// poses 是每個表情怎麼擺：arm 每隻手轉幾度（逆時針為正）、layer 那隻手在哪一層、rot、shift 是頭繞著 neck
+// 逆時針歪幾度、再移多少、drop 是整隻往下移多少、sit 坐著（換坐著的身體、不畫腿），
 // look 是圓點比待機時偏多少、pupil 是圓點的大小比例，lids 是閉著的眼睛那兩道弧線；
 // spots 是小熊身上常用的點（u、v：0～1，原點左下；layer 是 head 跟著頭歪、body 不跟）；
 // maxTilt 是待機的頭歪幾度以內脖子不露洞（工具量的）。
