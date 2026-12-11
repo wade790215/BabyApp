@@ -60,7 +60,8 @@ tools/
   site-digger-layers.py  把挖土機的卡片圖切成工地用的八層
   ogg-strip-skeleton.py、fetch-commons-sounds.py、gen-images.py   處理叫聲與生圖的小工具
 docs/
-  DEVELOPMENT_WORKFLOW.md   開發流程與驗收回報格式
+  DEVELOPMENT_WORKFLOW.md   開發流程與驗收回報格式（公版，跟別的專案共用，不要在這裡改）
+  PROJECT_SETTINGS.md       這個專案的流程設定（怎麼驗收、硬限制、研究對象）
   素材授權.md               每樣素材的出處，與發佈前要處理的事
   AI圖片生成指南.md、語音素材指南.md
   research/、specs/         每個功能動手前的研究與規格（多半寫於 Unity 版的時候）
