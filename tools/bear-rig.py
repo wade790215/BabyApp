@@ -23,6 +23,7 @@ CHECK = os.path.join(PROJECT, 'Builds', 'mascot-check')
 REF = os.path.join(HERE, 'gemini-trial', 'img', 'bear_a.png')
 ART = os.path.join(PROJECT, 'web', 'assets', 'mascot')
 UI = os.path.join(PROJECT, 'web', 'assets', 'ui')
+CARDS = os.path.join(PROJECT, 'web', 'assets', 'cards')
 RIG = os.path.join(PROJECT, 'web', 'src', 'core', 'mascotrig.js')
 RIG_HEAD = '''// 由 tools/bear-rig.py 產生，不要手改；要改小熊的樣子改 tools/paper-scenes/bear.js 再重跑那支工具。
 // 座標都是小熊那個 1024 正方形裡的像素、y 往下。parts 是每一片的框 [x, y, 寬, 高]；
@@ -99,6 +100,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             if data[:8] != b'\x89PNG\r\n\x1a\n':
                 return self.reply(400, 'not png')
             with open(os.path.join(UI, m.group(1)), 'wb') as f:
+                f.write(data)
+            return self.reply(200, m.group(1))
+        m = re.match(r'^/card/(body_[a-z]{1,20}\.png)$', self.path)            # 身體卡八張（只收 body_ 開頭的，別的卡不是這支工具畫的）
+        if m:
+            if data[:8] != b'\x89PNG\r\n\x1a\n':
+                return self.reply(400, 'not png')
+            if not os.path.exists(os.path.join(CARDS, m.group(1))):                # 只換已經有的那幾張，不會多出新的卡
+                return self.reply(400, 'no such card')
+            with open(os.path.join(CARDS, m.group(1)), 'wb') as f:
                 f.write(data)
             return self.reply(200, m.group(1))
         if self.path == '/rig':

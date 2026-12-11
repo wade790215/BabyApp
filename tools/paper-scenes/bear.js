@@ -246,6 +246,13 @@ export function drawArm(ctx, C, which, raise = 0, rim = 'line') {
     });
 }
 
+/** 手抬了 raise 度之後，手掌的圓心在哪（設計座標）。身體卡在掌心畫肉球、畫強調線用。 */
+export function handAt(which, raise = 0) {
+    const hx = HAND.x - SHOULDER.x, hy = HAND.y - SHOULDER.y, a = rad(raise);
+    const x = SHOULDER.x + hx * Math.cos(a) - hy * Math.sin(a), y = SHOULDER.y + hx * Math.sin(a) + hy * Math.cos(a);
+    return which === 'r' ? [2 * MID - x, y] : [x, y];
+}
+
 /** 一條腿（站著）。 */
 export function drawLeg(ctx, C, which) {
     side(ctx, which, () => {

@@ -1,5 +1,5 @@
 // bear-rig.html 的程式：把 bear.js 的小熊畫出來，存對照圖（之後也存 App 的每一片）。由 tools/bear-rig.py 開。
-import { BEAR_SIZE, BEAR_COLORS, BEAR_POSES, BEAR_JOINTS, drawBear, drawArm, drawLeg, drawSole, drawTorso, drawFold, drawEar, drawHead, drawEye, drawMouth, PAPER_POSES, drawPackBack, drawPackStraps, drawCap } from './bear.js';
+import { BEAR_SIZE, BEAR_COLORS, BEAR_POSES, BEAR_JOINTS, drawBear, drawArm, drawLeg, drawSole, drawTorso, drawFold, drawEar, drawHead, drawEye, drawMouth, handAt, PAPER_POSES, drawPackBack, drawPackStraps, drawCap } from './bear.js';
 
 const S = BEAR_SIZE;
 const WRITE = new URLSearchParams(location.search).has('write');       // 帶 ?write 才動 App 的檔，不帶只畫對照圖
@@ -340,6 +340,121 @@ function kindergartenTile() {
     return out;
 }
 
+// ---- 身體卡（web/assets/cards/body_*.png，1024、去背）----
+// 八張都是同一隻新小熊擺姿勢：手碰得到的部位用手去指或摸，碰不到的（耳朵、頭髮——頭太大手太短）靠旁邊幾道強調的短線。
+// 每張卡是一個姿勢（跟 BEAR_POSES 同一種寫法）＋畫在小熊上面的東西（marks）。
+
+/** 從 (cx, cy) 往外放射的幾道短線。degs：每一道的方向（0＝正上方，順時針）；從半徑 r 畫到 r+len。 */
+function ticks(ctx, cx, cy, r, degs, len = 34, width = 13) {
+    ctx.save();
+    ctx.strokeStyle = C.blush;
+    ctx.lineWidth = width;
+    ctx.lineCap = 'round';
+    for (const deg of degs) {
+        const a = deg * Math.PI / 180, dx = Math.sin(a), dy = -Math.cos(a);
+        ctx.beginPath();
+        ctx.moveTo(cx + dx * r, cy + dy * r);
+        ctx.lineTo(cx + dx * (r + len), cy + dy * (r + len));
+        ctx.stroke();
+    }
+    ctx.restore();
+}
+/** 左右各一組（右邊是鏡射的）。 */
+const ticksBoth = (ctx, cx, cy, r, degs, len, width) => {
+    ticks(ctx, cx, cy, r, degs, len, width);
+    ticks(ctx, 2 * 512 - cx, cy, r, degs.map(d => -d), len, width);
+};
+
+/** 掌心的肉球（「手」那張卡）：一顆大的＋往指尖那邊三顆小的。 */
+function palm(ctx, which, raise) {
+    const [x, y] = handAt(which, raise), [sx, sy] = which === 'r' ? BEAR_JOINTS.shoulderR : BEAR_JOINTS.shoulderL;
+    const len = Math.hypot(x - sx, y - sy), ux = (x - sx) / len, uy = (y - sy) / len, px = -uy, py = ux;
+    ctx.fillStyle = C.deep;
+    ctx.beginPath(); ctx.ellipse(x - ux * 9, y - uy * 9, 24, 24, 0, 0, Math.PI * 2); ctx.fill();
+    for (const [along, across] of [[23, -25], [33, 0], [23, 25]]) {
+        ctx.beginPath(); ctx.ellipse(x + ux * along + px * across, y + uy * along + py * across, 9.5, 9.5, 0, 0, Math.PI * 2); ctx.fill();
+    }
+}
+
+/** 頭頂的一撮頭髮（「頭髮」那張卡）：幾個圓黏成一團，咖啡色（舊的那張卡也是）。 */
+function hairTuft(ctx) {
+    ctx.fillStyle = '#a8672e';
+    for (const [x, y, r] of [[512, 96, 62], [440, 112, 50], [584, 112, 50], [476, 66, 44], [548, 66, 44], [512, 132, 56], [398, 138, 34], [626, 138, 34]]) {
+        ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.9, 0, 0, Math.PI * 2); ctx.fill();
+    }
+}
+
+const SIT = 46;   // 坐著的小熊整隻往下移多少（bear.js 的 drawBear）
+const BODY_CARDS = {
+    eyes: {
+        pose: { arm: [128, 128], layer: ['front', 'front'], tilt: 0, eyes: 'dot', mouth: 'idle', big: 1.3 },
+        marks: ctx => ticksBoth(ctx, BEAR_JOINTS.eyeL[0], BEAR_JOINTS.eyeL[1], 52, [-55, -15, 25], 26, 12)
+    },
+    nose: {
+        pose: { arm: [0, 160], layer: ['mid', 'front'], tilt: 0, eyes: 'dot', mouth: 'idle', look: [5, 4] },
+        marks: ctx => ticks(ctx, BEAR_JOINTS.nose[0], BEAR_JOINTS.nose[1], 44, [-42, 0, 42], 26, 12)
+    },
+    mouth: {
+        pose: { arm: [0, 0], layer: ['mid', 'mid'], tilt: 0, eyes: 'happy', mouth: 'happy' },
+        marks: ctx => ticks(ctx, 512, 476, 52, [118, 150, 210, 242], 26, 12)
+    },
+    ears: {
+        pose: { arm: [0, 0], layer: ['mid', 'mid'], tilt: 0, eyes: 'dot', mouth: 'idle' },
+        marks: ctx => ticksBoth(ctx, 301, 178, 106, [-82, -47, -12], 40, 15)
+    },
+    hands: {
+        pose: { arm: [74, 74], layer: ['mid', 'mid'], tilt: 0, eyes: 'happy', mouth: 'happy' },
+        marks: ctx => {
+            palm(ctx, 'l', 74); palm(ctx, 'r', 74);
+            const [x, y] = handAt('l', 74);
+            ticksBoth(ctx, x, y, 64, [-118, -80, -42], 34, 14);
+        }
+    },
+    feet: {
+        pose: { arm: [-6, -6], layer: ['mid', 'mid'], tilt: 0, eyes: 'dot', mouth: 'idle', sit: true },
+        marks: ctx => ticksBoth(ctx, 404, 868 + SIT, 82, [-128, -92, -56], 34, 14)
+    },
+    hair: {
+        pose: { arm: [0, 0], layer: ['mid', 'mid'], tilt: 0, eyes: 'dot', mouth: 'idle', look: [0, -9] },
+        head: hairTuft,
+        marks: ctx => ticks(ctx, 512, 96, 92, [-52, -18, 18, 52], 38, 15)
+    },
+    tummy: {
+        pose: { arm: [30, 30], layer: ['back', 'back'], tilt: 0, eyes: 'happy', mouth: 'idle' },
+        marks: ctx => {                               // 手張開把肚子露出來＋一顆肚臍＋兩邊的線（手放在肚子上會把肚子整個蓋住）
+            ctx.fillStyle = '#e6cf9c';
+            ctx.beginPath(); ctx.ellipse(512, 742, 11, 13, 0, 0, Math.PI * 2); ctx.fill();
+            ticksBoth(ctx, 512, 715, 128, [-118, -90, -62], 34, 14);
+        }
+    }
+};
+
+/** 畫一張身體卡：小熊＋強調的東西，裁掉四周的空白、置中放進 1024 的畫布。 */
+function bodyCard(name) {
+    const card = BODY_CARDS[name], PAD = 200, big = canvas(S + PAD * 2, S + PAD * 2), bctx = big.getContext('2d');
+    bctx.translate(PAD, PAD);
+    drawBear(bctx, { pose: card.pose, extra: card.head ? { head: card.head } : {} });
+    card.marks(bctx);
+    const b = bounds(big), w = b[2] - b[0] + 1, h = b[3] - b[1] + 1, k = Math.min(1, (S - 72) / Math.max(w, h));
+    const out = canvas(S, S), octx = out.getContext('2d');
+    octx.imageSmoothingQuality = 'high';
+    octx.drawImage(big, b[0], b[1], w, h, (S - w * k) / 2, (S - h * k) / 2, w * k, h * k);
+    return out;
+}
+
+/** 八張身體卡：存對照圖，帶 ?write 的話寫進 web/assets/cards/。 */
+async function bodyCards() {
+    const names = Object.keys(BODY_CARDS), sheet = canvas(S * 2, S), sctx = sheet.getContext('2d');
+    sctx.fillStyle = '#fff6e6'; sctx.fillRect(0, 0, sheet.width, sheet.height);
+    for (const [i, name] of names.entries()) {
+        const c = bodyCard(name);
+        sctx.drawImage(c, (i % 4) * S / 2, Math.floor(i / 4) * S / 2, S / 2, S / 2);
+        if (WRITE) await post('/card/body_' + name + '.png', await new Promise(done => c.toBlob(done, 'image/png')));
+    }
+    await savePng('cards', sheet);
+    say('身體卡 ' + names.length + ' 張：' + names.join('、') + (WRITE ? '（已寫進 web/assets/cards/）' : '（只畫對照圖 cards.png）'));
+}
+
 async function main() {
     const names = Object.keys(BEAR_POSES);
     const sheet = canvas(S * names.length / 2, S / 2 + 150), sctx = sheet.getContext('2d');
@@ -361,6 +476,7 @@ async function main() {
     await savePng('tile_kindergarten', tile);
     if (WRITE) await post('/ui/tile_kindergarten.png', await new Promise(done => tile.toBlob(done, 'image/png')));
     say('出去玩那一格的圖：tile_kindergarten.png' + (WRITE ? '（已寫進 web/assets/ui/）' : '（只畫對照圖）'));
+    await bodyCards();
     const fur = canvas(S * 5 / 2, S / 2), fctx = fur.getContext('2d');           // 五種毛色先看個大概（正式的換色在 App 裡做）
     fctx.fillStyle = '#c9e8fb'; fctx.fillRect(0, 0, fur.width, fur.height);
     const furs = [['#f8d144', '#e9b93a'], ['#b9834f', '#9c6a3a'], ['#f6a9c0', '#e98aa8'], ['#9fdcc0', '#7cc7a6'], ['#c5a8ee', '#a98ada']];

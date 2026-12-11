@@ -266,7 +266,7 @@ web/
 `puppet.pose` 現在的表情、`puppet.lively` 這個畫面會不會做小動作（照 `ambient.js` 的 `ZONES`，加上 `COVERED_FREE_PLAY`）、`puppet.blink.count` 眨了幾次、
 `puppet.fidget.count` 做了幾次小動作、`puppet.mouth.frame` 嘴在哪一格（0 閉、1 小開、2 大開）、`puppet.parts` 每一片的 Node、
 `puppet.joints` 每一節現在在哪（`armL`／`armR` 手轉幾度——逆時針為正，所以畫面左邊那隻往外抬是負的；`rot` 頭、`drop` 整隻往下移多少、`ear`）、
-`puppet.wave.count` 揮了幾次手、`puppet.ear.count` 抖了幾次耳朵、`puppet.rigVersion`（要是 2）。試動作：`小熊.wave('r', 3)`、`小熊.react('think', 3)`。
+`puppet.wave.count` 揮了幾次手、`puppet.ear.count` 抖了幾次耳朵、`puppet.rigVersion`（要是 2）。`puppet.sitting` 是不是坐著。試動作：`小熊.wave('r', 3)`、`小熊.react('think', 3)`、`小熊.sit()`／`小熊.sit(false)`。
 小熊的節點名字叫 `Mascot`（`app.screens.home.nodes.find(n => n.label === 'Mascot')`；注意 `nodes` 只列直接的子物件，要找格子那種包在裡面的得一層一層往下找）。
 要測動嘴，聲音得先解鎖（用工具真的點一下），然後看 `VoiceService.mouthLevel`（0～1；叫聲、音效、兒歌旋律播的時候是 0）。
 眨眼和小動作隔好幾秒才一次，不想等就自己推時鐘推快一點（每次 `ticker.update(t)` 把 t 加 1/60 秒的毫秒數，連推幾千次）。

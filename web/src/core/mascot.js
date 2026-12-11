@@ -147,7 +147,7 @@ function placeBox(node, box, parentBox = [0, 0, RIG.size, RIG.size]) {
  *   wear            部位 → 配件那一層的 Node          puppet   眨眼、待機、動嘴的狀態（給 ?debug 看的）
  *   overlay(where)  貼東西在小熊身上的那一層（'head'／'body'）   spot(u, v, where)  小熊圖上的一點現在在哪
  *   point(name)     位置表裡有名字的點（'mouth'、'crown'、'belly'…，RIG.spots）現在在哪
- *   wave(side = 'r', times = 2)  揮手（那隻手抬到臉頰旁邊來回擺幾下）   paw(side)  那隻手的掌心現在在哪（小熊自己的座標）
+ *   sit(on = true)  坐下／站起來   wave(side = 'r', times = 2)  揮手（那隻手抬到臉頰旁邊來回擺幾下）   paw(side)  那隻手的掌心現在在哪（小熊自己的座標）
  * options.maxSize：小熊圖的最長邊（角落的小熊 512 就夠，大隻的給 1024）。
  */
 export function createMascot(parent, anchor, pos, size, options = {}) {
@@ -218,7 +218,7 @@ export function createMascot(parent, anchor, pos, size, options = {}) {
 
     // ----- 眨眼、待機小動作、講話的狀態 -----
     const puppet = {
-        pieces, rigVersion: RIG.version, pose: Pose.Idle, lively: null,
+        pieces, rigVersion: RIG.version, pose: Pose.Idle, lively: null, sitting: false,
         parts: { base, figure, body, legs, arms, head, ears, headImage, eyes, pupils, lids, mouth, talk },
         blink: { wait: 0, phase: '', t: 0, again: false, count: 0 },
         fidget: { wait: 0, phase: '', t: 0, stay: 0, look: [0, 0], tilt: 0, count: 0 },
@@ -238,6 +238,8 @@ export function createMascot(parent, anchor, pos, size, options = {}) {
         return placeBox(target, RIG.parts[name]);
     };
     const info = () => RIG.poses[puppet.pose] || RIG.poses.idle;
+    // 坐下時整隻往下移多少：照位置表裡本來就坐著的那個表情（睡覺）
+    const SIT_DROP = Math.max(0, ...Object.values(RIG.poses).filter(p => p.sit).map(p => p.drop || 0));
     const eyesOpen = () => !!info().look;
     // 會眨眼的只有待機和思考：開心、睡覺本來就閉著，驚訝是瞪大眼
     const canBlink = () => pieces && (puppet.pose === Pose.Idle || puppet.pose === Pose.Think);
@@ -264,7 +266,7 @@ export function createMascot(parent, anchor, pos, size, options = {}) {
     const targetOf = p => ({
         armL: p.arm.l, armR: p.arm.r, rot: p.rot || 0,
         shiftX: p.shift ? p.shift[0] : 0, shiftY: p.shift ? p.shift[1] : 0,
-        drop: p.drop || 0, ear: EAR_UP[puppet.pose] || 0
+        drop: (p.drop || 0) + (puppet.sitting && !p.sit ? SIT_DROP : 0), ear: EAR_UP[puppet.pose] || 0
     });
 
     /** 每一節現在的樣子：表情本身的（換表情時從舊的慢慢轉過去）＋呼吸、跟拍子、跳、揮手、待機小動作。 */
@@ -341,9 +343,10 @@ export function createMascot(parent, anchor, pos, size, options = {}) {
         b.to = targetOf(p);
         b.from = snap || !b.from ? { ...b.to } : from;
         b.t = snap ? POSE_BLEND : 0;
-        setPart(body, p.sit ? RIG.body.sit : RIG.body.stand);
+        const sit = !!(p.sit || puppet.sitting);
+        setPart(body, sit ? RIG.body.sit : RIG.body.stand);
         for (const side of SIDES) {
-            legs[side].setActive(!p.sit);
+            legs[side].setActive(!sit);
             for (const layer of LAYERS) arms[side][layer].setActive(layer === p.layer[side]);
         }
         // 揮到一半換成「那隻手托著臉」的表情：揮手直接收掉，不然托著臉的手會跟著擺
@@ -728,6 +731,16 @@ export function createMascot(parent, anchor, pos, size, options = {}) {
         calm = 0;
         Object.assign(puppet.wave, { side, t: 0, times: Math.max(1, times), weight: 0, raise: WAVE_LOW });
         return true;
+    };
+
+    /**
+     * 坐下／站起來：整隻往下、換成坐著的身體（腳掌朝前）、不畫腿；表情、手、頭照常。
+     * 畫面自己決定要不要坐（進畫面時叫），不會自己站起來；睡覺那個表情本來就坐著，不用叫。
+     */
+    node.sit = (on = true) => {
+        if (puppet.sitting === !!on) return;
+        puppet.sitting = !!on;
+        if (pieces) show(puppet.pose);
     };
 
     /** 那隻手的掌心現在在哪（小熊自己的座標，pivot 為原點）：拿東西、指東西用，手轉了會跟著。 */
