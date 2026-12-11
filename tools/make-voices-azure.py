@@ -1,6 +1,10 @@
 # 用 Azure AI Speech 的 neural 聲音產生名稱語音與小熊台詞，取代 Windows SAPI。
 # 純 Python 標準庫，不裝套件。
 #
+# **2026-12-11 起 App 的中文、英文都是 Gemini 的聲音（tools/make-voices-gemini.py），這支平常不用了。**
+# 整批（--cards／--prompts）會把 App 的聲音蓋回 Azure 的，所以要多帶 --back-to-azure 才會做；試聽、列聲音照舊。
+# 下面是它原本的說明，留著給「真的要換回 Azure」的時候看。
+#
 # **2026-12-09 起這支只管英文**：中文改用 Gemini 的聲音（tools/make-voices-gemini.py，使用者聽了試聽選的），
 # 所以 --lang 的預設從「兩種都做」改成只做英文——不然照舊的指令跑一次，中文檔就被曉雨蓋回去、
 # 同一句話裡兩種聲音。真的要回到曉雨才帶 --lang zh（那就要整批中文一起重做，不要只做幾個）。
@@ -273,7 +277,10 @@ def main():
     ap.add_argument("--en-pitch", default="+0%", help='英文的音高；預設 +0%%')
     ap.add_argument("--style", default="cheerful", help="情緒風格（cheerful、excited…，none＝不要）；只會套在有風格的聲音上（STYLED_VOICES）")
     ap.add_argument("--style-degree", default="1.5", help="風格強度 0.01～2，預設 1.5")
+    ap.add_argument("--back-to-azure", action="store_true", help="App 的聲音現在都是 Gemini 做的；真的要用 Azure 整批蓋回去才帶這個")
     a = ap.parse_args()
+    if (a.cards or a.prompts) and not a.back_to_azure:
+        sys.exit("App 的中文、英文現在都是 Gemini 的聲音（tools/make-voices-gemini.py）。這支整批做會蓋掉它們；真的要換回 Azure 才加 --back-to-azure，而且要整批一起做。")
     global ONLY, LANG
     ONLY = a.only
     LANG = a.lang

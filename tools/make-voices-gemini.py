@@ -59,6 +59,7 @@ STYLE_ZH = "warm, cheerful and gentle, like a kind kindergarten teacher talking 
 STYLE_EN = "warm, cheerful and gentle, like a kind kindergarten teacher talking to a two-year-old; clear and a little slow"
 
 ZH_VOICE = "Zephyr"    # App 現在的中文聲音（試聽的 B，官方形容 Bright）
+EN_VOICE = "Zephyr"    # 英文也用同一個（2026-12-10 使用者聽了 tools/gemini-trial/en/ 選的 B；切語言時小熊還是同一個聲音）
 TARGET_LUFS = -20.0   # --apply 調到這麼大聲。2026-12-08 用這支的 loudness() 量的中位數：原本 Azure 的中文 -20.3、英文 -19.1、叫聲 -19.0
 PEAK_CEILING = 0.89    # 調大聲之後最大的一點不超過 -1 dBFS
 
@@ -463,7 +464,7 @@ def main():
     ap.add_argument("--language", default="", help="--list-voices 用的語言代碼（BCP-47）")
     ap.add_argument("--region", default="", help="--list-voices 用的地區代碼（例如 TW）")
     ap.add_argument("--trial", action="store_true", help="每種候選各念幾句到 tools/gemini-trial/")
-    ap.add_argument("--lang", default="", choices=["", "all", "zh", "en"], help="語言；試聽預設兩種都做，整批預設只做中文")
+    ap.add_argument("--lang", default="", choices=["", "all", "zh", "en"], help="語言；不給就是兩種都做")
     ap.add_argument("--voice", action="append", default=[], help="試聽時多加一個候選聲音（可以重複給）")
     ap.add_argument("--force", action="store_true", help="已經有的試聽檔也重做")
     ap.add_argument("--cards", action="store_true", help="整批：卡片名稱（先做到暫存區 tools/gemini-out/）")
@@ -472,7 +473,7 @@ def main():
     ap.add_argument("--redo", action="store_true", help="暫存區裡已經有的也重做")
     ap.add_argument("--apply", action="store_true", help="暫存區的檔調成一樣大聲、搬進 web/assets/audio/（會蓋掉同名檔）")
     ap.add_argument("--zh-voice", default=ZH_VOICE, help="中文聲音，預設 %s；平常不要帶" % ZH_VOICE)
-    ap.add_argument("--en-voice", default="", help="英文聲音；英文現在是 Azure 的 Ana，還沒決定換，所以沒有預設")
+    ap.add_argument("--en-voice", default=EN_VOICE, help="英文聲音，預設 %s；平常不要帶" % EN_VOICE)
     ap.add_argument("--pause", type=float, default=PAUSE, help="一個做完等幾秒，預設 %s" % PAUSE)
     a = ap.parse_args()
     globals()["PAUSE"] = a.pause
@@ -493,9 +494,7 @@ def main():
         if not run_trial(key, ["zh", "en"] if a.lang in ("", "all") else [a.lang], a.voice, a.force):
             sys.exit(1)
     if a.cards or a.prompts:
-        langs = {"": ["zh"], "all": ["zh", "en"]}.get(a.lang, [a.lang])
-        if "en" in langs and not a.en_voice:
-            sys.exit("英文還沒選聲音（現在是 Azure 的 Ana）。真的要用 Gemini 做英文，自己給 --en-voice。")
+        langs = ["zh", "en"] if a.lang in ("", "all") else [a.lang]
         voices = {"zh": a.zh_voice, "en": a.en_voice}
         items = batch_items(a.cards, a.prompts, langs, a.only.lower())
         if not items:

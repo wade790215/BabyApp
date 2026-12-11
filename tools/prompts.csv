@@ -209,3 +209,9 @@ sort_is_animals_en,en,That's an animal!
 sort_is_fruits_en,en,That's fruit!
 sort_is_vehicles_en,en,That's a vehicle!
 sort_done_en,en,All sorted!
+listen_give,zh,給我
+listen_first,zh,先給我
+listen_then,zh,再給我
+listen_give_en,en,Give me the
+listen_first_en,en,"First, give me the"
+listen_then_en,en,"Then, give me the"

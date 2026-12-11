@@ -40,7 +40,7 @@
 - **沒有建置步驟、沒有 npm**：`web/` 就是整個網站（ES modules ＋ 直接放進來的 PixiJS）。不要提議加打包工具、框架或套件；真的需要時列成要使用者裁決的事項。
 - **素材靠檔名接線**，都在 `web/assets/`；卡片內容只改 `tools/CardManifest.csv`。改了素材或清單要跑 `python tools/web-manifest.py`，方案裡要寫明。
 - **版面用錨點百分比**，不用固定像素（`web/src/core/ui.js` 的 `anchor`、`evenStrip`、`responsiveGrid`、`centeredRows`）。先讀 `web/README.md` 的對照表與「要記得的事」。
-- 介面文字走 `Strings.get(key)`（`core/strings.js`，中英各一），小熊台詞走 `Prompts`（`core/data.js`；加進 `tools/prompts.csv`（中英各一列）再做語音：中文 `python tools/make-voices-gemini.py --prompts --only <前綴>`（先到暫存區）再同一行加 `--apply`、英文 `python tools/make-voices-azure.py --prompts --only <前綴>`，再跑 `web-manifest.py`）。
+- 介面文字走 `Strings.get(key)`（`core/strings.js`，中英各一），小熊台詞走 `Prompts`（`core/data.js`；加進 `tools/prompts.csv`（中英各一列）再做語音：`python tools/make-voices-gemini.py --prompts --only <前綴>`（中英文一起，先到暫存區）再同一行加 `--apply`，再跑 `web-manifest.py`）。
 - **有幾樣東西現在沒有工具做**（兒歌旋律、介面音效、一部分程式畫的圖、叫聲的音量與剪輯——以前是 Unity 做的，見 `CLAUDE.md`「跟著 Unity 一起拿掉的工具」）。方案如果需要其中一樣，要把「先重寫那支工具」列成步驟。
 - 程式風格：繁中註解、英文識別字、一個畫面一個檔。改共用模組（尤其 `ui.js`、`VoiceService`、`Prompts`、`AppSettings`、`Strings`）或資料格式（CSV 欄位、`manifest.json` 的結構、存在裝置上的設定／照片／錄音）要列出相依方。
 

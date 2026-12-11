@@ -40,7 +40,7 @@ python tools/web-serve.py      # 開本機伺服器，http://localhost:8137
 | 小熊台詞、歌名、配件名稱 | `web/assets/audio/prompts/`（清單在 `tools/prompts.csv`） |
 
 要加卡片或主題：改 `tools/CardManifest.csv`（deckId, deckName, deckNameEn, sortOrder, themeColor, cardId, cardName, cardNameEn），丟圖和聲音，跑 `python tools/web-manifest.py`。程式不用改。
-名稱語音中文用 `python tools/make-voices-gemini.py --cards --only <前綴>`（做到暫存區，再加 `--apply` 搬進去）、英文用 `python tools/make-voices-azure.py --cards --only <前綴>` 做（各要一把金鑰，怎麼放寫在兩支工具開頭的說明；其他做法見 [docs/語音素材指南.md](docs/語音素材指南.md)）；圖怎麼生見 [docs/AI圖片生成指南.md](docs/AI圖片生成指南.md)。
+名稱語音用 `python tools/make-voices-gemini.py --cards --only <前綴>`（中英文一起做到暫存區，再加 `--apply` 搬進去；要一把金鑰，怎麼放寫在工具開頭的說明；其他做法見 [docs/語音素材指南.md](docs/語音素材指南.md)）；圖怎麼生見 [docs/AI圖片生成指南.md](docs/AI圖片生成指南.md)。
 
 ## 資料夾
 
@@ -54,8 +54,8 @@ tools/
   web-serve.py        本機伺服器
   web-pack.py         打包成 Builds/web-site/（填離線清單）
   web-deploy.cmd      打包＋上傳到 Cloudflare Pages
-  make-voices-gemini.py  用 Gemini 語音做中文的名稱與台詞
-  make-voices-azure.py   用 Azure 語音做英文的名稱與台詞
+  make-voices-gemini.py  用 Gemini 語音做中英文的名稱與台詞
+  make-voices-azure.py   以前用的 Azure 語音（現在不用了，留著備用）
   knockout-white.py      去白底
   site-digger-layers.py  把挖土機的卡片圖切成工地用的八層
   ogg-strip-skeleton.py、fetch-commons-sounds.py、gen-images.py   處理叫聲與生圖的小工具
@@ -78,6 +78,6 @@ CLAUDE.md             給 AI 助手看的專案指引：鐵律、程式地圖、
 
 ## 素材授權
 
-卡片圖是 AI 生成的，叫聲來自 Wikimedia Commons（CC BY／BY-SA／公有領域），語音是 Azure 合成的，兒歌旋律是程式合成的。
+卡片圖是 AI 生成的，叫聲來自 Wikimedia Commons（CC BY／BY-SA／公有領域），語音是 Gemini 合成的，兒歌旋律是程式合成的。
 出處與**發佈前要處理的事**在 [docs/素材授權.md](docs/素材授權.md)——那些處理完之前，放在網路上的那一份只給自己家裡的人用。
 PixiJS 是 MIT 授權（`web/vendor/PIXI-LICENSE.txt`）。
