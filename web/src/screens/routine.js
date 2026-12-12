@@ -257,6 +257,24 @@ export function create(parent, app) {
         }
     }
 
+    /**
+     * 冒出幾個小東西（資料的 bits：{ art: '資料夾/檔名', n, from, size, vx, vy, gravity, spin, life, tint }）。
+     * 圖的名字只寫在資料裡，這裡不認得任何一種。vx 是左右散開多少、vy 是往上的速度（往下掉就給負的或用 gravity）。
+     */
+    function scatter(t, o, c) {
+        const b = o.bits, [folder, name] = String(b.art || '').split('/');
+        const path = folder && name ? assets.art(folder, name) : null;
+        const from = b.from || [0.5, 1], n = b.n || 5;
+        for (let i = 0; i < n; i++) {
+            const at = pointOf(t, from[0] + rt.randomRange(-0.12, 0.12), from[1], fx);
+            particle(path, at, {
+                size: (b.size || 48) * rt.randomRange(0.75, 1.15), vx: rt.randomRange(-1, 1) * (b.vx || 0),
+                vy: (b.vy == null ? 80 : b.vy) * rt.randomRange(0.8, 1.2) * c.speed, gravity: b.gravity || 0,
+                life: (b.life || 1.4) / c.speed, delay: i * 0.12 / c.speed, spin: b.spin ? b.spin * rt.randomRange(-1, 1) : 0, tint: b.tint
+            });
+        }
+    }
+
     /** 在那樣東西後面亮一圈柔柔的光，慢慢亮起來再暗掉（資料的 glow：true 或一個顏色）。 */
     function glow(t, o, c) {
         const at = pointOf(t, 0.5, 0.5, glows), r = t.body.rect;
@@ -302,6 +320,19 @@ export function create(parent, app) {
             });
             yield* over(0.07 / c.speed, p => pose(t, 1 + 0.08 * p, 1 - 0.1 * p));
             yield* over(0.12 / c.speed, p => pose(t, mix(1.08, 1, ease(p)), mix(0.9, 1, ease(p))));
+        },
+
+        /** 飛起來：往上升 height 個自己的高度、一路左右擺 sway 度，停 hold 秒再降回原位。比 hop 慢很多。 */
+        *fly(t, o, c) {
+            const height = t.body.h * (o.height == null ? 1 : o.height), sway = o.sway == null ? 6 : o.sway;
+            const up = 0.5 / c.speed, hold = (o.hold == null ? 0.6 : o.hold) / c.speed, down = 0.6 / c.speed, total = up + hold + down;
+            yield* over(total, p => {
+                const s = p * total;
+                const k = s < up ? ease(s / up) : s < up + hold ? 1 : 1 - ease((s - up - hold) / down);
+                move(t, 0, height * k);
+                t.body.setRot(sway * Math.sin(p * Math.PI * 4) * Math.min(1, k * 2));
+                if (t.shadow) { t.shadow.alpha = 1 - 0.5 * k; t.shadow.setScale(1 - 0.2 * k); }
+            });
         },
 
         *turn(t, o, c) {
@@ -505,6 +536,7 @@ export function create(parent, app) {
             if (talker && showAlt(talker, o.face, false)) face = { thing: talker, until: rt.time.now + FACE_MIN };
         }
         if (t && o.stars) floatStars(t, o, c);
+        if (t && o.bits) scatter(t, o, c);
         if (t && o.glow) glow(t, o, c);
         // 沒有被點的東西（整個地點的動作，例如關燈）掛在光暈那一層：換地點時跟著一起停
         (t ? t.node : glows).start(function* () {
@@ -765,6 +797,12 @@ export function create(parent, app) {
                 id: t.id, sx: t.body.scaleX, sy: t.body.scaleY, rot: t.body.rot, dx: t.dx, dy: t.dy, alpha: t.body.alpha,
                 turn: t.turn.rot, flat: t.flat.scaleY, shadow: t.shadow ? [t.shadow.posX, t.shadow.posY, t.shadow.scaleX, t.shadow.alpha] : null
             }));
+        },
+        /** 只給驗收用：照資料點一下那樣東西（走跟手指點下去同一條路：steps、same、busy 都照算）。回傳有沒有真的做動作。 */
+        tap(id) {
+            const before = plays;
+            tap(id);
+            return plays > before;
         },
         /** 只給驗收用：對任何一樣強制做某個動作（id 可以是 null，例如 dim）。 */
         testAct(id, act, opts = {}) {

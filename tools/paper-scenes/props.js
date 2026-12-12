@@ -7,6 +7,7 @@
 // 單位是「世界單位」，y 往上，底在 y = 0；小熊大約 3.3 高。
 import * as P2 from './lib/paperkit-2d.js';
 import { BEAR_COLORS, PAPER_POSES, drawBear, drawPackBack, drawPackStraps, drawCap, drawVest } from './bear.js';
+import { FRIENDS, drawFriend } from './friends.js';
 
 export const C = {
   ground: '#dfe0b8', lawn: '#c5d39c', lawn2: '#d3dba4', warm: '#ead9a8', yard: '#f1e2bd', yardEdge: '#fbf3da',
@@ -201,50 +202,34 @@ const chair = (g, ink, col) => {
   g.fillStyle = ink(CHAIR_WOOD); many(g, () => { D.rect(g, -0.98, 0, 0.26, 0.7, 0.1); D.rect(g, 0.72, 0, 0.26, 0.7, 0.1); });   // 椅腳
   g.fillStyle = ink(CHAIR_SEAT); D.rect(g, -1.1, 0.62, 2.2, 0.3, 0.13);                                              // 椅面
 };
-export const rabbit = ({ seat = null } = {}) => piece((g, ink) => {
-  if (seat) { chair(g, ink, seat === true ? C.pink : seat); g.translate(0, SEAT_UP); }
-  g.fillStyle = ink('#f6eedb'); D.ell(g, -0.3, 2.95, 0.19, 0.6, -0.12); D.ell(g, 0.3, 2.95, 0.19, 0.6, 0.12);
-  g.fillStyle = ink(C.pink, 'print'); D.ell(g, -0.3, 2.95, 0.08, 0.38, -0.12); D.ell(g, 0.3, 2.95, 0.08, 0.38, 0.12);
-  if (!seat) { g.fillStyle = ink('#f6eedb'); D.ell(g, -0.28, 0.2, 0.28, 0.2); D.ell(g, 0.28, 0.2, 0.28, 0.2); }
-  g.fillStyle = ink('#f6eedb'); D.ell(g, 0.72, 1.55, 0.16, 0.42, -0.9);                                           // 舉起來揮的手
-  g.fillStyle = ink(C.sky); D.poly(g, [[-0.62, 0.3], [0.62, 0.3], [0.42, 1.65], [-0.42, 1.65]]);
-  g.fillStyle = ink(C.cream, 'print'); D.ell(g, -0.2, 0.8, 0.09, 0.09); D.ell(g, 0.2, 0.8, 0.09, 0.09); D.ell(g, 0, 1.15, 0.09, 0.09);
-  if (seat) {                                                                                                      // 坐著：兩隻腳掌朝前
-    g.fillStyle = ink('#f6eedb'); many(g, () => { D.ell(g, -0.36, 0.34, 0.27, 0.25); D.ell(g, 0.36, 0.34, 0.27, 0.25); });
-    g.fillStyle = ink(C.pink, 'print'); many(g, () => { D.ell(g, -0.36, 0.32, 0.13, 0.12); D.ell(g, 0.36, 0.32, 0.13, 0.12); });
-  }
-  g.fillStyle = ink('#f6eedb'); D.ell(g, 0, 2.05, 0.66, 0.58);
-  g.fillStyle = ink(C.ink, 'print'); D.ell(g, -0.24, 2.12, 0.06, 0.08); D.ell(g, 0.24, 2.12, 0.06, 0.08); D.ell(g, 0, 1.96, 0.07, 0.05);
-  g.fillStyle = ink(C.pink, 'print'); D.ell(g, -0.42, 1.92, 0.11, 0.07); D.ell(g, 0.42, 1.92, 0.11, 0.07);
-}, seat ? 2.6 : 2.2, seat ? 4.25 : 3.7, seat ? '坐著的兔子' : '兔子');
-
-export const cat = () => piece((g, ink) => {
-  const fur = '#e89a4a';
-  g.fillStyle = ink(fur); D.ell(g, -0.75, 0.75, 0.16, 0.6, 0.5);                                                   // 尾巴
-  g.fillStyle = ink(fur); D.ell(g, -0.26, 0.18, 0.26, 0.18); D.ell(g, 0.26, 0.18, 0.26, 0.18);
-  g.fillStyle = ink(C.teal); D.rect(g, -0.55, 0.25, 1.1, 1.25, 0.3);
-  g.fillStyle = ink(C.sun, 'print'); D.rect(g, -0.2, 0.75, 0.4, 0.36, 0.08);
-  g.fillStyle = ink(fur); D.poly(g, [[-0.6, 2.2], [-0.5, 2.75], [-0.15, 2.4]]); D.poly(g, [[0.6, 2.2], [0.5, 2.75], [0.15, 2.4]]);
-  g.fillStyle = ink(fur); D.ell(g, 0, 1.95, 0.68, 0.56);
-  g.fillStyle = ink('#fbe6c4'); D.ell(g, 0, 1.8, 0.3, 0.2);
-  g.fillStyle = ink(C.ink, 'print'); D.ell(g, -0.26, 2.04, 0.06, 0.08); D.ell(g, 0.26, 2.04, 0.06, 0.08); D.ell(g, 0, 1.86, 0.06, 0.045);
-  g.fillStyle = ink('#c9742a', 'print'); D.rect(g, -0.1, 2.3, 0.05, 0.2); D.rect(g, 0.05, 2.3, 0.05, 0.2);
-}, 2.2, 2.9, '貓');
-
-export const elephant = () => piece((g, ink) => {
-  const skin = '#9db4cc';
-  g.fillStyle = ink('#b9c9da'); D.ell(g, -1.05, 3.2, 0.6, 0.78); D.ell(g, 1.05, 3.2, 0.6, 0.78);
-  g.fillStyle = ink(C.pink, 'print'); D.ell(g, -1.08, 3.2, 0.34, 0.5); D.ell(g, 1.08, 3.2, 0.34, 0.5);
-  g.fillStyle = ink(skin); D.rect(g, -0.75, 0, 0.6, 0.7, 0.2); D.rect(g, 0.15, 0, 0.6, 0.7, 0.2);
-  g.fillStyle = ink(C.pink); D.poly(g, [[-1.15, 0.5], [1.15, 0.5], [0.75, 2.45], [-0.75, 2.45]]);                   // 圍裙洋裝
-  g.fillStyle = ink(C.cream); D.rect(g, -0.55, 0.9, 1.1, 1.2, 0.25);
-  g.fillStyle = ink(C.roof, 'print'); D.ell(g, 0, 1.5, 0.2, 0.2);
-  g.fillStyle = ink(skin); D.ell(g, 0, 3.15, 0.9, 0.85);
-  g.fillStyle = ink('#8ea6bf'); D.rect(g, -0.2, 2.0, 0.4, 1.05, 0.2);                                              // 鼻子
-  g.fillStyle = ink(C.ink, 'print'); D.ell(g, -0.42, 3.3, 0.07, 0.09); D.ell(g, 0.42, 3.3, 0.07, 0.09);
-  g.fillStyle = ink(C.pink, 'print'); D.ell(g, -0.6, 3.02, 0.13, 0.08); D.ell(g, 0.6, 3.02, 0.13, 0.08);
-  g.fillStyle = ink(C.sun); D.poly(g, [[-0.45, 3.85], [0, 4.0], [-0.45, 4.25]]); D.poly(g, [[0.45, 3.85], [0, 4.0], [0.45, 4.25]]); D.ell(g, 0, 4.02, 0.14, 0.14);   // 蝴蝶結
-}, 3.6, 4.5, '大象老師');
+// 兔子、貓、大象老師跟小熊是同一套畫法（friends.js，2026-12-12 重畫）：同一個頭形、身體、手腳、圓點眼睛、腮紅，只換顏色、耳朵、鼻口、衣服。
+// 這裡只管縮到場景的大小、把每個顏色過一手紙卡的 ink()：毛和衣服是一層紙，肚子、五官、腮紅、衣服上的小東西是印的。
+const friendInks = (ink, F) => ({
+  get fur() { return ink(F.fur); }, get deep() { return ink(F.deep); },
+  get cream() { return ink(F.cream, 'print'); }, get ink() { return ink(BEAR_COLORS.ink, 'print'); }, get blush() { return ink(F.blush, 'print'); },
+});
+const FRIEND_ACC = {
+  rabbit: (ink) => ({ get pink() { return ink('#f4a9b4', 'print'); }, get dress() { return ink(C.sky); }, get dot() { return ink(C.cream, 'print'); } }),
+  cat: (ink) => ({ get pink() { return ink('#f48a7a', 'print'); }, get shirt() { return ink(C.teal); }, get pocket() { return ink(C.sun, 'print'); } }),
+  elephant: (ink) => ({
+    get ear() { return ink('#b9cadc'); }, get pink() { return ink('#f6b7c0', 'print'); }, get bow() { return ink(C.sun); },
+    get dress() { return ink(C.pink); }, get apron() { return ink(C.cream, 'print'); }, get dot() { return ink(C.roof, 'print'); },
+  }),
+};
+/** kind：rabbit／cat／elephant；pose：stand／wave／seat（PAPER_POSES 的名字）；seat：坐在小椅子上（給椅背的顏色，或 true 用預設的）。 */
+const friend = (kind, name, { seat = null, pose = null, chairColor = C.pink } = {}) => {
+  const F = FRIENDS[kind];
+  return piece((g, ink) => {
+    g.scale(F.s, F.s);
+    if (seat) { chair(g, ink, seat === true ? chairColor : seat); g.translate(0, SEAT_UP + 0.16); }
+    inBearSpace(g, () => drawFriend(g, kind, { pose: seat ? 'seat' : pose || 'stand', colors: friendInks(ink, F), acc: FRIEND_ACC[kind](ink) }));
+  }, F.w, seat ? F.h + 0.6 : F.h, seat ? '坐著的' + name : name);
+};
+export const rabbit = (o = {}) => friend('rabbit', '兔子', o);
+export const cat = (o = {}) => friend('cat', '貓', o);
+export const elephant = (o = {}) => friend('elephant', '大象老師', o);
+/** 朋友的頭畫在別的卡上（睡覺的兔子）：回一組 { colors, acc }，自己先擺好位置再叫 friends.js 的 drawFriendHead。 */
+export const friendInkSet = (kind, ink) => ({ colors: friendInks(ink, FRIENDS[kind]), acc: FRIEND_ACC[kind](ink) });
 
 // ---- 小熊一家 ------------------------------------------------------------------------------------------------------
 // 一隻熊一張卡（腳、書包、帽子都畫在同一張上，進 App 之後整隻一起動）。

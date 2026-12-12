@@ -6,7 +6,7 @@
 //   extra   這個地點自己多擺的背景（不能點）：[{ make, x, z, yaw }]
 //   harness 這個地點自己的光和色調（蓋掉世界的：grade、light…）；只在 'paper' 畫法用
 //   tint    平塗的畫法（soft／sticker）下這個地點多加的色調（接在那個畫法的 grade 後面的 canvas filter，例如下午的暖色）
-//   filler  草叢、小花、石頭的密度（1＝原本，近景用 0.5 左右，留空位給可以點的）
+//   filler  草叢、小花、石頭的密度（1＝原本，近景用 0.5 左右，留空位給可以點的）；flat 畫法不擺這些，寫了也沒有作用
 //   things  可以點的：id 就是 web/src/core/routines.js 裡的名字。make 怎麼畫、x／z 放在世界的哪裡；
 //           id 跟世界裡固定的東西同名、又沒寫 make／x／z 的，就是「把那一樣變成可以點的」。
 //           alts 是同一樣東西的其他樣子（開／關、難過的臉），站在同一個位置。
@@ -19,6 +19,8 @@
 import * as props from './props.js';
 import * as care from './props-care.js';
 import * as day from './props-day.js';
+import * as park from './props-park.js';
+import { FLAT, OUTDOOR_VIEW } from './outdoor.js';
 
 const C = props.C;
 const kid = (o) => props.bear({ hat: true, ...o });
@@ -29,17 +31,17 @@ const PLANT = { make: () => props.plant(), x: 5.15, z: 2.2 };      // 櫃子右�
 
 export const Shots = {
   kindergarten: {
-    style: 'soft',      // 畫法（shoot.js 的 STYLES）：往 App 靠的平塗。'paper' 是原本的剪紙、'sticker' 是平塗加白邊
+    style: 'flat',      // 畫法（shoot.js 的 STYLES）：乾淨的平塗（2026-12-12）。'soft' 是前一版（地上撒草和花）、'paper' 是最早的剪紙
     gate: {
-      world: 'school', at: [1, -0.9], view: { across: 21, focus: 0.5 }, filler: 0.5, omit: ['bench', 'bus'],
+      world: 'school', at: [1, -3.2], view: { ...OUTDOOR_VIEW, across: 21, focus: 0.5 }, omit: ['bench', 'bus'],
       things: [
-        { id: 'teacher', make: () => props.elephant(), x: 4.1, z: -0.7 },
-        { id: 'rabbit', x: -4.6, z: -0.4 },
-        { id: 'dad', make: () => props.dad(), x: -1.5, z: 1.5 },
-        { id: 'bear', make: () => kid({ pack: true }), alts: { sad: () => kid({ pack: true, face: 'sad' }) }, x: 1.0, z: 1.9 },
-        { id: 'cat', x: 6.4, z: 2.2, yaw: 0 },
-        { id: 'mailbox', x: -4.9, z: 2.6 },
-        { id: 'flowers', make: () => props.flowers(3, 1.6), x: 3.0, z: 4.4 },
+        { id: 'teacher', make: () => props.elephant(), x: 5.6, z: -0.5 },
+        { id: 'rabbit', x: -4.9, z: -0.5 },
+        { id: 'dad', make: () => props.dad(), x: -1.5, z: 2.2 },
+        { id: 'bear', make: () => kid({ pack: true }), alts: { sad: () => kid({ pack: true, face: 'sad' }) }, x: 1.5, z: 2.0 },
+        { id: 'cat', x: 4.5, z: 5.0, yaw: 0 },
+        { id: 'mailbox', x: -2.7, z: 5.4 },
+        { id: 'flowers', make: () => props.flowers(3, 1.6), x: 1.0, z: 6.3 },
       ],
     },
     class: {
@@ -58,20 +60,20 @@ export const Shots = {
     },
     // ---- 第二批 ----
     pe: {       // 體能課：鏡頭在院子裡面（沒有大門和籬笆），後面是教室
-      world: 'school', at: [2.2, -8], view: { across: 21, focus: 0.5 }, filler: 0.4,
+      world: 'school', at: [2.2, -9.6], view: { ...OUTDOOR_VIEW, across: 21, focus: 0.5 },
       omit: ['gate', 'fence', 'rabbit', 'mailbox', 'bench', 'bus', 'blocks', 'bucket', 'ball2', 'slide', 'swing'],
       things: [
-        { id: 'teacher', make: () => props.elephant(), x: -3.1, z: -9.1 },
+        { id: 'teacher', make: () => props.elephant(), x: -3.3, z: -9.1 },
         { id: 'beam', make: () => day.beam(), x: 3.5, z: -9.0, r: 3.4 },
-        { id: 'hoop', make: () => day.hoops(), x: -1.1, z: -5.85, float: true, r: 2.8 },
-        { id: 'cones', make: () => day.cones(), x: 5.8, z: -6.4, r: 2.2 },
-        { id: 'ball', make: () => props.ball(1, 2), x: -3.4, z: -3.65 },
-        { id: 'bear', make: () => kid(), x: 2.2, z: -2.9 },
-        { id: 'cat', x: 7.0, z: -3.5, yaw: 0 },
+        { id: 'hoop', make: () => day.hoops(FLAT.yard), x: -0.6, z: -7.4, float: true, r: 2.8 },
+        { id: 'cones', make: () => day.cones(), x: 6.3, z: -6.2, r: 2.2 },
+        { id: 'ball', make: () => props.ball(1, 2), x: -1.9, z: -4.0 },
+        { id: 'bear', make: () => kid(), x: 1.4, z: -2.5 },
+        { id: 'cat', x: 4.8, z: -2.4, yaw: 0 },
       ],
     },
     play: {     // 操場：溜滑梯和鞦韆搬到沙坑後面（世界裡原本的位置離太遠，一個鏡頭裝不下）
-      world: 'school', at: [16.5, -9.3], view: { across: 22, focus: 0.5 }, filler: 0.4,
+      world: 'school', at: [16.5, -10.3], view: { ...OUTDOOR_VIEW, across: 22, focus: 0.5 },
       omit: ['gate', 'fence', 'tree7', 'teacher', 'cat', 'mailbox', 'bench', 'bus', 'blocks', 'ball', 'ball2'],
       things: [
         { id: 'slide', x: 12.1, z: -9.3, yaw: 0, r: 3.4 },
@@ -84,18 +86,18 @@ export const Shots = {
       ],
     },
     pets: {     // 看小動物：院子西邊的一塊草地，後面是小木屋和圍欄。學校養的是兔子、羊、雞（使用者說的）
-      world: 'school', at: [-17, -9], view: { across: 20, focus: 0.5 }, filler: 0.4,
+      world: 'school', at: [-17, -10], view: { ...OUTDOOR_VIEW, across: 20, focus: 0.5 },
       omit: ['gate', 'fence', 'tree5', 'teacher', 'rabbit', 'cat', 'mailbox', 'bench', 'bus', 'blocks', 'bucket', 'ball', 'ball2', 'slide', 'swing'],
       patches: [[-17, -6.6, 15, 8.4]],
       extra: [{ make: () => day.hutch(), x: -21.6, z: -11.4 }, { make: () => day.penFence(), x: -16.3, z: -11.2 }, { make: () => day.penFence(), x: -11.7, z: -11.2 }],
       things: [
-        { id: 'bunny', make: () => day.bunnyPet(), x: -20.6, z: -7.6 },
+        { id: 'bunny', make: () => day.bunnyPet(), x: -20.2, z: -7.6 },
         { id: 'sheep', make: () => day.sheep(), x: -17, z: -7.6, r: 2.2 },
         { id: 'chicken', make: () => day.chicken(), x: -12.7, z: -7.6 },
-        { id: 'bear', make: () => kid(), x: -22.35, z: -4.5 },
-        { id: 'carrot', make: () => day.carrot(), x: -19.7, z: -4.35 },
-        { id: 'grass', make: () => day.grassBundle(), x: -17, z: -4.05 },
-        { id: 'corn', make: () => day.corn(), x: -14.3, z: -4.35 },
+        { id: 'bear', make: () => kid(), x: -22.3, z: -4.9 },
+        { id: 'carrot', make: () => day.carrot(), x: -19.2, z: -3.2 },
+        { id: 'grass', make: () => day.grassBundle(), x: -16.6, z: -3.0 },
+        { id: 'corn', make: () => day.corn(), x: -14.0, z: -3.2 },
       ],
     },
     nap: {      // 午睡：教室裡，暗一點；窗簾掛在牆上那扇窗前面
@@ -125,15 +127,56 @@ export const Shots = {
       ],
     },
     pickup: {
-      world: 'school', at: [1, -0.9], view: { across: 21, focus: 0.5 }, filler: 0.5, omit: ['bench', 'bus'],
+      world: 'school', at: [1, -3.2], view: { ...OUTDOOR_VIEW, across: 21, focus: 0.5 }, omit: ['bench', 'bus'],
       harness: { grade: 'saturate(1.12) contrast(1.05) sepia(0.2)', light: [0.75, 1.0, 0.4] }, tint: 'sepia(0.18) saturate(1.15)',     // 下午：偏暖的光，影子倒向另一邊
       things: [
-        { id: 'teacher', make: () => props.elephant(), x: -2.4, z: -0.6 },
-        { id: 'cat', x: 6.6, z: 0.3, yaw: 0 },
-        { id: 'bear', make: () => kid({ pack: true }), x: 0.5, z: 1.4 },
-        { id: 'rabbit', x: -4.6, z: 1.8 },
-        { id: 'dad', make: () => props.dad(), x: 3.5, z: 1.9 },
-        { id: 'bus', make: () => props.bus(0.62), x: -0.9, z: 4.7 },
+        { id: 'teacher', make: () => props.elephant(), x: -4.2, z: -0.5 },
+        { id: 'cat', x: -2.4, z: 3.6, yaw: 0 },
+        { id: 'bear', make: () => kid({ pack: true }), x: -0.4, z: 2.2 },
+        { id: 'rabbit', x: 5.6, z: -0.4 },
+        { id: 'dad', make: () => props.dad(), x: 2.4, z: 2.4 },
+        { id: 'bus', make: () => props.bus(0.62), x: 0.6, z: 6.4 },
+      ],
+    },
+  },
+  // 去公園（2026-12-12）：池塘 → 大草地 → 小徑與噴水池。世界是 world-park.js；沒有溜滑梯、鞦韆、沙坑。陪的大人是爸爸。
+  park: {
+    style: 'flat',
+    pond: {     // 池塘：水上的東西（鴨子、青蛙、荷葉、魚）是 float 的卡；烏龜在後面岸邊的石頭上
+      world: 'park', at: [-22, -9.2], view: { ...OUTDOOR_VIEW, across: 20, focus: 0.5 },
+      things: [
+        { id: 'turtle', make: () => park.turtle(), alts: { on: () => park.turtle({ hide: true }) }, x: -26.6, z: -11.4 },
+        { id: 'lilypad', make: () => park.lilypad(), x: -22.9, z: -10.0, float: true },
+        { id: 'ducks', make: () => park.ducks(), x: -26.0, z: -7.4, float: true },
+        { id: 'frog', make: () => park.frog(), x: -16.8, z: -9.7, float: true },
+        { id: 'fish', make: () => park.fish(), x: -21.8, z: -6.1, float: true },
+        { id: 'bear', make: () => kid(), x: -25.4, z: -2.0 },
+        { id: 'feed', make: () => park.feedCup(), x: -22.3, z: -1.4 },
+        { id: 'dad', make: () => props.dad(), x: -19.2, z: -3.7 },
+      ],
+    },
+    meadow: {   // 大草地：風箏畫在半空（float）；野餐墊印在地上，上面一盤水果
+      world: 'park', at: [0, -9.2], view: { ...OUTDOOR_VIEW, across: 20, focus: 0.5 },
+      things: [
+        { id: 'kite', make: () => park.kite(), x: -3.3, z: -10.0, float: true },
+        { id: 'dog', make: () => park.dog(), x: 1.6, z: -8.6 },
+        { id: 'ball', make: () => props.ball(1, 1.6), x: 5.6, z: -8.8 },
+        { id: 'dad', make: () => props.dad(), x: -4.9, z: -5.0 },
+        { id: 'bear', make: () => kid(), x: -1.7, z: -3.8 },
+        { id: 'picnic', make: () => day.fruitPlate({ y: 0, s: 1.4 }), alts: { empty: () => day.fruitPlate({ y: 0, s: 1.4, empty: true }) }, x: 4.3, z: -4.2 },
+        { id: 'bubbles', make: () => park.bubbleJar(), x: 0.8, z: -1.4 },
+      ],
+    },
+    path: {     // 小徑與噴水池：鏡頭遠一點（樹很大）
+      world: 'park', at: [22, -9.4], view: { ...OUTDOOR_VIEW, across: 22, focus: 0.5 }, omit: ['tree6'],
+      things: [
+        { id: 'fountain', make: () => park.fountain(), x: 22, z: -8.6 },
+        { id: 'bench', make: () => props.bench(), x: 27.2, z: -9.0 },
+        { id: 'tree', make: () => props.tree(20, true), x: 17.9, z: -6.0 },
+        { id: 'birds', make: () => park.birds(), x: 26.8, z: -5.4 },
+        { id: 'bear', make: () => kid(), x: 21.2, z: -3.4 },
+        { id: 'dad', make: () => props.dad(), x: 23.8, z: -2.4 },
+        { id: 'flowers', make: () => props.flowers(3, 1.6), x: 19.1, z: -1.0 },
       ],
     },
   },

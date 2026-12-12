@@ -316,6 +316,18 @@ def draw_wind(c):
         p.line(curve(pts), 17, 0x6F8FB8)
 
 
+def draw_leaf(c):
+    """一片葉子（去公園：點樹會飄下來幾片）。兩頭尖、中間一條葉脈。"""
+    p = Pen(c)
+    n = 14      # 兩道弧線合起來的葉形（兩頭尖）
+    top = [(66 + 380 * i / n, 256 - 108 * math.sin(math.pi * i / n) ** 0.85) for i in range(n + 1)]
+    leaf = polygon(top + [(x, 512 - y) for x, y in reversed(top[1:-1])], 6)
+    p.fill(turned(leaf, 32), 0x8CC76A)
+    ca, sa = math.cos(math.radians(32)), math.sin(math.radians(32))
+    vein = [(256 + (x - 256) * ca - (y - 256) * sa, 256 + (x - 256) * sa + (y - 256) * ca) for x, y in ((96, 256), (256, 246), (416, 256))]
+    p.line(curve(vein), 12, 0x6FAE52)
+
+
 # ---------- 首頁那一格的圖示（白色剪影，程式會染成深色）----------
 
 def draw_bearhome(c):
@@ -332,7 +344,7 @@ CARE_DRAWINGS = {
     "mirror": draw_mirror, "toothbrush": draw_toothbrush, "probe": draw_probe, "cup": draw_cup,
     "comb": draw_comb, "spray": draw_spray, "scissors": draw_scissors, "dryer": draw_dryer,
     "shampoo": draw_shampoo, "soap": draw_soap, "shower": draw_shower, "towel": draw_towel,
-    "tuft": draw_tuft, "bit": draw_bit, "heart": draw_heart, "drop": draw_drop, "wind": draw_wind,
+    "tuft": draw_tuft, "bit": draw_bit, "heart": draw_heart, "drop": draw_drop, "wind": draw_wind, "leaf": draw_leaf,
 }
 UI_DRAWINGS = {"bearhome": draw_bearhome}
 

@@ -4,6 +4,7 @@
 import * as P2 from './lib/paperkit-2d.js';
 import { C } from './props.js';
 import * as props from './props.js';
+import { FLAT, backdrop } from './outdoor.js';
 
 export const harness = { ground: C.ground, shadow: C.shadow, kraft: C.kraft, grade: 'saturate(1.14) contrast(1.05)', light: [-0.7, 1.1, 0.4] };
 
@@ -33,12 +34,11 @@ const TREES = [[-6.5, -13.5, 0], [17, -13, 1], [-17, -14.5, 2], [26, -11.5, 3], 
 
 /** build(H, shot, put)：put(名字, [pts, paint], 世界 x, 世界 z, 選項) 由 shoot.js 給，它知道哪幾樣是可以點的。 */
 export function build(H, shot, put) {
-  const [ox, oz] = shot.at;
+  const [ox, oz] = shot.at, clean = !!H.look.clean;              // clean＝flat 畫法：地面只有幾塊乾淨的顏色，不撒草和花、不擺草叢
   H.printGround((t) => {
     const { x, GQ, rnd, washes, drifts } = t, X = (wx) => t.X(wx - ox), Z = (wz) => t.Z(wz - oz), zNear = t.GZ1 + oz;
     const pathPts = []; for (let z = SCHOOL_Z + 0.9; z <= zNear; z += 0.5) pathPts.push([pathX(z) - ox, z - oz]);   // 步道只到教室門口
     const ribbon = (w, col) => t.line(pathPts, w, col);
-    washes([C.lawn, C.lawn, C.lawn2, C.warm]);
     const blob = (grow, col) => {                                  // 院子：一大片淡沙色，邊緣外面多一圈更淡的（撕紙的毛邊）
       x.fillStyle = col; x.beginPath();
       const pts = [];
@@ -48,11 +48,6 @@ export function build(H, shot, put) {
       for (let wz = YARD.z0; wz <= YARD.z1; wz += 1.5) pts.push([YARD.x0 - grow + Math.sin(wz * 1.1) * 0.3, wz]);
       pts.forEach(([wx, wz], i) => (i ? x.lineTo(X(wx), Z(wz)) : x.moveTo(X(wx), Z(wz)))); x.closePath(); x.fill();
     };
-    blob(0.5, P2.rgba(C.yardEdge, 0.9)); blob(0, C.yard);
-    for (let k = 0; k < 260; k++) {                                // 沙地上的淡色斑
-      const wx = YARD.x0 + rnd() * (YARD.x1 - YARD.x0), wz = YARD.z0 + rnd() * (YARD.z1 - YARD.z0), r = (0.6 + rnd() * 1.8) * GQ;
-      x.fillStyle = P2.rgba(rnd() < 0.5 ? '#e7d2a2' : '#f8ecc8', 0.35); x.beginPath(); x.ellipse(X(wx), Z(wz), r, r * 0.7, 0, 0, 7); x.fill();
-    }
     const stones = (jitter, a) => {                                // 步道上一塊一塊的踏石
       for (let z = 26, i = 0; z > SCHOOL_Z + 0.6; z -= 1.25, i++) {
         const wx = pathX(z) + (i % 2 ? 0.55 : -0.55) + (jitter ? (rnd() - 0.5) * 0.25 : 0), rx = (jitter ? 0.62 + rnd() * 0.16 : 0.66) * GQ;
@@ -60,9 +55,22 @@ export function build(H, shot, put) {
         x.fillStyle = P2.rgba(i % 3 === 0 ? C.stoneB : C.stoneA, a); x.beginPath(); x.ellipse(X(wx), Z(z), rx, rx * 0.72, 0, 0, 7); x.fill();
       }
     };
-    ribbon(4.0, P2.rgba('#fffaf0', 0.85)); ribbon(3.3, C.path); stones(true, 1);
     const rr = (wx, wz, w, d, r, col) => { x.fillStyle = col; x.beginPath(); x.roundRect(X(wx - w / 2), Z(wz - d / 2), w * GQ, d * GQ, r * GQ); x.fill(); };
     const sandbox = () => { rr(SAND.x, SAND.z, SAND.w + 0.8, SAND.d + 0.8, 0.9, '#c98f58'); rr(SAND.x, SAND.z, SAND.w, SAND.d, 0.6, '#fbeec4'); };
+    if (clean) {                                                   // 乾淨的平塗：草地、院子、步道、踏石、沙坑各一塊顏色
+      x.fillStyle = FLAT.lawn; x.fillRect(0, 0, t.W, t.H);
+      blob(0.5, P2.rgba(C.yardEdge, 0.9)); blob(0, FLAT.yard);
+      ribbon(4.0, P2.rgba('#fffaf0', 0.85)); ribbon(3.3, C.path); stones(false, 1); sandbox();
+      for (const [px, pz, pw, pd] of shot.patches || []) { rr(px, pz, pw + 0.7, pd + 0.7, 1.6, P2.rgba('#fffaf0', 0.75)); rr(px, pz, pw, pd, 1.3, FLAT.patch); }
+      return;
+    }
+    washes([C.lawn, C.lawn, C.lawn2, C.warm]);
+    blob(0.5, P2.rgba(C.yardEdge, 0.9)); blob(0, C.yard);
+    for (let k = 0; k < 260; k++) {                                // 沙地上的淡色斑
+      const wx = YARD.x0 + rnd() * (YARD.x1 - YARD.x0), wz = YARD.z0 + rnd() * (YARD.z1 - YARD.z0), r = (0.6 + rnd() * 1.8) * GQ;
+      x.fillStyle = P2.rgba(rnd() < 0.5 ? '#e7d2a2' : '#f8ecc8', 0.35); x.beginPath(); x.ellipse(X(wx), Z(wz), r, r * 0.7, 0, 0, 7); x.fill();
+    }
+    ribbon(4.0, P2.rgba('#fffaf0', 0.85)); ribbon(3.3, C.path); stones(true, 1);
     rr(SAND.x + 0.1, SAND.z + 0.14, SAND.w + 0.9, SAND.d + 0.9, 0.9, P2.rgba('#8a5a3a', 0.35)); sandbox();
     for (let k = 0; k < 40; k++) { x.fillStyle = P2.rgba('#e3c98c', 0.7); x.beginPath(); x.arc(X(SAND.x + (rnd() - 0.5) * (SAND.w - 0.8)), Z(SAND.z + (rnd() - 0.5) * (SAND.d - 0.8)), (0.08 + rnd() * 0.14) * GQ, 0, 7); x.fill(); }
     drifts((px, py) => {                                           // 草地上的草和小花
@@ -78,13 +86,14 @@ export function build(H, shot, put) {
 
   const taken = (shot.things || []).filter((t) => t.x != null).map((t) => [t.x, t.z, t.r ?? 1.6]);   // [x, z, 半徑]：已經有東西的地方
   const omit = new Set(shot.omit || []);
+  if (clean) { omit.add('edge'); put('backdrop', () => backdrop(), ox, YARD.z0 - 3, {}); }
   for (const [name, f] of Object.entries(FIXED)) {
     if (omit.has(name)) continue;
     const at = put(name, f.make, f.x, f.z, { yaw: f.yaw || 0, sway: f.sway || 0 });
     taken.push([at.x, at.z, f.r]);
   }
   taken.push([SAND.x, SAND.z, 4.4]);
-  for (const [x, z, i] of TREES) { if (omit.has('tree' + i)) continue; put('tree', () => props.tree(11 + i * 5, i % 3 === 1), x, z, { sway: 0.7, slotted: true }); taken.push([x, z, 2.6]); }
+  for (const [x, z, i] of TREES) { if (omit.has('tree' + i) || (clean && z > oz + 4)) continue; put('tree', () => props.tree(11 + i * 5, i % 3 === 1), x, z, { sway: 0.7, slotted: !H.look.plain }); taken.push([x, z, 2.6]); }   // 平塗的畫法不畫交叉的那一片（看起來是一條深色）
   for (let i = 0; i < 7 && !omit.has('fence'); i++) {             // 鏡頭在院子裡面的地點（體能課、操場、看動物）不要前面那一排籬笆
     put('fence', () => props.fence(i), GATE_X - 4.3 - 2.3 - i * 4.5, GATE_Z, { yaw: (i % 2 ? 0.1 : -0.1), seed: 300 + i });
     put('fence', () => props.fence(i + 2), GATE_X + 4.3 + 2.3 + i * 4.5, GATE_Z, { yaw: (i % 2 ? -0.1 : 0.1), seed: 320 + i });
@@ -98,7 +107,7 @@ export function build(H, shot, put) {
   const free = (x, z, m = 0) => pathDist(x, z) > 2.6 + m && Math.abs(z - GATE_Z) > 1.3 && taken.every(([a, b, r]) => Math.hypot(x - a, z - b) > r + m);
   const cellSeed = (gx, gz) => (Math.imul(Math.round(gx * 10), 73856093) ^ Math.imul(Math.round(gz * 10), 19349663) ^ 97) >>> 0;
   const snap = (v) => Math.floor(v / 3.3) * 3.3;
-  const density = shot.filler ?? 1;                                // 地點可以把填充調稀（東西要大、要點得到的近景用 0.6 左右）
+  const density = clean ? 0 : shot.filler ?? 1;                                // 地點可以把填充調稀（東西要大、要點得到的近景用 0.6 左右）
   for (let gz = snap(H.zTop + oz - 5); gz <= H.zBot + oz + 4; gz += 3.3) for (let gx = snap(ox - H.halfAt(gz - oz) - 3); gx <= ox + H.halfAt(gz - oz) + 3; gx += 3.3) {
     const rnd = P2.rng(cellSeed(gx, gz));
     const x = gx + (rnd() - 0.5) * 2.2, z = gz + (rnd() - 0.5) * 2.2, inYard = z < GATE_Z && z > YARD.z0;

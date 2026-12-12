@@ -14,12 +14,12 @@ export const BEAR_COLORS = {
     blush: '#f4a08a'    // 腮紅、舌頭
 };
 
-const MID = 512;                                   // 左右對稱的那條線
-const HEAD = { x: 512, y: 378, rx: 264.5, up: 274, down: 203 };   // 上半、下半各是半個橢圓（下巴比較扁）
+export const MID = 512;                                   // 左右對稱的那條線
+export const HEAD = { x: 512, y: 378, rx: 264.5, up: 274, down: 203 };   // 上半、下半各是半個橢圓（下巴比較扁）
 const EAR = { x: 301, y: 178, r: 88, inner: 44 };
-const EYE = { x: 392, y: 382, rx: 22, ry: 26.5 };
-const BLUSH = { x: 344, y: 440, rx: 34, ry: 27 };
-const MUZZLE = { x: 512, y: 450, rx: 87, ry: 72.5 };
+export const EYE = { x: 392, y: 382, rx: 22, ry: 26.5 };
+export const BLUSH = { x: 344, y: 440, rx: 34, ry: 27 };
+export const MUZZLE = { x: 512, y: 450, rx: 87, ry: 72.5 };
 const BELLY = { x: 512, y: 715, rx: 101.5, ry: 106 };
 const SHOULDER = { x: 388, y: 592, r: 50 };        // 左手：肩膀（樞紐）
 const HAND = { x: 299, y: 720, r: 46 };            // 左手：垂著時手掌的圓心
@@ -37,13 +37,13 @@ export const BEAR_JOINTS = {
 
 const rad = deg => deg * Math.PI / 180;
 
-function oval(ctx, x, y, rx, ry) {
+export function oval(ctx, x, y, rx, ry) {
     ctx.beginPath();
     ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
 }
 
 /** 兩個圓包起來的形狀（一頭粗一頭細的膠囊）。 */
-function taper(ctx, x1, y1, r1, x2, y2, r2) {
+export function taper(ctx, x1, y1, r1, x2, y2, r2) {
     const a = Math.atan2(y2 - y1, x2 - x1), b = Math.acos((r1 - r2) / Math.hypot(x2 - x1, y2 - y1));
     ctx.beginPath();
     ctx.arc(x1, y1, r1, a + b, a - b + Math.PI * 2);
@@ -51,7 +51,7 @@ function taper(ctx, x1, y1, r1, x2, y2, r2) {
     ctx.closePath();
 }
 
-function stroke(ctx, color, width, draw) {
+export function stroke(ctx, color, width, draw) {
     ctx.save();
     ctx.strokeStyle = color;
     ctx.lineWidth = width;
@@ -64,7 +64,7 @@ function stroke(ctx, color, width, draw) {
 }
 
 /** 左右各畫一次：draw 畫的是左邊（畫面的左邊）那一個。 */
-function both(ctx, draw) {
+export function both(ctx, draw) {
     draw();
     ctx.save();
     ctx.translate(2 * MID, 0);
@@ -93,7 +93,7 @@ export function drawEar(ctx, C, which) {
     });
 }
 
-function headPath(ctx) {
+export function headPath(ctx) {
     ctx.beginPath();
     ctx.ellipse(HEAD.x, HEAD.y, HEAD.rx, HEAD.up, 0, Math.PI, Math.PI * 2);
     ctx.ellipse(HEAD.x, HEAD.y, HEAD.rx, HEAD.down, 0, 0, Math.PI);
@@ -181,7 +181,7 @@ export function drawBrows(ctx, C) {
     both(ctx, () => stroke(ctx, C.ink, 9, () => { ctx.moveTo(EYE.x - 30, EYE.y - 46); ctx.lineTo(EYE.x + 14, EYE.y - 60); }));
 }
 
-function torsoPath(ctx) {
+export function torsoPath(ctx) {
     ctx.beginPath();
     ctx.moveTo(512, 540);
     ctx.bezierCurveTo(430, 540, 372, 560, 358, 620);

@@ -15,6 +15,7 @@ const Table = {
     care_hair: ['剪頭髮', 'Haircut'],
     care_bath: ['洗澡', 'Bath'],
     routine_kindergarten: ['上幼稚園', 'Kindergarten'],
+    routine_park: ['去公園', 'Park'],
     dress: ['換裝', 'Dress Up'],
     site: ['工地', 'Diggers'],
     songs: ['兒歌', 'Songs'],

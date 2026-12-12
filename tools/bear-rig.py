@@ -2,6 +2,7 @@
 # 開一個本機頁面（tools/paper-scenes/bear-rig.html）把 tools/paper-scenes/bear.js 的小熊畫出來，一張一張傳回來存檔。
 #
 #   python tools/bear-rig.py            # 開預設瀏覽器畫一次，印結果
+#   python tools/bear-rig.py --tiles    # 只畫「出去玩」的入口圖（web/assets/ui/tile_*.png）；小熊的拆片、身體卡、位置表都不動
 #   python tools/bear-rig.py --serve    # 只開伺服器（Claude 的內建瀏覽器用），自己去開 http://localhost:8141/bear-rig.html
 #
 # 寫出來的東西：
@@ -152,7 +153,7 @@ def main():
             pass
         return 0
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    webbrowser.open(url + '?write')
+    webbrowser.open(url + '?write' + ('&tiles' if '--tiles' in sys.argv[1:] else ''))       # --tiles：只畫「出去玩」的入口圖，小熊的拆片和身體卡不動
     if not state['done'].wait(120):
         print('等了兩分鐘瀏覽器沒有回來。自己開 %s 看看。' % url)
         return 1

@@ -13,7 +13,8 @@ const q = new URLSearchParams(location.search), routine = q.get('routine'), plac
 const LOOK = q.has('look'), W = 2048, HH = 1152, UNIT = W / 1600;          // 輸出的大小；UNIT＝App 的一個畫布單位是幾個像素
 const MIN_ART = 110, MIN_HIT = 160, SAFE = [0.15, 0.85];                   // 畫布單位；安全區是 4:3 的平板裁掉兩邊之後還看得到的範圍
 const CORNERS = [['右上（回家鈕）', (u, v) => u > 0.75 && v > 0.78], ['右下（下一個）', (u, v) => u > 0.75 && v < 0.22], ['左下（上一個）', (u, v) => u < 0.25 && v < 0.22]];
-// 畫法：paper＝原本的剪紙（牛皮紙的顆粒、紙的厚度、前後景模糊）；soft＝往 App 靠（平塗、淡色、沒有顆粒和模糊、影子很輕）；sticker＝soft 再加一圈白邊。
+// 畫法：paper＝原本的剪紙（牛皮紙的顆粒、紙的厚度、前後景模糊）；soft＝往 App 靠（平塗、淡色、沒有顆粒和模糊、影子很輕；照顧小熊的房間在用）；
+// sticker＝soft 再加一圈白邊；flat＝更乾淨的平塗（出去玩在用，見下面）。
 // 網址 ?style= 可以臨時換（試看用）；沒寫就用 shots.js 那個情境的 style，再沒有就是 paper。
 const SOFT = { grade: 'contrast(0.86) brightness(1.12) saturate(1.08)', shadow: '#5b5470',
   look: { paper: { color: '#ffffff', fibres: 0, mottle: 0, grain: 0, tooth: 0, inclusions: 0 }, tooth: 0, rim: 0, base: 0, shade: 0, shadow: 0.16, contact: 0.42, vignette: 0, washes: 0, groundQ: 44, plain: true } };
@@ -21,6 +22,9 @@ const STYLES = {
   paper: { harness: {}, view: {}, props: {} },
   soft: { harness: SOFT, view: { maxBlur: 0.01 }, props: { finish: false, layer: { shadow: 0.35, lip: 0, shade: 0 } } },
   sticker: { harness: { ...SOFT, look: { ...SOFT.look, outline: 0.09 } }, view: { maxBlur: 0.01 }, props: { finish: false, layer: { shadow: 0.35, lip: 0, shade: 0 } } },
+  // flat＝出去玩在用（2026-12-12，使用者看過對照圖定的）：比 soft 再往 App 靠——地上不撒草和花、沒有草叢和角落的大樹、影子只剩腳下一小團。
+  // look.clean 是給世界檔（world-*.js）看的旗子：「地面只有幾塊乾淨的顏色」。鏡頭的角度不放在畫法裡（畫法的 view 最後才蓋，地點就改不了），放在情境或地點的 view。
+  flat: { harness: { ...SOFT, look: { ...SOFT.look, clean: true, shadow: 0, contact: 0.3 } }, view: { maxBlur: 0.01 }, props: { finish: false, layer: { shadow: 0, lip: 0, shade: 0 } } },
 };
 const logEl = document.getElementById('log'), lines = [];
 const say = (s) => { lines.push(s); logEl.textContent = lines.join('\n'); };
@@ -30,6 +34,9 @@ const blobOf = (cv, type, quality) => new Promise((res) => cv.toBlob(res, type, 
 async function shoot(placeId) {
   const shot = Shots[routine]?.[placeId];
   if (!shot) throw new Error(`shots.js 裡沒有 ${routine} / ${placeId}`);
+  // 試看用（只在 ?look）：?at=x:z 鏡頭對著哪、?move=id:x:z,id:x:z 把幾樣東西換位置——調好了再寫回 shots.js
+  if (LOOK && q.get('at')) shot.at = q.get('at').split(':').map(Number);
+  if (LOOK && q.get('move')) for (const m of q.get('move').split(',')) { const [id, mx, mz] = m.split(':'), t = (shot.things || []).find((o) => o.id === id); if (t) { t.x = Number(mx); t.z = Number(mz); } }
   const world = await import(`./world-${shot.world}.js`);
   const base = STYLES[q.get('style') || Shots[routine].style || 'paper'];
   if (!base) throw new Error('沒有這種畫法：' + (q.get('style') || Shots[routine].style));
@@ -37,7 +44,9 @@ async function shoot(placeId) {
   const look = { ...(Shots[routine].look || {}), ...(shot.look || {}) };      // 地點自己也可以再調（鏡頭比別的地點近的）
   const style = Object.keys(look).length ? { ...base, harness: { ...base.harness, look: { ...(base.harness.look || {}), ...look } } } : base;
   setStyle(style.props);
-  const VIEW = { pitch: 40, dist: 70, across: 22, focus: 0.5, band: 0.5, ramp: 0.4, maxBlur: 6, ...(world.view || {}), ...(shot.view || {}), ...style.view };
+  // 鏡頭：預設 ← 世界 ← 情境（shots.js 那個情境的 view）← 地點 ← 畫法（只管模糊）；?look 的時候網址的 pitch／focus 可以再蓋（試看用，正式跑不吃）
+  const tryView = LOOK ? Object.fromEntries(['pitch', 'focus', 'across'].filter((k) => q.get(k)).map((k) => [k, Number(q.get(k))])) : {};
+  const VIEW = { pitch: 40, dist: 70, across: 22, focus: 0.5, band: 0.5, ramp: 0.4, maxBlur: 6, ...(world.view || {}), ...(Shots[routine].view || {}), ...(shot.view || {}), ...style.view, ...tryView };
   // 地點自己的光和色調（harness）是照剪紙的畫法調的；平塗的畫法只多加一道 tint
   const tone = base === STYLES.paper ? (shot.harness || {}) : (shot.tint ? { grade: style.harness.grade + ' ' + shot.tint } : {});
   const H = createHarness2D({ ...world.harness, ...style.harness, ...tone, play: false, size: [W, HH], view: VIEW });
@@ -130,7 +139,8 @@ async function shoot(placeId) {
 
   // ---- 存 -----------------------------------------------------------------------------------------------------------
   const half = (c) => { const s = document.createElement('canvas'); s.width = Math.max(1, Math.round(c.width / 2)); s.height = Math.max(1, Math.round(c.height / 2)); s.getContext('2d').drawImage(c, 0, 0, s.width, s.height); return s; };
-  let bytes = 0; const save = async (name, canvas, quality) => { const b = await blobOf(canvas, 'image/webp', quality); bytes += b.size; await post(`/save/${name}.webp`, b); };
+  // 沒過就不存：圖先留在手上，檢查都過了才一次送出去（不然重排到一半，web/assets 裡會是新圖配舊的位置表）
+  let bytes = 0; const pending = []; const save = async (name, canvas, quality) => { const b = await blobOf(canvas, 'image/webp', quality); bytes += b.size; pending.push([`/save/${name}.webp`, b]); };
   const rig = { bg: `routine_${routine}_${placeId}_bg`, tilt: +Math.cos(VIEW.pitch * Math.PI / 180).toFixed(4), pieces: [], ...(slots.length ? { slots } : {}), ...(shot.bear ? { bear: shot.bear } : {}) };   // tilt：立著的紙卡在畫面上被壓扁成幾倍高（轉的東西要先還原再轉）
   await save(rig.bg, bg, 0.86);
   for (const o of out) {
@@ -141,11 +151,11 @@ async function shoot(placeId) {
     rig.pieces.push({ id: o.id, ...entry(o.main), order: o.order, ...(o.shadow ? { shadow: entry(o.shadow) } : {}), ...(Object.keys(alts).length ? { alts } : {}) });
   }
   await post(`/check/${routine}_${placeId}.png`, await blobOf(comp, 'image/png'));
-  if (!problems.length) await post(`/rig/${routine}/${placeId}`, JSON.stringify(rig), 'application/json');
+  if (!problems.length) { for (const [path, b] of pending) await post(path, b); await post(`/rig/${routine}/${placeId}`, JSON.stringify(rig), 'application/json'); }
   const report = [`${routine} / ${placeId}：${out.length} 樣可以點的，圖共 ${Math.round(bytes / 1024)} KB，場景裡 ${H.pieces.length} 張紙卡`, ...notes,
-    problems.length ? '  沒過（位置表沒有更新）：\n' + problems.map((p) => '    ✗ ' + p).join('\n') : '  都過了'].join('\n');
+    problems.length ? '  沒過（圖和位置表都沒有動）：\n' + problems.map((p) => '    ✗ ' + p).join('\n') : '  都過了'].join('\n');
   say(report); await post('/report', JSON.stringify({ place: placeId, ok: !problems.length, text: report }), 'application/json');
-  window.__shoot = { place: placeId, ok: !problems.length, problems, rig, full };
+  window.__shoot = { place: placeId, ok: !problems.length, problems, notes, rig, full, comp };
   g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(comp, 0, 0);               // 畫面上留著對照圖
 }
 

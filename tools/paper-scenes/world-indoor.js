@@ -19,20 +19,23 @@ const FIXED = {
 };
 
 export function build(H, shot, put) {
-  const [ox, oz] = shot.at;
+  const [ox, oz] = shot.at, clean = !!H.look.clean;               // clean＝flat 畫法：地板一個顏色加很淡的接縫，沒有每條木板的深淺
   H.printGround((t) => {
     const { x, GQ, rnd, washes } = t, X = (wx) => t.X(wx - ox), Z = (wz) => t.Z(wz - oz);
-    washes(['#f1d9ac', '#e6c692', '#f4dfb6']);
-    for (let px = Math.floor(t.GX0 / 1.5) * 1.5; px < t.GX1; px += 1.5) {                 // 一條一條的木板（往鏡頭這邊排）
+    if (clean) {
+      x.fillStyle = '#f3dfb8'; x.fillRect(0, 0, t.W, t.H);
+      x.fillStyle = P2.rgba('#d9b27c', 0.2); for (let px = Math.floor(t.GX0 / 1.5) * 1.5; px < t.GX1; px += 1.5) x.fillRect(t.X(px), 0, 0.06 * GQ, t.H);
+    } else washes(['#f1d9ac', '#e6c692', '#f4dfb6']);
+    for (let px = Math.floor(t.GX0 / 1.5) * 1.5; px < t.GX1 && !clean; px += 1.5) {                 // 一條一條的木板（往鏡頭這邊排）
       x.fillStyle = P2.rgba(rnd() < 0.5 ? '#d9b27c' : '#f6e4bc', 0.16 + rnd() * 0.14); x.fillRect(t.X(px), 0, 1.5 * GQ, t.H);
       x.fillStyle = P2.rgba('#b98a5a', 0.5); x.fillRect(t.X(px), 0, 0.06 * GQ, t.H);
       for (let pz = t.GZ0 + rnd() * 6; pz < t.GZ1; pz += 5 + rnd() * 4) x.fillRect(t.X(px), t.Z(pz), 1.5 * GQ, 0.06 * GQ);   // 木板的接頭
     }
     const rr = (wx, wz, w, d, r, col) => { x.fillStyle = col; x.beginPath(); x.roundRect(X(wx - w / 2), Z(wz - d / 2), w * GQ, d * GQ, r * GQ); x.fill(); };
-    rr(0.5, 2.75, 15.4, 7.0, 1.6, P2.rgba('#8a5a3a', 0.28));                             // 地墊（底下一點影子）
+    if (!clean) rr(0.5, 2.75, 15.4, 7.0, 1.6, P2.rgba('#8a5a3a', 0.28));                             // 地墊（底下一點影子）
     rr(0.3, 2.6, 15.4, 7.0, 1.6, '#8fc7c2'); rr(0.3, 2.6, 14.2, 5.8, 1.2, '#fbf0d6');
     for (let i = 0; i < 9; i++) { x.fillStyle = [C.pink, C.sun, C.sky][i % 3]; x.beginPath(); x.arc(X(-5.9 + i * 1.55), Z(0.25), 0.26 * GQ, 0, 7); x.arc(X(-5.9 + i * 1.55), Z(4.95), 0.26 * GQ, 0, 7); x.fill(); }
-    x.fillStyle = P2.rgba('#6a4a26', 0.22); x.fillRect(0, Z(WALL_Z), t.W, 0.7 * GQ);       // 牆腳的影子
+    x.fillStyle = P2.rgba('#6a4a26', clean ? 0.07 : 0.22); x.fillRect(0, Z(WALL_Z), t.W, 0.7 * GQ);       // 牆腳的影子
   });
   const omit = new Set(shot.omit || []);
   for (const [name, f] of Object.entries(FIXED)) if (!omit.has(name)) put(name, f.make, f.x, f.z, { yaw: f.yaw || 0, sway: f.sway || 0 });

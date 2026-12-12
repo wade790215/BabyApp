@@ -4,229 +4,229 @@ export const RoutineRig = {
   "kindergarten": {
     "gate": {
       "bg": "routine_kindergarten_gate_bg",
-      "tilt": 0.766,
+      "tilt": 0.866,
       "pieces": [
         {
           "id": "teacher",
           "art": "routine_kindergarten_gate_teacher",
-          "u": 0.6484,
-          "v": 0.4878,
-          "w": 0.1582,
-          "h": 0.2778,
+          "u": 0.7268,
+          "v": 0.3811,
+          "w": 0.1714,
+          "h": 0.309,
           "order": 0,
           "shadow": {
             "art": "routine_kindergarten_gate_teacher_shadow",
-            "u": 0.7129,
-            "v": 0.4679,
-            "w": 0.2725,
-            "h": 0.1094
+            "u": 0.7354,
+            "v": 0.3646,
+            "w": 0.1709,
+            "h": 0.0339
           }
         },
         {
           "id": "rabbit",
           "art": "routine_kindergarten_gate_rabbit",
-          "u": 0.2415,
-          "v": 0.4714,
-          "w": 0.0835,
-          "h": 0.2326,
+          "u": 0.2097,
+          "v": 0.3802,
+          "w": 0.1011,
+          "h": 0.3047,
           "order": 1,
           "shadow": {
             "art": "routine_kindergarten_gate_rabbit_shadow",
-            "u": 0.282,
-            "v": 0.4514,
-            "w": 0.1694,
-            "h": 0.0955
-          }
-        },
-        {
-          "id": "dad",
-          "art": "routine_kindergarten_gate_dad",
-          "u": 0.3777,
-          "v": 0.3655,
-          "w": 0.1479,
-          "h": 0.2856,
-          "order": 2,
-          "shadow": {
-            "art": "routine_kindergarten_gate_dad_shadow",
-            "u": 0.4509,
-            "v": 0.3438,
-            "w": 0.2808,
-            "h": 0.1146
+            "u": 0.2146,
+            "v": 0.3646,
+            "w": 0.1001,
+            "h": 0.0339
           }
         },
         {
           "id": "bear",
           "art": "routine_kindergarten_gate_bear",
-          "u": 0.5,
-          "v": 0.342,
-          "w": 0.1133,
-          "h": 0.2274,
-          "order": 3,
+          "u": 0.5254,
+          "v": 0.2639,
+          "w": 0.1172,
+          "h": 0.2665,
+          "order": 2,
           "shadow": {
             "art": "routine_kindergarten_gate_bear_shadow",
-            "u": 0.5559,
-            "v": 0.3212,
-            "w": 0.2144,
-            "h": 0.0955
+            "u": 0.5315,
+            "v": 0.2474,
+            "w": 0.1167,
+            "h": 0.0347
           },
           "alts": {
             "sad": {
               "art": "routine_kindergarten_gate_bear_sad",
-              "u": 0.4956,
-              "v": 0.342,
-              "w": 0.1123,
-              "h": 0.2274
+              "u": 0.5205,
+              "v": 0.2639,
+              "w": 0.1162,
+              "h": 0.2665
             }
+          }
+        },
+        {
+          "id": "dad",
+          "art": "routine_kindergarten_gate_dad",
+          "u": 0.3721,
+          "v": 0.2543,
+          "w": 0.1543,
+          "h": 0.3377,
+          "order": 3,
+          "shadow": {
+            "art": "routine_kindergarten_gate_dad_shadow",
+            "u": 0.3801,
+            "v": 0.2378,
+            "w": 0.1538,
+            "h": 0.0347
           }
         },
         {
           "id": "cat",
           "art": "routine_kindergarten_gate_cat",
-          "u": 0.7568,
-          "v": 0.3238,
-          "w": 0.0869,
-          "h": 0.1866,
+          "u": 0.6882,
+          "v": 0.112,
+          "w": 0.0972,
+          "h": 0.2361,
           "order": 4,
           "shadow": {
             "art": "routine_kindergarten_gate_cat_shadow",
-            "u": 0.801,
-            "v": 0.3038,
-            "w": 0.1665,
-            "h": 0.0799
+            "u": 0.6931,
+            "v": 0.0955,
+            "w": 0.0972,
+            "h": 0.0365
           }
         },
         {
           "id": "mailbox",
           "art": "routine_kindergarten_gate_mailbox",
-          "u": 0.2168,
-          "v": 0.3012,
-          "w": 0.0918,
-          "h": 0.184,
+          "u": 0.3123,
+          "v": 0.0911,
+          "w": 0.0991,
+          "h": 0.2248,
           "order": 5,
           "shadow": {
             "art": "routine_kindergarten_gate_mailbox_shadow",
-            "u": 0.2651,
-            "v": 0.2795,
-            "w": 0.1797,
-            "h": 0.0825
+            "u": 0.3171,
+            "v": 0.0747,
+            "w": 0.0981,
+            "h": 0.0365
           }
         },
         {
           "id": "flowers",
           "art": "routine_kindergarten_gate_flowers",
-          "u": 0.6016,
-          "v": 0.1927,
-          "w": 0.2021,
-          "h": 0.158,
+          "u": 0.5005,
+          "v": 0.0425,
+          "w": 0.2158,
+          "h": 0.1918,
           "order": 6,
           "shadow": {
             "art": "routine_kindergarten_gate_flowers_shadow",
-            "u": 0.635,
-            "v": 0.171,
-            "w": 0.2671,
-            "h": 0.0738
+            "u": 0.5115,
+            "v": 0.026,
+            "w": 0.2163,
+            "h": 0.0365
           }
         }
       ]
     },
     "pickup": {
       "bg": "routine_kindergarten_pickup_bg",
-      "tilt": 0.766,
+      "tilt": 0.866,
       "pieces": [
         {
           "id": "teacher",
           "art": "routine_kindergarten_pickup_teacher",
-          "u": 0.3379,
-          "v": 0.4818,
-          "w": 0.1582,
-          "h": 0.2786,
+          "u": 0.2439,
+          "v": 0.3811,
+          "w": 0.1714,
+          "h": 0.309,
           "order": 0,
           "shadow": {
             "art": "routine_kindergarten_pickup_teacher_shadow",
-            "u": 0.4026,
-            "v": 0.4627,
-            "w": 0.2729,
-            "h": 0.1094
-          }
-        },
-        {
-          "id": "cat",
-          "art": "routine_kindergarten_pickup_cat",
-          "u": 0.7612,
-          "v": 0.4323,
-          "w": 0.085,
-          "h": 0.1823,
-          "order": 1,
-          "shadow": {
-            "art": "routine_kindergarten_pickup_cat_shadow",
-            "u": 0.8042,
-            "v": 0.4123,
-            "w": 0.1631,
-            "h": 0.0781
-          }
-        },
-        {
-          "id": "bear",
-          "art": "routine_kindergarten_pickup_bear",
-          "u": 0.4756,
-          "v": 0.3707,
-          "w": 0.1123,
-          "h": 0.2257,
-          "order": 2,
-          "shadow": {
-            "art": "routine_kindergarten_pickup_bear_shadow",
-            "u": 0.5313,
-            "v": 0.3498,
-            "w": 0.2129,
-            "h": 0.0955
+            "u": 0.2524,
+            "v": 0.3646,
+            "w": 0.1709,
+            "h": 0.0339
           }
         },
         {
           "id": "rabbit",
           "art": "routine_kindergarten_pickup_rabbit",
-          "u": 0.2351,
-          "v": 0.3472,
-          "w": 0.0854,
-          "h": 0.2387,
-          "order": 3,
+          "u": 0.7273,
+          "v": 0.3759,
+          "w": 0.1011,
+          "h": 0.3056,
+          "order": 1,
           "shadow": {
             "art": "routine_kindergarten_pickup_rabbit_shadow",
-            "u": 0.2766,
-            "v": 0.3264,
-            "w": 0.1733,
-            "h": 0.0981
+            "u": 0.7322,
+            "v": 0.3602,
+            "w": 0.1001,
+            "h": 0.0339
+          }
+        },
+        {
+          "id": "bear",
+          "art": "routine_kindergarten_pickup_bear",
+          "u": 0.4285,
+          "v": 0.2543,
+          "w": 0.1177,
+          "h": 0.2665,
+          "order": 2,
+          "shadow": {
+            "art": "routine_kindergarten_pickup_bear_shadow",
+            "u": 0.4346,
+            "v": 0.2378,
+            "w": 0.1172,
+            "h": 0.0347
           }
         },
         {
           "id": "dad",
           "art": "routine_kindergarten_pickup_dad",
-          "u": 0.6226,
-          "v": 0.342,
-          "w": 0.1484,
-          "h": 0.2873,
-          "order": 4,
+          "u": 0.5715,
+          "v": 0.2448,
+          "w": 0.1548,
+          "h": 0.3377,
+          "order": 3,
           "shadow": {
             "art": "routine_kindergarten_pickup_dad_shadow",
-            "u": 0.696,
-            "v": 0.3212,
-            "w": 0.2817,
-            "h": 0.1146
+            "u": 0.5791,
+            "v": 0.2274,
+            "w": 0.1543,
+            "h": 0.0356
+          }
+        },
+        {
+          "id": "cat",
+          "art": "routine_kindergarten_pickup_cat",
+          "u": 0.3259,
+          "v": 0.184,
+          "w": 0.0952,
+          "h": 0.2309,
+          "order": 4,
+          "shadow": {
+            "art": "routine_kindergarten_pickup_cat_shadow",
+            "u": 0.3308,
+            "v": 0.1675,
+            "w": 0.0952,
+            "h": 0.0365
           }
         },
         {
           "id": "bus",
           "art": "routine_kindergarten_pickup_bus",
-          "u": 0.4036,
-          "v": 0.1736,
-          "w": 0.2271,
-          "h": 0.1563,
+          "u": 0.4783,
+          "v": 0.0365,
+          "w": 0.2417,
+          "h": 0.1884,
           "order": 5,
           "shadow": {
             "art": "routine_kindergarten_pickup_bus_shadow",
-            "u": 0.4429,
-            "v": 0.1528,
-            "w": 0.29,
-            "h": 0.0729
+            "u": 0.4907,
+            "v": 0.02,
+            "w": 0.2412,
+            "h": 0.0373
           }
         }
       ]
@@ -245,10 +245,10 @@ export const RoutineRig = {
           "order": 0,
           "shadow": {
             "art": "routine_kindergarten_class_hook_shadow",
-            "u": 0.3049,
+            "u": 0.2595,
             "v": 0.5703,
-            "w": 0.2544,
-            "h": 0.0417
+            "w": 0.145,
+            "h": 0.0408
           },
           "alts": {
             "on": {
@@ -270,10 +270,10 @@ export const RoutineRig = {
           "order": 1,
           "shadow": {
             "art": "routine_kindergarten_class_sink_shadow",
-            "u": 0.4666,
-            "v": 0.559,
-            "w": 0.2261,
-            "h": 0.0425
+            "u": 0.427,
+            "v": 0.5599,
+            "w": 0.1284,
+            "h": 0.0408
           }
         },
         {
@@ -297,16 +297,16 @@ export const RoutineRig = {
         {
           "id": "teacher",
           "art": "routine_kindergarten_class_teacher",
-          "u": 0.7537,
-          "v": 0.3872,
-          "w": 0.1616,
-          "h": 0.2839,
+          "u": 0.7534,
+          "v": 0.388,
+          "w": 0.1689,
+          "h": 0.2708,
           "order": 4,
           "shadow": {
             "art": "routine_kindergarten_class_teacher_shadow",
-            "u": 0.8201,
+            "u": 0.7617,
             "v": 0.3672,
-            "w": 0.2798,
+            "w": 0.1689,
             "h": 0.0434
           }
         },
@@ -320,9 +320,9 @@ export const RoutineRig = {
           "order": 5,
           "shadow": {
             "art": "routine_kindergarten_class_bear_shadow",
-            "u": 0.4939,
+            "u": 0.4421,
             "v": 0.3325,
-            "w": 0.2173,
+            "w": 0.1128,
             "h": 0.0434
           }
         },
@@ -336,10 +336,10 @@ export const RoutineRig = {
           "order": 6,
           "shadow": {
             "art": "routine_kindergarten_class_blocks_shadow",
-            "u": 0.2788,
+            "u": 0.2769,
             "v": 0.2743,
-            "w": 0.2236,
-            "h": 0.0443
+            "w": 0.1904,
+            "h": 0.0434
           },
           "alts": {
             "block_a": {
@@ -375,9 +375,9 @@ export const RoutineRig = {
           "order": 7,
           "shadow": {
             "art": "routine_kindergarten_class_xylo_shadow",
-            "u": 0.6135,
+            "u": 0.5962,
             "v": 0.2144,
-            "w": 0.2661,
+            "w": 0.2109,
             "h": 0.0443
           }
         }
@@ -385,229 +385,229 @@ export const RoutineRig = {
     },
     "pe": {
       "bg": "routine_kindergarten_pe_bg",
-      "tilt": 0.766,
+      "tilt": 0.866,
       "pieces": [
         {
           "id": "teacher",
           "art": "routine_kindergarten_pe_teacher",
-          "u": 0.251,
-          "v": 0.5573,
-          "w": 0.1563,
-          "h": 0.2743,
+          "u": 0.2366,
+          "v": 0.4774,
+          "w": 0.1665,
+          "h": 0.3012,
           "order": 0,
           "shadow": {
             "art": "routine_kindergarten_pe_teacher_shadow",
-            "u": 0.3147,
-            "v": 0.5382,
-            "w": 0.269,
-            "h": 0.1076
+            "u": 0.2451,
+            "v": 0.4618,
+            "w": 0.166,
+            "h": 0.033
           }
         },
         {
           "id": "beam",
           "art": "routine_kindergarten_pe_beam",
-          "u": 0.5618,
-          "v": 0.553,
-          "w": 0.2788,
-          "h": 0.145,
+          "u": 0.5627,
+          "v": 0.4731,
+          "w": 0.2837,
+          "h": 0.1675,
           "order": 1,
           "shadow": {
             "art": "routine_kindergarten_pe_beam_shadow",
-            "u": 0.5981,
-            "v": 0.533,
-            "w": 0.3281,
-            "h": 0.0677
-          }
-        },
-        {
-          "id": "cones",
-          "art": "routine_kindergarten_pe_cones",
-          "u": 0.6748,
-          "v": 0.4106,
-          "w": 0.1592,
-          "h": 0.1398,
-          "order": 2,
-          "shadow": {
-            "art": "routine_kindergarten_pe_cones_shadow",
-            "u": 0.6934,
-            "v": 0.3898,
-            "w": 0.2061,
-            "h": 0.0668
+            "u": 0.5769,
+            "v": 0.4583,
+            "w": 0.2837,
+            "h": 0.033
           }
         },
         {
           "id": "hoop",
           "art": "routine_kindergarten_pe_hoop",
-          "u": 0.3394,
-          "v": 0.3828,
-          "w": 0.2295,
-          "h": 0.1259,
-          "order": 3
+          "u": 0.363,
+          "v": 0.4071,
+          "w": 0.23,
+          "h": 0.1432,
+          "order": 2
+        },
+        {
+          "id": "cones",
+          "art": "routine_kindergarten_pe_cones",
+          "u": 0.7041,
+          "v": 0.349,
+          "w": 0.1631,
+          "h": 0.1615,
+          "order": 3,
+          "shadow": {
+            "art": "routine_kindergarten_pe_cones_shadow",
+            "u": 0.7122,
+            "v": 0.3325,
+            "w": 0.1626,
+            "h": 0.0347
+          }
         },
         {
           "id": "ball",
           "art": "routine_kindergarten_pe_ball",
-          "u": 0.2205,
-          "v": 0.25,
-          "w": 0.1206,
-          "h": 0.1649,
+          "u": 0.2905,
+          "v": 0.2439,
+          "w": 0.123,
+          "h": 0.191,
           "order": 4,
           "shadow": {
             "art": "routine_kindergarten_pe_ball_shadow",
-            "u": 0.2524,
-            "v": 0.2292,
-            "w": 0.1738,
-            "h": 0.0755
-          }
-        },
-        {
-          "id": "cat",
-          "art": "routine_kindergarten_pe_cat",
-          "u": 0.731,
-          "v": 0.2413,
-          "w": 0.0879,
-          "h": 0.1884,
-          "order": 5,
-          "shadow": {
-            "art": "routine_kindergarten_pe_cat_shadow",
-            "u": 0.7759,
-            "v": 0.2205,
-            "w": 0.1689,
-            "h": 0.0807
+            "u": 0.2966,
+            "v": 0.2274,
+            "w": 0.1226,
+            "h": 0.0356
           }
         },
         {
           "id": "bear",
           "art": "routine_kindergarten_pe_bear",
-          "u": 0.5,
-          "v": 0.2049,
-          "w": 0.1162,
-          "h": 0.2335,
-          "order": 6,
+          "u": 0.4583,
+          "v": 0.1693,
+          "w": 0.1206,
+          "h": 0.2734,
+          "order": 5,
           "shadow": {
             "art": "routine_kindergarten_pe_bear_shadow",
-            "u": 0.5576,
-            "v": 0.1832,
-            "w": 0.2197,
-            "h": 0.099
+            "u": 0.4644,
+            "v": 0.1528,
+            "w": 0.1201,
+            "h": 0.0356
+          }
+        },
+        {
+          "id": "cat",
+          "art": "routine_kindergarten_pe_cat",
+          "u": 0.6384,
+          "v": 0.1641,
+          "w": 0.0962,
+          "h": 0.2318,
+          "order": 6,
+          "shadow": {
+            "art": "routine_kindergarten_pe_cat_shadow",
+            "u": 0.6436,
+            "v": 0.1476,
+            "w": 0.0957,
+            "h": 0.0356
           }
         }
       ]
     },
     "pets": {
       "bg": "routine_kindergarten_pets_bg",
-      "tilt": 0.766,
+      "tilt": 0.866,
       "pieces": [
         {
           "id": "bunny",
           "art": "routine_kindergarten_pets_bunny",
-          "u": 0.3208,
-          "v": 0.4175,
-          "w": 0.1396,
-          "h": 0.1918,
+          "u": 0.3401,
+          "v": 0.388,
+          "w": 0.1489,
+          "h": 0.2491,
           "order": 0,
           "shadow": {
             "art": "routine_kindergarten_pets_bunny_shadow",
-            "u": 0.3643,
-            "v": 0.3958,
-            "w": 0.2158,
-            "h": 0.0833
+            "u": 0.3477,
+            "v": 0.3724,
+            "w": 0.1484,
+            "h": 0.0356
           }
         },
         {
           "id": "sheep",
           "art": "routine_kindergarten_pets_sheep",
-          "u": 0.5095,
-          "v": 0.4175,
-          "w": 0.1763,
-          "h": 0.1719,
+          "u": 0.512,
+          "v": 0.3889,
+          "w": 0.1841,
+          "h": 0.1997,
           "order": 1,
           "shadow": {
             "art": "routine_kindergarten_pets_sheep_shadow",
-            "u": 0.5483,
-            "v": 0.3958,
-            "w": 0.2373,
-            "h": 0.079
+            "u": 0.5215,
+            "v": 0.3724,
+            "w": 0.1836,
+            "h": 0.0356
           }
         },
         {
           "id": "chicken",
           "art": "routine_kindergarten_pets_chicken",
-          "u": 0.7231,
-          "v": 0.4175,
-          "w": 0.1416,
-          "h": 0.1832,
+          "u": 0.7283,
+          "v": 0.3889,
+          "w": 0.1479,
+          "h": 0.217,
           "order": 2,
           "shadow": {
             "art": "routine_kindergarten_pets_chicken_shadow",
-            "u": 0.7583,
-            "v": 0.3958,
-            "w": 0.1982,
-            "h": 0.0816
+            "u": 0.7361,
+            "v": 0.3724,
+            "w": 0.1479,
+            "h": 0.0356
           }
         },
         {
           "id": "bear",
           "art": "routine_kindergarten_pets_bear",
-          "u": 0.2188,
-          "v": 0.2283,
-          "w": 0.1211,
-          "h": 0.2439,
+          "u": 0.2173,
+          "v": 0.2569,
+          "w": 0.123,
+          "h": 0.2795,
           "order": 3,
           "shadow": {
             "art": "routine_kindergarten_pets_bear_shadow",
-            "u": 0.2786,
-            "v": 0.2057,
-            "w": 0.229,
-            "h": 0.1033
+            "u": 0.2234,
+            "v": 0.2396,
+            "w": 0.1226,
+            "h": 0.0365
           }
         },
         {
           "id": "carrot",
           "art": "routine_kindergarten_pets_carrot",
-          "u": 0.3579,
-          "v": 0.2196,
-          "w": 0.0781,
-          "h": 0.2101,
+          "u": 0.3804,
+          "v": 0.1693,
+          "w": 0.0811,
+          "h": 0.2457,
           "order": 4,
           "shadow": {
             "art": "routine_kindergarten_pets_carrot_shadow",
-            "u": 0.4075,
-            "v": 0.1962,
-            "w": 0.1694,
-            "h": 0.0911
+            "u": 0.384,
+            "v": 0.151,
+            "w": 0.0796,
+            "h": 0.0373
           }
         },
         {
           "id": "corn",
           "art": "routine_kindergarten_pets_corn",
-          "u": 0.6426,
-          "v": 0.2179,
-          "w": 0.1025,
-          "h": 0.1849,
+          "u": 0.6641,
+          "v": 0.1675,
+          "w": 0.1064,
+          "h": 0.217,
           "order": 5,
           "shadow": {
             "art": "routine_kindergarten_pets_corn_shadow",
-            "u": 0.6746,
-            "v": 0.1962,
-            "w": 0.1567,
-            "h": 0.0833
+            "u": 0.6692,
+            "v": 0.151,
+            "w": 0.105,
+            "h": 0.0373
           }
         },
         {
           "id": "grass",
           "art": "routine_kindergarten_pets_grass",
-          "u": 0.5005,
-          "v": 0.1997,
-          "w": 0.1084,
-          "h": 0.1997,
+          "u": 0.5225,
+          "v": 0.158,
+          "w": 0.1123,
+          "h": 0.2335,
           "order": 6,
           "shadow": {
             "art": "routine_kindergarten_pets_grass_shadow",
-            "u": 0.5447,
-            "v": 0.1771,
-            "w": 0.189,
-            "h": 0.0868
+            "u": 0.5276,
+            "v": 0.1406,
+            "w": 0.1108,
+            "h": 0.0373
           }
         }
       ]
@@ -644,10 +644,10 @@ export const RoutineRig = {
           "order": 1,
           "shadow": {
             "art": "routine_kindergarten_nap_pillow_shadow",
-            "u": 0.2444,
-            "v": 0.4948,
-            "w": 0.1694,
-            "h": 0.0425
+            "u": 0.2256,
+            "v": 0.4957,
+            "w": 0.1094,
+            "h": 0.0417
           }
         },
         {
@@ -660,9 +660,9 @@ export const RoutineRig = {
           "order": 2,
           "shadow": {
             "art": "routine_kindergarten_nap_lamp_shadow",
-            "u": 0.7449,
+            "u": 0.6853,
             "v": 0.4792,
-            "w": 0.2085,
+            "w": 0.0854,
             "h": 0.0417
           }
         },
@@ -676,25 +676,25 @@ export const RoutineRig = {
           "order": 3,
           "shadow": {
             "art": "routine_kindergarten_nap_bear_shadow",
-            "u": 0.3718,
+            "u": 0.3694,
             "v": 0.309,
-            "w": 0.2534,
+            "w": 0.2153,
             "h": 0.0443
           }
         },
         {
           "id": "rabbit",
           "art": "routine_kindergarten_nap_rabbit",
-          "u": 0.6379,
-          "v": 0.3299,
-          "w": 0.2173,
-          "h": 0.1753,
+          "u": 0.6375,
+          "v": 0.3307,
+          "w": 0.2192,
+          "h": 0.1727,
           "order": 4,
           "shadow": {
             "art": "routine_kindergarten_nap_rabbit_shadow",
-            "u": 0.6523,
+            "u": 0.6484,
             "v": 0.309,
-            "w": 0.2568,
+            "w": 0.2188,
             "h": 0.0443
           }
         },
@@ -708,144 +708,144 @@ export const RoutineRig = {
           "order": 5,
           "shadow": {
             "art": "routine_kindergarten_nap_nightlight_shadow",
-            "u": 0.531,
+            "u": 0.5051,
             "v": 0.1276,
-            "w": 0.1528,
-            "h": 0.046
+            "w": 0.0981,
+            "h": 0.0451
           }
         }
       ]
     },
     "play": {
       "bg": "routine_kindergarten_play_bg",
-      "tilt": 0.766,
+      "tilt": 0.866,
       "pieces": [
         {
           "id": "slide",
           "art": "routine_kindergarten_play_slide",
-          "u": 0.2991,
-          "v": 0.4991,
-          "w": 0.2651,
-          "h": 0.3411,
+          "u": 0.2966,
+          "v": 0.4583,
+          "w": 0.269,
+          "h": 0.3906,
           "order": 0,
           "shadow": {
             "art": "routine_kindergarten_play_slide_shadow",
-            "u": 0.3184,
-            "v": 0.48,
-            "w": 0.291,
-            "h": 0.1285
+            "u": 0.3105,
+            "v": 0.4436,
+            "w": 0.2695,
+            "h": 0.0313
           }
         },
         {
           "id": "swing",
           "art": "routine_kindergarten_play_swing",
-          "u": 0.6094,
-          "v": 0.4991,
-          "w": 0.2725,
-          "h": 0.2795,
+          "u": 0.6106,
+          "v": 0.4583,
+          "w": 0.2759,
+          "h": 0.3194,
           "order": 1,
           "shadow": {
             "art": "routine_kindergarten_play_swing_shadow",
-            "u": 0.665,
-            "v": 0.48,
-            "w": 0.4053,
-            "h": 0.1111
+            "u": 0.6248,
+            "v": 0.4436,
+            "w": 0.2759,
+            "h": 0.0313
           }
         },
         {
           "id": "sandbox",
           "art": "routine_kindergarten_play_sandbox",
           "u": 0.5005,
-          "v": 0.2986,
-          "w": 0.1572,
-          "h": 0.1267,
+          "v": 0.2969,
+          "w": 0.1602,
+          "h": 0.1467,
           "order": 2,
           "shadow": {
             "art": "routine_kindergarten_play_sandbox_shadow",
-            "u": 0.512,
-            "v": 0.2786,
-            "w": 0.1899,
-            "h": 0.0625
+            "u": 0.5083,
+            "v": 0.2821,
+            "w": 0.1592,
+            "h": 0.033
           },
           "alts": {
             "castle": {
               "art": "routine_kindergarten_play_sandbox_castle",
-              "u": 0.5,
-              "v": 0.2986,
-              "w": 0.1758,
-              "h": 0.237
+              "u": 0.5002,
+              "v": 0.2969,
+              "w": 0.1792,
+              "h": 0.2726
             },
             "flat": {
               "art": "routine_kindergarten_play_sandbox_flat",
-              "u": 0.5002,
-              "v": 0.2986,
-              "w": 0.1851,
-              "h": 0.0443
+              "u": 0.5,
+              "v": 0.2969,
+              "w": 0.1885,
+              "h": 0.0512
             }
           }
         },
         {
           "id": "bear",
           "art": "routine_kindergarten_play_bear",
-          "u": 0.2183,
-          "v": 0.2587,
-          "w": 0.1104,
-          "h": 0.2214,
+          "u": 0.2126,
+          "v": 0.2656,
+          "w": 0.1118,
+          "h": 0.2543,
           "order": 3,
           "shadow": {
             "art": "routine_kindergarten_play_bear_shadow",
-            "u": 0.2725,
-            "v": 0.2387,
-            "w": 0.208,
-            "h": 0.0929
+            "u": 0.2185,
+            "v": 0.2491,
+            "w": 0.1118,
+            "h": 0.0339
           }
         },
         {
           "id": "rabbit",
           "art": "routine_kindergarten_play_rabbit",
-          "u": 0.7915,
-          "v": 0.2587,
-          "w": 0.083,
-          "h": 0.2318,
+          "u": 0.7876,
+          "v": 0.2648,
+          "w": 0.0996,
+          "h": 0.3012,
           "order": 4,
           "shadow": {
             "art": "routine_kindergarten_play_rabbit_shadow",
-            "u": 0.8315,
-            "v": 0.2387,
-            "w": 0.1689,
-            "h": 0.0946
+            "u": 0.7925,
+            "v": 0.2491,
+            "w": 0.0986,
+            "h": 0.0339
           }
         },
         {
           "id": "bucket",
           "art": "routine_kindergarten_play_bucket",
-          "u": 0.3899,
-          "v": 0.2387,
-          "w": 0.106,
-          "h": 0.1424,
+          "u": 0.3875,
+          "v": 0.2483,
+          "w": 0.1079,
+          "h": 0.1649,
           "order": 5,
           "shadow": {
             "art": "routine_kindergarten_play_bucket_shadow",
-            "u": 0.4221,
-            "v": 0.2188,
-            "w": 0.1606,
-            "h": 0.0677
+            "u": 0.3931,
+            "v": 0.2326,
+            "w": 0.1074,
+            "h": 0.0339
           }
         },
         {
           "id": "shovel",
           "art": "routine_kindergarten_play_shovel",
-          "u": 0.6106,
-          "v": 0.2387,
-          "w": 0.1011,
-          "h": 0.151,
+          "u": 0.6125,
+          "v": 0.2483,
+          "w": 0.103,
+          "h": 0.1753,
           "order": 6,
           "shadow": {
             "art": "routine_kindergarten_play_shovel_shadow",
-            "u": 0.6304,
-            "v": 0.2188,
-            "w": 0.1523,
-            "h": 0.0703
+            "u": 0.6177,
+            "v": 0.2326,
+            "w": 0.1025,
+            "h": 0.0339
           }
         }
       ]
@@ -886,15 +886,15 @@ export const RoutineRig = {
           "art": "routine_kindergarten_snack_teacher",
           "u": 0.6401,
           "v": 0.553,
-          "w": 0.1924,
-          "h": 0.3377,
+          "w": 0.2021,
+          "h": 0.3229,
           "order": 3,
           "shadow": {
             "art": "routine_kindergarten_snack_teacher_shadow",
-            "u": 0.7212,
-            "v": 0.5269,
-            "w": 0.3369,
-            "h": 0.0521
+            "u": 0.6504,
+            "v": 0.5278,
+            "w": 0.2021,
+            "h": 0.0512
           }
         },
         {
@@ -907,26 +907,26 @@ export const RoutineRig = {
           "order": 4,
           "shadow": {
             "art": "routine_kindergarten_snack_bear_shadow",
-            "u": 0.304,
+            "u": 0.2349,
             "v": 0.2283,
-            "w": 0.3003,
-            "h": 0.0547
+            "w": 0.1387,
+            "h": 0.0538
           }
         },
         {
           "id": "rabbit",
           "art": "routine_kindergarten_snack_rabbit",
           "u": 0.7571,
-          "v": 0.2543,
+          "v": 0.2552,
           "w": 0.1343,
-          "h": 0.3377,
+          "h": 0.375,
           "order": 5,
           "shadow": {
             "art": "routine_kindergarten_snack_rabbit_shadow",
-            "u": 0.8179,
+            "u": 0.7639,
             "v": 0.2283,
-            "w": 0.2705,
-            "h": 0.0547
+            "w": 0.1343,
+            "h": 0.0538
           }
         },
         {
@@ -1132,6 +1132,361 @@ export const RoutineRig = {
         0.06,
         0.535,
         0.771
+      ]
+    }
+  },
+  "park": {
+    "pond": {
+      "bg": "routine_park_pond_bg",
+      "tilt": 0.866,
+      "pieces": [
+        {
+          "id": "turtle",
+          "art": "routine_park_pond_turtle",
+          "u": 0.2764,
+          "v": 0.5938,
+          "w": 0.1709,
+          "h": 0.1727,
+          "order": 0,
+          "shadow": {
+            "art": "routine_park_pond_turtle_shadow",
+            "u": 0.2849,
+            "v": 0.5781,
+            "w": 0.1704,
+            "h": 0.0339
+          },
+          "alts": {
+            "on": {
+              "art": "routine_park_pond_turtle_on",
+              "u": 0.2764,
+              "v": 0.5938,
+              "w": 0.1709,
+              "h": 0.1727
+            }
+          }
+        },
+        {
+          "id": "lilypad",
+          "art": "routine_park_pond_lilypad",
+          "u": 0.4595,
+          "v": 0.5339,
+          "w": 0.2061,
+          "h": 0.1563,
+          "order": 1
+        },
+        {
+          "id": "frog",
+          "art": "routine_park_pond_frog",
+          "u": 0.7588,
+          "v": 0.52,
+          "w": 0.1699,
+          "h": 0.1701,
+          "order": 2
+        },
+        {
+          "id": "ducks",
+          "art": "routine_park_pond_ducks",
+          "u": 0.3013,
+          "v": 0.4167,
+          "w": 0.2363,
+          "h": 0.1892,
+          "order": 3
+        },
+        {
+          "id": "fish",
+          "art": "routine_park_pond_fish",
+          "u": 0.5105,
+          "v": 0.355,
+          "w": 0.1616,
+          "h": 0.2231,
+          "order": 4
+        },
+        {
+          "id": "dad",
+          "art": "routine_park_pond_dad",
+          "u": 0.6501,
+          "v": 0.237,
+          "w": 0.1626,
+          "h": 0.355,
+          "order": 5,
+          "shadow": {
+            "art": "routine_park_pond_dad_shadow",
+            "u": 0.6582,
+            "v": 0.2196,
+            "w": 0.1621,
+            "h": 0.0365
+          }
+        },
+        {
+          "id": "bear",
+          "art": "routine_park_pond_bear",
+          "u": 0.3132,
+          "v": 0.1476,
+          "w": 0.1265,
+          "h": 0.2873,
+          "order": 6,
+          "shadow": {
+            "art": "routine_park_pond_bear_shadow",
+            "u": 0.3198,
+            "v": 0.1302,
+            "w": 0.126,
+            "h": 0.0373
+          }
+        },
+        {
+          "id": "feed",
+          "art": "routine_park_pond_feed",
+          "u": 0.4834,
+          "v": 0.1155,
+          "w": 0.1016,
+          "h": 0.1823,
+          "order": 7,
+          "shadow": {
+            "art": "routine_park_pond_feed_shadow",
+            "u": 0.4885,
+            "v": 0.0972,
+            "w": 0.1011,
+            "h": 0.0382
+          }
+        }
+      ]
+    },
+    "meadow": {
+      "bg": "routine_park_meadow_bg",
+      "tilt": 0.866,
+      "pieces": [
+        {
+          "id": "kite",
+          "art": "routine_park_meadow_kite",
+          "u": 0.3367,
+          "v": 0.5347,
+          "w": 0.1294,
+          "h": 0.342,
+          "order": 0
+        },
+        {
+          "id": "ball",
+          "art": "routine_park_meadow_ball",
+          "u": 0.7815,
+          "v": 0.4809,
+          "w": 0.0981,
+          "h": 0.1493,
+          "order": 1,
+          "shadow": {
+            "art": "routine_park_meadow_ball_shadow",
+            "u": 0.7861,
+            "v": 0.4653,
+            "w": 0.0967,
+            "h": 0.0339
+          }
+        },
+        {
+          "id": "dog",
+          "art": "routine_park_meadow_dog",
+          "u": 0.5845,
+          "v": 0.4714,
+          "w": 0.167,
+          "h": 0.1988,
+          "order": 2,
+          "shadow": {
+            "art": "routine_park_meadow_dog_shadow",
+            "u": 0.5925,
+            "v": 0.4557,
+            "w": 0.1665,
+            "h": 0.0347
+          }
+        },
+        {
+          "id": "dad",
+          "art": "routine_park_meadow_dad",
+          "u": 0.2415,
+          "v": 0.3021,
+          "w": 0.1597,
+          "h": 0.349,
+          "order": 3,
+          "shadow": {
+            "art": "routine_park_meadow_dad_shadow",
+            "u": 0.2495,
+            "v": 0.2847,
+            "w": 0.1592,
+            "h": 0.0365
+          }
+        },
+        {
+          "id": "picnic",
+          "art": "routine_park_meadow_picnic",
+          "u": 0.7295,
+          "v": 0.2656,
+          "w": 0.1719,
+          "h": 0.1997,
+          "order": 4,
+          "shadow": {
+            "art": "routine_park_meadow_picnic_shadow",
+            "u": 0.7383,
+            "v": 0.2448,
+            "w": 0.1719,
+            "h": 0.0365
+          },
+          "alts": {
+            "empty": {
+              "art": "routine_park_meadow_picnic_empty",
+              "u": 0.7295,
+              "v": 0.2656,
+              "w": 0.1719,
+              "h": 0.0391
+            }
+          }
+        },
+        {
+          "id": "bear",
+          "art": "routine_park_meadow_bear",
+          "u": 0.4089,
+          "v": 0.2413,
+          "w": 0.1235,
+          "h": 0.2804,
+          "order": 5,
+          "shadow": {
+            "art": "routine_park_meadow_bear_shadow",
+            "u": 0.4153,
+            "v": 0.2248,
+            "w": 0.1226,
+            "h": 0.0365
+          }
+        },
+        {
+          "id": "bubbles",
+          "art": "routine_park_meadow_bubbles",
+          "u": 0.5764,
+          "v": 0.1146,
+          "w": 0.147,
+          "h": 0.2856,
+          "order": 6,
+          "shadow": {
+            "art": "routine_park_meadow_bubbles_shadow",
+            "u": 0.5835,
+            "v": 0.0972,
+            "w": 0.1465,
+            "h": 0.0382
+          }
+        }
+      ]
+    },
+    "path": {
+      "bg": "routine_park_path_bg",
+      "tilt": 0.866,
+      "pieces": [
+        {
+          "id": "bench",
+          "art": "routine_park_path_bench",
+          "u": 0.7375,
+          "v": 0.4835,
+          "w": 0.1782,
+          "h": 0.1484,
+          "order": 0,
+          "shadow": {
+            "art": "routine_park_path_bench_shadow",
+            "u": 0.7468,
+            "v": 0.4679,
+            "w": 0.1782,
+            "h": 0.0313
+          }
+        },
+        {
+          "id": "fountain",
+          "art": "routine_park_path_fountain",
+          "u": 0.5,
+          "v": 0.4661,
+          "w": 0.2207,
+          "h": 0.2674,
+          "order": 1,
+          "shadow": {
+            "art": "routine_park_path_fountain_shadow",
+            "u": 0.5115,
+            "v": 0.4514,
+            "w": 0.2212,
+            "h": 0.0321
+          }
+        },
+        {
+          "id": "tree",
+          "art": "routine_park_path_tree",
+          "u": 0.3057,
+          "v": 0.3559,
+          "w": 0.2754,
+          "h": 0.5634,
+          "order": 2,
+          "shadow": {
+            "art": "routine_park_path_tree_shadow",
+            "u": 0.3198,
+            "v": 0.3403,
+            "w": 0.2754,
+            "h": 0.033
+          }
+        },
+        {
+          "id": "birds",
+          "art": "routine_park_path_birds",
+          "u": 0.7297,
+          "v": 0.329,
+          "w": 0.2202,
+          "h": 0.1424,
+          "order": 3,
+          "shadow": {
+            "art": "routine_park_path_birds_shadow",
+            "u": 0.741,
+            "v": 0.3134,
+            "w": 0.2202,
+            "h": 0.033
+          }
+        },
+        {
+          "id": "bear",
+          "art": "routine_park_path_bear",
+          "u": 0.4607,
+          "v": 0.237,
+          "w": 0.1128,
+          "h": 0.2569,
+          "order": 4,
+          "shadow": {
+            "art": "routine_park_path_bear_shadow",
+            "u": 0.4666,
+            "v": 0.2214,
+            "w": 0.1128,
+            "h": 0.0339
+          }
+        },
+        {
+          "id": "dad",
+          "art": "routine_park_path_dad",
+          "u": 0.5894,
+          "v": 0.1892,
+          "w": 0.1504,
+          "h": 0.329,
+          "order": 5,
+          "shadow": {
+            "art": "routine_park_path_dad_shadow",
+            "u": 0.5969,
+            "v": 0.1736,
+            "w": 0.1499,
+            "h": 0.0339
+          }
+        },
+        {
+          "id": "flowers",
+          "art": "routine_park_path_flowers",
+          "u": 0.3533,
+          "v": 0.1198,
+          "w": 0.2026,
+          "h": 0.1797,
+          "order": 6,
+          "shadow": {
+            "art": "routine_park_path_flowers_shadow",
+            "u": 0.3638,
+            "v": 0.1042,
+            "w": 0.2031,
+            "h": 0.0347
+          }
+        }
       ]
     }
   }

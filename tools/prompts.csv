@@ -215,3 +215,21 @@ listen_then,zh,再給我
 listen_give_en,en,Give me the
 listen_first_en,en,"First, give me the"
 listen_then_en,en,"Then, give me the"
+routine_park_pond_hi,zh,到公園了！先去看池塘。
+routine_park_pond_feed,zh,小鴨鴨，請你吃。
+routine_park_pond_turtle,zh,烏龜躲起來了！
+routine_park_meadow_hi,zh,好大的草地！我可以跑跑跳跳。
+routine_park_meadow_kite,zh,風箏飛得好高！
+routine_park_meadow_bubble,zh,好多泡泡！
+routine_park_path_hi,zh,我跟爸爸去散步。
+routine_park_path_fountain,zh,噴水池，嘩啦啦！
+routine_park_path_home,zh,今天好好玩！爸爸，我們回家吧。
+routine_park_pond_hi_en,en,We're at the park! Let's see the pond.
+routine_park_pond_feed_en,en,"Here you go, little duck."
+routine_park_pond_turtle_en,en,The turtle is hiding!
+routine_park_meadow_hi_en,en,A big field! I can run and jump!
+routine_park_meadow_kite_en,en,My kite is flying so high!
+routine_park_meadow_bubble_en,en,So many bubbles!
+routine_park_path_hi_en,en,I'm going for a walk with Daddy.
+routine_park_path_fountain_en,en,The fountain goes splash!
+routine_park_path_home_en,en,"That was fun! Let's go home, Daddy."

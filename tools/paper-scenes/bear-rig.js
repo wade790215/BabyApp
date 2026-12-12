@@ -2,6 +2,7 @@
 import { BEAR_SIZE, BEAR_COLORS, BEAR_POSES, BEAR_JOINTS, drawBear, drawArm, drawLeg, drawSole, drawTorso, drawFold, drawEar, drawHead, drawEye, drawMouth, handAt, PAPER_POSES, drawPackBack, drawPackStraps, drawCap } from './bear.js';
 
 const S = BEAR_SIZE;
+const TILES = new URLSearchParams(location.search).has('tiles');       // 帶 ?tiles 只畫「出去玩」的入口圖：小熊的拆片、身體卡、位置表都不碰
 const WRITE = new URLSearchParams(location.search).has('write');       // 帶 ?write 才動 App 的檔，不帶只畫對照圖
 const log = [];
 const say = text => { log.push(text); document.getElementById('log').textContent = log.join('\n'); };
@@ -340,6 +341,44 @@ function kindergartenTile() {
     return out;
 }
 
+/**
+ * 「出去玩」裡去公園那一格的圖（web/assets/ui/tile_park.png，512、去背）：小熊舉著手放風箏。
+ * 風箏跟場景裡那一個（props-park.js 的 kite）同樣的四個顏色；線先畫、小熊後畫，線尾藏在手後面。
+ */
+function parkTile() {
+    const big = canvas(S, S), g = big.getContext('2d');
+    const k = 0.74, ox = -30, oy = S * (1 - k) - 12;                        // 小熊縮小、靠左下，右上留給風箏
+    const [hx, hy] = handAt('r', PAPER_POSES.wave.arm[1]);
+    const hand = [ox + hx * k, oy + hy * k], kx = S * 0.82, ky = S * 0.2, u = S * 0.082, lean = 0.3;
+    const at = (x, y) => [kx + (x * Math.cos(lean) - y * Math.sin(lean)) * u, ky + (x * Math.sin(lean) + y * Math.cos(lean)) * u];
+    const tip = at(0, 1.65);
+    g.strokeStyle = '#fff6dc'; g.lineWidth = 9; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(tip[0], tip[1]); g.quadraticCurveTo(tip[0] - u * 0.2, hand[1] - u * 0.6, hand[0], hand[1]); g.stroke();
+    const tri = (color, ...pts) => { g.fillStyle = color; g.beginPath(); pts.forEach(([x, y], i) => { const q = at(x, y); if (i) g.lineTo(q[0], q[1]); else g.moveTo(q[0], q[1]); }); g.closePath(); g.fill(); };
+    tri('#e0634a', [0, -1.4], [-1.3, 0], [0, 0]);
+    tri('#f2bf3d', [0, -1.4], [1.3, 0], [0, 0]);
+    tri('#5aa9d6', [0, 0], [-1.3, 0], [0, 1.65]);
+    tri('#8fc7c2', [0, 0], [1.3, 0], [0, 1.65]);
+    g.save(); g.translate(ox, oy); g.scale(k, k);
+    drawBear(g, { pose: PAPER_POSES.wave });
+    g.restore();
+    const b = bounds(big), w = b[2] - b[0] + 1, h = b[3] - b[1] + 1, T = 512, f = (T - 28) / Math.max(w, h);
+    const out = canvas(T, T), octx = out.getContext('2d');
+    octx.imageSmoothingQuality = 'high';
+    octx.drawImage(big, b[0], b[1], w, h, (T - w * f) / 2, (T - h * f) / 2, w * f, h * f);
+    return out;
+}
+
+/** 入口格的圖：存對照圖，帶 ?write 的話寫進 web/assets/ui/。 */
+async function entryTiles() {
+    for (const [name, draw] of [['tile_kindergarten', kindergartenTile], ['tile_park', parkTile]]) {
+        const tile = draw();
+        await savePng(name, tile);
+        if (WRITE) await post('/ui/' + name + '.png', await new Promise(done => tile.toBlob(done, 'image/png')));
+        say('出去玩那一格的圖：' + name + '.png' + (WRITE ? '（已寫進 web/assets/ui/）' : '（只畫對照圖）'));
+    }
+}
+
 // ---- 身體卡（web/assets/cards/body_*.png，1024、去背）----
 // 八張都是同一隻新小熊擺姿勢：手碰得到的部位用手去指或摸，碰不到的（耳朵、頭髮——頭太大手太短）靠旁邊幾道強調的短線。
 // 每張卡是一個姿勢（跟 BEAR_POSES 同一種寫法）＋畫在小熊上面的東西（marks）。
@@ -456,6 +495,13 @@ async function bodyCards() {
 }
 
 async function main() {
+    if (TILES) {            // 只畫入口圖
+        await entryTiles();
+        say('只畫了入口圖（小熊的拆片、身體卡、位置表沒有動）。');
+        window.__bear = { log, problems: 0 };
+        try { await post('/report', JSON.stringify({ text: log.join('\n'), problems: 0 })); await post('/done', 'done'); } catch (e) { /* serve 模式沒人等 */ }
+        return;
+    }
     const names = Object.keys(BEAR_POSES);
     const sheet = canvas(S * names.length / 2, S / 2 + 150), sctx = sheet.getContext('2d');
     sctx.fillStyle = '#c9e8fb'; sctx.fillRect(0, 0, sheet.width, sheet.height);
@@ -472,10 +518,7 @@ async function main() {
         document.getElementById('poses').appendChild(c);
     }
     await savePng('sheet', sheet);
-    const tile = kindergartenTile();
-    await savePng('tile_kindergarten', tile);
-    if (WRITE) await post('/ui/tile_kindergarten.png', await new Promise(done => tile.toBlob(done, 'image/png')));
-    say('出去玩那一格的圖：tile_kindergarten.png' + (WRITE ? '（已寫進 web/assets/ui/）' : '（只畫對照圖）'));
+    await entryTiles();
     await bodyCards();
     const fur = canvas(S * 5 / 2, S / 2), fctx = fur.getContext('2d');           // 五種毛色先看個大概（正式的換色在 App 裡做）
     fctx.fillStyle = '#c9e8fb'; fctx.fillRect(0, 0, fur.width, fur.height);

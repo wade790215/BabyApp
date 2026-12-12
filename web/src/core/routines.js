@@ -3,7 +3,7 @@
 // 畫面是 screens/routine.js，裡面沒有任何情境、地點、東西的名字——加地點、加情境只動資料和素材：
 //   1. tools/paper-scenes/shots.js 加那個地點（哪個世界、鏡頭、哪幾樣可以點）→ python tools/paper-scenes.py {情境} {地點}
 //   2. 這裡加一筆（things 的名字要跟 shots.js 的 id 一樣；位置表裡有、這裡沒寫的，會照樣出現、點了只彈一下）
-//   3. tools/prompts.csv 加台詞 → python tools/make-voices-azure.py --prompts --only routine_{情境}_ → python tools/web-manifest.py
+//   3. tools/prompts.csv 加台詞 → python tools/make-voices-gemini.py --prompts --only routine_{情境}_（到齊再加 --apply） → python tools/web-manifest.py
 //   新情境再加：core/strings.js 的 routine_{id}（小熊的家會自動多一格；六格以上要先看版面）
 //
 // 台詞原則跟 caredata.js 同一套：只講小熊自己的感覺；不哭、不騙、不說「勇敢」「乖」。接送的人是爸爸。
@@ -14,7 +14,7 @@
 // 東西的欄位（都可以不寫；什麼都沒寫＝點了彈一下）：
 //   act      動作：bounce 彈、wiggle 搖、hop 跳、turn 翻面、lean 靠過去、wave 揮手、toggle 換成 on 那張圖再換回來、
 //            cycle 照 cycle 的清單輪流換圖、spin 轉、stack 疊積木、keys 一鍵一個音、splash 噴小東西、
-//            visit 紙小熊過去一下、feed 飛過去餵、eat 吃掉過一下補回來、dim 關燈／開燈
+//            visit 紙小熊過去一下、feed 飛過去餵、eat 吃掉過一下補回來、dim 關燈／開燈、fly 飛起來停一下再降回來
 //   sfx      [[音效名字, 音高, 幾秒後], …]：只用六個木頭聲（tap、page、door、chew、bloop；不用 correct，那是答對的聲音）
 //   line     台詞，只寫後半段（前面的 routine_{情境}_ 程式會接上）；say 是直接用某一句現有台詞的完整名字
 //   lines    換圖的時候才說的：{ 圖的名字: 台詞 }（toggle、cycle、then 換過去時說）
@@ -30,6 +30,8 @@
 //            particles（splash：'drops' 水滴或 'sand' 沙）／from（從圖的哪裡冒出來 [u, v]）、
 //            stars（任何動作都能加：往上慢慢飄幾顆星星，從 from，預設頭頂）、
 //            glow（任何動作都能加：後面亮一圈柔柔的光再暗掉；true 是淡黃，也可以給顏色 0xRRGGBB）、
+//            bits（任何動作都能加：冒出幾個小東西 { art: '資料夾/檔名', n, from, size, vx 左右散開, vy 往上多快, gravity, spin, life, tint }——泡泡、落葉）、
+//            height／sway／hold（fly：升多高（自己的幾倍）、左右擺幾度、停幾秒）、
 //            who／target／style／offset（visit：誰去、去哪一樣旁邊、'hop' 或 'walk'）、target／keep／at（feed）、
 //            cycle（cycle 的清單）、refill（eat 幾秒後補回來）
 import { Colors } from './ui.js';
@@ -141,6 +143,55 @@ export const Routines = [
                     rabbit: { act: 'wave', sfx: [['tap', 1.9]] },
                     cat: { act: 'turn', sfx: [['page', 1.2]] },
                     bus: { act: 'bounce', sfx: [['tap', 0.7], ['tap', 0.7, 0.25]] }
+                }
+            }
+        ]
+    },
+    {
+        // 去公園（2026-12-12）：池塘 → 大草地 → 小徑與噴水池。沒有溜滑梯、鞦韆、沙坑（那些在幼稚園的操場）。
+        id: 'park', color: Colors.Lime, tile: 'tile_park', talker: 'bear',
+        places: [
+            {   // 池塘：餵鴨子（一小杯飼料，不是麵包）、烏龜縮進殼裡、青蛙跳到另一片荷葉、魚跳出水面
+                id: 'pond', hi: 'pond_hi',
+                things: {
+                    bear: { act: 'hop', sfx: [['bloop', 1.2]] },
+                    dad: { act: 'lean', with: 'bear', sfx: [['bloop', 0.7]] },
+                    ducks: { act: 'hop', height: 0.3, card: 'animal_duck' },
+                    feed: { act: 'feed', target: 'ducks', at: [0.45, 0.45], sfx: [['chew', 1.3, 0.45]], line: 'pond_feed' },
+                    turtle: { act: 'toggle', sfx: [['tap', 0.8]], lines: { on: 'pond_turtle' } },
+                    frog: { act: 'hop', sfx: [['bloop', 1.7]] },
+                    lilypad: { act: 'visit', who: 'frog', style: 'hop', offset: [0.12, 0.2], sfx: [['bloop', 1.7], ['bloop', 1.4, 0.6]] },
+                    fish: { act: 'splash', particles: 'drops', from: [0.5, 0.25], sfx: [['bloop', 1.9], ['bloop', 1.5, 0.15]], card: 'animal_fish' }
+                }
+            },
+            {   // 大草地：風箏、吹泡泡、野餐、小狗追球
+                id: 'meadow', hi: 'meadow_hi',
+                things: {
+                    bear: { act: 'hop', sfx: [['bloop', 1.2]] },
+                    dad: { act: 'wave', with: 'bear', sfx: WAVE },
+                    kite: { act: 'fly', pivot: 'center', height: 0.3, sway: 8, hold: 0.9, sfx: [['page', 1.6], ['page', 1.3, 0.5]], line: 'meadow_kite' },
+                    bubbles: {
+                        act: 'wiggle', sfx: [['bloop', 1.8], ['bloop', 2.1, 0.2], ['bloop', 1.6, 0.4]], line: 'meadow_bubble',
+                        bits: { art: 'ambient/ambient_bubble', n: 6, from: [0.72, 0.95], size: 54, vx: 60, vy: 110, life: 1.8 }
+                    },
+                    picnic: { act: 'eat', refill: 3, sfx: [['chew', 1]], say: 'prompt_yummy' },
+                    dog: { act: 'hop', height: 0.35, card: 'animal_dog' },
+                    ball: { act: 'visit', who: 'dog', style: 'hop', offset: [-0.9, 0], sfx: [['tap', 1.4], ['tap', 1.1, 0.6]] }
+                }
+            },
+            {   // 小徑與噴水池：散步、看噴水池、小鳥飛起來、樹葉飄下來；點爸爸＝今天的收尾那一句
+                id: 'path', hi: 'path_hi',
+                things: {
+                    bear: { act: 'hop', sfx: [['bloop', 1.2]] },
+                    dad: { act: 'lean', with: 'bear', sfx: [['bloop', 0.7]], line: 'path_home' },
+                    fountain: { act: 'splash', particles: 'drops', count: 8, from: [0.5, 0.92], sfx: [['bloop', 1.6], ['bloop', 1.9, 0.15], ['bloop', 1.4, 0.3]], line: 'path_fountain' },
+                    birds: { act: 'fly', height: 1.3, sway: 5, hold: 0.5, card: 'animal_bird' },
+                    tree: {
+                        act: 'wiggle', sfx: [['page', 1.1], ['page', 1.4, 0.25]],
+                        bits: { art: 'care/care_leaf', n: 6, from: [0.5, 0.7], size: 60, vx: 90, vy: -60, spin: 160, life: 2 }
+                    },
+                    flowers: { act: 'wiggle', sfx: [['page', 1.5]] },
+                    bench: { act: 'visit', style: 'hop', offset: [0, 0.45], sfx: [['bloop', 1.0], ['bloop', 1.4, 0.6]] }
                 }
             }
         ]
