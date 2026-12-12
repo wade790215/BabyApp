@@ -34,6 +34,8 @@
 #
 # 試聽資料夾裡 0_now_*.wav 是試聽當時 App 用的那一份（從 web/assets/audio/ 複製過來的）。
 # 產出是 24kHz 16-bit mono WAV，頭尾靜音剪掉（留 60ms），跟 Azure 那支一樣。
+# 但 Gemini 交回來的聲音常常一開始就是字、前面根本沒有 60ms 可以留，所以 --apply 搬進 App 的時候會再補一次：
+# 開頭、結尾不夠 60 毫秒空白的補到 60（pad_edges），頭尾各一小段淡入淡出。暫存區裡的檔不動。
 # 送出去的只有卡片名稱和台詞清單上的句子，沒有任何個人資料。免費額度送出去的內容 Google 會拿去改進產品，付費的不會。
 import argparse, base64, csv, io, json, math, os, re, shutil, struct, sys, time, urllib.error, urllib.parse, urllib.request, wave
 
@@ -62,6 +64,7 @@ ZH_VOICE = "Zephyr"    # App 現在的中文聲音（試聽的 B，官方形容 
 EN_VOICE = "Zephyr"    # 英文也用同一個（2026-12-10 使用者聽了 tools/gemini-trial/en/ 選的 B；切語言時小熊還是同一個聲音）
 TARGET_LUFS = -20.0   # --apply 調到這麼大聲。2026-12-08 用這支的 loudness() 量的中位數：原本 Azure 的中文 -20.3、英文 -19.1、叫聲 -19.0
 PEAK_CEILING = 0.89    # 調大聲之後最大的一點不超過 -1 dBFS
+EDGE_MS = 60           # --apply：每個檔開頭、結尾至少留這麼久的空白（原本 Azure 那一批每個檔都是 60 毫秒左右）
 
 # 候選：(檔名前綴, 聲音, 要不要帶語氣描述)。聲音名字後面是官方給的形容詞。
 VARIANTS = [
@@ -350,6 +353,25 @@ def loudness(samples, rate):
     return lufs(sum(kept) / len(kept))
 
 
+def pad_edges(ints, rate, ms=EDGE_MS):
+    """開頭、結尾至少留 ms 毫秒的空白；原本的第一點、最後一點各做一小段淡入（2 毫秒）淡出（10 毫秒）。
+    Gemini 交回來的聲音常常第 0 毫秒就是字（2026-12-12 量的：開頭空白的中位數不到 10 毫秒，五六十個檔是 0），
+    有的結尾還在大聲就斷了（listen_give_en）。平板剛開始出聲的那一瞬間可能吃掉第一個音，接起來念也會「喀」一下。
+    「有聲音」＝超過最大那一點的 1.5%。回新的整數列。"""
+    n = len(ints)
+    quiet = max(1, int(max(abs(v) for v in ints) * 0.015))
+    first = next((i for i, v in enumerate(ints) if abs(v) > quiet), 0)
+    last = next((i for i in range(n - 1, -1, -1) if abs(ints[i]) > quiet), n - 1)
+    out = list(ints)
+    fade_in, fade_out = min(n, int(rate * 0.002)), min(n, int(rate * 0.010))
+    for i in range(fade_in):
+        out[i] = int(out[i] * i / fade_in)
+    for i in range(fade_out):
+        out[n - 1 - i] = int(out[n - 1 - i] * i / fade_out)
+    want = int(rate * ms / 1000)
+    return [0] * max(0, want - first) + out + [0] * max(0, want - (n - 1 - last))
+
+
 def batch_items(do_cards, do_prompts, langs, only):
     """回 [(暫存區裡的名字, 語言, 要念的字, App 裡的檔)]，順序照兩份清單。"""
     items = []
@@ -436,7 +458,8 @@ def run_apply(items, voices):
             w.setnchannels(1)
             w.setsampwidth(2)
             w.setframerate(rate)
-            w.writeframes(struct.pack("<%dh" % len(samples), *[max(-32768, min(32767, int(round(v * gain * 32768)))) for v in samples]))
+            ints = pad_edges([max(-32768, min(32767, int(round(v * gain * 32768)))) for v in samples], rate)
+            w.writeframes(struct.pack("<%dh" % len(ints), *ints))
         secs = write_wav(dest, out.getvalue())
         gains.append(20 * math.log10(gain))
         rows.append((name, lang, text, secs, before, capped))
