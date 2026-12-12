@@ -6,7 +6,7 @@
 //   3. kit 每 fill 一次就整張卡跑一輪紙層的效果，所以同一個顏色、彼此不重疊的東西用 many() 併成一次 fill。
 // 單位是「世界單位」，y 往上，底在 y = 0；小熊大約 3.3 高。
 import * as P2 from './lib/paperkit-2d.js';
-import { BEAR_COLORS, PAPER_POSES, drawBear, drawPackBack, drawPackStraps, drawCap, drawVest } from './bear.js';
+import { BEAR_COLORS, PAPER_POSES, drawBear, drawPackBack, drawPackStraps, drawCap, drawVest, drawHelmet } from './bear.js';
 import { FRIENDS, drawFriend } from './friends.js';
 
 export const C = {
@@ -236,7 +236,8 @@ export const friendInkSet = (kind, ink) => ({ colors: friendInks(ink, FRIENDS[ki
 // **畫法跟 App 的小熊是同一份**（bear.js，2026-12-11 重畫；改樣子改那支檔，App 和場景會一起變），這裡只管
 // 縮到場景的大小、把每個顏色過一手紙卡的 ink()、加上場景才有的東西（書包、小帽、背心、小椅子）。
 //   s 放大倍數（爸爸 1.32）、fur／dark 毛色、pack 背書包、hat 戴小帽、vest 背心的顏色、
-//   face 'smile' | 'sad'（有一點點難過：眉毛往下、嘴角往下；不哭）、seat 坐在小椅子上
+//   face 'smile' | 'sad'（有一點點難過：眉毛往下、嘴角往下；不哭）、seat 坐在小椅子上、
+//   pose PAPER_POSES 的名字（'behind' 手背在後面）、helmet 戴探險帽（蓋過 hat）
 const BEAR_TALL = 3.25, BEAR_K = BEAR_TALL / 851;                     // bear.js 的設計座標：頭頂 y≈90、腳底 y=941
 /** 在紙卡的座標（y 往上、底在 0、左右置中）裡用 bear.js 的設計座標（1024、y 往下）畫。 */
 const inBearSpace = (g, fn) => { g.save(); g.scale(BEAR_K, -BEAR_K); g.translate(-512, -941); fn(); g.restore(); };
@@ -245,21 +246,22 @@ export const bearInks = (ink, fur = BEAR_COLORS.fur, deep = BEAR_COLORS.deep) =>
   get fur() { return ink(fur); }, get deep() { return ink(deep); },
   get cream() { return ink(BEAR_COLORS.cream, 'print'); }, get ink() { return ink(BEAR_COLORS.ink, 'print'); }, get blush() { return ink(BEAR_COLORS.blush, 'print'); },
 });
-export const bear = ({ s = 1, fur = BEAR_COLORS.fur, dark = BEAR_COLORS.deep, pack = false, hat = false, vest = null, face = 'smile', seat = null, name = '小熊' } = {}) => piece((g, ink) => {
+export const bear = ({ s = 1, fur = BEAR_COLORS.fur, dark = BEAR_COLORS.deep, pack = false, hat = false, helmet = false, vest = null, face = 'smile', pose = null, seat = null, name = '小熊' } = {}) => piece((g, ink) => {
   g.scale(s, s);
   if (seat) { chair(g, ink, seat === true ? '#8fc7c2' : seat); g.translate(0, SEAT_UP + 0.16); }                    // 坐著的腳掌比站著的腳底低一點，往上墊回來
   const A = {                                                                                                      // 身上的東西的顏色
     get pack() { return ink(C.sky); }, get buckle() { return ink(C.sun, 'print'); },
     get cap() { return ink(C.teal); }, get capDark() { return ink(C.tealDark); },
     get vest() { return ink(vest); }, get button() { return ink(vest ? C.cream : C.sun, 'print'); },
+    get helmet() { return ink('#d2ab72'); }, get band() { return ink(C.teal, 'print'); },
   };
   inBearSpace(g, () => drawBear(g, {
-    pose: PAPER_POSES[seat ? 'seat' : face === 'sad' ? 'sad' : 'stand'], colors: bearInks(ink, fur, dark),
+    pose: PAPER_POSES[seat ? 'seat' : face === 'sad' ? 'sad' : pose || 'stand'], colors: bearInks(ink, fur, dark),
     extra: {
       behind: pack ? (c) => drawPackBack(c, A) : null,
       body: vest ? (c) => drawVest(c, A) : null,
       arms: pack ? (c) => drawPackStraps(c, A) : null,
-      head: hat ? (c) => drawCap(c, A) : null,
+      head: helmet ? (c) => drawHelmet(c, A) : hat ? (c) => drawCap(c, A) : null,
     },
   }));
 }, 2.6 * s, (seat ? 4.25 : 3.7) * s, name);

@@ -24,7 +24,8 @@
 //   with     一起動的另一樣（lean、wave、spin）
 //   face     這個動作期間紙小熊換成哪一張臉（念完換回來）
 //   pivot    'center'＝繞著自己的中心（預設是繞著底邊的中間）
-//   then     { thing, alt }：做完之後把另一樣換成那張圖
+//   then     { thing, alt }：做完之後把另一樣換成那張圖；加 follow: true＝跟著被點的這一樣走（這一樣換回原本的圖時，那一樣也換回來）。
+//            follow 是給 toggle 用的（只有兩個樣子）；用在 cycle 上的話中間幾個樣子都會把那一樣換成 alt、回到原圖才換回來
 //   其他     height（hop 跳多高，自己的幾倍）、long（wiggle 搖久一點）、turns／ratio（spin 轉幾圈、一起轉的那個轉幾倍）、
 //            max／pieces／fallLine（stack：疊到幾塊倒、輪流用哪幾張積木圖、倒下來說什麼）、n／scale（keys：幾鍵、每鍵的音高）、
 //            particles（splash：'drops' 水滴或 'sand' 沙）／from（從圖的哪裡冒出來 [u, v]）、
@@ -192,6 +193,51 @@ export const Routines = [
                     },
                     flowers: { act: 'wiggle', sfx: [['page', 1.5]] },
                     bench: { act: 'visit', style: 'hop', offset: [0, 0.45], sfx: [['bloop', 1.0], ['bloop', 1.4, 0.6]] }
+                }
+            }
+        ]
+    },
+    {
+        // 去博物館（2026-12-13）：恐龍館。入口 → 恐龍廳 → 發現室。陪的大人是爸爸。
+        // 沒有恐龍的叫聲（沒有錄音，也不想嚇到小孩）：骨架和展品用低音的木頭聲。
+        id: 'museum', color: Colors.Lavender, tile: 'tile_museum', talker: 'bear',
+        places: [
+            {   // 入口：買票、掛書包、紀念品攤的小恐龍玩具（飛過來碰一下小熊再回去）、海報、跟著腳印地墊走
+                id: 'lobby', hi: 'lobby_hi',
+                things: {
+                    bear: { act: 'hop', sfx: [['bloop', 1.2]] },
+                    dad: { act: 'lean', with: 'bear', sfx: [['bloop', 0.7]] },
+                    booth: { act: 'bounce', sfx: [['door', 1.2], ['tap', 1.7, 0.25]], line: 'lobby_ticket' },
+                    hook: { act: 'toggle', sfx: [['tap', 1.3]] },
+                    poster: { act: 'wiggle', pivot: 'center', sfx: [['page', 1.2]] },
+                    toy: { act: 'feed', target: 'bear', keep: true, at: [0.5, 0.4], sfx: [['bloop', 1.6], ['bloop', 1.9, 0.5]] },
+                    prints: { act: 'visit', style: 'hop', offset: [0, 0.35], sfx: [['bloop', 1.0], ['bloop', 1.4, 0.6]] }
+                }
+            },
+            {   // 恐龍廳：大骨架、吊著的翼龍、展示櫃的燈、恐龍蛋（蛋 → 裂開 → 小恐龍探頭 → 蛋）。
+                // 絨繩是整個情境裡唯一的「用看的」：點了小熊把手背到後面、說牠自己怎麼做，不是叫小孩不可以摸
+                id: 'hall', hi: 'hall_hi',
+                things: {
+                    bear: { act: 'hop', sfx: [['bloop', 1.2]] },
+                    dad: { act: 'wave', with: 'bear', sfx: WAVE },
+                    skeleton: { act: 'wiggle', sfx: [['door', 0.5], ['tap', 0.5, 0.22], ['tap', 0.45, 0.44]], line: 'hall_big' },
+                    ptero: { act: 'wiggle', long: true, pivot: 'center', sfx: [['page', 0.8], ['page', 0.8, 0.5]] },
+                    case: { act: 'toggle', glow: true, sfx: [['tap', 1.4]] },
+                    egg: { act: 'cycle', cycle: ['crack', 'baby'], sfx: [['tap', 1.8]], lines: { baby: 'hall_egg' } },
+                    rope: { act: 'wiggle', face: 'behind', sfx: [['bloop', 0.9]], line: 'hall_look' }
+                }
+            },
+            {   // 發現室（這裡的東西可以摸）：挖化石（沙 → 露出骨頭 → 挖到了）、拼骨頭（點三下拼好）、探險帽（戴上／掛回去）、放大鏡、小隧道；
+                // 點爸爸＝今天的收尾那一句
+                id: 'lab', hi: 'lab_hi',
+                things: {
+                    bear: { act: 'hop', sfx: [['bloop', 1.2]] },
+                    dad: { act: 'lean', with: 'bear', sfx: [['bloop', 0.7]], line: 'lab_home' },
+                    dig: { act: 'cycle', cycle: ['bone', 'fossil'], sfx: [['page', 1.3], ['page', 1.5, 0.15]], lines: { fossil: 'lab_dig' } },
+                    bones: { act: 'cycle', cycle: ['one', 'two', 'done'], sfx: [['tap', 1.2]], lines: { done: 'lab_bones' } },
+                    hat: { act: 'toggle', sfx: [['bloop', 1.3]], lines: { on: 'lab_hat' }, then: { thing: 'bear', alt: 'hat', follow: true } },
+                    lens: { act: 'toggle', sfx: [['bloop', 1.7]] },
+                    tunnel: { act: 'visit', style: 'hop', offset: [-0.12, 0.05], sfx: [['bloop', 1.0], ['bloop', 1.4, 0.6]] }
                 }
             }
         ]

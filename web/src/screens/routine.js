@@ -544,7 +544,7 @@ export function create(parent, app) {
             try { yield* act(t, { ...o }, c, mate, mover); }
             finally { for (const x of cast) rest(x); }
             const after = o.then && things.get(o.then.thing);
-            if (after) showAlt(after, o.then.alt, true);
+            if (after) showAlt(after, o.then.follow && t && !t.alt ? null : o.then.alt, true);     // follow：被點的這一樣換回原本的圖時，那一樣也換回來
         });
         return spoke;
     }

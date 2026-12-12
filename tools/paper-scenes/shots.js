@@ -20,6 +20,7 @@ import * as props from './props.js';
 import * as care from './props-care.js';
 import * as day from './props-day.js';
 import * as park from './props-park.js';
+import * as mus from './props-museum.js';
 import { FLAT, OUTDOOR_VIEW } from './outdoor.js';
 
 const C = props.C;
@@ -177,6 +178,47 @@ export const Shots = {
         { id: 'bear', make: () => kid(), x: 21.2, z: -3.4 },
         { id: 'dad', make: () => props.dad(), x: 23.8, z: -2.4 },
         { id: 'flowers', make: () => props.flowers(3, 1.6), x: 19.1, z: -1.0 },
+      ],
+    },
+  },
+  // 去博物館（2026-12-13）：恐龍館。入口 → 恐龍廳 → 發現室。世界是 world-museum.js（room＝哪一個房間）；室內，鏡頭跟教室一樣不壓低。
+  museum: {
+    style: 'flat',
+    lobby: {    // 入口：買票、掛書包、紀念品攤上的小恐龍玩具、海報、往恐龍廳的腳印地墊
+      world: 'museum', room: 'lobby', at: [0, -1.5], view: { across: 21 },
+      extra: [{ make: () => mus.shopStand(), x: -4.9, z: 3.2 }],
+      things: [
+        { id: 'booth', make: () => mus.booth(), x: -5.2, z: -1.2 },
+        { id: 'poster', make: () => mus.poster(), x: -1.8, z: -1.7, float: true },
+        { id: 'hook', make: () => props.hookboard(), alts: { on: () => props.hookboard({ on: true }) }, x: 5.7, z: -1.6 },
+        { id: 'dad', make: () => props.dad(), x: -1.9, z: 1.2 },
+        { id: 'bear', make: () => kid(), x: 0.5, z: 1.7 },
+        { id: 'toy', make: () => mus.toyDino(), x: -5.2, z: 3.3, float: true },
+        { id: 'prints', make: () => mus.prints(), x: 2.0, z: 4.3, float: true },
+      ],
+    },
+    hall: {     // 恐龍廳：大骨架站在壁畫前面，翼龍吊在左上，絨繩在骨架前面；小熊的 behind＝手背在後面（我用眼睛看）
+      world: 'museum', room: 'hall', at: [0, -1.5], view: { across: 22 },
+      things: [
+        { id: 'skeleton', make: () => mus.skeleton(), x: 0.4, z: -0.9 },
+        { id: 'ptero', make: () => mus.ptero(), x: -5.3, z: -1.5, float: true },
+        { id: 'case', make: () => mus.displayCase(), alts: { on: () => mus.displayCase({ on: true }) }, x: 6.2, z: 1.2 },
+        { id: 'dad', make: () => props.dad(), x: -5.8, z: 1.4 },
+        { id: 'rope', make: () => mus.rope(), x: 0.8, z: 2.4 },
+        { id: 'bear', make: () => kid(), alts: { behind: () => kid({ pose: 'behind' }) }, x: -2.8, z: 3.4 },
+        { id: 'egg', make: () => mus.egg(), alts: { crack: () => mus.egg({ state: 'crack' }), baby: () => mus.egg({ state: 'baby' }) }, x: 3.8, z: 3.4 },
+      ],
+    },
+    lab: {      // 發現室（可以摸）：挖化石、拼骨頭、探險帽（小熊的 hat＝戴著探險帽）、放大鏡、小隧道
+      world: 'museum', room: 'lab', at: [0, -1.5], view: { across: 21 },
+      things: [
+        { id: 'hat', make: () => mus.hatRack(), alts: { on: () => mus.hatRack({ empty: true }) }, x: -5.9, z: -1.0 },
+        { id: 'bones', make: () => mus.bonePuzzle(0), alts: { one: () => mus.bonePuzzle(1), two: () => mus.bonePuzzle(2), done: () => mus.bonePuzzle(3) }, x: -1.7, z: -0.9 },
+        { id: 'tunnel', make: () => mus.tunnel(), x: 4.8, z: -0.4 },
+        { id: 'dad', make: () => props.dad(), x: 1.7, z: 2.6 },
+        { id: 'bear', make: () => kid(), alts: { hat: () => props.bear({ helmet: true }) }, x: -1.3, z: 3.4 },
+        { id: 'dig', make: () => mus.digBox(), alts: { bone: () => mus.digBox({ state: 'bone' }), fossil: () => mus.digBox({ state: 'fossil' }) }, x: -4.9, z: 3.3 },
+        { id: 'lens', make: () => mus.lens(), alts: { on: () => mus.lens({ on: true }) }, x: 5.1, z: 3.3 },
       ],
     },
   },

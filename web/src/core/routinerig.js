@@ -1489,5 +1489,442 @@ export const RoutineRig = {
         }
       ]
     }
+  },
+  "museum": {
+    "lobby": {
+      "bg": "routine_museum_lobby_bg",
+      "tilt": 0.766,
+      "pieces": [
+        {
+          "id": "poster",
+          "art": "routine_museum_lobby_poster",
+          "u": 0.4146,
+          "v": 0.6979,
+          "w": 0.1338,
+          "h": 0.224,
+          "order": 0
+        },
+        {
+          "id": "hook",
+          "art": "routine_museum_lobby_hook",
+          "u": 0.7712,
+          "v": 0.5043,
+          "w": 0.1479,
+          "h": 0.2153,
+          "order": 1,
+          "shadow": {
+            "art": "routine_museum_lobby_hook_shadow",
+            "u": 0.7788,
+            "v": 0.4844,
+            "w": 0.1475,
+            "h": 0.0417
+          },
+          "alts": {
+            "on": {
+              "art": "routine_museum_lobby_hook_on",
+              "u": 0.7712,
+              "v": 0.5043,
+              "w": 0.1479,
+              "h": 0.2153
+            }
+          }
+        },
+        {
+          "id": "booth",
+          "art": "routine_museum_lobby_booth",
+          "u": 0.2515,
+          "v": 0.4826,
+          "w": 0.1865,
+          "h": 0.3273,
+          "order": 2,
+          "shadow": {
+            "art": "routine_museum_lobby_booth_shadow",
+            "u": 0.2612,
+            "v": 0.4627,
+            "w": 0.1865,
+            "h": 0.0417
+          }
+        },
+        {
+          "id": "dad",
+          "art": "routine_museum_lobby_dad",
+          "u": 0.4067,
+          "v": 0.3481,
+          "w": 0.1484,
+          "h": 0.2865,
+          "order": 3,
+          "shadow": {
+            "art": "routine_museum_lobby_dad_shadow",
+            "u": 0.4141,
+            "v": 0.3273,
+            "w": 0.1484,
+            "h": 0.0434
+          }
+        },
+        {
+          "id": "bear",
+          "art": "routine_museum_lobby_bear",
+          "u": 0.5247,
+          "v": 0.3186,
+          "w": 0.1138,
+          "h": 0.2283,
+          "order": 4,
+          "shadow": {
+            "art": "routine_museum_lobby_bear_shadow",
+            "u": 0.5305,
+            "v": 0.2977,
+            "w": 0.1138,
+            "h": 0.0434
+          }
+        },
+        {
+          "id": "toy",
+          "art": "routine_museum_lobby_toy",
+          "u": 0.2307,
+          "v": 0.3168,
+          "w": 0.1479,
+          "h": 0.1563,
+          "order": 5
+        },
+        {
+          "id": "prints",
+          "art": "routine_museum_lobby_prints",
+          "u": 0.6021,
+          "v": 0.1693,
+          "w": 0.2549,
+          "h": 0.1458,
+          "order": 6
+        }
+      ]
+    },
+    "hall": {
+      "bg": "routine_museum_hall_bg",
+      "tilt": 0.766,
+      "pieces": [
+        {
+          "id": "ptero",
+          "art": "routine_museum_hall_ptero",
+          "u": 0.2593,
+          "v": 0.7856,
+          "w": 0.1982,
+          "h": 0.1788,
+          "order": 0
+        },
+        {
+          "id": "skeleton",
+          "art": "routine_museum_hall_skeleton",
+          "u": 0.5227,
+          "v": 0.467,
+          "w": 0.4058,
+          "h": 0.3715,
+          "order": 1,
+          "shadow": {
+            "art": "routine_museum_hall_skeleton_shadow",
+            "u": 0.5437,
+            "v": 0.4488,
+            "w": 0.4067,
+            "h": 0.0399
+          }
+        },
+        {
+          "id": "case",
+          "art": "routine_museum_hall_case",
+          "u": 0.7903,
+          "v": 0.355,
+          "w": 0.1079,
+          "h": 0.23,
+          "order": 2,
+          "shadow": {
+            "art": "routine_museum_hall_case_shadow",
+            "u": 0.7959,
+            "v": 0.3351,
+            "w": 0.1074,
+            "h": 0.0408
+          },
+          "alts": {
+            "on": {
+              "art": "routine_museum_hall_case_on",
+              "u": 0.7903,
+              "v": 0.355,
+              "w": 0.1079,
+              "h": 0.23
+            }
+          }
+        },
+        {
+          "id": "dad",
+          "art": "routine_museum_hall_dad",
+          "u": 0.2278,
+          "v": 0.3438,
+          "w": 0.1421,
+          "h": 0.2743,
+          "order": 3,
+          "shadow": {
+            "art": "routine_museum_hall_dad_shadow",
+            "u": 0.2349,
+            "v": 0.3238,
+            "w": 0.1416,
+            "h": 0.0417
+          }
+        },
+        {
+          "id": "rope",
+          "art": "routine_museum_hall_rope",
+          "u": 0.5383,
+          "v": 0.2873,
+          "w": 0.1938,
+          "h": 0.1476,
+          "order": 4,
+          "shadow": {
+            "art": "routine_museum_hall_rope_shadow",
+            "u": 0.5479,
+            "v": 0.2674,
+            "w": 0.1934,
+            "h": 0.0417
+          }
+        },
+        {
+          "id": "bear",
+          "art": "routine_museum_hall_bear",
+          "u": 0.3655,
+          "v": 0.23,
+          "w": 0.1108,
+          "h": 0.2222,
+          "order": 5,
+          "shadow": {
+            "art": "routine_museum_hall_bear_shadow",
+            "u": 0.3711,
+            "v": 0.2101,
+            "w": 0.1104,
+            "h": 0.0425
+          },
+          "alts": {
+            "behind": {
+              "art": "routine_museum_hall_bear_behind",
+              "u": 0.3655,
+              "v": 0.23,
+              "w": 0.1108,
+              "h": 0.2222
+            }
+          }
+        },
+        {
+          "id": "egg",
+          "art": "routine_museum_hall_egg",
+          "u": 0.6829,
+          "v": 0.23,
+          "w": 0.1304,
+          "h": 0.1788,
+          "order": 6,
+          "shadow": {
+            "art": "routine_museum_hall_egg_shadow",
+            "u": 0.6892,
+            "v": 0.2101,
+            "w": 0.1294,
+            "h": 0.0425
+          },
+          "alts": {
+            "crack": {
+              "art": "routine_museum_hall_egg_crack",
+              "u": 0.6829,
+              "v": 0.23,
+              "w": 0.1304,
+              "h": 0.1788
+            },
+            "baby": {
+              "art": "routine_museum_hall_egg_baby",
+              "u": 0.6829,
+              "v": 0.2292,
+              "w": 0.1304,
+              "h": 0.2127
+            }
+          }
+        }
+      ]
+    },
+    "lab": {
+      "bg": "routine_museum_lab_bg",
+      "tilt": 0.766,
+      "pieces": [
+        {
+          "id": "hat",
+          "art": "routine_museum_lab_hat",
+          "u": 0.2178,
+          "v": 0.4722,
+          "w": 0.1104,
+          "h": 0.2491,
+          "order": 0,
+          "shadow": {
+            "art": "routine_museum_lab_hat_shadow",
+            "u": 0.2234,
+            "v": 0.4514,
+            "w": 0.1099,
+            "h": 0.0425
+          },
+          "alts": {
+            "on": {
+              "art": "routine_museum_lab_hat_on",
+              "u": 0.2178,
+              "v": 0.4714,
+              "w": 0.0918,
+              "h": 0.2101
+            }
+          }
+        },
+        {
+          "id": "bones",
+          "art": "routine_museum_lab_bones",
+          "u": 0.4189,
+          "v": 0.4661,
+          "w": 0.207,
+          "h": 0.2448,
+          "order": 1,
+          "shadow": {
+            "art": "routine_museum_lab_bones_shadow",
+            "u": 0.4292,
+            "v": 0.4462,
+            "w": 0.2061,
+            "h": 0.0425
+          },
+          "alts": {
+            "one": {
+              "art": "routine_museum_lab_bones_one",
+              "u": 0.4189,
+              "v": 0.4661,
+              "w": 0.207,
+              "h": 0.2448
+            },
+            "two": {
+              "art": "routine_museum_lab_bones_two",
+              "u": 0.4189,
+              "v": 0.4661,
+              "w": 0.207,
+              "h": 0.2448
+            },
+            "done": {
+              "art": "routine_museum_lab_bones_done",
+              "u": 0.4189,
+              "v": 0.4661,
+              "w": 0.207,
+              "h": 0.2448
+            }
+          }
+        },
+        {
+          "id": "tunnel",
+          "art": "routine_museum_lab_tunnel",
+          "u": 0.7324,
+          "v": 0.4384,
+          "w": 0.21,
+          "h": 0.1736,
+          "order": 2,
+          "shadow": {
+            "art": "routine_museum_lab_tunnel_shadow",
+            "u": 0.7434,
+            "v": 0.4184,
+            "w": 0.2104,
+            "h": 0.0425
+          }
+        },
+        {
+          "id": "dad",
+          "art": "routine_museum_lab_dad",
+          "u": 0.5847,
+          "v": 0.2656,
+          "w": 0.1509,
+          "h": 0.2917,
+          "order": 3,
+          "shadow": {
+            "art": "routine_museum_lab_dad_shadow",
+            "u": 0.5923,
+            "v": 0.2448,
+            "w": 0.1504,
+            "h": 0.0434
+          }
+        },
+        {
+          "id": "dig",
+          "art": "routine_museum_lab_dig",
+          "u": 0.2539,
+          "v": 0.2231,
+          "w": 0.1963,
+          "h": 0.1806,
+          "order": 4,
+          "shadow": {
+            "art": "routine_museum_lab_dig_shadow",
+            "u": 0.2637,
+            "v": 0.2023,
+            "w": 0.1963,
+            "h": 0.0443
+          },
+          "alts": {
+            "bone": {
+              "art": "routine_museum_lab_dig_bone",
+              "u": 0.2539,
+              "v": 0.2231,
+              "w": 0.1963,
+              "h": 0.1806
+            },
+            "fossil": {
+              "art": "routine_museum_lab_dig_fossil",
+              "u": 0.2539,
+              "v": 0.224,
+              "w": 0.1963,
+              "h": 0.1988
+            }
+          }
+        },
+        {
+          "id": "lens",
+          "art": "routine_museum_lab_lens",
+          "u": 0.7593,
+          "v": 0.224,
+          "w": 0.1572,
+          "h": 0.1606,
+          "order": 5,
+          "shadow": {
+            "art": "routine_museum_lab_lens_shadow",
+            "u": 0.7673,
+            "v": 0.2023,
+            "w": 0.1567,
+            "h": 0.0443
+          },
+          "alts": {
+            "on": {
+              "art": "routine_museum_lab_lens_on",
+              "u": 0.7563,
+              "v": 0.2231,
+              "w": 0.1514,
+              "h": 0.2491
+            }
+          }
+        },
+        {
+          "id": "bear",
+          "art": "routine_museum_lab_bear",
+          "u": 0.4346,
+          "v": 0.217,
+          "w": 0.1162,
+          "h": 0.2335,
+          "order": 6,
+          "shadow": {
+            "art": "routine_museum_lab_bear_shadow",
+            "u": 0.4407,
+            "v": 0.1962,
+            "w": 0.1157,
+            "h": 0.0443
+          },
+          "alts": {
+            "hat": {
+              "art": "routine_museum_lab_bear_hat",
+              "u": 0.4346,
+              "v": 0.217,
+              "w": 0.1162,
+              "h": 0.2352
+            }
+          }
+        }
+      ]
+    }
   }
 };

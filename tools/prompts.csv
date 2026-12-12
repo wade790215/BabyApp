@@ -233,3 +233,25 @@ routine_park_meadow_bubble_en,en,So many bubbles!
 routine_park_path_hi_en,en,I'm going for a walk with Daddy.
 routine_park_path_fountain_en,en,The fountain goes splash!
 routine_park_path_home_en,en,"That was fun! Let's go home, Daddy."
+routine_museum_lobby_hi,zh,到博物館了！今天要看恐龍。
+routine_museum_lobby_ticket,zh,我們買好票了！
+routine_museum_hall_hi,zh,好多恐龍的骨頭！
+routine_museum_hall_big,zh,哇，好大！
+routine_museum_hall_look,zh,我用眼睛看。
+routine_museum_hall_egg,zh,小恐龍出來了！
+routine_museum_lab_hi,zh,這裡的東西可以摸！
+routine_museum_lab_dig,zh,我挖到化石了！
+routine_museum_lab_bones,zh,拼好了！是一隻小恐龍。
+routine_museum_lab_hat,zh,我是小小探險家！
+routine_museum_lab_home,zh,博物館好好玩！爸爸，我們下次再來。
+routine_museum_lobby_hi_en,en,We're at the museum! Let's see the dinosaurs.
+routine_museum_lobby_ticket_en,en,We got our tickets!
+routine_museum_hall_hi_en,en,So many dinosaur bones!
+routine_museum_hall_big_en,en,"Wow, it's so big!"
+routine_museum_hall_look_en,en,I'm looking with my eyes.
+routine_museum_hall_egg_en,en,The baby dinosaur came out!
+routine_museum_lab_hi_en,en,We can touch things here!
+routine_museum_lab_dig_en,en,I found a fossil!
+routine_museum_lab_bones_en,en,All done! It's a little dinosaur.
+routine_museum_lab_hat_en,en,I'm a little explorer!
+routine_museum_lab_home_en,en,"The museum was fun! Let's come again, Daddy."

@@ -1,5 +1,5 @@
 // bear-rig.html 的程式：把 bear.js 的小熊畫出來，存對照圖（之後也存 App 的每一片）。由 tools/bear-rig.py 開。
-import { BEAR_SIZE, BEAR_COLORS, BEAR_POSES, BEAR_JOINTS, drawBear, drawArm, drawLeg, drawSole, drawTorso, drawFold, drawEar, drawHead, drawEye, drawMouth, handAt, PAPER_POSES, drawPackBack, drawPackStraps, drawCap } from './bear.js';
+import { BEAR_SIZE, BEAR_COLORS, BEAR_POSES, BEAR_JOINTS, drawBear, drawArm, drawLeg, drawSole, drawTorso, drawFold, drawEar, drawHead, drawEye, drawMouth, handAt, PAPER_POSES, drawPackBack, drawPackStraps, drawCap, drawHelmet } from './bear.js';
 
 const S = BEAR_SIZE;
 const TILES = new URLSearchParams(location.search).has('tiles');       // 帶 ?tiles 只畫「出去玩」的入口圖：小熊的拆片、身體卡、位置表都不碰
@@ -369,9 +369,46 @@ function parkTile() {
     return out;
 }
 
+/**
+ * 「出去玩」裡去博物館那一格的圖（web/assets/ui/tile_museum.png，512、去背）：戴探險帽的小熊和一隻綠色的小恐龍。
+ * 探險帽是場景裡小熊戴的那一頂（bear.js 的 drawHelmet）；小恐龍跟場景裡紀念品攤的玩具同一個樣子
+ * （props-museum.js 的 drawToyDino——這一支只靠 bear.js，所以照著再畫一次；改了那邊的樣子這裡要跟著改）。
+ */
+function museumTile() {
+    const A = { helmet: '#d2ab72', band: '#3fa39d' };
+    const big = canvas(S, S), g = big.getContext('2d');
+    const k = 0.74, ox = -34, oy = S * (1 - k) - 12;                        // 小熊縮小、靠左下，右邊留給小恐龍
+    g.save(); g.translate(ox, oy); g.scale(k, k);
+    drawBear(g, { pose: PAPER_POSES.wave, extra: { head: c => drawHelmet(c, A) } });
+    g.restore();
+    const u = S * 0.15;                                                     // 小恐龍：一個單位多大；腳底在下緣，頭朝左（看著小熊）
+    g.save(); g.translate(S * 0.745, S - 14); g.scale(-u, -u);
+    const ell = (color, x, y, rx, ry) => { g.fillStyle = color; g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); g.fill(); };
+    const poly = (color, pts) => { g.fillStyle = color; g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.fill(); };
+    const box = (color, x, y, w, h, r) => { g.fillStyle = color; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
+    for (const [x, y] of [[-0.75, 1.05], [-0.3, 1.32], [0.18, 1.4]]) poly('#f6a65a', [[x - 0.22, y - 0.1], [x + 0.22, y - 0.1], [x, y + 0.3]]);
+    poly('#8fce8a', [[-0.7, 0.95], [-1.65, 0.42], [-0.7, 0.45]]);
+    box('#6fb27a', -0.62, 0, 0.36, 0.6, 0.14); box('#6fb27a', 0.18, 0, 0.36, 0.6, 0.14);
+    ell('#8fce8a', -0.15, 0.82, 0.85, 0.62);
+    box('#8fce8a', 0.28, 0.9, 0.52, 0.95, 0.24);
+    ell('#8fce8a', 0.72, 1.82, 0.58, 0.46);
+    ell('#e3f5c0', -0.05, 0.62, 0.55, 0.34);
+    ell(BEAR_COLORS.ink, 0.86, 1.92, 0.085, 0.105);
+    ell('#f4a0a8', 0.62, 1.66, 0.135, 0.09);
+    ell(BEAR_COLORS.ink, 1.18, 1.86, 0.035, 0.035);
+    g.strokeStyle = BEAR_COLORS.ink; g.lineWidth = 0.045; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(0.92, 1.6); g.quadraticCurveTo(1.08, 1.54, 1.2, 1.64); g.stroke();
+    g.restore();
+    const b = bounds(big), w = b[2] - b[0] + 1, h = b[3] - b[1] + 1, T = 512, f = (T - 28) / Math.max(w, h);
+    const out = canvas(T, T), octx = out.getContext('2d');
+    octx.imageSmoothingQuality = 'high';
+    octx.drawImage(big, b[0], b[1], w, h, (T - w * f) / 2, (T - h * f) / 2, w * f, h * f);
+    return out;
+}
+
 /** 入口格的圖：存對照圖，帶 ?write 的話寫進 web/assets/ui/。 */
 async function entryTiles() {
-    for (const [name, draw] of [['tile_kindergarten', kindergartenTile], ['tile_park', parkTile]]) {
+    for (const [name, draw] of [['tile_kindergarten', kindergartenTile], ['tile_park', parkTile], ['tile_museum', museumTile]]) {
         const tile = draw();
         await savePng(name, tile);
         if (WRITE) await post('/ui/' + name + '.png', await new Promise(done => tile.toBlob(done, 'image/png')));

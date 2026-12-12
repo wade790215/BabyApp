@@ -299,7 +299,8 @@ export const PAPER_POSES = {
     stand: { arm: [0, 0],     layer: ['mid', 'mid'],  tilt: 0,  eyes: 'dot', mouth: 'idle' },
     sad:   { arm: [0, 0],     layer: ['mid', 'mid'],  tilt: -4, eyes: 'dot', mouth: 'sad', brows: true },
     seat:  { arm: [-6, -6],   layer: ['mid', 'mid'],  tilt: 0,  eyes: 'dot', mouth: 'idle', sit: true },
-    wave:  { arm: [0, 100],   layer: ['mid', 'mid'], tilt: 4,  eyes: 'happy', mouth: 'happy' }
+    wave:  { arm: [0, 100],   layer: ['mid', 'mid'], tilt: 4,  eyes: 'happy', mouth: 'happy' },
+    behind: { arm: [-34, -34], layer: ['back', 'back'], tilt: 0, eyes: 'dot', mouth: 'idle', look: [0, -9] }   // 手背在後面、抬頭看（博物館：我用眼睛看）
 };
 
 // ---- 身上的東西（場景裡的紙小熊和「出去玩」那一格用；App 的小熊不穿這些，牠戴的是換裝頁的配件）----
@@ -331,6 +332,20 @@ export function drawCap(ctx, A) {
     ctx.beginPath(); ctx.roundRect(486, 150, 250, 36, 18); ctx.fill();
     ctx.fillStyle = A.button;
     oval(ctx, 512, 58, 20, 13); ctx.fill();
+}
+
+/** 探險帽（博物館的發現室）：圓頂、一圈帽簷、一條帽帶。畫在頭那一層（跟著頭歪）。A：{ helmet, band }。 */
+export function drawHelmet(ctx, A) {
+    ctx.fillStyle = A.helmet;
+    ctx.beginPath();
+    ctx.moveTo(352, 176);
+    ctx.bezierCurveTo(354, 92, 432, 46, 512, 46);
+    ctx.bezierCurveTo(592, 46, 670, 92, 672, 176);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath(); ctx.roundRect(316, 152, 392, 40, 20); ctx.fill();          // 帽簷
+    ctx.fillStyle = A.band;
+    ctx.beginPath(); ctx.roundRect(362, 122, 300, 28, 8); ctx.fill();           // 帽帶
 }
 
 /** 背心（爸爸）：蓋住肚子的一件，中間兩顆扣子。畫在身體那一層。A：{ vest, button }。 */
