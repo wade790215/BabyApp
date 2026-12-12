@@ -1,5 +1,6 @@
 // 給大人看的說明（2026-12-05）：設定頁右上的「？」進來；第一次長按齒輪進設定時會先自動到這裡一次（screens/home.js）。
-// 一頁放完：標題、一行特色、六張卡（兩欄三列，每張一個現有圖示＋小標＋一兩句話），底下「回設定」。
+// 一頁放完：標題、一行特色、六張卡（兩欄三列，每張一個現有圖示＋小標＋一兩句話）、一行給大人的提醒（2026-12-13：出去玩的過馬路和騎車
+// 不能代替大人牽著陪著）、底下「回設定」。
 // 只有字和現有圖示，沒有新圖。是有字的說明頁、不是自由玩的畫面，ambient.js 的 ZONES 不列。
 // 右上角刻意什麼都不放：自動打開的那一下，家長的手指還停在首頁齒輪的位置。
 import * as ui from '../core/ui.js';
@@ -21,7 +22,7 @@ const SECTIONS = [
     ['backup', 'arrow', -90, C.Lavender]
 ];
 const COLUMNS = 2, ROWS = 3;
-const TOP = 0.80, BOTTOM = 0.15, GAP = 0.008; // 六張卡佔畫面的哪一段高度、卡跟卡之間留多少
+const TOP = 0.80, BOTTOM = 0.185, GAP = 0.008; // 六張卡佔畫面的哪一段高度、卡跟卡之間留多少（下面留一行給提醒）
 
 function sectionCard(parent, index, [id, iconName, rot, color]) {
     const col = index % COLUMNS, row = Math.floor(index / COLUMNS);
@@ -67,6 +68,11 @@ export function create(parent, app) {
     ui.localize(intro, 'help_intro');
 
     SECTIONS.forEach((section, i) => sectionCard(screen, i, section));
+
+    const note = ui.text('OutingNote', screen, Strings.get('help_outing_note'), 24, C.Ink);
+    ui.anchor(note, [0.04, 0.135], [0.96, 0.18]);
+    ui.fitText(note, 14);
+    ui.localize(note, 'help_outing_note');
 
     const close = ui.textButton('CloseButton', screen, 'back_settings', C.Mint, [0.5, 0.075], [0, 0], [300, 96]);
     close.button.onTap(() => {

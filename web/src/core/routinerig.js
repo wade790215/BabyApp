@@ -1926,5 +1926,455 @@ export const RoutineRig = {
         }
       ]
     }
+  },
+  "bike": {
+    "home": {
+      "bg": "routine_bike_home_bg",
+      "tilt": 0.866,
+      "pieces": [
+        {
+          "id": "door",
+          "art": "routine_bike_home_door",
+          "u": 0.6284,
+          "v": 0.5122,
+          "w": 0.124,
+          "h": 0.2708,
+          "order": 0,
+          "alts": {
+            "on": {
+              "art": "routine_bike_home_door_on",
+              "u": 0.6284,
+              "v": 0.5122,
+              "w": 0.124,
+              "h": 0.2708
+            }
+          }
+        },
+        {
+          "id": "mailbox",
+          "art": "routine_bike_home_mailbox",
+          "u": 0.7952,
+          "v": 0.4297,
+          "w": 0.0903,
+          "h": 0.2049,
+          "order": 1,
+          "shadow": {
+            "art": "routine_bike_home_mailbox_shadow",
+            "u": 0.7998,
+            "v": 0.4141,
+            "w": 0.0898,
+            "h": 0.0339
+          }
+        },
+        {
+          "id": "dad",
+          "art": "routine_bike_home_dad",
+          "u": 0.2336,
+          "v": 0.3116,
+          "w": 0.1519,
+          "h": 0.3325,
+          "order": 2,
+          "shadow": {
+            "art": "routine_bike_home_dad_shadow",
+            "u": 0.2412,
+            "v": 0.2951,
+            "w": 0.1514,
+            "h": 0.0347
+          }
+        },
+        {
+          "id": "helmet",
+          "art": "routine_bike_home_helmet",
+          "u": 0.387,
+          "v": 0.2535,
+          "w": 0.1245,
+          "h": 0.2101,
+          "order": 3,
+          "shadow": {
+            "art": "routine_bike_home_helmet_shadow",
+            "u": 0.3931,
+            "v": 0.2378,
+            "w": 0.124,
+            "h": 0.0347
+          },
+          "alts": {
+            "on": {
+              "art": "routine_bike_home_helmet_on",
+              "u": 0.387,
+              "v": 0.2535,
+              "w": 0.1245,
+              "h": 0.2101
+            }
+          }
+        },
+        {
+          "id": "bike",
+          "art": "routine_bike_home_bike",
+          "u": 0.6846,
+          "v": 0.2387,
+          "w": 0.1611,
+          "h": 0.171,
+          "order": 4,
+          "shadow": {
+            "art": "routine_bike_home_bike_shadow",
+            "u": 0.6926,
+            "v": 0.2231,
+            "w": 0.1606,
+            "h": 0.0347
+          }
+        },
+        {
+          "id": "bear",
+          "art": "routine_bike_home_bear",
+          "u": 0.5359,
+          "v": 0.2248,
+          "w": 0.1187,
+          "h": 0.2587,
+          "order": 5,
+          "shadow": {
+            "art": "routine_bike_home_bear_shadow",
+            "u": 0.542,
+            "v": 0.2083,
+            "w": 0.1182,
+            "h": 0.0347
+          },
+          "alts": {
+            "helmet": {
+              "art": "routine_bike_home_bear_helmet",
+              "u": 0.5359,
+              "v": 0.2248,
+              "w": 0.1187,
+              "h": 0.2752
+            }
+          }
+        }
+      ]
+    },
+    "walk": {
+      "bg": "routine_bike_walk_bg",
+      "tilt": 0.866,
+      "pieces": [
+        {
+          "id": "tree",
+          "art": "routine_bike_walk_tree",
+          "u": 0.5947,
+          "v": 0.533,
+          "w": 0.2734,
+          "h": 0.467,
+          "order": 0,
+          "shadow": {
+            "art": "routine_bike_walk_tree_shadow",
+            "u": 0.6086,
+            "v": 0.5174,
+            "w": 0.2739,
+            "h": 0.0321
+          }
+        },
+        {
+          "id": "butterfly",
+          "art": "routine_bike_walk_butterfly",
+          "u": 0.374,
+          "v": 0.572,
+          "w": 0.1221,
+          "h": 0.1415,
+          "order": 1
+        },
+        {
+          "id": "flowers",
+          "art": "routine_bike_walk_flowers",
+          "u": 0.667,
+          "v": 0.4036,
+          "w": 0.1846,
+          "h": 0.1615,
+          "order": 2,
+          "shadow": {
+            "art": "routine_bike_walk_flowers_shadow",
+            "u": 0.676,
+            "v": 0.3872,
+            "w": 0.1841,
+            "h": 0.0339
+          }
+        },
+        {
+          "id": "dad",
+          "art": "routine_bike_walk_dad",
+          "u": 0.2366,
+          "v": 0.283,
+          "w": 0.1528,
+          "h": 0.3351,
+          "order": 3,
+          "shadow": {
+            "art": "routine_bike_walk_dad_shadow",
+            "u": 0.2444,
+            "v": 0.2665,
+            "w": 0.1528,
+            "h": 0.0347
+          }
+        },
+        {
+          "id": "cat",
+          "art": "routine_bike_walk_cat",
+          "u": 0.7917,
+          "v": 0.2726,
+          "w": 0.0933,
+          "h": 0.2257,
+          "order": 4,
+          "shadow": {
+            "art": "routine_bike_walk_cat_shadow",
+            "u": 0.7969,
+            "v": 0.2569,
+            "w": 0.0928,
+            "h": 0.0347
+          }
+        },
+        {
+          "id": "bear",
+          "art": "routine_bike_walk_bear",
+          "u": 0.3611,
+          "v": 0.2248,
+          "w": 0.1187,
+          "h": 0.2752,
+          "order": 5,
+          "shadow": {
+            "art": "routine_bike_walk_bear_shadow",
+            "u": 0.3672,
+            "v": 0.2083,
+            "w": 0.1182,
+            "h": 0.0347
+          }
+        }
+      ]
+    },
+    "cross": {
+      "bg": "routine_bike_cross_bg",
+      "tilt": 0.866,
+      "pieces": [
+        {
+          "id": "birds",
+          "art": "routine_bike_cross_birds",
+          "u": 0.7129,
+          "v": 0.5668,
+          "w": 0.1963,
+          "h": 0.1267,
+          "order": 0,
+          "shadow": {
+            "art": "routine_bike_cross_birds_shadow",
+            "u": 0.7229,
+            "v": 0.5538,
+            "w": 0.1958,
+            "h": 0.0286
+          }
+        },
+        {
+          "id": "light",
+          "art": "routine_bike_cross_light",
+          "u": 0.3889,
+          "v": 0.5486,
+          "w": 0.0864,
+          "h": 0.3498,
+          "order": 1,
+          "shadow": {
+            "art": "routine_bike_cross_light_shadow",
+            "u": 0.3933,
+            "v": 0.5347,
+            "w": 0.0854,
+            "h": 0.0295
+          },
+          "alts": {
+            "on": {
+              "art": "routine_bike_cross_light_on",
+              "u": 0.3889,
+              "v": 0.5486,
+              "w": 0.0864,
+              "h": 0.3498
+            }
+          }
+        },
+        {
+          "id": "car",
+          "art": "routine_bike_cross_car",
+          "u": 0.2654,
+          "v": 0.3151,
+          "w": 0.2124,
+          "h": 0.1745,
+          "order": 2,
+          "shadow": {
+            "art": "routine_bike_cross_car_shadow",
+            "u": 0.2761,
+            "v": 0.3003,
+            "w": 0.2124,
+            "h": 0.0313
+          }
+        },
+        {
+          "id": "dad",
+          "art": "routine_bike_cross_dad",
+          "u": 0.6677,
+          "v": 0.1753,
+          "w": 0.145,
+          "h": 0.3168,
+          "order": 3,
+          "shadow": {
+            "art": "routine_bike_cross_dad_shadow",
+            "u": 0.675,
+            "v": 0.1597,
+            "w": 0.145,
+            "h": 0.033
+          }
+        },
+        {
+          "id": "bear",
+          "art": "routine_bike_cross_bear",
+          "u": 0.5193,
+          "v": 0.1563,
+          "w": 0.1108,
+          "h": 0.2587,
+          "order": 4,
+          "shadow": {
+            "art": "routine_bike_cross_bear_shadow",
+            "u": 0.5251,
+            "v": 0.1406,
+            "w": 0.1108,
+            "h": 0.033
+          }
+        },
+        {
+          "id": "flowers",
+          "art": "routine_bike_cross_flowers",
+          "u": 0.3411,
+          "v": 0.1502,
+          "w": 0.1821,
+          "h": 0.1745,
+          "order": 5,
+          "shadow": {
+            "art": "routine_bike_cross_flowers_shadow",
+            "u": 0.3499,
+            "v": 0.1354,
+            "w": 0.1812,
+            "h": 0.033
+          }
+        }
+      ]
+    },
+    "park": {
+      "bg": "routine_bike_park_bg",
+      "tilt": 0.866,
+      "pieces": [
+        {
+          "id": "bench",
+          "art": "routine_bike_park_bench",
+          "u": 0.7427,
+          "v": 0.4635,
+          "w": 0.1973,
+          "h": 0.1641,
+          "order": 0,
+          "shadow": {
+            "art": "routine_bike_park_bench_shadow",
+            "u": 0.7524,
+            "v": 0.447,
+            "w": 0.1973,
+            "h": 0.0347
+          },
+          "alts": {
+            "on": {
+              "art": "routine_bike_park_bench_on",
+              "u": 0.7427,
+              "v": 0.4635,
+              "w": 0.1973,
+              "h": 0.1641
+            }
+          }
+        },
+        {
+          "id": "ball",
+          "art": "routine_bike_park_ball",
+          "u": 0.3254,
+          "v": 0.3984,
+          "w": 0.1001,
+          "h": 0.1528,
+          "order": 1,
+          "shadow": {
+            "art": "routine_bike_park_ball_shadow",
+            "u": 0.3303,
+            "v": 0.3819,
+            "w": 0.0991,
+            "h": 0.0356
+          }
+        },
+        {
+          "id": "dad",
+          "art": "routine_bike_park_dad",
+          "u": 0.5955,
+          "v": 0.2726,
+          "w": 0.1606,
+          "h": 0.3516,
+          "order": 2,
+          "shadow": {
+            "art": "routine_bike_park_dad_shadow",
+            "u": 0.6035,
+            "v": 0.2552,
+            "w": 0.1602,
+            "h": 0.0365
+          }
+        },
+        {
+          "id": "bike",
+          "art": "routine_bike_park_bike",
+          "u": 0.2578,
+          "v": 0.2214,
+          "w": 0.1689,
+          "h": 0.1797,
+          "order": 3,
+          "shadow": {
+            "art": "routine_bike_park_bike_shadow",
+            "u": 0.2664,
+            "v": 0.204,
+            "w": 0.1685,
+            "h": 0.0365
+          }
+        },
+        {
+          "id": "bear",
+          "art": "routine_bike_park_bear",
+          "u": 0.4238,
+          "v": 0.1797,
+          "w": 0.125,
+          "h": 0.2917,
+          "order": 4,
+          "shadow": {
+            "art": "routine_bike_park_bear_shadow",
+            "u": 0.4302,
+            "v": 0.1615,
+            "w": 0.125,
+            "h": 0.0382
+          },
+          "alts": {
+            "bare": {
+              "art": "routine_bike_park_bear_bare",
+              "u": 0.4238,
+              "v": 0.1797,
+              "w": 0.125,
+              "h": 0.2734
+            }
+          }
+        },
+        {
+          "id": "bottle",
+          "art": "routine_bike_park_bottle",
+          "u": 0.677,
+          "v": 0.125,
+          "w": 0.1128,
+          "h": 0.2188,
+          "order": 5,
+          "shadow": {
+            "art": "routine_bike_park_bottle_shadow",
+            "u": 0.6824,
+            "v": 0.1085,
+            "w": 0.1118,
+            "h": 0.0373
+          }
+        }
+      ]
+    }
   }
 };

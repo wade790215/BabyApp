@@ -295,12 +295,14 @@ export const BEAR_POSES = {
 };
 
 // 場景裡的紙小熊和入口圖用的姿勢（App 的小熊不用這幾個，所以不放進 BEAR_POSES——那五個會被工具切成 rig）
+const RIDE_ARM = 8;                                  // 騎車時手往外抬一點點，握得到把手
 export const PAPER_POSES = {
     stand: { arm: [0, 0],     layer: ['mid', 'mid'],  tilt: 0,  eyes: 'dot', mouth: 'idle' },
     sad:   { arm: [0, 0],     layer: ['mid', 'mid'],  tilt: -4, eyes: 'dot', mouth: 'sad', brows: true },
     seat:  { arm: [-6, -6],   layer: ['mid', 'mid'],  tilt: 0,  eyes: 'dot', mouth: 'idle', sit: true },
     wave:  { arm: [0, 100],   layer: ['mid', 'mid'], tilt: 4,  eyes: 'happy', mouth: 'happy' },
-    behind: { arm: [-34, -34], layer: ['back', 'back'], tilt: 0, eyes: 'dot', mouth: 'idle', look: [0, -9] }   // 手背在後面、抬頭看（博物館：我用眼睛看）
+    behind: { arm: [-34, -34], layer: ['back', 'back'], tilt: 0, eyes: 'dot', mouth: 'idle', look: [0, -9] },  // 手背在後面、抬頭看（博物館：我用眼睛看）
+    ride:  { arm: [RIDE_ARM, RIDE_ARM], layer: ['mid', 'mid'], tilt: 0, eyes: 'happy', mouth: 'happy' }           // 騎滑步車：兩手握著把手（把手畫在 drawBikeFront）
 };
 
 // ---- 身上的東西（場景裡的紙小熊和「出去玩」那一格用；App 的小熊不穿這些，牠戴的是換裝頁的配件）----
@@ -346,6 +348,43 @@ export function drawHelmet(ctx, A) {
     ctx.beginPath(); ctx.roundRect(316, 152, 392, 40, 20); ctx.fill();          // 帽簷
     ctx.fillStyle = A.band;
     ctx.beginPath(); ctx.roundRect(362, 122, 300, 28, 8); ctx.fill();           // 帽帶
+}
+
+/** 安全帽（滑步車）：蓋住頭頂的圓殼、三道通風孔。畫在頭那一層（跟著頭歪）。A：{ shell, vent }。 */
+export function drawBikeHelmet(ctx, A) {
+    ctx.fillStyle = A.shell;
+    ctx.beginPath();
+    ctx.moveTo(332, 206);
+    ctx.bezierCurveTo(328, 96, 424, 34, 512, 34);
+    ctx.bezierCurveTo(600, 34, 696, 96, 692, 206);
+    ctx.quadraticCurveTo(512, 158, 332, 206);
+    ctx.fill();
+    ctx.fillStyle = A.vent;
+    for (const [x, rot] of [[512, 0], [432, -0.34], [592, 0.34]]) {
+        ctx.beginPath(); ctx.ellipse(x, 100 + Math.abs(rot) * 30, 15, 42, rot, 0, Math.PI * 2); ctx.fill();
+    }
+}
+
+/**
+ * 滑步車（從正面看）：兩腿中間的前輪、往上的前叉、一根橫的把手、把手中間一塊小牌子。
+ * 畫在身體那一層（手的後面），所以手是握在把手上的；把手的兩端就在掌心（姿勢用 PAPER_POSES.ride）。
+ * A：{ tire, frame, grip, plate, star }。
+ */
+export function drawBikeFront(ctx, A) {
+    const [lx, ly] = handAt('l', RIDE_ARM), [rx] = handAt('r', RIDE_ARM);
+    ctx.fillStyle = A.tire;
+    ctx.beginPath(); ctx.roundRect(MID - 31, 786, 62, 156, 31); ctx.fill();            // 前輪
+    ctx.fillStyle = A.frame;
+    ctx.beginPath(); ctx.roundRect(MID - 15, ly - 4, 30, 800 - ly, 12); ctx.fill();     // 前叉
+    ctx.beginPath(); ctx.roundRect(MID - 48, 764, 96, 42, 18); ctx.fill();              // 輪子上面的擋泥板
+    ctx.beginPath(); ctx.roundRect(lx, ly - 14, rx - lx, 28, 14); ctx.fill();           // 把手
+    ctx.fillStyle = A.grip;
+    ctx.beginPath(); ctx.roundRect(lx - 34, ly - 19, 70, 38, 17); ctx.fill();
+    ctx.beginPath(); ctx.roundRect(rx - 36, ly - 19, 70, 38, 17); ctx.fill();
+    ctx.fillStyle = A.plate;
+    ctx.beginPath(); ctx.roundRect(MID - 46, ly - 44, 92, 74, 18); ctx.fill();          // 小牌子
+    ctx.fillStyle = A.star;
+    oval(ctx, MID, ly - 7, 19, 19); ctx.fill();
 }
 
 /** 背心（爸爸）：蓋住肚子的一件，中間兩顆扣子。畫在身體那一層。A：{ vest, button }。 */

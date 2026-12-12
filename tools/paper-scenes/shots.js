@@ -21,10 +21,12 @@ import * as care from './props-care.js';
 import * as day from './props-day.js';
 import * as park from './props-park.js';
 import * as mus from './props-museum.js';
+import * as st from './props-street.js';
 import { FLAT, OUTDOOR_VIEW } from './outdoor.js';
 
 const C = props.C;
 const kid = (o) => props.bear({ hat: true, ...o });
+const rider = (o) => props.bear({ bikeHelmet: true, ride: true, ...o });   // 戴安全帽、騎在滑步車上的小熊
 // 照顧小熊：App 的小熊站的框、放工具的櫃子（四個房間同一個位置）
 const BEAR = [0.135, 0.06, 0.535, 0.771];
 const SHELF = (room) => ({ id: 'shelf', make: () => care.toolShelf(room), x: 2.33, z: 4.0, cells: care.shelfCells });
@@ -219,6 +221,54 @@ export const Shots = {
         { id: 'bear', make: () => kid(), alts: { hat: () => props.bear({ helmet: true }) }, x: -1.3, z: 3.4 },
         { id: 'dig', make: () => mus.digBox(), alts: { bone: () => mus.digBox({ state: 'bone' }), fossil: () => mus.digBox({ state: 'fossil' }) }, x: -4.9, z: 3.3 },
         { id: 'lens', make: () => mus.lens(), alts: { on: () => mus.lens({ on: true }) }, x: 5.1, z: 3.3 },
+      ],
+    },
+  },
+  // 玩滑步車（2026-12-13）：家門口 → 人行道 → 路口 → 公園。前三個是 world-street.js（block＝哪一種街區），最後一站用公園的世界。
+  bike: {
+    style: 'flat',
+    home: {     // 家門口：戴安全帽（凳子上的帽子拿走＝戴到小熊頭上）、停著的滑步車、門、信箱
+      world: 'street', block: 'home', at: [0, -4.6], view: { ...OUTDOOR_VIEW, across: 21, focus: 0.5 },
+      things: [
+        { id: 'door', make: () => st.door(), alts: { on: () => st.door({ open: true }) }, x: 2.7, z: -4.9, float: true },
+        { id: 'mailbox', make: () => props.mailbox(), x: 5.9, z: -3.0 },
+        { id: 'dad', make: () => props.dad(), x: -5.3, z: -0.4 },
+        { id: 'helmet', make: () => st.stool(), alts: { on: () => st.stool({ empty: true }) }, x: -2.2, z: 0.8 },
+        { id: 'bear', make: () => props.bear(), alts: { helmet: () => props.bear({ bikeHelmet: true }) }, x: 0.7, z: 1.4 },
+        { id: 'bike', make: () => st.balanceBike(), x: 3.6, z: 1.1 },
+      ],
+    },
+    walk: {     // 人行道：小熊騎在車上、爸爸在旁邊；點了往前騎到貓那裡再回來
+      world: 'street', block: 'walk', at: [0, -4.6], view: { ...OUTDOOR_VIEW, across: 21, focus: 0.5 },
+      things: [
+        { id: 'tree', make: () => props.tree(20, true), x: 2.0, z: -5.4 },
+        { id: 'butterfly', make: () => st.butterfly(), x: -2.6, z: -3.0, float: true },
+        { id: 'flowers', make: () => props.flowers(3, 1.5), x: 3.4, z: -2.4 },
+        { id: 'dad', make: () => props.dad(), x: -5.2, z: 0.2 },
+        { id: 'cat', make: () => props.cat(), x: 5.7, z: 0.4 },
+        { id: 'bear', make: () => rider(), x: -2.7, z: 1.4 },
+      ],
+    },
+    cross: {    // 路口：紅綠燈在對面（預設紅燈，on＝綠燈）；小熊和爸爸在這一邊的人行道，綠燈才走斑馬線過去
+      world: 'street', block: 'cross', at: [0, -6.2], view: { ...OUTDOOR_VIEW, across: 23, focus: 0.5 },
+      things: [
+        { id: 'light', make: () => st.signal(), alts: { on: () => st.signal({ green: true }) }, x: -2.6, z: -7.5 },
+        { id: 'birds', make: () => park.birds(), x: 5.0, z: -8.0 },
+        { id: 'car', make: () => st.car(), x: -5.1, z: -1.7 },
+        { id: 'flowers', make: () => props.flowers(5, 1.5), x: -3.3, z: 1.9 },
+        { id: 'dad', make: () => props.dad(), x: 3.5, z: 1.4 },
+        { id: 'bear', make: () => rider(), x: 0.4, z: 1.8 },
+      ],
+    },
+    park: {     // 公園（公園世界的草地，池塘在左邊）：停好車、安全帽拿下來放長椅上、喝水
+      world: 'park', at: [-8.4, -9.2], view: { ...OUTDOOR_VIEW, across: 20, focus: 0.5 },
+      things: [
+        { id: 'bench', make: () => st.bench(), alts: { on: () => st.bench({ helmet: true }) }, x: -3.6, z: -8.4 },
+        { id: 'ball', make: () => props.ball(1, 1.6), x: -11.8, z: -7.0 },
+        { id: 'bike', make: () => st.balanceBike(), x: -12.9, z: -3.4 },
+        { id: 'bear', make: () => props.bear({ bikeHelmet: true }), alts: { bare: () => props.bear() }, x: -9.8, z: -2.6 },
+        { id: 'dad', make: () => props.dad(), x: -6.6, z: -4.4 },
+        { id: 'bottle', make: () => st.bottle(), x: -5.2, z: -1.6 },
       ],
     },
   },

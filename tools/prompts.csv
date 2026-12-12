@@ -255,3 +255,29 @@ routine_museum_lab_dig_en,en,I found a fossil!
 routine_museum_lab_bones_en,en,All done! It's a little dinosaur.
 routine_museum_lab_hat_en,en,I'm a little explorer!
 routine_museum_lab_home_en,en,"The museum was fun! Let's come again, Daddy."
+routine_bike_home_hi,zh,今天要騎滑步車去公園！
+routine_bike_home_helmet,zh,我戴好安全帽了！
+routine_bike_walk_hi,zh,"我騎在人行道上，爸爸在我旁邊。"
+routine_bike_walk_ride,zh,"我慢慢騎，好好玩！"
+routine_bike_cross_hi,zh,"到路口了，我停下來。"
+routine_bike_cross_wait,zh,"紅燈，我們等一下。"
+routine_bike_cross_green,zh,綠燈亮了！
+routine_bike_cross_red,zh,變紅燈了。
+routine_bike_cross_go,zh,"爸爸牽著我，我們過馬路。"
+routine_bike_park_hi,zh,到公園了！我把滑步車停好。
+routine_bike_park_helmet,zh,"安全帽拿下來，放好。"
+routine_bike_park_water,zh,"騎完車，喝口水。"
+routine_bike_park_home,zh,"今天騎得好開心！爸爸，我們下次再來。"
+routine_bike_home_hi_en,en,Today I'm riding my balance bike to the park!
+routine_bike_home_helmet_en,en,My helmet is on!
+routine_bike_walk_hi_en,en,I'm riding on the sidewalk. Daddy is right beside me.
+routine_bike_walk_ride_en,en,"I ride nice and slow. So fun!"
+routine_bike_cross_hi_en,en,"Here is the crossing. I stop."
+routine_bike_cross_wait_en,en,Red light. We wait.
+routine_bike_cross_green_en,en,The light is green!
+routine_bike_cross_red_en,en,The light is red now.
+routine_bike_cross_go_en,en,"Daddy holds my hand, and we cross."
+routine_bike_park_hi_en,en,We're at the park! I park my bike.
+routine_bike_park_helmet_en,en,Helmet off. I put it on the bench.
+routine_bike_park_water_en,en,"After my ride, I drink some water."
+routine_bike_park_home_en,en,"What a fun ride! Let's ride again, Daddy."

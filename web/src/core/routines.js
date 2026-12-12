@@ -17,14 +17,16 @@
 //            visit 紙小熊過去一下、feed 飛過去餵、eat 吃掉過一下補回來、dim 關燈／開燈、fly 飛起來停一下再降回來
 //   sfx      [[音效名字, 音高, 幾秒後], …]：只用六個木頭聲（tap、page、door、chew、bloop；不用 correct，那是答對的聲音）
 //   line     台詞，只寫後半段（前面的 routine_{情境}_ 程式會接上）；say 是直接用某一句現有台詞的完整名字
-//   lines    換圖的時候才說的：{ 圖的名字: 台詞 }（toggle、cycle、then 換過去時說）
+//   lines    換圖的時候才說的：{ 圖的名字: 台詞 }（toggle、cycle、then 換過去時說；'off' 是換回原本那張時說的）
 //   card     卡片的代號（animal_duck）：出那張卡的叫聲
 //   steps    輪流的步驟（每一步自己有 act、sfx、line…）；那一句真的念了才往下一步
 //   same     點它等於點另一樣
-//   with     一起動的另一樣（lean、wave、spin）
+//   with     一起動的另一樣（lean、wave、spin；visit 的話是跟著一起走過去的那一樣）
 //   face     這個動作期間紙小熊換成哪一張臉（念完換回來）
 //   pivot    'center'＝繞著自己的中心（預設是繞著底邊的中間）
-//   then     { thing, alt }：做完之後把另一樣換成那張圖；加 follow: true＝跟著被點的這一樣走（這一樣換回原本的圖時，那一樣也換回來）。
+//   when     { 另一樣的名字: { 它現在的圖（'off'＝原本那張）: { 這時候改用的 act、line… } } }：這一樣的反應看另一樣東西現在的樣子
+//            （路口：紅綠燈是綠燈時點小熊才過馬路，紅燈時牠說一句、原地等）。沒有對到的就用原本寫的。
+//   then     { thing, alt }：做完之後把另一樣換成那張圖（alt: null＝換回原本那張）；加 follow: true＝跟著被點的這一樣走（這一樣換回原本的圖時，那一樣也換回來）。
 //            follow 是給 toggle 用的（只有兩個樣子）；用在 cycle 上的話中間幾個樣子都會把那一樣換成 alt、回到原圖才換回來
 //   其他     height（hop 跳多高，自己的幾倍）、long（wiggle 搖久一點）、turns／ratio（spin 轉幾圈、一起轉的那個轉幾倍）、
 //            max／pieces／fallLine（stack：疊到幾塊倒、輪流用哪幾張積木圖、倒下來說什麼）、n／scale（keys：幾鍵、每鍵的音高）、
@@ -33,11 +35,12 @@
 //            glow（任何動作都能加：後面亮一圈柔柔的光再暗掉；true 是淡黃，也可以給顏色 0xRRGGBB）、
 //            bits（任何動作都能加：冒出幾個小東西 { art: '資料夾/檔名', n, from, size, vx 左右散開, vy 往上多快, gravity, spin, life, tint }——泡泡、落葉）、
 //            height／sway／hold（fly：升多高（自己的幾倍）、左右擺幾度、停幾秒）、
-//            who／target／style／offset（visit：誰去、去哪一樣旁邊、'hop' 或 'walk'）、target／keep／at（feed）、
+//            who／target／style／offset／time（visit：誰去、去哪一樣旁邊、'hop' 或 'walk'、offset 是那一樣的寬高的幾倍、單程幾秒）、target／keep／at（feed）、
 //            cycle（cycle 的清單）、refill（eat 幾秒後補回來）
 import { Colors } from './ui.js';
 
 const WAVE = [['tap', 1.6], ['tap', 1.6, 0.3]];
+const BELL = [['tap', 2.0], ['tap', 2.0, 0.18]];        // 滑步車的鈴鐺：叮叮
 
 export const Routines = [
     {
@@ -238,6 +241,73 @@ export const Routines = [
                     hat: { act: 'toggle', sfx: [['bloop', 1.3]], lines: { on: 'lab_hat' }, then: { thing: 'bear', alt: 'hat', follow: true } },
                     lens: { act: 'toggle', sfx: [['bloop', 1.7]] },
                     tunnel: { act: 'visit', style: 'hop', offset: [-0.12, 0.05], sfx: [['bloop', 1.0], ['bloop', 1.4, 0.6]] }
+                }
+            }
+        ]
+    },
+    {
+        // 玩滑步車（2026-12-13）：家門口 → 人行道 → 路口 → 公園。爸爸全程在旁邊。
+        // 放進去的五件事（使用者定的）：戴安全帽、騎在人行道上、到路口停下來、紅燈等綠燈、爸爸牽著過馬路。
+        // 都是小熊講牠自己怎麼做，不對小孩下指令；紅燈時點牠不是「不行」，是牠自己說要等。
+        id: 'bike', color: Colors.Sun, tile: 'tile_bike', talker: 'bear',
+        places: [
+            {   // 家門口：凳子上的安全帽點了戴到小熊頭上（再點放回去）、滑步車的鈴鐺、門開關、信箱
+                id: 'home', hi: 'home_hi',
+                things: {
+                    bear: { act: 'hop', sfx: [['bloop', 1.2]] },
+                    dad: { act: 'lean', with: 'bear', sfx: [['bloop', 0.7]] },
+                    helmet: { act: 'toggle', sfx: [['bloop', 1.3]], lines: { on: 'home_helmet' }, then: { thing: 'bear', alt: 'helmet', follow: true } },
+                    bike: { act: 'wiggle', sfx: BELL },
+                    door: { act: 'toggle', sfx: [['door', 1.1]] },
+                    mailbox: { act: 'bounce', sfx: [['door', 1.3]] }
+                }
+            },
+            {   // 人行道：點小熊（或爸爸）＝往前騎一小段到貓那裡再回來，爸爸跟在旁邊
+                id: 'walk', hi: 'walk_hi',
+                things: {
+                    bear: { act: 'visit', target: 'cat', offset: [-1.5, 0], style: 'walk', time: 1.3, with: 'dad', sfx: BELL, line: 'walk_ride' },
+                    dad: { same: 'bear' },
+                    cat: { act: 'turn', sfx: [['page', 1.2]], card: 'animal_cat' },
+                    flowers: { act: 'wiggle', sfx: [['page', 1.5]] },
+                    butterfly: { act: 'fly', pivot: 'center', height: 0.5, sway: 10, hold: 0.6, sfx: [['page', 1.8], ['page', 2.0, 0.4]] },
+                    tree: {
+                        act: 'wiggle', long: true, sfx: [['page', 0.9], ['page', 1.0, 0.3]],
+                        bits: { art: 'care/care_leaf', n: 6, from: [0.5, 0.7], size: 60, vx: 90, vy: -60, spin: 160, life: 2, tint: 0xF7A8C4 }
+                    }
+                }
+            },
+            {   // 路口：紅綠燈點了換（原本是紅燈）。紅燈時點小熊，牠說「紅燈，我們等一下」、不走；
+                // 綠燈時點牠，爸爸和牠一起走斑馬線到對面再回來，回來之後燈變回紅的
+                id: 'cross', hi: 'cross_hi',
+                things: {
+                    light: { act: 'toggle', sfx: [['tap', 1.5]], lines: { on: 'cross_green', off: 'cross_red' } },
+                    bear: {
+                        act: 'bounce', sfx: [['bloop', 0.8]], line: 'cross_wait',
+                        when: {
+                            light: {
+                                on: {
+                                    act: 'visit', target: 'light', offset: [1.5, -0.03], style: 'walk', time: 1.8, with: 'dad',
+                                    sfx: [['bloop', 1.0], ['bloop', 1.3, 0.5]], line: 'cross_go', then: { thing: 'light', alt: null }
+                                }
+                            }
+                        }
+                    },
+                    dad: { same: 'bear' },
+                    car: { act: 'bounce', card: 'vehicle_car' },
+                    birds: { act: 'fly', height: 1.1, sway: 5, hold: 0.5, card: 'animal_bird' },
+                    flowers: { act: 'wiggle', sfx: [['page', 1.5]] }
+                }
+            },
+            {   // 公園：車停好了。長椅點了＝把安全帽拿下來放在上面（再點戴回去）、水壺飛到嘴邊喝一口；
+                // 點爸爸＝今天的收尾那一句
+                id: 'park', hi: 'park_hi',
+                things: {
+                    bear: { act: 'hop', sfx: [['bloop', 1.2]] },
+                    dad: { act: 'lean', with: 'bear', sfx: [['bloop', 0.7]], line: 'park_home' },
+                    bike: { act: 'wiggle', sfx: BELL },
+                    bench: { act: 'toggle', sfx: [['bloop', 1.3]], lines: { on: 'park_helmet' }, then: { thing: 'bear', alt: 'bare', follow: true } },
+                    bottle: { act: 'feed', target: 'bear', keep: true, at: [0.5, 0.42], sfx: [['bloop', 1.6], ['bloop', 1.9, 0.5]], line: 'park_water' },
+                    ball: { act: 'bounce', sfx: [['bloop', 1.1]] }
                 }
             }
         ]

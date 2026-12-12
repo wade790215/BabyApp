@@ -454,17 +454,20 @@ export function create(parent, app) {
             yield 0.35 / c.speed;
         },
 
-        // 誰（who，預設是會講話的那一樣）過去 target（預設是被點的這一樣）旁邊一下再回來
+        // 誰（who，預設是會講話的那一樣）過去 target（預設是被點的這一樣）旁邊一下再回來；with 的那一樣跟著一起走
         *visit(t, o, c, partner, who) {
             const dest = things.get(o.target) || t;
             if (!who || who === dest) { yield* ACTS.bounce(t, o, c); return; }
             const off = o.offset || [0, 0];
             const dx = (dest.piece.u + off[0] * dest.piece.w - who.piece.u) * sceneW;
             const dy = (dest.piece.v + off[1] * dest.piece.h - who.piece.v) * sceneH;
-            const walk = o.style === 'walk', steps = walk ? 4 : 2, lift = who.body.h * (walk ? 0.04 : 0.22);
-            const go = (a, b) => over((walk ? 0.95 : 0.6) / c.speed, p => {
-                const k = mix(a, b, ease(p));
-                move(who, dx * k, dy * k + lift * Math.abs(Math.sin(p * steps * Math.PI)), dy * k);
+            const walk = o.style === 'walk', steps = walk ? 4 : 2, lift = walk ? 0.04 : 0.22;
+            const along = partner && partner !== who && partner !== dest ? partner : null;        // with：一起走過去的那一樣（跟 who 移一樣多）
+            const time = (o.time || (walk ? 0.95 : 0.6)) / c.speed;
+            const go = (a, b) => over(time, p => {
+                const k = mix(a, b, ease(p)), bob = Math.abs(Math.sin(p * steps * Math.PI));
+                move(who, dx * k, dy * k + who.body.h * lift * bob, dy * k);
+                if (along) move(along, dx * k, dy * k + along.body.h * lift * bob, dy * k);
             });
             yield* go(0, 1);
             if (dest !== who) yield* ACTS.bounce(dest, { amount: 0.5 }, c);
@@ -549,6 +552,16 @@ export function create(parent, app) {
         return spoke;
     }
 
+    /** 資料的 when：另一樣東西現在是某張圖（'off'＝原本那張）時，改用那一份（蓋在原本的上面）。 */
+    function pick(o) {
+        for (const [id, cases] of Object.entries(o.when || {})) {
+            const other = things.get(id);
+            const hit = other && cases[other.alt || 'off'];
+            if (hit) return { ...o, ...hit };
+        }
+        return o;
+    }
+
     function tap(id, global) {
         if (transitioning) return;
         let t = things.get(id);
@@ -557,7 +570,7 @@ export function create(parent, app) {
         if (t.data.same && things.get(t.data.same)) t = things.get(t.data.same);
         if (t.busy) return;
         const steps = t.data.steps;
-        const spoke = perform(t, { ...(steps ? steps[t.step % steps.length] : t.data), global });
+        const spoke = perform(t, { ...pick(steps ? steps[t.step % steps.length] : t.data), global });
         if (steps && spoke) t.step = (t.step + 1) % steps.length;
     }
 

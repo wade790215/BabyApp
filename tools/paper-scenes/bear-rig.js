@@ -1,5 +1,5 @@
 // bear-rig.html 的程式：把 bear.js 的小熊畫出來，存對照圖（之後也存 App 的每一片）。由 tools/bear-rig.py 開。
-import { BEAR_SIZE, BEAR_COLORS, BEAR_POSES, BEAR_JOINTS, drawBear, drawArm, drawLeg, drawSole, drawTorso, drawFold, drawEar, drawHead, drawEye, drawMouth, handAt, PAPER_POSES, drawPackBack, drawPackStraps, drawCap, drawHelmet } from './bear.js';
+import { BEAR_SIZE, BEAR_COLORS, BEAR_POSES, BEAR_JOINTS, drawBear, drawArm, drawLeg, drawSole, drawTorso, drawFold, drawEar, drawHead, drawEye, drawMouth, handAt, PAPER_POSES, drawPackBack, drawPackStraps, drawCap, drawHelmet, drawBikeHelmet, drawBikeFront } from './bear.js';
 
 const S = BEAR_SIZE;
 const TILES = new URLSearchParams(location.search).has('tiles');       // 帶 ?tiles 只畫「出去玩」的入口圖：小熊的拆片、身體卡、位置表都不碰
@@ -406,9 +406,25 @@ function museumTile() {
     return out;
 }
 
+/**
+ * 「出去玩」裡玩滑步車那一格的圖（web/assets/ui/tile_bike.png，512、去背）：戴安全帽、騎在滑步車上的小熊（從正面看）。
+ * 帽子和車就是場景裡小熊用的那一份（bear.js 的 drawBikeHelmet／drawBikeFront），顏色跟 props.js 的 BIKE 一樣
+ * （這一支只靠 bear.js，所以顏色在這裡再寫一次；改了那邊這裡要跟著改）。
+ */
+function bikeTile() {
+    const A = { shell: '#ef7a63', vent: '#fff3dc', tire: '#5a626c', frame: '#5aa9d6', grip: '#3d4650', plate: '#fff3dc', star: '#f2bf3d' };
+    const big = canvas(S, S), g = big.getContext('2d');
+    drawBear(g, { pose: PAPER_POSES.ride, extra: { body: c => drawBikeFront(c, A), head: c => drawBikeHelmet(c, A) } });
+    const b = bounds(big), w = b[2] - b[0] + 1, h = b[3] - b[1] + 1, T = 512, f = (T - 28) / Math.max(w, h);
+    const out = canvas(T, T), octx = out.getContext('2d');
+    octx.imageSmoothingQuality = 'high';
+    octx.drawImage(big, b[0], b[1], w, h, (T - w * f) / 2, (T - h * f) / 2, w * f, h * f);
+    return out;
+}
+
 /** 入口格的圖：存對照圖，帶 ?write 的話寫進 web/assets/ui/。 */
 async function entryTiles() {
-    for (const [name, draw] of [['tile_kindergarten', kindergartenTile], ['tile_park', parkTile], ['tile_museum', museumTile]]) {
+    for (const [name, draw] of [['tile_kindergarten', kindergartenTile], ['tile_park', parkTile], ['tile_museum', museumTile], ['tile_bike', bikeTile]]) {
         const tile = draw();
         await savePng(name, tile);
         if (WRITE) await post('/ui/' + name + '.png', await new Promise(done => tile.toBlob(done, 'image/png')));
