@@ -148,3 +148,67 @@ export const birds = () => piece((g, ink) => {
   g.fillStyle = ink('#f1e2bd'); D.ell(g, 0, 0.2, 2.3, 0.22);                                                         // 腳下的一小塊地
   one(1); one(-1);
 }, 4.8, 2.3, '小鳥');
+
+// ---- 遊戲場（2026-12-13）：小山丘上的瞭望塔、綠色的管狀溜滑梯、寬的磨石子滑梯 --------------------------------------
+// 參考的是台灣的特色公園（使用者給的照片）。三張卡疊起來才是一整座：後面是塔（只畫山丘以上的那一截，所以是 float 的卡）、
+// 前面是山丘和寬滑梯、管子從塔的左邊斜下來（不能點的那一長段）接到最前面的出口（可以點的那一圈）。
+// 塔、管子接在哪的數字 shots.js 擺的時候要對得上：山丘頂 MOUND.top、塔的平台 TOWER.deck、管子從 TUBE.top 下到 TUBE.end。
+const stroke = (g, col, w, draw) => { g.save(); g.strokeStyle = col; g.lineWidth = w; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath(); draw(); g.stroke(); g.restore(); };
+const TURF = '#9fd58a', TURF_DARK = '#86c476', CONCRETE = '#d6dadd', CONCRETE_DARK = '#bcc2c8', CONCRETE_LIGHT = '#e8ebed';
+const STEEL = '#dfe3e8', STEEL_DARK = '#c4cad2', PLANK = '#b98263', PLANK_DARK = '#9d6a50', PLANK_HOLE = '#6f4c3d';
+const TUBE_GREEN = '#7fd36c', TUBE_DARK = '#5fb957', TUBE_IN = '#3f8f49', TUBE_CLEAR = '#d3f3d0';
+const PK = 1.3;                                                        // 整座放大幾倍（山丘、塔、出口那一圈都是照 1 倍畫的；小熊才不會跟塔一樣高）
+export const MOUND = { w: 5.8 * PK, top: 3.3 * PK };
+export const TOWER = { w: 2.7 * PK, deck: 3.3 * PK, top: 8.7 * PK };
+export const TUBE = { run: 6.7, top: 6.6, end: 2.55, r: 0.62 * PK };   // 那一長段：橫跨幾個單位、從多高下到多高（管子中心）、管子的半徑
+
+/** 山丘和寬的磨石子滑梯（可以點：小熊從上面溜下來）。山丘是人工草皮，滑梯兩道、中間一條隆起來的分隔，下面一片緩緩的平台。 */
+export const mound = () => piece((g, ink) => {
+  g.scale(PK, PK);
+  const W = MOUND.w / PK / 2, T = MOUND.top / PK;
+  g.fillStyle = ink(TURF); D.poly(g, [[-W, 0], [-W + 0.4, 1.5], [-1.9, T - 0.25], [-1.5, T], [1.5, T], [1.9, T - 0.25], [W - 0.4, 1.5], [W, 0]]);
+  g.fillStyle = ink(TURF_DARK, 'print'); many(g, () => { for (const [x, y] of [[-2.35, 1.1], [-2.05, 2.1], [2.3, 1.3], [2.0, 2.3], [-2.6, 0.4], [2.6, 0.5]]) D.ell(g, x, y, 0.2, 0.07); });
+  g.fillStyle = ink(CONCRETE); D.poly(g, [[-1.25, T], [1.25, T], [1.85, 0.55], [2.3, 0], [-2.3, 0], [-1.85, 0.55]]);                       // 滑梯：上窄下寬
+  g.fillStyle = ink(CONCRETE_LIGHT, 'print'); many(g, () => { D.poly(g, [[-1.0, T - 0.1], [-0.18, T - 0.1], [-0.3, 0.5], [-1.55, 0.5]]); D.poly(g, [[0.18, T - 0.1], [1.0, T - 0.1], [1.55, 0.5], [0.3, 0.5]]); });   // 兩道
+  g.fillStyle = ink(CONCRETE_DARK, 'print'); many(g, () => { D.poly(g, [[-0.09, T - 0.1], [0.09, T - 0.1], [0.16, 0.5], [-0.16, 0.5]]); D.rect(g, -2.1, 0, 4.2, 0.14, 0.05); });   // 中間的分隔、最下面的邊
+  g.fillStyle = ink(STEEL); many(g, () => { for (const k of [-1, 1]) D.rect(g, k * 1.42 - 0.07, T - 0.05, 0.14, 0.75, 0.05); });          // 上面平台兩邊的矮欄杆
+  g.fillStyle = ink(STEEL); D.rect(g, -1.49, T + 0.6, 2.98, 0.13, 0.05);
+}, MOUND.w + 0.2, MOUND.top + 0.9, '山丘和寬滑梯', 50);
+
+/** 瞭望塔（可以點：小熊爬上去）。只畫山丘以上的那一截：四根鐵柱撐著的平台、咖啡色木板的塔身、兩扇有網子的窗、城垛。 */
+export const tower = () => piece((g, ink) => {
+  g.scale(PK, PK);
+  const W = TOWER.w / PK / 2, y0 = TOWER.deck / PK, body = y0 + 1.75, top = TOWER.top / PK;
+  g.fillStyle = ink(STEEL); many(g, () => { for (const k of [-1, 1]) D.rect(g, k * (W - 0.12) - 0.1, y0, 0.2, top - y0 - 0.5, 0.05); });       // 兩邊的鐵柱（從平台到塔頂）
+  g.fillStyle = ink(STEEL_DARK); D.rect(g, -W - 0.12, y0, 2 * W + 0.24, 0.22, 0.08);                                                        // 平台
+  g.fillStyle = ink(STEEL_DARK, 'print'); many(g, () => { for (let i = -3; i <= 3; i++) D.rect(g, i * 0.34 - 0.025, y0 + 0.22, 0.05, 0.95); D.rect(g, -W + 0.1, y0 + 1.1, 2 * W - 0.2, 0.08); });   // 平台的欄杆
+  g.fillStyle = ink(PLANK); D.rect(g, -W + 0.12, body, 2 * W - 0.24, top - body - 0.55, 0.08);                                              // 塔身
+  g.fillStyle = ink(PLANK); many(g, () => { for (let i = 0; i < 4; i++) D.rect(g, -W + 0.12 + i * 0.66, top - 0.62, 0.42, 0.62, 0.05); });  // 城垛
+  g.fillStyle = ink(PLANK_DARK, 'print'); many(g, () => { for (let i = 1; i < 6; i++) D.rect(g, -W + 0.12 + i * 0.41 - 0.02, body + 0.06, 0.04, top - body - 0.7); D.rect(g, -W + 0.12, body + 1.72, 2 * W - 0.24, 0.07); });
+  g.fillStyle = ink(PLANK_HOLE, 'print'); many(g, () => { D.rect(g, -0.62, body + 0.5, 1.24, 0.95, 0.12); D.rect(g, -0.5, body + 2.1, 1.0, 0.8, 0.12); });   // 兩扇窗
+  g.fillStyle = ink('#8a6657', 'print'); many(g, () => { for (const [wx, wy, ww, wh] of [[-0.62, body + 0.5, 1.24, 0.95], [-0.5, body + 2.1, 1.0, 0.8]]) for (let i = 1; i < 4; i++) { D.rect(g, wx + ww * i / 4 - 0.015, wy + 0.06, 0.03, wh - 0.12); D.rect(g, wx + 0.06, wy + wh * i / 4 - 0.015, ww - 0.12, 0.03); } });   // 窗上的網子
+}, TOWER.w + 0.5, TOWER.top + 0.1, '瞭望塔', 50);
+
+// 管子的那條線：從右上（接塔）斜到左下
+const tubeLine = (g, x0, y0, x1, y1) => { g.moveTo(x0, y0); g.bezierCurveTo(x0 - (x0 - x1) * 0.35, y0 + 0.05, x1 + (x0 - x1) * 0.35, y1 + 0.35, x1, y1); };
+const tubeAt = (x0, y0, x1, y1, t) => { const c = [[x0, y0], [x0 - (x0 - x1) * 0.35, y0 + 0.05], [x1 + (x0 - x1) * 0.35, y1 + 0.35], [x1, y1]], m = 1 - t; return [0, 1].map((i) => m * m * m * c[0][i] + 3 * m * m * t * c[1][i] + 3 * m * t * t * c[2][i] + t * t * t * c[3][i]); };
+
+/** 管狀溜滑梯的那一長段（不能點）：綠色的管子從右上斜到左下，一節一節的接環、兩段透明的窗、兩根鐵柱撐著。 */
+export const tubeRun = () => piece((g, ink) => {
+  const x0 = TUBE.run / 2, x1 = -TUBE.run / 2, y0 = TUBE.top, y1 = TUBE.end, R = TUBE.r;
+  g.fillStyle = ink(STEEL); many(g, () => { for (const t of [0.34, 0.72]) { const [px, py] = tubeAt(x0, y0, x1, y1, t); D.rect(g, px - 0.09, 0, 0.18, py); } });   // 鐵柱（踩到卡的底邊，中間才不會圍出洞）
+  stroke(g, ink(TUBE_GREEN), R * 2, () => tubeLine(g, x0, y0, x1, y1));
+  g.fillStyle = ink(TUBE_CLEAR, 'print'); for (const t of [0.24, 0.6]) { const [px, py] = tubeAt(x0, y0, x1, y1, t), [qx, qy] = tubeAt(x0, y0, x1, y1, t + 0.02); D.ell(g, px, py + 0.08, 0.6, R * 0.42, Math.atan2(qy - py, qx - px)); }   // 透明的窗
+  g.fillStyle = ink(TUBE_DARK, 'print'); for (let i = 1; i < 9; i++) { const t = i / 9, [px, py] = tubeAt(x0, y0, x1, y1, t), [qx, qy] = tubeAt(x0, y0, x1, y1, t + 0.02); D.ell(g, px, py, 0.09, R * 1.04, Math.atan2(qy - py, qx - px)); }   // 接環
+}, TUBE.run + 1.6, TUBE.top + 1.0, '管狀溜滑梯', 50);
+
+/** 管狀溜滑梯的出口（可以點：小熊從塔上鑽進管子、從這裡溜出來）：最後一小段彎下來，一個大大的圓口朝著前面。 */
+export const tubeMouth = () => piece((g, ink) => {
+  g.scale(PK, PK);
+  g.fillStyle = ink(STEEL); D.rect(g, 0.55, 0, 0.18, 1.5);                                                           // 鐵柱
+  stroke(g, ink(TUBE_GREEN), TUBE.r / PK * 2, () => { g.moveTo(1.5, 2.0); g.quadraticCurveTo(0.6, 1.75, -0.15, 1.05); });
+  g.fillStyle = ink(TUBE_DARK, 'print'); D.ell(g, 0.85, 1.78, 0.09, TUBE.r / PK * 1.04, -0.5);
+  g.fillStyle = ink(TUBE_GREEN); D.ell(g, -0.55, 0.95, 1.0, 0.86, 0.5);                                              // 出口那一圈
+  g.fillStyle = ink(TUBE_DARK, 'print'); D.ell(g, -0.6, 0.92, 0.8, 0.68, 0.5);
+  g.fillStyle = ink(TUBE_IN, 'print'); D.ell(g, -0.56, 0.96, 0.66, 0.54, 0.5);                                        // 裡面暗暗的
+}, 3.6 * PK, 2.75 * PK, '溜滑梯的出口', 50);

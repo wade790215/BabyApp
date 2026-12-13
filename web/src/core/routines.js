@@ -21,7 +21,9 @@
 //   card     卡片的代號（animal_duck）：出那張卡的叫聲
 //   steps    輪流的步驟（每一步自己有 act、sfx、line…）；那一句真的念了才往下一步
 //   same     點它等於點另一樣
-//   with     一起動的另一樣（lean、wave、spin；visit 的話是跟著一起走過去的那一樣）
+//   with     一起動的另一樣（lean、wave、spin；visit 的話是跟著一起走過去的那一樣；slide 的話是滑到底時彈一下的那一樣）
+//   path／hide／time（slide：會講話的那一樣沿著這條路滑下來。path 的每個點是 [u, v]（被點的這一樣圖上的比例，左下 0,0）
+//            或 [另一樣的名字, u, v]，腳踩在點上；hide: [i, j]＝第 i 點到第 j 點這一段看不到（在管子裡）；time＝滑的那一段幾秒）
 //   face     這個動作期間紙小熊換成哪一張臉（念完換回來）
 //   pivot    'center'＝繞著自己的中心（預設是繞著底邊的中間）
 //   when     { 另一樣的名字: { 它現在的圖（'off'＝原本那張）: { 這時候改用的 act、line… } } }：這一樣的反應看另一樣東西現在的樣子
@@ -155,6 +157,25 @@ export const Routines = [
         // 去公園（2026-12-12）：池塘 → 大草地 → 小徑與噴水池。沒有溜滑梯、鞦韆、沙坑（那些在幼稚園的操場）。
         id: 'park', color: Colors.Lime, tile: 'tile_park', talker: 'bear',
         places: [
+            {   // 遊戲場（2026-12-13，使用者給的照片：台灣的特色公園）：小山丘上的瞭望塔、綠色的管狀溜滑梯、寬的磨石子滑梯、沙坑。
+                // 溜滑梯是真的滑下來（slide）：點管子的出口＝小熊跳上塔、鑽進管子（看不到）、從出口溜出來；點寬滑梯＝從上面溜到底，爸爸在旁邊
+                id: 'playground', hi: 'playground_hi',
+                things: {
+                    bear: { act: 'hop', sfx: [['bloop', 1.2]] },
+                    dad: { act: 'wave', with: 'bear', sfx: WAVE },
+                    tower: { act: 'visit', style: 'hop', offset: [0, 0.02], sfx: [['bloop', 1.0], ['bloop', 1.4, 0.6]], line: 'playground_tower' },
+                    tube: {
+                        act: 'slide', path: [['tower', 0.5, 0.02], ['tower', 0.08, 0.3], [0.62, 0.5], [0.3, 0.04]], hide: [1, 2], time: 1.5,
+                        sfx: [['bloop', 1.0], ['page', 0.8, 1.0], ['page', 1.2, 1.5], ['bloop', 1.6, 2.4]], line: 'playground_tube'
+                    },
+                    slide: {
+                        act: 'slide', path: [[0.5, 0.8], [0.5, 0.06]], time: 0.9, with: 'dad',
+                        sfx: [['bloop', 1.0], ['page', 1.3, 1.0], ['bloop', 1.5, 1.9]], line: 'playground_slide'
+                    },
+                    sandbox: { act: 'cycle', cycle: ['castle', 'flat'], sfx: [['bloop', 0.9]], lines: { castle: 'playground_sand' } },
+                    bucket: { act: 'wiggle', sfx: [['bloop', 0.9]], then: { thing: 'sandbox', alt: 'castle' } }
+                }
+            },
             {   // 池塘：餵鴨子（一小杯飼料，不是麵包）、烏龜縮進殼裡、青蛙跳到另一片荷葉、魚跳出水面
                 id: 'pond', hi: 'pond_hi',
                 things: {

@@ -475,6 +475,48 @@ export function create(parent, app) {
             yield* go(1, 0);
         },
 
+        // 誰（who，預設是會講話的那一樣）沿著一條路滑下來：先跳到第一個點，照順序滑到最後一個點，停一下再走回原位。
+        // path 的每個點是 [u, v]（被點的這一樣圖上的比例，左下是 0,0）或 [另一樣的名字, u, v]；who 的腳踩在點上。
+        // hide: [i, j]＝從第 i 個點到第 j 個點這一段看不到（鑽進管子裡）。time＝滑的那一段幾秒。
+        *slide(t, o, c, partner, who) {
+            const path = o.path || [];
+            if (!who || who === t || path.length < 2) { yield* ACTS.bounce(t, o, c); return; }
+            const foot = pointOf(who, 0.5, 0, scene);
+            const pts = path.map(p => {
+                const on = p.length > 2 ? things.get(p[0]) : t;
+                const at = pointOf(on || t, p[p.length - 2], p[p.length - 1], scene);
+                return [at.x - foot.x, at.y - foot.y];
+            });
+            const [hideFrom, hideTo] = o.hide || [-1, -1];
+            const shade = a => { if (who.shadow) who.shadow.alpha = a; };
+            const [x0, y0] = pts[0], hop = who.body.h * 0.35;
+            yield* over(0.7 / c.speed, p => {                                   // 跳上去
+                const k = ease(p);
+                move(who, x0 * k, y0 * k + hop * Math.sin(p * Math.PI));
+                shade(1 - k);
+            });
+            yield 0.3 / c.speed;
+            const lens = pts.slice(1).map((b, i) => Math.hypot(b[0] - pts[i][0], b[1] - pts[i][1]));
+            const total = lens.reduce((a, b) => a + b, 0) || 1;
+            yield* over((o.time || 1.1) / c.speed, p => {                       // 滑下來：越滑越快
+                let d = total * p * p, i = 0;
+                while (i < lens.length - 1 && d > lens[i]) d -= lens[i++];
+                const k = lens[i] ? Math.min(1, d / lens[i]) : 1, a = pts[i], b = pts[i + 1];
+                move(who, mix(a[0], b[0], k), mix(a[1], b[1], k));
+                who.body.alpha = i >= hideFrom && i < hideTo ? 0 : 1;
+            });
+            who.body.alpha = 1;
+            const [x1, y1] = pts[pts.length - 1];
+            yield* over(0.22 / c.speed, p => pose(who, 1 + 0.08 * Math.sin(p * Math.PI), 1 - 0.12 * Math.sin(p * Math.PI)));   // 落地蹲一下
+            if (partner && partner !== who) yield* ACTS.bounce(partner, { amount: 0.5 }, c);
+            yield 0.45 / c.speed;
+            yield* over(0.8 / c.speed, p => {                                   // 走回原位
+                const k = 1 - ease(p);
+                move(who, x1 * k, y1 * k + who.body.h * 0.04 * Math.abs(Math.sin(p * 4 * Math.PI)), y1 * k);
+                shade(1 - k);
+            });
+        },
+
         // 這一樣飛到 target 那裡：keep＝碰一下再飛回來（紙巾擦嘴）；不然就是被吃掉，過一下從原位冒回來
         *feed(t, o, c) {
             const dest = things.get(o.target);
@@ -527,7 +569,7 @@ export function create(parent, app) {
         const c = tone(o);
         const act = ACTS[o.act] || ACTS.bounce;
         const partner = o.with ? things.get(o.with) : null;
-        const who = o.act === 'visit' ? things.get(o.who || routine.talker) : null;
+        const who = o.act === 'visit' || o.act === 'slide' ? things.get(o.who || routine.talker) : null;
         const cast = [t, partner, who].filter((x, i, all) => x && all.indexOf(x) === i && (x === t || !x.busy));
         const mate = cast.includes(partner) ? partner : null, mover = cast.includes(who) ? who : null;
         for (const x of cast) x.busy = true;

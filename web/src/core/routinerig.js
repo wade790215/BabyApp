@@ -1488,6 +1488,126 @@ export const RoutineRig = {
           }
         }
       ]
+    },
+    "playground": {
+      "bg": "routine_park_playground_bg",
+      "tilt": 0.866,
+      "pieces": [
+        {
+          "id": "tower",
+          "art": "routine_park_playground_tower",
+          "u": 0.6396,
+          "v": 0.5252,
+          "w": 0.1543,
+          "h": 0.4384,
+          "order": 0
+        },
+        {
+          "id": "tube",
+          "art": "routine_park_playground_tube",
+          "u": 0.2454,
+          "v": 0.2483,
+          "w": 0.1782,
+          "h": 0.2135,
+          "order": 1
+        },
+        {
+          "id": "slide",
+          "art": "routine_park_playground_slide",
+          "u": 0.6184,
+          "v": 0.2231,
+          "w": 0.3081,
+          "h": 0.3307,
+          "order": 2,
+          "shadow": {
+            "art": "routine_park_playground_slide_shadow",
+            "u": 0.6345,
+            "v": 0.2101,
+            "w": 0.3091,
+            "h": 0.0278
+          }
+        },
+        {
+          "id": "dad",
+          "art": "routine_park_playground_dad",
+          "u": 0.425,
+          "v": 0.1745,
+          "w": 0.1255,
+          "h": 0.2743,
+          "order": 3,
+          "shadow": {
+            "art": "routine_park_playground_dad_shadow",
+            "u": 0.4314,
+            "v": 0.1606,
+            "w": 0.1255,
+            "h": 0.0286
+          }
+        },
+        {
+          "id": "sandbox",
+          "art": "routine_park_playground_sandbox",
+          "u": 0.3269,
+          "v": 0.1233,
+          "w": 0.1401,
+          "h": 0.1276,
+          "order": 4,
+          "shadow": {
+            "art": "routine_park_playground_sandbox_shadow",
+            "u": 0.334,
+            "v": 0.1094,
+            "w": 0.1396,
+            "h": 0.0295
+          },
+          "alts": {
+            "castle": {
+              "art": "routine_park_playground_sandbox_castle",
+              "u": 0.3269,
+              "v": 0.1233,
+              "w": 0.1567,
+              "h": 0.2387
+            },
+            "flat": {
+              "art": "routine_park_playground_sandbox_flat",
+              "u": 0.3267,
+              "v": 0.1233,
+              "w": 0.165,
+              "h": 0.0443
+            }
+          }
+        },
+        {
+          "id": "bear",
+          "art": "routine_park_playground_bear",
+          "u": 0.5737,
+          "v": 0.0443,
+          "w": 0.0996,
+          "h": 0.2266,
+          "order": 5,
+          "shadow": {
+            "art": "routine_park_playground_bear_shadow",
+            "u": 0.5791,
+            "v": 0.0304,
+            "w": 0.0996,
+            "h": 0.0295
+          }
+        },
+        {
+          "id": "bucket",
+          "art": "routine_park_playground_bucket",
+          "u": 0.439,
+          "v": 0.0208,
+          "w": 0.0967,
+          "h": 0.1476,
+          "order": 6,
+          "shadow": {
+            "art": "routine_park_playground_bucket_shadow",
+            "u": 0.4438,
+            "v": 0.0069,
+            "w": 0.0957,
+            "h": 0.0304
+          }
+        }
+      ]
     }
   },
   "museum": {
@@ -1498,101 +1618,101 @@ export const RoutineRig = {
         {
           "id": "poster",
           "art": "routine_museum_lobby_poster",
-          "u": 0.4146,
-          "v": 0.6979,
-          "w": 0.1338,
-          "h": 0.224,
+          "u": 0.3848,
+          "v": 0.579,
+          "w": 0.125,
+          "h": 0.2083,
           "order": 0
         },
         {
           "id": "hook",
           "art": "routine_museum_lobby_hook",
           "u": 0.7712,
-          "v": 0.5043,
-          "w": 0.1479,
-          "h": 0.2153,
+          "v": 0.3976,
+          "w": 0.1382,
+          "h": 0.2005,
           "order": 1,
           "shadow": {
             "art": "routine_museum_lobby_hook_shadow",
-            "u": 0.7788,
-            "v": 0.4844,
-            "w": 0.1475,
-            "h": 0.0417
+            "u": 0.7783,
+            "v": 0.3785,
+            "w": 0.1377,
+            "h": 0.0399
           },
           "alts": {
             "on": {
               "art": "routine_museum_lobby_hook_on",
               "u": 0.7712,
-              "v": 0.5043,
-              "w": 0.1479,
-              "h": 0.2153
+              "v": 0.3976,
+              "w": 0.1382,
+              "h": 0.2005
             }
           }
         },
         {
           "id": "booth",
           "art": "routine_museum_lobby_booth",
-          "u": 0.2515,
-          "v": 0.4826,
-          "w": 0.1865,
-          "h": 0.3273,
+          "u": 0.2676,
+          "v": 0.3707,
+          "w": 0.1748,
+          "h": 0.3073,
           "order": 2,
           "shadow": {
             "art": "routine_museum_lobby_booth_shadow",
-            "u": 0.2612,
-            "v": 0.4627,
-            "w": 0.1865,
-            "h": 0.0417
+            "u": 0.2766,
+            "v": 0.3524,
+            "w": 0.1743,
+            "h": 0.0399
           }
         },
         {
           "id": "dad",
           "art": "routine_museum_lobby_dad",
-          "u": 0.4067,
-          "v": 0.3481,
-          "w": 0.1484,
-          "h": 0.2865,
+          "u": 0.4121,
+          "v": 0.2196,
+          "w": 0.1396,
+          "h": 0.27,
           "order": 3,
           "shadow": {
             "art": "routine_museum_lobby_dad_shadow",
-            "u": 0.4141,
-            "v": 0.3273,
-            "w": 0.1484,
-            "h": 0.0434
+            "u": 0.4192,
+            "v": 0.1997,
+            "w": 0.1392,
+            "h": 0.0408
           }
         },
         {
           "id": "bear",
           "art": "routine_museum_lobby_bear",
-          "u": 0.5247,
-          "v": 0.3186,
-          "w": 0.1138,
-          "h": 0.2283,
+          "u": 0.5232,
+          "v": 0.1918,
+          "w": 0.1069,
+          "h": 0.2144,
           "order": 4,
           "shadow": {
             "art": "routine_museum_lobby_bear_shadow",
-            "u": 0.5305,
-            "v": 0.2977,
-            "w": 0.1138,
-            "h": 0.0434
+            "u": 0.5288,
+            "v": 0.1719,
+            "w": 0.1064,
+            "h": 0.0408
           }
         },
         {
           "id": "toy",
           "art": "routine_museum_lobby_toy",
-          "u": 0.2307,
-          "v": 0.3168,
-          "w": 0.1479,
-          "h": 0.1563,
+          "u": 0.2488,
+          "v": 0.2326,
+          "w": 0.1382,
+          "h": 0.1458,
           "order": 5
         },
         {
           "id": "prints",
           "art": "routine_museum_lobby_prints",
-          "u": 0.6021,
-          "v": 0.1693,
-          "w": 0.2549,
-          "h": 0.1458,
+          "u": 0.5962,
+          "v": 0.046,
+          "w": 0.2402,
+          "h": 0.138,
           "order": 6
         }
       ]
@@ -1604,139 +1724,139 @@ export const RoutineRig = {
         {
           "id": "ptero",
           "art": "routine_museum_hall_ptero",
-          "u": 0.2593,
-          "v": 0.7856,
-          "w": 0.1982,
-          "h": 0.1788,
+          "u": 0.4119,
+          "v": 0.7839,
+          "w": 0.229,
+          "h": 0.1832,
           "order": 0
         },
         {
           "id": "skeleton",
           "art": "routine_museum_hall_skeleton",
-          "u": 0.5227,
-          "v": 0.467,
-          "w": 0.4058,
-          "h": 0.3715,
+          "u": 0.5134,
+          "v": 0.2908,
+          "w": 0.5063,
+          "h": 0.4635,
           "order": 1,
           "shadow": {
             "art": "routine_museum_hall_skeleton_shadow",
-            "u": 0.5437,
-            "v": 0.4488,
-            "w": 0.4067,
-            "h": 0.0399
+            "u": 0.5398,
+            "v": 0.2743,
+            "w": 0.5083,
+            "h": 0.0356
           }
         },
         {
           "id": "case",
           "art": "routine_museum_hall_case",
-          "u": 0.7903,
-          "v": 0.355,
-          "w": 0.1079,
-          "h": 0.23,
+          "u": 0.7986,
+          "v": 0.2422,
+          "w": 0.0942,
+          "h": 0.2014,
           "order": 2,
           "shadow": {
             "art": "routine_museum_hall_case_shadow",
-            "u": 0.7959,
-            "v": 0.3351,
-            "w": 0.1074,
-            "h": 0.0408
+            "u": 0.8037,
+            "v": 0.2248,
+            "w": 0.0938,
+            "h": 0.0365
           },
           "alts": {
             "on": {
               "art": "routine_museum_hall_case_on",
-              "u": 0.7903,
-              "v": 0.355,
-              "w": 0.1079,
-              "h": 0.23
+              "u": 0.7986,
+              "v": 0.2422,
+              "w": 0.0942,
+              "h": 0.2014
             }
           }
         },
         {
           "id": "dad",
           "art": "routine_museum_hall_dad",
-          "u": 0.2278,
-          "v": 0.3438,
-          "w": 0.1421,
-          "h": 0.2743,
+          "u": 0.2168,
+          "v": 0.2318,
+          "w": 0.124,
+          "h": 0.2405,
           "order": 3,
           "shadow": {
             "art": "routine_museum_hall_dad_shadow",
-            "u": 0.2349,
-            "v": 0.3238,
-            "w": 0.1416,
-            "h": 0.0417
+            "u": 0.2231,
+            "v": 0.2144,
+            "w": 0.124,
+            "h": 0.0365
           }
         },
         {
           "id": "rope",
           "art": "routine_museum_hall_rope",
-          "u": 0.5383,
-          "v": 0.2873,
-          "w": 0.1938,
-          "h": 0.1476,
+          "u": 0.5427,
+          "v": 0.0868,
+          "w": 0.1733,
+          "h": 0.1319,
           "order": 4,
           "shadow": {
             "art": "routine_museum_hall_rope_shadow",
-            "u": 0.5479,
-            "v": 0.2674,
-            "w": 0.1934,
-            "h": 0.0417
+            "u": 0.5513,
+            "v": 0.0694,
+            "w": 0.1729,
+            "h": 0.0373
           }
         },
         {
           "id": "bear",
           "art": "routine_museum_hall_bear",
-          "u": 0.3655,
-          "v": 0.23,
-          "w": 0.1108,
-          "h": 0.2222,
+          "u": 0.345,
+          "v": 0.0226,
+          "w": 0.0991,
+          "h": 0.1988,
           "order": 5,
           "shadow": {
             "art": "routine_museum_hall_bear_shadow",
-            "u": 0.3711,
-            "v": 0.2101,
-            "w": 0.1104,
-            "h": 0.0425
+            "u": 0.3501,
+            "v": 0.0043,
+            "w": 0.0986,
+            "h": 0.0373
           },
           "alts": {
             "behind": {
               "art": "routine_museum_hall_bear_behind",
-              "u": 0.3655,
-              "v": 0.23,
-              "w": 0.1108,
-              "h": 0.2222
+              "u": 0.345,
+              "v": 0.0226,
+              "w": 0.0991,
+              "h": 0.1988
             }
           }
         },
         {
           "id": "egg",
           "art": "routine_museum_hall_egg",
-          "u": 0.6829,
-          "v": 0.23,
-          "w": 0.1304,
-          "h": 0.1788,
+          "u": 0.6809,
+          "v": 0.0217,
+          "w": 0.1167,
+          "h": 0.1606,
           "order": 6,
           "shadow": {
             "art": "routine_museum_hall_egg_shadow",
-            "u": 0.6892,
-            "v": 0.2101,
-            "w": 0.1294,
-            "h": 0.0425
+            "u": 0.6868,
+            "v": 0.0043,
+            "w": 0.1157,
+            "h": 0.0373
           },
           "alts": {
             "crack": {
               "art": "routine_museum_hall_egg_crack",
-              "u": 0.6829,
-              "v": 0.23,
-              "w": 0.1304,
-              "h": 0.1788
+              "u": 0.6809,
+              "v": 0.0217,
+              "w": 0.1167,
+              "h": 0.1606
             },
             "baby": {
               "art": "routine_museum_hall_egg_baby",
-              "u": 0.6829,
-              "v": 0.2292,
-              "w": 0.1304,
-              "h": 0.2127
+              "u": 0.6809,
+              "v": 0.0217,
+              "w": 0.1167,
+              "h": 0.1901
             }
           }
         }

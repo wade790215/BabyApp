@@ -145,6 +145,19 @@ export const Shots = {
   // 去公園（2026-12-12）：池塘 → 大草地 → 小徑與噴水池。世界是 world-park.js；沒有溜滑梯、鞦韆、沙坑。陪的大人是爸爸。
   park: {
     style: 'flat',
+    playground: {   // 遊戲場（2026-12-13）：小山丘上的瞭望塔、綠色的管狀溜滑梯、寬的磨石子滑梯、沙坑。鏡頭退後一點、遠一點，塔才站得進天空裡
+      world: 'park', at: [66, -15.2], view: { ...OUTDOOR_VIEW, across: 27, focus: 0.5 },
+      extra: [{ make: () => park.tubeRun(), x: 64.4, z: -8.3, float: true }],
+      things: [
+        { id: 'tower', make: () => park.tower(), x: 69.45, z: -8.5, float: true },
+        { id: 'slide', make: () => park.mound(), x: 68.9, z: -7.6 },
+        { id: 'tube', make: () => park.tubeMouth(), x: 59.5, z: -8.25, float: true },
+        { id: 'dad', make: () => props.dad(), x: 64.2, z: -6.4 },
+        { id: 'sandbox', make: () => day.sandHeap(), alts: { castle: () => day.sandCastle(), flat: () => day.sandFlat() }, x: 61.9, z: -5.2 },
+        { id: 'bear', make: () => kid(), x: 67.7, z: -3.4 },
+        { id: 'bucket', make: () => day.pail(), x: 64.6, z: -2.9 },
+      ],
+    },
     pond: {     // 池塘：水上的東西（鴨子、青蛙、荷葉、魚）是 float 的卡；烏龜在後面岸邊的石頭上
       world: 'park', at: [-22, -9.2], view: { ...OUTDOOR_VIEW, across: 20, focus: 0.5 },
       things: [
@@ -186,29 +199,35 @@ export const Shots = {
   // 去博物館（2026-12-13）：恐龍館。入口 → 恐龍廳 → 發現室。世界是 world-museum.js（room＝哪一個房間）；室內，鏡頭跟教室一樣不壓低。
   museum: {
     style: 'flat',
-    lobby: {    // 入口：買票、掛書包、紀念品攤上的小恐龍玩具、海報、往恐龍廳的腳印地墊
-      world: 'museum', room: 'lobby', at: [0, -1.5], view: { across: 21 },
-      extra: [{ make: () => mus.shopStand(), x: -4.9, z: 3.2 }],
+    lobby: {    // 入口（2026-12-13 重畫成挑高的大廳，鏡頭拉遠）：買票、掛書包、紀念品攤上的小恐龍玩具、海報、往恐龍廳的腳印地墊
+      world: 'museum', room: 'lobby', at: [0, -4.1], view: { across: 23 },
+      extra: [{ make: () => mus.shopStand(), x: -4.9, z: 2.4 }],
       things: [
-        { id: 'booth', make: () => mus.booth(), x: -5.2, z: -1.2 },
-        { id: 'poster', make: () => mus.poster(), x: -1.8, z: -1.7, float: true },
-        { id: 'hook', make: () => props.hookboard(), alts: { on: () => props.hookboard({ on: true }) }, x: 5.7, z: -1.6 },
+        { id: 'booth', make: () => mus.booth(), x: -5.2, z: -1.6 },
+        { id: 'poster', make: () => mus.poster(), x: -2.6, z: -2.2, float: true },
+        { id: 'hook', make: () => props.hookboard(), alts: { on: () => props.hookboard({ on: true }) }, x: 6.1, z: -2.1 },
         { id: 'dad', make: () => props.dad(), x: -1.9, z: 1.2 },
         { id: 'bear', make: () => kid(), x: 0.5, z: 1.7 },
-        { id: 'toy', make: () => mus.toyDino(), x: -5.2, z: 3.3, float: true },
+        { id: 'toy', make: () => mus.toyDino(), x: -5.2, z: 2.5, float: true },
         { id: 'prints', make: () => mus.prints(), x: 2.0, z: 4.3, float: true },
       ],
     },
-    hall: {     // 恐龍廳：大骨架站在壁畫前面，翼龍吊在左上，絨繩在骨架前面；小熊的 behind＝手背在後面（我用眼睛看）
-      world: 'museum', room: 'hall', at: [0, -1.5], view: { across: 22 },
+    hall: {     // 恐龍廳（2026-12-13 重畫成挑高的大廳）：化石色的大骨架站在沙地上，翼龍吊在天花板（另外兩隻和蕨樹是佈景），絨繩在骨架前面；小熊的 behind＝手背在後面（我用眼睛看）
+      world: 'museum', room: 'hall', at: [0, -6.3], view: { across: 26 },
+      extra: [
+        { make: () => mus.ptero({ s: 0.55, at: 10.4, wire: 3.4, bar: false }), x: 4.6, z: -3.5, float: true },
+        { make: () => mus.ptero({ s: 0.7, at: 8.6, wire: 5, bar: false }), x: -8.6, z: -3.2, float: true },
+        { make: () => mus.fern({ s: 1.25 }), x: -11.2, z: 0.6 },
+        { make: () => mus.fern({ s: 0.9 }), x: 10.9, z: -2.6 },
+      ],
       things: [
-        { id: 'skeleton', make: () => mus.skeleton(), x: 0.4, z: -0.9 },
-        { id: 'ptero', make: () => mus.ptero(), x: -5.3, z: -1.5, float: true },
-        { id: 'case', make: () => mus.displayCase(), alts: { on: () => mus.displayCase({ on: true }) }, x: 6.2, z: 1.2 },
-        { id: 'dad', make: () => props.dad(), x: -5.8, z: 1.4 },
-        { id: 'rope', make: () => mus.rope(), x: 0.8, z: 2.4 },
-        { id: 'bear', make: () => kid(), alts: { behind: () => kid({ pose: 'behind' }) }, x: -2.8, z: 3.4 },
-        { id: 'egg', make: () => mus.egg(), alts: { crack: () => mus.egg({ state: 'crack' }), baby: () => mus.egg({ state: 'baby' }) }, x: 3.8, z: 3.4 },
+        { id: 'skeleton', make: () => mus.skeleton({ s: 1.3, fossil: true }), x: 0.2, z: -1.8 },
+        { id: 'ptero', make: () => mus.ptero({ s: 1.15, at: 9.6, wire: 1.6 }), x: -2.2, z: -2.6, float: true },
+        { id: 'dad', make: () => props.dad(), x: -6.9, z: -0.6 },
+        { id: 'case', make: () => mus.displayCase(), alts: { on: () => mus.displayCase({ on: true }) }, x: 7.3, z: -0.8 },
+        { id: 'rope', make: () => mus.rope(), x: 1.0, z: 2.2 },
+        { id: 'bear', make: () => kid(), alts: { behind: () => kid({ pose: 'behind' }) }, x: -3.6, z: 3.4 },
+        { id: 'egg', make: () => mus.egg(), alts: { crack: () => mus.egg({ state: 'crack' }), baby: () => mus.egg({ state: 'baby' }) }, x: 4.2, z: 3.4 },
       ],
     },
     lab: {      // 發現室（可以摸）：挖化石、拼骨頭、探險帽（小熊的 hat＝戴著探險帽）、放大鏡、小隧道
