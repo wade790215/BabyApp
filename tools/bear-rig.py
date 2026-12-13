@@ -1,7 +1,10 @@
 # 畫蜂蜜小熊（2026-12-11 重畫的造型）。純 Python 標準庫＋瀏覽器的 canvas，跟 tools/paper-scenes.py 同一種做法：
 # 開一個本機頁面（tools/paper-scenes/bear-rig.html）把 tools/paper-scenes/bear.js 的小熊畫出來，一張一張傳回來存檔。
 #
-#   python tools/bear-rig.py            # 開預設瀏覽器畫一次，印結果
+#   python tools/bear-rig.py            # 用預設瀏覽器開一個分頁畫一次，印結果
+#   python tools/bear-rig.py --quiet    # 在背景用看不到視窗的瀏覽器畫（tools/quiet_browser.py）。**先不要用來寫正式的檔**：
+#                                       # 2026-12-13 試過，背景畫出來的小熊跟版控裡的不一樣（位置差 1 像素、PNG 大小差很多），原因還沒查；
+#                                       # 用了的話跑完先看 git diff --stat，不對就 git checkout 還原
 #   python tools/bear-rig.py --tiles    # 只畫「出去玩」的入口圖（web/assets/ui/tile_*.png）；小熊的拆片、身體卡、位置表都不動
 #   python tools/bear-rig.py --serve    # 只開伺服器（Claude 的內建瀏覽器用），自己去開 http://localhost:8141/bear-rig.html
 #
@@ -15,7 +18,9 @@
 # 頁面自己會檢查（每個表情疊回去跟整隻直接畫的差多少、頭歪幾度脖子不露洞、每一片沒碰到邊），
 # 印「寫好了」才算好；之後跑 python tools/web-manifest.py。
 # 規格 docs/specs/2026-12-11-吉祥物重畫.md。
-import functools, http.server, json, os, re, sys, threading, webbrowser
+import functools, http.server, json, os, re, sys, threading
+
+from quiet_browser import open_page
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECT = os.path.dirname(HERE)
@@ -153,11 +158,17 @@ def main():
             pass
         return 0
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    webbrowser.open(url + '?write' + ('&tiles' if '--tiles' in sys.argv[1:] else ''))       # --tiles：只畫「出去玩」的入口圖，小熊的拆片和身體卡不動
-    if not state['done'].wait(120):
-        print('等了兩分鐘瀏覽器沒有回來。自己開 %s 看看。' % url)
+    close = open_page(url + '?write' + ('&tiles' if '--tiles' in sys.argv[1:] else ''), show='--quiet' not in sys.argv[1:])       # --tiles：只畫「出去玩」的入口圖，小熊的拆片和身體卡不動
+    if getattr(close, 'pid', None):
+        print('（背景瀏覽器的行程 PID %d，畫完會關掉）' % close.pid, flush=True)
+    try:
+        finished = state['done'].wait(120)
+    finally:
+        close()                                   # 不管畫完、逾時還是出錯，自己開的那個瀏覽器都要收掉
+        server.shutdown()
+    if not finished:
+        print('等了兩分鐘瀏覽器沒有回來。加 --show 用看得到的瀏覽器開一次，或自己開 %s 看看。' % url)
         return 1
-    server.shutdown()
     return 1 if any(r.get('problems') for r in state['reports']) else 0
 
 

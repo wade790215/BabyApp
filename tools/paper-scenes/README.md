@@ -9,7 +9,7 @@ python tools/paper-scenes.py kindergarten gate class         # 只畫這幾個
 python tools/web-manifest.py                                 # 畫完一定要跑，重寫素材清單
 ```
 
-它會開瀏覽器畫（要 Chrome、Edge 或 Firefox；Safari 存不出 WebP），每個地點自己檢查，
+它會在背景用看不到視窗的瀏覽器畫（自己找 Chrome，沒有就 Edge；`tools/quiet_browser.py`，畫完會把自己開的那個行程關掉，不會在你的瀏覽器跳分頁。加 `--show` 才用預設瀏覽器開一個看得到的分頁——那時要 Chrome、Edge 或 Firefox；Safari 存不出 WebP），每個地點自己檢查，
 **每個地點都印「都過了」才算好**（沒過的那個地點位置表不會更新，結束碼不是 0）。
 用 Claude 的內建瀏覽器畫的話：`python tools/paper-scenes.py --serve` 只開伺服器（`.claude/launch.json` 的
 `paper-scenes`），自己開 `http://localhost:8139/shoot.html?routine=kindergarten&places=gate`；
@@ -43,6 +43,7 @@ python tools/web-manifest.py                                 # 畫完一定要�
 
 - 照位置擺回去跟整張場景比，每一樣的範圍裡平均差不能超過 12（被不能點的東西擋到、或它擋到別的就會超過）。
 - 圖的最短邊至少 110 個版面單位（App 的畫布是 1600×900 單位；點擊範圍 App 會補到 160）。
+- 大人有兩隻：`props.dad()`（上幼稚園只有他）和 `props.mom()`（2026-12-13 加的；去公園、去博物館、玩滑步車兩個都在）。一站已經七八樣東西的時候再塞一隻大人很擠，位置是照檢查的規則（安全區、三個角、重疊 25%）一站一站找出來的，動其中一樣之前先用 `?look&move=` 試。
 - 整張圖要在左右 0.15～0.85 之間（4:3 的平板兩邊各裁掉 0.125）。比 16:9 寬的手機不裁上下，App 會在兩邊各接一張鏡像的背景，所以背景貼著左右邊的東西會被照出對稱的另一半。
 - 不能進三個角：右上（回家鈕）、右下（下一個）、左下（上一個）。
 - 任兩樣的點擊範圍重疊不能超過小的那個的 25%；每一樣的正中間不能被前面的蓋住。

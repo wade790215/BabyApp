@@ -26,7 +26,13 @@ const C = ui.Colors;
 const COLUMNS = 2, ROWS = 5, PAGE = COLUMNS * ROWS;
 const ROW_PLAIN = 0xFFFFFF, ROW_RECORDED = 0xFFE9A8;
 const TAB_OFF = 0xD9EEFF;
-const TABS = ['names', 'sounds', 'bear', 'titles', 'sfx'];
+const TABS = ['names', 'classmates', 'sounds', 'bear', 'titles', 'sfx'];
+// 「同學的名字」那一頁（2026-12-13）：幼稚園每個同學的名字（台詞清單裡 classmate_{誰}）＋小熊跟同學打招呼的那幾句
+// （routine_{情境}_friend_*），家長在同一頁就能把「米米」「你好！」都換成自己的聲音。清單裡還沒有這些檔的時候這個分頁不出現。
+// CLASSMATES 只管排的順序（沒列到的排在後面）；每一列寫「動物　內建的名字」，改錄之後還認得出是哪一隻。
+const CLASSMATE = 'classmate_', FRIEND_LINE = /^routine_[a-z0-9]+_friend_/;
+const CLASSMATES = ['rabbit', 'cat', 'pig', 'monkey', 'dog', 'koala', 'frog', 'penguin', 'lion', 'hippo', 'raccoon', 'deer', 'fox', 'cow', 'squirrel'];
+const inClassmatesTab = name => name.startsWith(CLASSMATE) || FRIEND_LINE.test(name);
 const SFX = ['sfx_tap', 'sfx_page', 'sfx_door', 'sfx_correct', 'sfx_chew', 'sfx_bloop'];
 const MESSAGE_SECONDS = 6;
 const CONFIRM_SECONDS = 4;
@@ -95,10 +101,33 @@ function promptItems(titles) {
     for (const name of Object.keys(paths)) {
         if (name.endsWith('_en') !== english) continue;
         if (name.startsWith('family_')) continue; // 家人的稱呼在家人卡那一頁錄
+        if (inClassmatesTab(name)) continue;       // 同學的名字和打招呼的那幾句有自己的一頁
         if ((name.startsWith('song_') || name.startsWith('outfit_')) !== titles) continue;
         list.push(pathItem(texts[name] || name, titles ? C.Orchid : C.CoverYellow, paths[name], paths[name]));
     }
     return list;
+}
+
+/** 同學的名字（照 CLASSMATES 的順序），後面接打招呼的那幾句。清單裡沒有就是空的。 */
+function classmateItems() {
+    const manifest = assets.getManifest() || {};
+    const paths = manifest.prompts || {}, texts = manifest.promptText || {};
+    const english = AppSettings.isEnglish;
+    const names = [], lines = [];
+    for (const name of Object.keys(paths)) {
+        if (name.endsWith('_en') !== english) continue;
+        if (name.startsWith(CLASSMATE)) {
+            const kind = name.slice(CLASSMATE.length, english ? -3 : undefined);
+            const animal = Strings.get('classmate_kind_' + kind), given = texts[name] || kind;
+            const label = animal === 'classmate_kind_' + kind ? given : Strings.format('studio_classmate', animal, given);   // 沒有這種動物的字就只寫名字
+            const rank = CLASSMATES.indexOf(kind);
+            names.push({ rank: rank < 0 ? CLASSMATES.length : rank, item: pathItem(label, C.Rose, paths[name], paths[name]) });
+        } else if (FRIEND_LINE.test(name)) {
+            lines.push(pathItem(texts[name] || name, C.CoverYellow, paths[name], paths[name]));
+        }
+    }
+    names.sort((a, b) => a.rank - b.rank);   // 同一個名次的維持清單的順序（sort 是穩定的）
+    return [...names.map(n => n.item), ...lines];
 }
 
 function sfxItems() {
@@ -113,6 +142,7 @@ function sfxItems() {
 function itemsOf(tab) {
     switch (tab) {
         case 'names': return nameItems();
+        case 'classmates': return classmateItems();
         case 'sounds': return soundItems();
         case 'bear': return promptItems(false);
         case 'titles': return promptItems(true);
@@ -323,6 +353,10 @@ export function create(parent, app) {
 
     /** 分類、語言、頁數變了：整頁重排。 */
     function rebuild() {
+        // 同學那一頁：清單裡有那些聲音檔才出現（那一條會自己重排）；正開著卻沒了就回第一頁
+        const classmates = classmateItems().length > 0;
+        for (const t of tabs) if (t.id === 'classmates') t.view.root.setActive(classmates);
+        if (tab === 'classmates' && !classmates) { tab = TABS[0]; page = 0; }
         items = itemsOf(tab);
         page = Math.min(page, pageCount() - 1);
         rows.forEach((row, i) => row.bind(items[page * PAGE + i] || null));

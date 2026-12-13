@@ -11,6 +11,10 @@
 //
 // 同時亂點的規則：同一樣東西動作還沒做完再點不理它；別的照常。台詞和動物叫聲走語音軌，
 // 正在講話時點到有台詞的東西只做動作和音效、不念（不互相打斷）；有步驟的東西只有那一句真的念了才往下一步。
+//
+// 「這個位置每次站不同的人」（2026-12-13）：位置表的一筆可以帶 cast: { 誰: { art, u, v, w, h } }——每次進那個地點，
+// 從這幾個裡面隨機挑一個站進去（同一個地點不重複、盡量不跟這個位置上一次一樣；上一次是誰只記在記憶體，什麼都不存）。
+// 挑中的是誰記在那樣東西的 who，資料的 lead 裡寫 {who} 就會換成它（先念那個人的名字、再念 line 那一句）。
 import * as ui from '../core/ui.js';
 import * as rt from '../core/runtime.js';
 import * as assets from '../core/assets.js';
@@ -83,7 +87,10 @@ export function create(parent, app) {
     let dimOn = false;
     let talking = false;         // 現在語音軌上是不是紙小熊的台詞
     let face = null;             // { thing, until }：換了臉、等念完要換回來的
-    let plays = 0, taps = 0, lastLine = null, lastSound = null;
+    let plays = 0, taps = 0, lastLine = null, lastSound = null, lastScript = null;
+    // 每個位置這次站誰：castPlan 是「下一次進那個地點要用的」（先挑好，圖和語音才能先載）、castLast 是上一次站的、castForced 是驗收指定的。
+    // 鑰匙是「情境/地點」，裡面是 { 位置: 誰 }。都只在記憶體，離開 App 就沒了。
+    const castPlan = {}, castLast = {}, castForced = {};
     let sceneW = 0, sceneH = 0;
 
     // ---------- 版面：照螢幕的高放滿。比 16:9 窄的（平板）左右裁掉一點，比 16:9 寬的（手機）兩邊接鏡像 ----------
@@ -162,12 +169,14 @@ export function create(parent, app) {
         t.art.setImage(artPath(entry.art), ART_SIZE);
         fit(t);
         const line = speak && t.data.lines && t.data.lines[alt || 'off'];
-        if (line) voice({ line });
+        if (line) voice({ line }, t);
         return true;
     }
 
-    function makeThing(piece, data) {
-        const t = { id: piece.id, piece, data, busy: false, step: 0, alt: null, toy: null, dx: 0, dy: 0, home: { x: 0, y: 0 }, shadow: null };
+    /** who：這個位置這次站誰（位置表那一筆有 cast 才有）。站進來的人用自己的圖和框，其他（前後順序、影子）照那個位置的。 */
+    function makeThing(slot, data, who) {
+        const piece = who && slot.cast && slot.cast[who] ? { ...slot, ...slot.cast[who] } : slot;
+        const t = { id: piece.id, piece, data, who: piece === slot ? null : who, busy: false, step: 0, alt: null, toy: null, dx: 0, dy: 0, home: { x: 0, y: 0 }, shadow: null };
         const loads = [];
         if (piece.shadow) {
             t.shadow = ui.image('Shadow_' + piece.id, shadows, null, { maxSize: SHADOW_SIZE });
@@ -214,15 +223,24 @@ export function create(parent, app) {
         return null;
     }
 
-    /** 說一句（line／say）或出叫聲（card）。正在講話就不說，回 false；沒有東西要說也回 true。 */
-    function voice(o) {
+    /** 資料的 lead（念在 line／say 前面的台詞，一個或幾個完整的名字）；{who} 換成那個位置這次站的人。寫了 {who} 但那樣東西沒有 who＝整串不念。 */
+    function leadKeys(o, who) {
+        const list = o && o.lead ? [].concat(o.lead) : [];
+        if (!who && list.some(key => key.includes('{who}'))) return [];
+        return list.map(key => key.split('{who}').join(who));
+    }
+
+    /** 說一句（lead 接 line／say）或出叫聲（card）；t 是被點的那一樣（lead 的 {who} 看它）。全部在同一串裡念。正在講話就不說，回 false；沒有東西要說也回 true。 */
+    function voice(o, t) {
         const key = o.line ? 'routine_' + routine.id + '_' + o.line : (o.say || null);
+        const lead = leadKeys(o, t && t.who);
         const sound = o.card ? cardSound(o.card) : null;
-        if (!key && !sound) return true;
+        if (!key && !sound && lead.length === 0) return true;
         if (VoiceService.isSpeaking) return false;
-        VoiceService.playSequence(VoiceService.sound(sound), key ? Prompts.named(key) : null);
+        VoiceService.playSequence(VoiceService.sound(sound), ...lead.map(Prompts.named), key ? Prompts.named(key) : null);
         if (sound) lastSound = sound;
-        if (key) { lastLine = key; talking = true; }
+        if (key) lastLine = key;
+        if (key || lead.length) { lastScript = [...lead, key].filter(Boolean); talking = true; }
         return true;
     }
 
@@ -579,7 +597,7 @@ export function create(parent, app) {
         for (const x of cast) x.busy = true;
         plays++;
         if (o.act !== 'stack' && o.act !== 'keys') sounds(o.sfx, c);
-        const spoke = voice(o);
+        const spoke = voice(o, t);
         if (o.face && spoke) {
             const talker = things.get(routine.talker);
             if (talker && showAlt(talker, o.face, false)) face = { thing: talker, until: rt.time.now + FACE_MIN };
@@ -647,7 +665,7 @@ export function create(parent, app) {
     }
 
     /** 照位置表把這個地點的東西建出來（先全部的影子，再照前後順序一樣一樣疊）。回傳圖載好的 Promise。 */
-    function buildPlace(target) {
+    function buildPlace(target, plan = {}) {
         const table = RoutineRig[routine.id][target.id];
         const pieces = [...table.pieces].sort((a, b) => a.order - b.order);
         const loads = [];
@@ -656,7 +674,7 @@ export function create(parent, app) {
         }
         for (const piece of pieces) {
             if (!target.things[piece.id]) missing.push(target.id + '/' + piece.id + '（沒寫點了怎樣）');
-            const made = makeThing(piece, target.things[piece.id] || {});
+            const made = makeThing(piece, target.things[piece.id] || {}, plan[piece.id]);
             things.set(piece.id, made.t);
             loads.push(...made.loads);
         }
@@ -664,12 +682,40 @@ export function create(parent, app) {
         return Promise.all(loads);
     }
 
-    /** 這個地點會用到的語音（台詞、say 的現成台詞、card 的叫聲）的路徑，預載用。 */
-    const linesOf = target => {
+    const castKey = target => routine.id + '/' + target.id;
+
+    /** 這個地點每個有 cast 的位置這次站誰：{ 位置: 誰 }。同一個地點不重複（人不夠分才重複），盡量不跟這個位置上一次一樣。 */
+    function planCast(target) {
+        const table = RoutineRig[routine.id][target.id], key = castKey(target);
+        const slots = table.pieces.filter(p => p.cast && Object.keys(p.cast).length > 0);
+        const last = castLast[key] || {}, forced = castForced[key] || {}, plan = {}, used = new Set();
+        delete castForced[key];
+        for (const slot of slots) {
+            if (!slot.cast[forced[slot.id]]) continue;
+            plan[slot.id] = forced[slot.id];
+            used.add(forced[slot.id]);
+        }
+        for (const slot of slots) {
+            if (plan[slot.id]) continue;
+            const pool = Object.keys(slot.cast), free = pool.filter(who => !used.has(who));
+            const open = free.length ? free : pool, fresh = open.filter(who => who !== last[slot.id]);
+            const from = fresh.length ? fresh : open;
+            plan[slot.id] = from[rt.randomInt(0, from.length)];
+            used.add(plan[slot.id]);
+        }
+        return plan;
+    }
+
+    /** 下一次進這個地點要用的那一份（還沒挑就現在挑）。 */
+    const castFor = target => castPlan[castKey(target)] || (castPlan[castKey(target)] = planCast(target));
+
+    /** 這個地點會用到的語音（台詞、lead、say 的現成台詞、card 的叫聲）的路徑，預載用。plan：每個位置這次站誰。 */
+    const linesOf = (target, plan = {}) => {
         const keys = [target.hi], paths = [];
-        for (const d of Object.values(target.things)) {
+        for (const [id, d] of Object.entries(target.things)) {
             for (const o of [d, ...(d.steps || [])]) {
                 keys.push(o.line, o.fallLine, ...Object.values(o.lines || {}));
+                paths.push(...leadKeys(o, plan[id]).map(Prompts.named));
                 if (o.say) paths.push(Prompts.named(o.say));
                 if (o.card) paths.push(cardSound(o.card));
             }
@@ -679,10 +725,10 @@ export function create(parent, app) {
 
     /** 先把下一個地點的圖和台詞載起來，按箭頭的時候不用等。 */
     function warm(target) {
-        const table = RoutineRig[routine.id][target.id];
+        const table = RoutineRig[routine.id][target.id], plan = castFor(target);
         assets.texture(artPath(table.bg), BG_SIZE);
-        for (const piece of table.pieces) assets.texture(artPath(piece.art), ART_SIZE);
-        VoiceService.preload(...linesOf(target));
+        for (const piece of table.pieces) assets.texture(artPath((plan[piece.id] ? piece.cast[plan[piece.id]] : piece).art), ART_SIZE);
+        VoiceService.preload(...linesOf(target, plan));
     }
 
     /** 換到第 index 個地點：舊的東西摺下去 → 新背景淡進來 → 新的東西一片片立起來 → 紙小熊說開場白。 */
@@ -693,7 +739,8 @@ export function create(parent, app) {
         const slow = target.quiet ? 1 / QUIET.speed : 1;
         const path = artPath(table.bg);
         const loading = nextBgSides.set(path, BG_SIZE);
-        VoiceService.preload(...linesOf(target));
+        const plan = castFor(target);
+        VoiceService.preload(...linesOf(target, plan));
 
         const old = [...things.values()];
         const dimFrom = dim.gAlpha;
@@ -719,7 +766,9 @@ export function create(parent, app) {
         rig = table;
         placeIndex = index;
         previous.button.setActive(index > 0);
-        const ready = buildPlace(target);
+        const ready = buildPlace(target, plan);
+        castLast[castKey(target)] = plan;
+        delete castPlan[castKey(target)];   // 用掉了：下一次進來重新挑
         const fresh = [...things.values()];
         for (const t of fresh) { pose(t, 1, 0); if (t.shadow) t.shadow.alpha = 0; t.busy = true; }
         yield Promise.race([ready, sleep(4)]);
@@ -776,7 +825,7 @@ export function create(parent, app) {
         skipped = routine.places.filter(p => !table[p.id]).map(p => p.id);
         missing = [];
         plays = taps = 0;
-        lastLine = lastSound = null;
+        lastLine = lastSound = lastScript = null;
         if (skipped.length) console.warn('[BabyApp] 這幾個地點還沒有位置表，先跳過：' + skipped.join('、'));
         next.button.setActive(places.length > 1);
         previous.button.setActive(false);
@@ -835,6 +884,12 @@ export function create(parent, app) {
         get taps() { return taps; },
         get lastLine() { return lastLine; },
         get lastSound() { return lastSound; },
+        /** 最近一次念的整串台詞名字（lead 接 line／say；聲音檔還沒做也看得到想念什麼）。 */
+        get lastScript() { return lastScript; },
+        /** 這個地點每個位置現在站誰（位置表有 cast 的才有）。 */
+        get cast() { return Object.fromEntries(ordered().filter(t => t.who).map(t => [t.id, t.who])); },
+        /** 這個地點每個位置可以站哪些人。 */
+        get castPools() { return Object.fromEntries(((rig && rig.pieces) || []).filter(p => p.cast).map(p => [p.id, Object.keys(p.cast)])); },
         get talking() { return talking; },
         /** 每一樣東西的點擊範圍與圖的框（畫面的版面單位，左下是 0,0）。 */
         layout() {
@@ -868,6 +923,13 @@ export function create(parent, app) {
             const t = id ? things.get(id) : null;
             if ((id && !t) || (t && t.busy) || transitioning) return false;
             perform(t, { ...opts, act });
+            return true;
+        },
+        /** 只給驗收用：下一次進那個地點（這個情境裡的地點 id），這幾個位置照這樣站（{ 位置: 誰 }；不在那個位置的名單裡的不理）。 */
+        forceCast(placeId, who) {
+            if (!routine || !places.some(p => p.id === placeId)) return false;
+            castForced[routine.id + '/' + placeId] = { ...who };
+            delete castPlan[routine.id + '/' + placeId];
             return true;
         },
         go

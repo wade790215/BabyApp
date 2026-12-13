@@ -5,6 +5,7 @@
     python tools/paper-scenes.py kindergarten              # 這個情境的每個地點全部重畫
     python tools/paper-scenes.py kindergarten gate yard    # 只畫這幾個地點
     python tools/paper-scenes.py --serve                   # 只開伺服器不開瀏覽器（Claude 的內建瀏覽器用）
+    python tools/paper-scenes.py kindergarten --show       # 用看得到的預設瀏覽器開（除錯用；會多一個分頁）
     python tools/web-manifest.py                           # 畫完要跑這個
 
 一個地點會寫出：
@@ -14,8 +15,10 @@
     web/src/core/routinerig.js                                      每一樣東西在畫面上的位置（工具產生，不要手改）
     Builds/paper-check/{情境}_{地點}.png                            對照圖：照位置表擺回去的樣子＋點得到的範圍
 
-圖是瀏覽器畫的（場景是 JavaScript 寫的）：這支只開一個只聽本機的伺服器、用預設瀏覽器開那一頁、收它交回來的檔。
-預設瀏覽器要是 Chrome／Edge／Firefox（Safari 的 canvas 存不出 WebP）。每個地點都印「都過了」才算好；
+圖是瀏覽器畫的（場景是 JavaScript 寫的）：這支只開一個只聽本機的伺服器、開那一頁、收它交回來的檔。
+**在背景用看不到視窗的瀏覽器跑**（自己找 Chrome，沒有就 Edge；headless、用完就丟的設定檔、畫完把那個行程關掉——
+tools/quiet_browser.py），不會在你平常用的瀏覽器跳分頁；`--show` 才會用預設瀏覽器開一個看得到的分頁
+（那時預設瀏覽器要是 Chrome／Edge／Firefox，Safari 的 canvas 存不出 WebP）。每個地點都印「都過了」才算好；
 有地點沒過的話那個地點的位置表不會更新，結束碼不是 0。地點有哪些、每樣東西放哪：tools/paper-scenes/shots.js。
 """
 import functools
@@ -25,7 +28,8 @@ import os
 import re
 import sys
 import threading
-import webbrowser
+
+from quiet_browser import open_page
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECT = os.path.dirname(HERE)
@@ -126,6 +130,7 @@ def places_of(routine):
 def main():
     args = sys.argv[1:]
     serve_only = '--serve' in args
+    show = '--show' in args
     args = [a for a in args if not a.startswith('--')]
     server = http.server.ThreadingHTTPServer(('127.0.0.1', PORT), functools.partial(Handler, directory=ROOT))
     if serve_only:
@@ -144,13 +149,18 @@ def main():
         return 1
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = 'http://localhost:%d/shoot.html?routine=%s&places=%s' % (PORT, routine, ','.join(places))
-    print('用瀏覽器畫：' + url, flush=True)
-    webbrowser.open(url)
-    finished = state['done'].wait(600)
-    server.shutdown()
+    print(('用瀏覽器畫：' if show else '在背景畫：') + url, flush=True)
+    close = open_page(url, show=show)
+    if getattr(close, 'pid', None):
+        print('（背景瀏覽器的行程 PID %d，畫完會關掉）' % close.pid, flush=True)
+    try:
+        finished = state['done'].wait(600)
+    finally:
+        close()                                   # 不管畫完、逾時還是出錯，自己開的那個瀏覽器都要收掉
+        server.shutdown()
     ok = [r for r in state['reports'] if r.get('ok')]
     if not finished:
-        print('等了 10 分鐘沒畫完（分頁被關掉了？預設瀏覽器不是 Chrome／Edge／Firefox？）')
+        print('等了 10 分鐘沒畫完。加 --show 用看得到的瀏覽器開一次，看頁面上寫什麼。')
     print('%d 個地點裡 %d 個都過了。' % (len(places), len(ok)) + ('接著跑：python tools/web-manifest.py' if ok else ''))
     return 0 if finished and len(ok) == len(places) else 1
 

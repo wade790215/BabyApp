@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<title>幼稚園的同學：並排對照</title>
+<!-- 工具頁（不進網站）：把 friends.js 的十五個同學、小熊、爸爸、大象老師並排畫出來，量每一隻佔多大。
+     用任何只服務這個資料夾的本機伺服器開；網址加 ?save 會把圖 POST 到 /check/classmates_sheet.png（伺服器要自己收），
+     ?compare 比「/__head/friends.js（改之前的那一份）」和現在的 friends.js 畫出來的兔子、貓、大象老師一不一樣。 -->
+<style>
+  body { margin: 16px; background: #eef3e2; font-family: system-ui, "Microsoft JhengHei", sans-serif; color: #424c61; }
+  pre { white-space: pre-wrap; font-size: 13px; }
+  canvas { max-width: 100%; height: auto; display: block; }
+</style>
+<pre id="log">畫圖中…</pre>
+<div id="out"></div>
+<script type="module" src="friends-sheet.js"></script>
+</html>

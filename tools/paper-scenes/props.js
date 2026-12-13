@@ -6,8 +6,8 @@
 //   3. kit 每 fill 一次就整張卡跑一輪紙層的效果，所以同一個顏色、彼此不重疊的東西用 many() 併成一次 fill。
 // 單位是「世界單位」，y 往上，底在 y = 0；小熊大約 3.3 高。
 import * as P2 from './lib/paperkit-2d.js';
-import { BEAR_COLORS, PAPER_POSES, drawBear, drawPackBack, drawPackStraps, drawCap, drawVest, drawHelmet, drawBikeHelmet, drawBikeFront } from './bear.js';
-import { FRIENDS, drawFriend } from './friends.js';
+import { BEAR_COLORS, PAPER_POSES, drawBear, drawPackBack, drawPackStraps, drawCap, drawVest, drawDress, drawBow, drawHelmet, drawBikeHelmet, drawBikeFront } from './bear.js';
+import { FRIENDS, CLASSMATES, classmateInks, drawFriend } from './friends.js';
 
 export const C = {
   ground: '#dfe0b8', lawn: '#c5d39c', lawn2: '#d3dba4', warm: '#ead9a8', yard: '#f1e2bd', yardEdge: '#fbf3da',
@@ -216,26 +216,36 @@ const FRIEND_ACC = {
     get dress() { return ink(C.pink); }, get apron() { return ink(C.cream, 'print'); }, get dot() { return ink(C.roof, 'print'); },
   }),
 };
-/** kind：rabbit／cat／elephant；pose：stand／wave／seat（PAPER_POSES 的名字）；seat：坐在小椅子上（給椅背的顏色，或 true 用預設的）。 */
-const friend = (kind, name, { seat = null, pose = null, chairColor = C.pink } = {}) => {
-  const F = FRIENDS[kind];
+/**
+ * 朋友的顏色過一手紙卡的 ink()：回 { colors, acc }，交給 friends.js 的 drawFriend／drawFriendHead／drawSleepHead。
+ * 兔子、貓、大象老師的衣服顏色在上面的 FRIEND_ACC；幼稚園其他的同學（friends.js 的 CLASSMATES 那張表，2026-12-13）顏色都在表裡，走 classmateInks。
+ */
+export const friendInkSet = (kind, ink) => (FRIEND_ACC[kind] ? { colors: friendInks(ink, FRIENDS[kind]), acc: FRIEND_ACC[kind](ink) } : classmateInks(kind, ink));
+const FRIEND_NAMES = { rabbit: '兔子', cat: '貓', elephant: '大象老師', ...Object.fromEntries(CLASSMATES.map((row) => [row.id, row.animal])) };
+/**
+ * 一個朋友一張卡。kind：rabbit／cat／elephant，或 friends.js 的 CLASSMATE_IDS 裡任何一個同學（十五個都能畫）；
+ * pose：stand／wave／seat（PAPER_POSES 的名字）；seat：坐在小椅子上（給椅背的顏色，或 true 用預設的；椅子畫在同一張卡裡）。
+ * 幼稚園「每次進來換人站」的位置（shots.js 的 cast）就是叫這個：make: (k) => props.friend(k)。
+ */
+export const friend = (kind, { seat = null, pose = null, chairColor = C.pink } = {}) => {
+  const F = FRIENDS[kind], name = FRIEND_NAMES[kind] || kind;
+  if (!F) throw new Error('props.friend：沒有這個朋友 ' + kind);
   return piece((g, ink) => {
     g.scale(F.s, F.s);
     if (seat) { chair(g, ink, seat === true ? chairColor : seat); g.translate(0, SEAT_UP + 0.16); }
-    inBearSpace(g, () => drawFriend(g, kind, { pose: seat ? 'seat' : pose || 'stand', colors: friendInks(ink, F), acc: FRIEND_ACC[kind](ink) }));
+    inBearSpace(g, () => drawFriend(g, kind, { pose: seat ? 'seat' : pose || 'stand', ...friendInkSet(kind, ink) }));
   }, F.w, seat ? F.h + 0.6 : F.h, seat ? '坐著的' + name : name);
 };
-export const rabbit = (o = {}) => friend('rabbit', '兔子', o);
-export const cat = (o = {}) => friend('cat', '貓', o);
-export const elephant = (o = {}) => friend('elephant', '大象老師', o);
-/** 朋友的頭畫在別的卡上（睡覺的兔子）：回一組 { colors, acc }，自己先擺好位置再叫 friends.js 的 drawFriendHead。 */
-export const friendInkSet = (kind, ink) => ({ colors: friendInks(ink, FRIENDS[kind]), acc: FRIEND_ACC[kind](ink) });
+export const rabbit = (o = {}) => friend('rabbit', o);
+export const cat = (o = {}) => friend('cat', o);
+export const elephant = (o = {}) => friend('elephant', o);
 
 // ---- 小熊一家 ------------------------------------------------------------------------------------------------------
 // 一隻熊一張卡（腳、書包、帽子都畫在同一張上，進 App 之後整隻一起動）。
 // **畫法跟 App 的小熊是同一份**（bear.js，2026-12-11 重畫；改樣子改那支檔，App 和場景會一起變），這裡只管
 // 縮到場景的大小、把每個顏色過一手紙卡的 ink()、加上場景才有的東西（書包、小帽、背心、小椅子）。
-//   s 放大倍數（爸爸 1.32）、fur／dark 毛色、pack 背書包、hat 戴小帽、vest 背心的顏色、
+//   s 放大倍數（爸爸 1.32、媽媽 1.28）、fur／dark 毛色、pack 背書包、hat 戴小帽、vest 背心的顏色、
+//   dress 洋裝的顏色、bow 蝴蝶結的顏色（媽媽；戴別的帽子時不畫）、
 //   face 'smile' | 'sad'（有一點點難過：眉毛往下、嘴角往下；不哭）、seat 坐在小椅子上、
 //   pose PAPER_POSES 的名字（'behind' 手背在後面）、helmet 戴探險帽（蓋過 hat）、
 //   bikeHelmet 戴滑步車的安全帽（蓋過 hat）、ride 騎在滑步車上（從正面看；姿勢固定用 'ride'）
@@ -248,13 +258,14 @@ export const bearInks = (ink, fur = BEAR_COLORS.fur, deep = BEAR_COLORS.deep) =>
   get cream() { return ink(BEAR_COLORS.cream, 'print'); }, get ink() { return ink(BEAR_COLORS.ink, 'print'); }, get blush() { return ink(BEAR_COLORS.blush, 'print'); },
 });
 export const BIKE = { shell: '#ef7a63', vent: '#fff3dc', tire: '#5a626c', frame: '#5aa9d6', grip: '#3d4650', plate: '#fff3dc', star: '#f2bf3d' };   // 安全帽和滑步車的顏色（props-street.js 停著的那一台也用）
-export const bear = ({ s = 1, fur = BEAR_COLORS.fur, dark = BEAR_COLORS.deep, pack = false, hat = false, helmet = false, bikeHelmet = false, ride = false, vest = null, face = 'smile', pose = null, seat = null, name = '小熊' } = {}) => piece((g, ink) => {
+export const bear = ({ s = 1, fur = BEAR_COLORS.fur, dark = BEAR_COLORS.deep, pack = false, hat = false, helmet = false, bikeHelmet = false, ride = false, vest = null, dress = null, bow = null, face = 'smile', pose = null, seat = null, name = '小熊' } = {}) => piece((g, ink) => {
   g.scale(s, s);
   if (seat) { chair(g, ink, seat === true ? '#8fc7c2' : seat); g.translate(0, SEAT_UP + 0.16); }                    // 坐著的腳掌比站著的腳底低一點，往上墊回來
   const A = {                                                                                                      // 身上的東西的顏色
     get pack() { return ink(C.sky); }, get buckle() { return ink(C.sun, 'print'); },
     get cap() { return ink(C.teal); }, get capDark() { return ink(C.tealDark); },
     get vest() { return ink(vest); }, get button() { return ink(vest ? C.cream : C.sun, 'print'); },
+    get dress() { return ink(dress); }, get hem() { return ink(MOM.hem, 'print'); }, get bow() { return ink(bow); }, get knot() { return ink(MOM.knot, 'print'); },
     get helmet() { return ink('#d2ab72'); }, get band() { return ink(C.teal, 'print'); },
     get shell() { return ink(BIKE.shell); }, get vent() { return ink(BIKE.vent, 'print'); },
     get tire() { return ink(BIKE.tire); }, get frame() { return ink(BIKE.frame); }, get grip() { return ink(BIKE.grip); },
@@ -264,14 +275,20 @@ export const bear = ({ s = 1, fur = BEAR_COLORS.fur, dark = BEAR_COLORS.deep, pa
     pose: PAPER_POSES[seat ? 'seat' : ride ? 'ride' : face === 'sad' ? 'sad' : pose || 'stand'], colors: bearInks(ink, fur, dark),
     extra: {
       behind: pack ? (c) => drawPackBack(c, A) : null,
-      body: vest ? (c) => drawVest(c, A) : ride ? (c) => drawBikeFront(c, A) : null,
+      body: dress ? (c) => drawDress(c, A) : vest ? (c) => drawVest(c, A) : ride ? (c) => drawBikeFront(c, A) : null,
       arms: pack ? (c) => drawPackStraps(c, A) : null,
-      head: bikeHelmet ? (c) => drawBikeHelmet(c, A) : helmet ? (c) => drawHelmet(c, A) : hat ? (c) => drawCap(c, A) : null,
+      head: bikeHelmet ? (c) => drawBikeHelmet(c, A) : helmet ? (c) => drawHelmet(c, A) : hat ? (c) => drawCap(c, A) : bow ? (c) => drawBow(c, A) : null,
     },
   }));
 }, 2.6 * s, (seat ? 4.25 : 3.7) * s, name);
 
 export const dad = (o = {}) => bear({ s: 1.32, fur: '#eeb93c', dark: '#d79a2a', vest: C.teal, name: '爸爸熊', ...o });
+/**
+ * 媽媽（2026-12-13，使用者要的；去公園、去博物館的大人是她，上幼稚園、玩滑步車還是爸爸）：跟爸爸同一套畫法，小一點點、
+ * 毛色淺一階（淡麥色，不是小熊的亮黃）、一件紫色的洋裝、耳朵旁邊一個珊瑚色的蝴蝶結。顏色在 MOM。
+ */
+export const MOM = { fur: '#f2c877', dark: '#dba650', dress: '#a58fd3', hem: '#c3b3e6', bow: '#ef7a63', knot: '#d9604b' };
+export const mom = (o = {}) => bear({ s: 1.28, fur: MOM.fur, dark: MOM.dark, dress: MOM.dress, bow: MOM.bow, name: '媽媽熊', ...o });
 
 // ---- 教室裡面 ------------------------------------------------------------------------------------------------------
 // 後面那一大面牆是一張很寬的紙卡（窗戶、時鐘、掛畫都印／貼在上面），立在地板後面。

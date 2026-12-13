@@ -11,6 +11,9 @@
 //           id 跟世界裡固定的東西同名、又沒寫 make／x／z 的，就是「把那一樣變成可以點的」。
 //           alts 是同一樣東西的其他樣子（開／關、難過的臉），站在同一個位置。
 //           float: true＝不落地的（掛在牆上、板子上），沒有影子。
+//           cast 是「這個位置輪流站不同的人」（幼稚園的同學，2026-12-13）：一串 friends.js 的同學 id，make 會收到那個 id；
+//           每個 id 各畫一張圖，App 每次進這個地點從裡面挑一個（同一個地點的幾個位置不重複）。第一個是主圖。不能跟 alts 一起寫。
+//           姿勢看位置不看人：站著 pal(…)、坐在小椅子上（吃點心）make: (k) => props.friend(k, { seat: true })、躺著（午睡）make: (k) => day.sleeper(k)。
 //   patches 戶外的世界：這個地點自己的一塊草地 [[中心 x, 中心 z, 寬, 深]]；omit 裡寫 'fence'＝不要大門兩邊那一排籬笆（鏡頭在院子裡面的地點）、
 //           'edge'＝不要壓在下面兩個角的大樹、'tree5'＝不要第 5 棵樹（world-school.js 的 TREES，從 0 數）
 //   look    這個地點自己再調的畫法選項（蓋在情境的 look 上面；鏡頭特別近的把 printQ 調高，紙卡才不會糊）
@@ -27,6 +30,8 @@ import { FLAT, OUTDOOR_VIEW } from './outdoor.js';
 const C = props.C;
 const kid = (o) => props.bear({ hat: true, ...o });
 const rider = (o) => props.bear({ bikeHelmet: true, ride: true, ...o });   // 戴安全帽、騎在滑步車上的小熊
+// 幼稚園的同學站的位置：id 是 pal1、pal2…（routines.js 裡用同一個名字），cast 是會輪流站進來的那幾個人
+const pal = (id, cast, x, z, o = {}) => ({ id, cast, make: (k) => props.friend(k), x, z, ...o });
 // 照顧小熊：App 的小熊站的框、放工具的櫃子（四個房間同一個位置）
 const BEAR = [0.135, 0.06, 0.535, 0.771];
 const SHELF = (room) => ({ id: 'shelf', make: () => care.toolShelf(room), x: 2.33, z: 4.0, cells: care.shelfCells });
@@ -36,13 +41,13 @@ export const Shots = {
   kindergarten: {
     style: 'flat',      // 畫法（shoot.js 的 STYLES）：乾淨的平塗（2026-12-12）。'soft' 是前一版（地上撒草和花）、'paper' 是最早的剪紙
     gate: {
-      world: 'school', at: [1, -3.2], view: { ...OUTDOOR_VIEW, across: 21, focus: 0.5 }, omit: ['bench', 'bus'],
+      world: 'school', at: [1, -3.2], view: { ...OUTDOOR_VIEW, across: 21, focus: 0.5 }, omit: ['bench', 'bus', 'rabbit', 'cat'],
       things: [
         { id: 'teacher', make: () => props.elephant(), x: 5.6, z: -0.5 },
-        { id: 'rabbit', x: -4.9, z: -0.5 },
+        pal('pal1', ['rabbit', 'pig', 'koala', 'penguin'], -4.65, -0.5),      // 原本兔子站的地方（往右一點：無尾熊的大耳朵才不會出安全區）
         { id: 'dad', make: () => props.dad(), x: -1.5, z: 2.2 },
         { id: 'bear', make: () => kid({ pack: true }), alts: { sad: () => kid({ pack: true, face: 'sad' }) }, x: 1.5, z: 2.0 },
-        { id: 'cat', x: 4.5, z: 5.0, yaw: 0 },
+        pal('pal2', ['cat', 'frog', 'deer', 'lion'], 4.25, 5.0),               // 原本貓站的地方（往左一點：小鹿、獅子比較寬，會碰到右下角的鈕）
         { id: 'mailbox', x: -2.7, z: 5.4 },
         { id: 'flowers', make: () => props.flowers(3, 1.6), x: 1.0, z: 6.3 },
       ],
@@ -57,6 +62,7 @@ export const Shots = {
         { id: 'gear2', make: () => props.gear({ r: 0.95, teeth: 8, col: C.sun, hub: C.teal, cy: 2.9 }), x: 3.6, z: -1.5, float: true },
         { id: 'teacher', make: () => props.elephant(), x: 5.2, z: 2.0 },
         { id: 'bear', make: () => kid(), x: -1.3, z: 2.6 },
+        pal('pal1', ['monkey', 'hippo', 'cow', 'fox', 'squirrel'], 2.4, 1.9),   // 小熊和老師中間、鐵琴後面
         { id: 'blocks', make: () => props.brickPile(), alts: { block_a: () => props.brick(C.roof), block_b: () => props.brick(C.sun), block_c: () => props.brick(C.sky) }, x: -4.7, z: 3.6 },
         { id: 'xylo', make: () => props.xylophone(), x: 1.7, z: 4.6 },
       ],
@@ -64,20 +70,21 @@ export const Shots = {
     // ---- 第二批 ----
     pe: {       // 體能課：鏡頭在院子裡面（沒有大門和籬笆），後面是教室
       world: 'school', at: [2.2, -9.6], view: { ...OUTDOOR_VIEW, across: 21, focus: 0.5 },
-      omit: ['gate', 'fence', 'rabbit', 'mailbox', 'bench', 'bus', 'blocks', 'bucket', 'ball2', 'slide', 'swing'],
+      omit: ['gate', 'fence', 'rabbit', 'cat', 'mailbox', 'bench', 'bus', 'blocks', 'bucket', 'ball2', 'slide', 'swing'],
       things: [
         { id: 'teacher', make: () => props.elephant(), x: -3.3, z: -9.1 },
         { id: 'beam', make: () => day.beam(), x: 3.5, z: -9.0, r: 3.4 },
         { id: 'hoop', make: () => day.hoops(FLAT.yard), x: -0.6, z: -7.4, float: true, r: 2.8 },
         { id: 'cones', make: () => day.cones(), x: 6.3, z: -6.2, r: 2.2 },
-        { id: 'ball', make: () => props.ball(1, 2), x: -1.9, z: -4.0 },
+        pal('pal2', ['rabbit', 'lion', 'cow', 'frog'], -2.85, -3.6),          // 左邊多一個同學（原本球在這裡，球搬到最前面）
+        { id: 'ball', make: () => props.ball(1, 2), x: -1.0, z: -0.4 },
         { id: 'bear', make: () => kid(), x: 1.4, z: -2.5 },
-        { id: 'cat', x: 4.8, z: -2.4, yaw: 0 },
+        pal('pal1', ['dog', 'penguin', 'fox', 'raccoon'], 4.8, -2.4),
       ],
     },
     play: {     // 操場：溜滑梯和鞦韆搬到沙坑後面（世界裡原本的位置離太遠，一個鏡頭裝不下）
       world: 'school', at: [16.5, -10.3], view: { ...OUTDOOR_VIEW, across: 22, focus: 0.5 },
-      omit: ['gate', 'fence', 'tree7', 'teacher', 'cat', 'mailbox', 'bench', 'bus', 'blocks', 'ball', 'ball2'],
+      omit: ['gate', 'fence', 'tree7', 'teacher', 'rabbit', 'cat', 'mailbox', 'bench', 'bus', 'blocks', 'ball', 'ball2'],
       things: [
         { id: 'slide', x: 12.1, z: -9.3, yaw: 0, r: 3.4 },
         { id: 'swing', x: 18.9, z: -9.3, yaw: 0, r: 3.4 },
@@ -85,7 +92,7 @@ export const Shots = {
         { id: 'bucket', make: () => day.pail(), x: 14.2, z: -4.55 },
         { id: 'shovel', make: () => day.shovel(), x: 18.8, z: -4.55 },
         { id: 'bear', make: () => kid(), x: 10.6, z: -4.9 },
-        { id: 'rabbit', x: 22.4, z: -4.9 },
+        pal('pal1', ['cat', 'monkey', 'deer', 'hippo', 'squirrel'], 22.1, -4.9),
       ],
     },
     pets: {     // 看小動物：院子西邊的一塊草地，後面是小木屋和圍欄。學校養的是兔子、羊、雞（使用者說的）
@@ -110,7 +117,7 @@ export const Shots = {
         { id: 'pillow', make: () => day.pillows(), x: -5.9, z: -1.3 },
         { id: 'lamp', make: () => day.floorLamp(), x: 3.8, z: -1.0 },
         { id: 'bear', make: () => day.sleepingBear(), x: -2.85, z: 2.0 },
-        { id: 'rabbit', make: () => day.sleepingRabbit(), x: 2.85, z: 2.0 },
+        { id: 'pal1', cast: ['rabbit', 'koala', 'pig', 'cow', 'dog'], make: (k) => day.sleeper(k), x: 2.85, z: 2.0 },   // 躺著的同學（浣熊閉眼看不清、小鹿的角會戳出枕頭，不排這裡）
         { id: 'nightlight', make: () => day.nightLight(), x: 0, z: 5.0 },
       ],
     },
@@ -123,26 +130,27 @@ export const Shots = {
         { id: 'veg', make: () => day.vegPlate(), x: -0.4, z: -1.2, float: true },
         { id: 'teacher', make: () => props.elephant(), x: 2.4, z: -0.8 },
         { id: 'bear', make: () => kid({ seat: true }), x: -4.45, z: 3.5 },                     // 兩個小朋友各坐一張小椅子（椅子畫在同一張卡裡）
-        { id: 'rabbit', make: () => props.rabbit({ seat: true }), x: 4.2, z: 3.5 },
+        { id: 'pal1', cast: ['cat', 'frog', 'raccoon', 'penguin', 'lion'], make: (k) => props.friend(k, { seat: true }), x: 4.2, z: 3.5 },   // 坐著的同學（松鼠的大尾巴會蓋住椅背，不排這裡）
         { id: 'fruit', make: () => day.fruitPlate(), alts: { empty: () => day.fruitPlate({ empty: true }) }, x: -1.9, z: 3.62, float: true },
         { id: 'milk', make: () => day.milk(), x: 0, z: 3.6, float: true },
         { id: 'napkin', make: () => day.napkin(), x: 1.85, z: 3.61, float: true },
       ],
     },
     pickup: {
-      world: 'school', at: [1, -3.2], view: { ...OUTDOOR_VIEW, across: 21, focus: 0.5 }, omit: ['bench', 'bus'],
+      world: 'school', at: [1, -3.2], view: { ...OUTDOOR_VIEW, across: 21, focus: 0.5 }, omit: ['bench', 'bus', 'rabbit', 'cat'],
       harness: { grade: 'saturate(1.12) contrast(1.05) sepia(0.2)', light: [0.75, 1.0, 0.4] }, tint: 'sepia(0.18) saturate(1.15)',     // 下午：偏暖的光，影子倒向另一邊
       things: [
         { id: 'teacher', make: () => props.elephant(), x: -4.2, z: -0.5 },
-        { id: 'cat', x: -2.4, z: 3.6, yaw: 0 },
+        pal('pal2', ['cat', 'pig', 'deer'], -2.4, 3.6),
         { id: 'bear', make: () => kid({ pack: true }), x: -0.4, z: 2.2 },
-        { id: 'rabbit', x: 5.6, z: -0.4 },
+        pal('pal1', ['monkey', 'koala', 'squirrel'], 5.6, -0.4),
         { id: 'dad', make: () => props.dad(), x: 2.4, z: 2.4 },
+        pal('pal3', ['hippo', 'raccoon', 'dog', 'fox'], 4.2, 4.0),
         { id: 'bus', make: () => props.bus(0.62), x: 0.6, z: 6.4 },
       ],
     },
   },
-  // 去公園（2026-12-12）：池塘 → 大草地 → 小徑與噴水池。世界是 world-park.js；沒有溜滑梯、鞦韆、沙坑。陪的大人是爸爸。
+  // 去公園（2026-12-12）：池塘 → 大草地 → 小徑與噴水池。世界是 world-park.js；沒有溜滑梯、鞦韆、沙坑。陪的大人是爸爸和媽媽（媽媽 2026-12-13 加的，博物館、滑步車也是；上幼稚園只有爸爸）。
   park: {
     style: 'flat',
     playground: {   // 遊戲場（2026-12-13）：小山丘上的瞭望塔、綠色的管狀溜滑梯、寬的磨石子滑梯、沙坑。鏡頭退後一點、遠一點，塔才站得進天空裡
@@ -153,6 +161,7 @@ export const Shots = {
         { id: 'slide', make: () => park.mound(), x: 69.45, z: -7.6 },                        // x 跟塔一樣：塔要站在滑梯平台的正上方
         { id: 'tube', make: () => park.tubeMouth(), x: 58.9, z: -8.25, float: true },
         { id: 'dad', make: () => props.dad(), x: 64.2, z: -6.4 },
+        { id: 'mom', make: () => props.mom(), x: 70.1, z: -2.65 },
         { id: 'sandbox', make: () => day.sandHeap(), alts: { castle: () => day.sandCastle(), flat: () => day.sandFlat() }, x: 61.9, z: -5.2 },
         { id: 'bear', make: () => kid(), x: 67.7, z: -3.4 },
         { id: 'bucket', make: () => day.pail(), x: 64.6, z: -2.9 },
@@ -164,11 +173,12 @@ export const Shots = {
         { id: 'turtle', make: () => park.turtle(), alts: { on: () => park.turtle({ hide: true }) }, x: -26.6, z: -11.4 },
         { id: 'lilypad', make: () => park.lilypad(), x: -22.9, z: -10.0, float: true },
         { id: 'ducks', make: () => park.ducks(), x: -26.0, z: -7.4, float: true },
-        { id: 'frog', make: () => park.frog(), x: -16.8, z: -9.7, float: true },
-        { id: 'fish', make: () => park.fish(), x: -21.8, z: -6.1, float: true },
+        { id: 'frog', make: () => park.frog(), x: -16.8, z: -10.3, float: true },
+        { id: 'fish', make: () => park.fish(), x: -22.35, z: -6.1, float: true },
         { id: 'bear', make: () => kid(), x: -25.4, z: -2.0 },
         { id: 'feed', make: () => park.feedCup(), x: -22.3, z: -1.4 },
-        { id: 'dad', make: () => props.dad(), x: -19.2, z: -3.7 },
+        { id: 'dad', make: () => props.dad(), x: -19.76, z: -3.7 },
+        { id: 'mom', make: () => props.mom(), x: -17.05, z: -3.6 },
       ],
     },
     meadow: {   // 大草地：風箏畫在半空（float）；野餐墊印在地上，上面一盤水果
@@ -178,9 +188,10 @@ export const Shots = {
         { id: 'dog', make: () => park.dog(), x: 1.6, z: -8.6 },
         { id: 'ball', make: () => props.ball(1, 1.6), x: 5.6, z: -8.8 },
         { id: 'dad', make: () => props.dad(), x: -4.9, z: -5.0 },
+        { id: 'mom', make: () => props.mom(), x: 0.9, z: -2.3 },
         { id: 'bear', make: () => kid(), x: -1.7, z: -3.8 },
         { id: 'picnic', make: () => day.fruitPlate({ y: 0, s: 1.4 }), alts: { empty: () => day.fruitPlate({ y: 0, s: 1.4, empty: true }) }, x: 4.3, z: -4.2 },
-        { id: 'bubbles', make: () => park.bubbleJar(), x: 0.8, z: -1.4 },
+        { id: 'bubbles', make: () => park.bubbleJar(), x: -3.45, z: 0.2 },
       ],
     },
     path: {     // 小徑與噴水池：鏡頭遠一點（樹很大）
@@ -192,6 +203,7 @@ export const Shots = {
         { id: 'birds', make: () => park.birds(), x: 26.8, z: -5.4 },
         { id: 'bear', make: () => kid(), x: 21.2, z: -3.4 },
         { id: 'dad', make: () => props.dad(), x: 23.8, z: -2.4 },
+        { id: 'mom', make: () => props.mom(), x: 25.15, z: 1.15 },
         { id: 'flowers', make: () => props.flowers(3, 1.6), x: 19.1, z: -1.0 },
       ],
     },
@@ -207,6 +219,7 @@ export const Shots = {
         { id: 'poster', make: () => mus.poster(), x: -2.6, z: -2.2, float: true },
         { id: 'hook', make: () => props.hookboard(), alts: { on: () => props.hookboard({ on: true }) }, x: 6.1, z: -2.1 },
         { id: 'dad', make: () => props.dad(), x: -1.9, z: 1.2 },
+        { id: 'mom', make: () => props.mom(), x: 3.1, z: 1.1 },
         { id: 'bear', make: () => kid(), x: 0.5, z: 1.7 },
         { id: 'toy', make: () => mus.toyDino(), x: -5.2, z: 2.5, float: true },
         { id: 'prints', make: () => mus.prints(), x: 2.0, z: 4.3, float: true },
@@ -224,9 +237,10 @@ export const Shots = {
         { id: 'skeleton', make: () => mus.skeleton({ s: 1.3, fossil: true }), x: 0.2, z: -1.8 },
         { id: 'ptero', make: () => mus.ptero({ s: 1.15, at: 9.6, wire: 1.6 }), x: -2.2, z: -2.6, float: true },
         { id: 'dad', make: () => props.dad(), x: -6.9, z: -0.6 },
+        { id: 'mom', make: () => props.mom(), x: -2.0, z: 2.75 },
         { id: 'case', make: () => mus.displayCase(), alts: { on: () => mus.displayCase({ on: true }) }, x: 7.3, z: -0.8 },
-        { id: 'rope', make: () => mus.rope(), x: 1.0, z: 2.2 },
-        { id: 'bear', make: () => kid(), alts: { behind: () => kid({ pose: 'behind' }) }, x: -3.6, z: 3.4 },
+        { id: 'rope', make: () => mus.rope(), x: 1.5, z: 2.2 },
+        { id: 'bear', make: () => kid(), alts: { behind: () => kid({ pose: 'behind' }) }, x: -4.4, z: 3.4 },
         { id: 'egg', make: () => mus.egg(), alts: { crack: () => mus.egg({ state: 'crack' }), baby: () => mus.egg({ state: 'baby' }) }, x: 4.2, z: 3.4 },
       ],
     },
@@ -237,6 +251,7 @@ export const Shots = {
         { id: 'bones', make: () => mus.bonePuzzle(0), alts: { one: () => mus.bonePuzzle(1), two: () => mus.bonePuzzle(2), done: () => mus.bonePuzzle(3) }, x: -1.7, z: -0.9 },
         { id: 'tunnel', make: () => mus.tunnel(), x: 4.8, z: -0.4 },
         { id: 'dad', make: () => props.dad(), x: 1.7, z: 2.6 },
+        { id: 'mom', make: () => props.mom(), x: 2.6, z: 6.0 },
         { id: 'bear', make: () => kid(), alts: { hat: () => props.bear({ helmet: true }) }, x: -1.3, z: 3.4 },
         { id: 'dig', make: () => mus.digBox(), alts: { bone: () => mus.digBox({ state: 'bone' }), fossil: () => mus.digBox({ state: 'fossil' }) }, x: -4.9, z: 3.3 },
         { id: 'lens', make: () => mus.lens(), alts: { on: () => mus.lens({ on: true }) }, x: 5.1, z: 3.3 },
@@ -252,6 +267,7 @@ export const Shots = {
         { id: 'door', make: () => st.door(), alts: { on: () => st.door({ open: true }) }, x: 2.7, z: -4.9, float: true },
         { id: 'mailbox', make: () => props.mailbox(), x: 5.9, z: -3.0 },
         { id: 'dad', make: () => props.dad(), x: -5.3, z: -0.4 },
+        { id: 'mom', make: () => props.mom(), x: -1.4, z: -2.65 },
         { id: 'helmet', make: () => st.stool(), alts: { on: () => st.stool({ empty: true }) }, x: -2.2, z: 0.8 },
         { id: 'bear', make: () => props.bear(), alts: { helmet: () => props.bear({ bikeHelmet: true }) }, x: 0.7, z: 1.4 },
         { id: 'bike', make: () => st.balanceBike(), x: 3.6, z: 1.1 },
@@ -264,6 +280,7 @@ export const Shots = {
         { id: 'butterfly', make: () => st.butterfly(), x: -2.6, z: -3.0, float: true },
         { id: 'flowers', make: () => props.flowers(3, 1.5), x: 3.4, z: -2.4 },
         { id: 'dad', make: () => props.dad(), x: -5.2, z: 0.2 },
+        { id: 'mom', make: () => props.mom(), x: -0.05, z: 0.7 },
         { id: 'cat', make: () => props.cat(), x: 5.7, z: 0.4 },
         { id: 'bear', make: () => rider(), x: -2.7, z: 1.4 },
       ],
@@ -274,20 +291,22 @@ export const Shots = {
         { id: 'light', make: () => st.signal(), alts: { on: () => st.signal({ green: true }) }, x: -2.6, z: -7.5 },
         { id: 'birds', make: () => park.birds(), x: 5.0, z: -8.0 },
         { id: 'car', make: () => st.car(), x: -5.1, z: -1.7 },
-        { id: 'flowers', make: () => props.flowers(5, 1.5), x: -3.3, z: 1.9 },
+        { id: 'flowers', make: () => props.flowers(5, 1.5), x: 0.5, z: -7.5 },
         { id: 'dad', make: () => props.dad(), x: 3.5, z: 1.4 },
+        { id: 'mom', make: () => props.mom(), x: -2.4, z: 2.6 },
         { id: 'bear', make: () => rider(), x: 0.4, z: 1.8 },
       ],
     },
     park: {     // 公園（公園世界的草地，池塘在左邊）：停好車、安全帽拿下來放長椅上、喝水
       world: 'park', at: [-8.4, -9.2], view: { ...OUTDOOR_VIEW, across: 20, focus: 0.5 },
       things: [
-        { id: 'bench', make: () => st.bench(), alts: { on: () => st.bench({ helmet: true }) }, x: -3.6, z: -8.4 },
+        { id: 'bench', make: () => st.bench(), alts: { on: () => st.bench({ helmet: true }) }, x: -3.6, z: -9.75 },
         { id: 'ball', make: () => props.ball(1, 1.6), x: -11.8, z: -7.0 },
         { id: 'bike', make: () => st.balanceBike(), x: -12.9, z: -3.4 },
         { id: 'bear', make: () => props.bear({ bikeHelmet: true }), alts: { bare: () => props.bear() }, x: -9.8, z: -2.6 },
-        { id: 'dad', make: () => props.dad(), x: -6.6, z: -4.4 },
-        { id: 'bottle', make: () => st.bottle(), x: -5.2, z: -1.6 },
+        { id: 'dad', make: () => props.dad(), x: -7.15, z: -4.4 },
+        { id: 'mom', make: () => props.mom(), x: -3.5, z: -3.5 },
+        { id: 'bottle', make: () => st.bottle(), x: -5.75, z: -1.6 },
       ],
     },
   },

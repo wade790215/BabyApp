@@ -201,6 +201,7 @@ def main():
                     names.append(piece.get('art'))
                     names.append((piece.get('shadow') or {}).get('art'))
                     names.extend(alt.get('art') for alt in (piece.get('alts') or {}).values())
+                    names.extend(who.get('art') for who in (piece.get('cast') or {}).values())   # 這個位置每次站不同的人：每個人一張圖
                 for name in names:
                     if name and name.lower() not in art['routines']:
                         problems.append('位置表的 %s / %s 要用 routines/%s.webp，但沒有這張圖（重跑 python tools/paper-scenes.py %s %s）'

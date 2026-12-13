@@ -3,6 +3,9 @@
 //   ?routine=kindergarten&places=gate&look        只看不存（調位置的時候用）
 // 一個地點輸出：背景（地面＋不能點的東西和它們的影子）、每一樣可以點的東西各一張去背圖（含 alts）和它自己的影子、位置表、對照圖。
 // 位置不是算出來的：每一樣東西單獨畫在透明的畫布上，有顏色的範圍就是它的框，所以跟整張場景一定對得上。
+// cast（2026-12-13，幼稚園的同學）：一個位置輪流站不同的人。shots.js 那一筆寫 cast: ['rabbit', 'pig', …]、make: (kind) => …；每個 kind 各畫一張
+// （檔名 routine_{情境}_{地點}_{位置}_{kind}），第一個是主圖（對照圖、整張比對、影子都用它），位置表那一筆多一個 cast: { kind: { art, u, v, w, h } }，
+// 而且那一筆自己的 art／u／v／w／h 就是第一個 kind 的。每個 kind 各檢查一次大小、安全區、三個角；跟別的東西比重疊時用所有 kind 的框合起來比。
 // 照顧小熊的四個房間（routine＝care）也是這裡畫的：那邊的 things 不是拿來點的，是「疊在 App 小熊前面的那幾片」（still: true，不檢查點不點得到）；
 // marks 是畫進背景、但要知道它在哪的東西（放工具的櫃子：它的每一格會寫進位置表的 slots）；bear 是 App 的小熊要站的框，原樣寫進位置表。
 import { createHarness2D } from './harness-2d.js';
@@ -65,6 +68,13 @@ async function shoot(placeId) {
   for (const t of things.values()) {
     if (!t.make || t.x == null) throw new Error(`${placeId} 的 ${t.id}：沒寫 make／x／z，世界裡也沒有同名的東西`);
     const stand = (make, alt) => { const [pts, paint] = make(); const p = H.piece(pts, paint, { x: t.x - ox, z: t.z - oz, yaw: t.yaw || 0, float: !!t.float, sharp: true }); p.thing = t.id; if (alt) p.alt = alt; return p; };
+    if (t.cast) {                                                          // 輪流站的位置：第一個當主圖，其餘的跟 alts 一樣先藏著、各自單獨畫
+      if (t.alts) throw new Error(`${placeId} 的 ${t.id}：cast 和 alts 不能同時寫`);
+      if (!Array.isArray(t.cast) || !t.cast.length || new Set(t.cast).size !== t.cast.length) throw new Error(`${placeId} 的 ${t.id}：cast 要是一串不重複的名字`);
+      t.piece = stand(() => t.make(t.cast[0])); hero ??= t.piece;
+      for (const kind of t.cast.slice(1)) stand(() => t.make(kind), kind);
+      continue;
+    }
     t.piece = stand(t.make); hero ??= t.piece;
     for (const [alt, make] of Object.entries(t.alts || {})) stand(make, alt);
   }
@@ -97,7 +107,14 @@ async function shoot(placeId) {
     for (const [cx0, cy0, cx1, cy1] of m.cells || []) { const bw = b.x1 - b.x0, bh = b.y1 - b.y0;
       slots.push({ u: r4((b.x0 + bw * (cx0 + cx1) / 2) / W), v: r4(1 - (b.y1 - bh * cy0) / HH), w: r4(bw * (cx1 - cx0) / W), h: r4(bh * (cy1 - cy0) / HH) }); }
   }
-  const out = list.map((t, order) => ({ id: t.id, order, still: !!t.still, main: alone(t.id, ''), shadow: alone(t.id, '', true), alts: Object.fromEntries(Object.keys(t.alts || {}).map((alt) => [alt, alone(t.id, alt)])) }));
+  const out = list.map((t, order) => {
+    const o = { id: t.id, order, still: !!t.still, main: alone(t.id, ''), shadow: alone(t.id, '', true), alts: Object.fromEntries(Object.keys(t.alts || {}).map((alt) => [alt, alone(t.id, alt)])), cast: null };
+    if (t.cast) {                                                          // 主圖的檔名也帶 kind（影子不帶：同一個位置共用一張）
+      o.main.art = `routine_${routine}_${placeId}_${t.id}_${t.cast[0]}`;
+      o.cast = { [t.cast[0]]: o.main, ...Object.fromEntries(t.cast.slice(1).map((kind) => [kind, alone(t.id, kind)])) };
+    }
+    return o;
+  });
 
   // ---- 檢查 ---------------------------------------------------------------------------------------------------------
   const problems = [], notes = [];
@@ -110,14 +127,20 @@ async function shoot(placeId) {
     const a = fg.getImageData(m.x0, m.y0, m.x1 - m.x0, m.y1 - m.y0).data, b = cg.getImageData(m.x0, m.y0, m.x1 - m.x0, m.y1 - m.y0).data;
     let sum = 0; for (let i = 0; i < a.length; i += 4) sum += Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]);
     const diff = sum / (a.length / 4) / 3;
-    o.hit = { x0: (m.x0 + m.x1) / 2 / UNIT - Math.max(wU, MIN_HIT) / 2, x1: (m.x0 + m.x1) / 2 / UNIT + Math.max(wU, MIN_HIT) / 2, y1: m.y1 / UNIT, y0: m.y1 / UNIT - Math.max(hU, MIN_HIT) };
-    notes.push(`  ${o.id.padEnd(10)} ${Math.round(wU)}×${Math.round(hU)} 單位  位置 u=${m.u} v=${m.v}  跟整張比差 ${diff.toFixed(1)}`);
+    const hitOf = (r) => { const w = (r.x1 - r.x0) / UNIT, h = (r.y1 - r.y0) / UNIT; return { x0: (r.x0 + r.x1) / 2 / UNIT - Math.max(w, MIN_HIT) / 2, x1: (r.x0 + r.x1) / 2 / UNIT + Math.max(w, MIN_HIT) / 2, y1: r.y1 / UNIT, y0: r.y1 / UNIT - Math.max(h, MIN_HIT) }; };
+    const looks = o.cast ? Object.entries(o.cast) : [['', m]];               // 這個位置會出現的每一種樣子（沒有 cast 就只有主圖）
+    o.hit = looks.map(([, r]) => hitOf(r)).reduce((A, B) => ({ x0: Math.min(A.x0, B.x0), x1: Math.max(A.x1, B.x1), y0: Math.min(A.y0, B.y0), y1: Math.max(A.y1, B.y1) }));
+    notes.push(`  ${o.id.padEnd(10)} ${Math.round(wU)}×${Math.round(hU)} 單位  位置 u=${m.u} v=${m.v}  跟整張比差 ${diff.toFixed(1)}${o.cast ? '  （主圖 ' + looks[0][0] + '）' : ''}`);
+    if (o.cast) for (const [kind, r] of looks.slice(1)) notes.push(`    ${kind.padEnd(10)} ${Math.round((r.x1 - r.x0) / UNIT)}×${Math.round((r.y1 - r.y0) / UNIT)} 單位  位置 u=${r.u} v=${r.v}`);
     if (diff > 12) problems.push(`${o.id}：照位置擺回去跟整張場景差 ${diff.toFixed(1)}（> 12）——被不能點的東西擋到了，或它擋到別的`);
     if (o.still) continue;                                                 // 不是拿來點的：下面那些只跟「點不點得到」有關
-    if (Math.min(wU, hU) < MIN_ART) problems.push(`${o.id}：畫出來只有 ${Math.round(wU)}×${Math.round(hU)} 單位，最短邊要 ${MIN_ART} 以上`);
-    if (m.x0 / W < SAFE[0] || m.x1 / W > SAFE[1]) problems.push(`${o.id}：超出安全區（左右要在 ${SAFE[0]}～${SAFE[1]}，現在 ${(m.x0 / W).toFixed(3)}～${(m.x1 / W).toFixed(3)}），4:3 的平板上會被裁到`);
-    if (m.y0 < 0 || m.y1 > HH - 2) problems.push(`${o.id}：碰到畫面上下邊`);
-    for (const [name, inside] of CORNERS) for (const [x, y] of [[m.x0, m.y0], [m.x1, m.y0], [m.x0, m.y1], [m.x1, m.y1]]) if (inside(x / W, 1 - y / HH)) { problems.push(`${o.id}：進到${name}那個角了`); break; }
+    for (const [kind, r] of looks) {                                       // 每一種樣子各檢查一次
+      const who = kind ? `${o.id}（${kind}）` : o.id, rw = (r.x1 - r.x0) / UNIT, rh = (r.y1 - r.y0) / UNIT;
+      if (Math.min(rw, rh) < MIN_ART) problems.push(`${who}：畫出來只有 ${Math.round(rw)}×${Math.round(rh)} 單位，最短邊要 ${MIN_ART} 以上`);
+      if (r.x0 / W < SAFE[0] || r.x1 / W > SAFE[1]) problems.push(`${who}：超出安全區（左右要在 ${SAFE[0]}～${SAFE[1]}，現在 ${(r.x0 / W).toFixed(3)}～${(r.x1 / W).toFixed(3)}），4:3 的平板上會被裁到`);
+      if (r.y0 < 0 || r.y1 > HH - 2) problems.push(`${who}：碰到畫面上下邊`);
+      for (const [name, inside] of CORNERS) for (const [x, y] of [[r.x0, r.y0], [r.x1, r.y0], [r.x0, r.y1], [r.x1, r.y1]]) if (inside(x / W, 1 - y / HH)) { problems.push(`${who}：進到${name}那個角了`); break; }
+    }
     for (const [alt, r] of Object.entries(o.alts)) if (Math.abs(r.u - m.u) > 0.03 || Math.abs(r.v - m.v) > 0.03) notes.push(`  （${o.id} 的 ${alt} 位置跟原本差比較多：u=${r.u} v=${r.v}）`);
   }
   const area = (r) => Math.max(0, r.x1 - r.x0) * Math.max(0, r.y1 - r.y0);
@@ -148,14 +171,15 @@ async function shoot(placeId) {
     await save(o.main.art, o.main.img, 0.92);
     if (o.shadow) await save(o.shadow.art, half(o.shadow.img), 0.8);          // 影子本來就是糊的，存一半大
     const alts = {}; for (const [alt, r] of Object.entries(o.alts)) { await save(r.art, r.img, 0.92); alts[alt] = entry(r); }
-    rig.pieces.push({ id: o.id, ...entry(o.main), order: o.order, ...(o.shadow ? { shadow: entry(o.shadow) } : {}), ...(Object.keys(alts).length ? { alts } : {}) });
+    const cast = {}; for (const [kind, r] of Object.entries(o.cast || {})) { if (r !== o.main) await save(r.art, r.img, 0.92); cast[kind] = entry(r); }
+    rig.pieces.push({ id: o.id, ...entry(o.main), order: o.order, ...(o.shadow ? { shadow: entry(o.shadow) } : {}), ...(Object.keys(alts).length ? { alts } : {}), ...(o.cast ? { cast } : {}) });
   }
   await post(`/check/${routine}_${placeId}.png`, await blobOf(comp, 'image/png'));
   if (!problems.length) { for (const [path, b] of pending) await post(path, b); await post(`/rig/${routine}/${placeId}`, JSON.stringify(rig), 'application/json'); }
   const report = [`${routine} / ${placeId}：${out.length} 樣可以點的，圖共 ${Math.round(bytes / 1024)} KB，場景裡 ${H.pieces.length} 張紙卡`, ...notes,
     problems.length ? '  沒過（圖和位置表都沒有動）：\n' + problems.map((p) => '    ✗ ' + p).join('\n') : '  都過了'].join('\n');
   say(report); await post('/report', JSON.stringify({ place: placeId, ok: !problems.length, text: report }), 'application/json');
-  window.__shoot = { place: placeId, ok: !problems.length, problems, notes, rig, full, comp };
+  window.__shoot = { place: placeId, ok: !problems.length, problems, notes, rig, full, comp, bg, out };   // bg、out：?look 的時候拿來拼「每個 kind 站進去」的對照圖
   g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(comp, 0, 0);               // 畫面上留著對照圖
 }
 

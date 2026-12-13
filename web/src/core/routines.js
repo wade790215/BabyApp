@@ -6,7 +6,7 @@
 //   3. tools/prompts.csv 加台詞 → python tools/make-voices-gemini.py --prompts --only routine_{情境}_（到齊再加 --apply） → python tools/web-manifest.py
 //   新情境再加：core/strings.js 的 routine_{id}（小熊的家會自動多一格；六格以上要先看版面）
 //
-// 台詞原則跟 caredata.js 同一套：只講小熊自己的感覺；不哭、不騙、不說「勇敢」「乖」。接送的人是爸爸。
+// 台詞原則跟 caredata.js 同一套：只講小熊自己的感覺；不哭、不騙、不說「勇敢」「乖」。上幼稚園只有爸爸（送、接都是他，使用者定的）；去公園、去博物館、玩滑步車爸爸媽媽都在（2026-12-13 使用者要加媽媽）——媽媽（mom）現在只會揮手、沒有台詞。
 //
 // 情境的欄位：id、color（小熊的家那一格的顏色）、tile（那一格的圖：ui/ 底下的檔名，沒有的話找 routines/ 底下的）、
 //             talker（哪一樣是會講話的紙小熊：台詞響的時候牠的身體跟著聲音一伸一縮）、places
@@ -17,6 +17,9 @@
 //            visit 紙小熊過去一下、feed 飛過去餵、eat 吃掉過一下補回來、dim 關燈／開燈、fly 飛起來停一下再降回來
 //   sfx      [[音效名字, 音高, 幾秒後], …]：只用六個木頭聲（tap、page、door、chew、bloop；不用 correct，那是答對的聲音）
 //   line     台詞，只寫後半段（前面的 routine_{情境}_ 程式會接上）；say 是直接用某一句現有台詞的完整名字
+//   lead     念在 line／say 前面的台詞：一個或幾個**完整的名字**（不會接 routine_{情境}_），跟後面那一句在同一串裡念完。
+//            裡面寫 {who} 會換成「這個位置這次站的人」（見下面的 cast）——'classmate_{who}' 就是先念那個同學的名字。
+//            寫了 {who} 但那樣東西不是 cast 的位置＝lead 整串不念（line 照念）。聲音檔還沒做的那一段會自己跳過。
 //   lines    換圖的時候才說的：{ 圖的名字: 台詞 }（toggle、cycle、then 換過去時說；'off' 是換回原本那張時說的）
 //   card     卡片的代號（animal_duck）：出那張卡的叫聲
 //   steps    輪流的步驟（每一步自己有 act、sfx、line…）；那一句真的念了才往下一步
@@ -39,10 +42,20 @@
 //            height／sway／hold（fly：升多高（自己的幾倍）、左右擺幾度、停幾秒）、
 //            who／target／style／offset／time（visit：誰去、去哪一樣旁邊、'hop' 或 'walk'、offset 是那一樣的寬高的幾倍、單程幾秒）、target／keep／at（feed）、
 //            cycle（cycle 的清單）、refill（eat 幾秒後補回來）
+//
+// 「這個位置每次站不同的人」（cast，2026-12-13）：不是這裡寫的，是位置表（routinerig.js）那一筆帶的 cast: { 誰: { art, u, v, w, h } }
+// （shots.js 那個位置寫 cast: [誰, 誰, …]，工具每個人各畫一張）。畫面每次進那個地點從裡面隨機挑一個站進去：同一個地點不重複、
+// 盡量不跟上一次一樣，什麼都不存。這裡的 things 照樣用位置的名字（pal1、pal2…）寫點了怎樣，不用管這次站的是誰。
 import { Colors } from './ui.js';
 
 const WAVE = [['tap', 1.6], ['tap', 1.6, 0.3]];
 const BELL = [['tap', 2.0], ['tap', 2.0, 0.18]];        // 滑步車的鈴鐺：叮叮
+// 幼稚園的同學（每個位置每次站不同的人）：點了揮手，小熊叫他的名字再說一句——「米米｜你好！」「米米｜掰掰！明天見！」。
+// 名字是 classmate_{誰}、後面那一句是 routine_kindergarten_friend_hi／_bye，這些都可以在錄音室換成家裡自己錄的。
+// 幼稚園各站的 pal1、pal2…（位置表裡有 cast 的位置）在用：校門口、教室、體能課、操場用 PAL_HI，放學用 PAL_BYE；
+// 吃點心是坐著的（只晃一下、小熊不跟著動）；午睡的同學在睡覺，不叫名字。
+export const PAL_HI = { act: 'wave', with: 'bear', sfx: WAVE, lead: 'classmate_{who}', line: 'friend_hi' };
+export const PAL_BYE = { act: 'wave', with: 'bear', sfx: WAVE, lead: 'classmate_{who}', line: 'friend_bye' };
 
 export const Routines = [
     {
@@ -59,8 +72,8 @@ export const Routines = [
                     },
                     bear: { same: 'dad' },
                     teacher: { act: 'wave', sfx: WAVE, line: 'gate_teacher' },
-                    rabbit: { act: 'hop', sfx: [['bloop', 1.5]] },
-                    cat: { act: 'turn', sfx: [['page', 1.2]] },
+                    pal1: { ...PAL_HI },
+                    pal2: { ...PAL_HI },
                     mailbox: { act: 'bounce', sfx: [['door', 1.3]] },
                     flowers: { act: 'wiggle', sfx: [['page', 1.5]] }
                 }
@@ -76,7 +89,8 @@ export const Routines = [
                     // 大齒輪 10 齒、小齒輪 8 齒：大的轉一圈，小的反著轉一圈又四分之一，停下來剛好跟原本的樣子對得上
                     gear1: { act: 'spin', pivot: 'center', with: 'gear2', turns: 1, ratio: 1.25, sfx: [['page', 0.8], ['page', 0.8, 0.4], ['page', 0.8, 0.8]] },
                     gear2: { act: 'spin', pivot: 'center', with: 'gear1', turns: 1.25, ratio: 0.8, sfx: [['page', 1.1], ['page', 1.1, 0.4], ['page', 1.1, 0.8]] },
-                    xylo: { act: 'keys', n: 6, scale: [1, 1.12, 1.26, 1.33, 1.5, 1.68] }
+                    xylo: { act: 'keys', n: 6, scale: [1, 1.12, 1.26, 1.33, 1.5, 1.68] },
+                    pal1: { ...PAL_HI }
                 }
             },
             {   // 體能課：圈圈、平衡木（紙小熊自己過去一下再回來）
@@ -88,7 +102,8 @@ export const Routines = [
                     cones: { act: 'wiggle', sfx: [['tap', 1.7]] },
                     ball: { act: 'hop', height: 0.5, sfx: [['bloop', 1.5]] },
                     teacher: { act: 'wave', sfx: WAVE },
-                    cat: { act: 'hop', sfx: [['bloop', 1.3]] }
+                    pal1: { ...PAL_HI },
+                    pal2: { ...PAL_HI }
                 }
             },
             {   // 操場：溜滑梯、鞦韆、沙坑（沙堆 → 沙堡 → 拍扁 → 沙堆；點水桶也會變出沙堡）
@@ -100,7 +115,7 @@ export const Routines = [
                     sandbox: { act: 'cycle', cycle: ['castle', 'flat'], sfx: [['bloop', 0.9]], lines: { castle: 'play_sand' } },
                     bucket: { act: 'wiggle', sfx: [['bloop', 0.9]], then: { thing: 'sandbox', alt: 'castle' } },
                     shovel: { act: 'splash', particles: 'sand', from: [0.5, 0.3], sfx: [['page', 1.3]] },
-                    rabbit: { act: 'hop', sfx: [['bloop', 1.5]] }
+                    pal1: { ...PAL_HI }
                 }
             },
             {   // 看小動物：學校養的是兔子、羊、雞（使用者說的）。卡片裡沒有羊和雞，所以沒有叫聲，用木頭聲；三樣吃的各餵一隻
@@ -119,7 +134,7 @@ export const Routines = [
                 id: 'nap', hi: 'nap_hi', quiet: true,
                 things: {
                     bear: { act: 'bounce', amount: 0.5, stars: 2, from: [0.2, 1], sfx: [['bloop', 0.6]], line: 'nap_bear' },
-                    rabbit: { act: 'bounce', amount: 0.5, stars: 1, from: [0.2, 1], sfx: [['bloop', 0.8]] },
+                    pal1: { act: 'bounce', amount: 0.5, stars: 1, from: [0.2, 1], sfx: [['bloop', 0.8]] },      // 睡著的同學：不叫名字
                     lamp: { act: 'dim', sfx: [['tap', 0.8]] },
                     nightlight: { act: 'bounce', glow: true, sfx: [['bloop', 1.2]] },
                     curtain: { act: 'toggle', sfx: [['page', 0.7]] },
@@ -131,7 +146,7 @@ export const Routines = [
                 things: {
                     bear: { act: 'wiggle', sfx: [['bloop', 1.2]] },          // 兩個小朋友坐在椅子上：點了坐著晃一下，不跳（椅子畫在同一張圖裡，跳的話椅子會跟著飛）
                     teacher: { act: 'wave', sfx: WAVE },
-                    rabbit: { act: 'wiggle', sfx: [['bloop', 1.5]] },
+                    pal1: { act: 'wiggle', sfx: [['bloop', 1.5]], lead: PAL_HI.lead, line: PAL_HI.line },   // 坐在小椅子上的同學：晃一下，小熊叫名字打招呼
                     rice: { act: 'feed', target: 'bear', at: [0.5, 0.61], sfx: [['chew', 1, 0.45]], line: 'snack_rice' },          // 餐車上的飯、麵、菜：點了飛去給小熊吃，過一下從餐車上冒回來
                     noodle: { act: 'feed', target: 'bear', at: [0.5, 0.61], sfx: [['chew', 1.15, 0.45]], line: 'snack_noodle' },
                     veg: { act: 'feed', target: 'bear', at: [0.5, 0.61], sfx: [['chew', 0.9, 0.45]], line: 'snack_veg' },
@@ -146,8 +161,9 @@ export const Routines = [
                     dad: { act: 'lean', with: 'bear', sfx: [['bloop', 0.9]], line: 'pickup_dad' },
                     bear: { act: 'hop', sfx: [['bloop', 1.2]], line: 'pickup_bear' },
                     teacher: { act: 'wave', sfx: WAVE },
-                    rabbit: { act: 'wave', sfx: [['tap', 1.9]] },
-                    cat: { act: 'turn', sfx: [['page', 1.2]] },
+                    pal1: { ...PAL_BYE },
+                    pal2: { ...PAL_BYE },
+                    pal3: { ...PAL_BYE },
                     bus: { act: 'bounce', sfx: [['tap', 0.7], ['tap', 0.7, 0.25]] }
                 }
             }
@@ -163,6 +179,7 @@ export const Routines = [
                 things: {
                     bear: { act: 'hop', sfx: [['bloop', 1.2]] },
                     dad: { act: 'wave', with: 'bear', sfx: WAVE },
+                    mom: { act: 'wave', sfx: WAVE },
                     tower: { act: 'visit', style: 'hop', offset: [0, 0.02], sfx: [['bloop', 1.0], ['bloop', 1.4, 0.6]], line: 'playground_tower' },
                     tube: {
                         act: 'slide', path: [['tower', 0.5, 0.02], ['tower', 0.06, 0.2], [0.5, 0.2], [0.3, -0.35]], hide: [1, 2], time: 1.5,   // 塔上 → 鑽進管子 → 從出口那一圈的中間冒出來 → 滑到圈前面的沙地上
@@ -181,6 +198,7 @@ export const Routines = [
                 things: {
                     bear: { act: 'hop', sfx: [['bloop', 1.2]] },
                     dad: { act: 'lean', with: 'bear', sfx: [['bloop', 0.7]] },
+                    mom: { act: 'wave', sfx: WAVE },
                     ducks: { act: 'hop', height: 0.3, card: 'animal_duck' },
                     feed: { act: 'feed', target: 'ducks', at: [0.45, 0.45], sfx: [['chew', 1.3, 0.45]], line: 'pond_feed' },
                     turtle: { act: 'toggle', sfx: [['tap', 0.8]], lines: { on: 'pond_turtle' } },
@@ -194,6 +212,7 @@ export const Routines = [
                 things: {
                     bear: { act: 'hop', sfx: [['bloop', 1.2]] },
                     dad: { act: 'wave', with: 'bear', sfx: WAVE },
+                    mom: { act: 'wave', sfx: WAVE },
                     kite: { act: 'fly', pivot: 'center', height: 0.3, sway: 8, hold: 0.9, sfx: [['page', 1.6], ['page', 1.3, 0.5]], line: 'meadow_kite' },
                     bubbles: {
                         act: 'wiggle', sfx: [['bloop', 1.8], ['bloop', 2.1, 0.2], ['bloop', 1.6, 0.4]], line: 'meadow_bubble',
@@ -209,6 +228,7 @@ export const Routines = [
                 things: {
                     bear: { act: 'hop', sfx: [['bloop', 1.2]] },
                     dad: { act: 'lean', with: 'bear', sfx: [['bloop', 0.7]], line: 'path_home' },
+                    mom: { act: 'wave', sfx: WAVE },
                     fountain: { act: 'splash', particles: 'drops', count: 8, from: [0.5, 0.92], sfx: [['bloop', 1.6], ['bloop', 1.9, 0.15], ['bloop', 1.4, 0.3]], line: 'path_fountain' },
                     birds: { act: 'fly', height: 1.3, sway: 5, hold: 0.5, card: 'animal_bird' },
                     tree: {
@@ -231,6 +251,7 @@ export const Routines = [
                 things: {
                     bear: { act: 'hop', sfx: [['bloop', 1.2]] },
                     dad: { act: 'lean', with: 'bear', sfx: [['bloop', 0.7]] },
+                    mom: { act: 'wave', sfx: WAVE },
                     booth: { act: 'bounce', sfx: [['door', 1.2], ['tap', 1.7, 0.25]], line: 'lobby_ticket' },
                     hook: { act: 'toggle', sfx: [['tap', 1.3]] },
                     poster: { act: 'wiggle', pivot: 'center', sfx: [['page', 1.2]] },
@@ -244,6 +265,7 @@ export const Routines = [
                 things: {
                     bear: { act: 'hop', sfx: [['bloop', 1.2]] },
                     dad: { act: 'wave', with: 'bear', sfx: WAVE },
+                    mom: { act: 'wave', sfx: WAVE },
                     skeleton: { act: 'wiggle', sfx: [['door', 0.5], ['tap', 0.5, 0.22], ['tap', 0.45, 0.44]], line: 'hall_big' },
                     ptero: { act: 'wiggle', long: true, pivot: 'center', sfx: [['page', 0.8], ['page', 0.8, 0.5]] },
                     case: { act: 'toggle', glow: true, sfx: [['tap', 1.4]] },
@@ -257,6 +279,7 @@ export const Routines = [
                 things: {
                     bear: { act: 'hop', sfx: [['bloop', 1.2]] },
                     dad: { act: 'lean', with: 'bear', sfx: [['bloop', 0.7]], line: 'lab_home' },
+                    mom: { act: 'wave', sfx: WAVE },
                     dig: { act: 'cycle', cycle: ['bone', 'fossil'], sfx: [['page', 1.3], ['page', 1.5, 0.15]], lines: { fossil: 'lab_dig' } },
                     bones: { act: 'cycle', cycle: ['one', 'two', 'done'], sfx: [['tap', 1.2]], lines: { done: 'lab_bones' } },
                     hat: { act: 'toggle', sfx: [['bloop', 1.3]], lines: { on: 'lab_hat' }, then: { thing: 'bear', alt: 'hat', follow: true } },
@@ -277,6 +300,7 @@ export const Routines = [
                 things: {
                     bear: { act: 'hop', sfx: [['bloop', 1.2]] },
                     dad: { act: 'lean', with: 'bear', sfx: [['bloop', 0.7]] },
+                    mom: { act: 'wave', sfx: WAVE },
                     helmet: { act: 'toggle', sfx: [['bloop', 1.3]], lines: { on: 'home_helmet' }, then: { thing: 'bear', alt: 'helmet', follow: true } },
                     bike: { act: 'wiggle', sfx: BELL },
                     door: { act: 'toggle', sfx: [['door', 1.1]] },
@@ -288,6 +312,7 @@ export const Routines = [
                 things: {
                     bear: { act: 'visit', target: 'cat', offset: [-1.5, 0], style: 'walk', time: 1.3, with: 'dad', sfx: BELL, line: 'walk_ride' },
                     dad: { same: 'bear' },
+                    mom: { act: 'wave', sfx: WAVE },
                     cat: { act: 'turn', sfx: [['page', 1.2]], card: 'animal_cat' },
                     flowers: { act: 'wiggle', sfx: [['page', 1.5]] },
                     butterfly: { act: 'fly', pivot: 'center', height: 0.5, sway: 10, hold: 0.6, sfx: [['page', 1.8], ['page', 2.0, 0.4]] },
@@ -314,6 +339,7 @@ export const Routines = [
                         }
                     },
                     dad: { same: 'bear' },
+                    mom: { act: 'wave', sfx: WAVE },
                     car: { act: 'bounce', card: 'vehicle_car' },
                     birds: { act: 'fly', height: 1.1, sway: 5, hold: 0.5, card: 'animal_bird' },
                     flowers: { act: 'wiggle', sfx: [['page', 1.5]] }
@@ -325,6 +351,7 @@ export const Routines = [
                 things: {
                     bear: { act: 'hop', sfx: [['bloop', 1.2]] },
                     dad: { act: 'lean', with: 'bear', sfx: [['bloop', 0.7]], line: 'park_home' },
+                    mom: { act: 'wave', sfx: WAVE },
                     bike: { act: 'wiggle', sfx: BELL },
                     bench: { act: 'toggle', sfx: [['bloop', 1.3]], lines: { on: 'park_helmet' }, then: { thing: 'bear', alt: 'bare', follow: true } },
                     bottle: { act: 'feed', target: 'bear', keep: true, at: [0.5, 0.42], sfx: [['bloop', 1.6], ['bloop', 1.9, 0.5]], line: 'park_water' },

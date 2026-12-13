@@ -399,6 +399,53 @@ export function drawVest(ctx, A) {
 }
 
 /**
+ * 洋裝（媽媽，2026-12-13）：蓋住整個身體、下面一圈往外張一點的裙襬（蓋到腿的上半截，腳露在外面），裙襬上一條淡一階的邊。
+ * 畫在身體那一層（手的後面）。A：{ dress, hem }。只有場景用，App 的小熊不穿。
+ */
+export function drawDress(ctx, A) {
+    ctx.fillStyle = A.dress;
+    ctx.save();
+    torsoPath(ctx); ctx.clip();
+    ctx.fillRect(330, 530, 364, 340);
+    ctx.restore();
+    const skirt = () => {
+        ctx.beginPath();
+        ctx.moveTo(352, 712);
+        ctx.lineTo(318, 862);
+        ctx.quadraticCurveTo(MID, 906, 2 * MID - 318, 862);
+        ctx.lineTo(2 * MID - 352, 712);
+        ctx.closePath();
+    };
+    skirt(); ctx.fill();
+    ctx.save();
+    skirt(); ctx.clip();
+    ctx.fillStyle = A.hem;
+    ctx.beginPath();                                                              // 裙襬那一條邊：跟著下緣彎
+    ctx.moveTo(300, 836); ctx.quadraticCurveTo(MID, 880, 2 * MID - 300, 836);
+    ctx.lineTo(2 * MID - 300, 910); ctx.lineTo(300, 910);
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+}
+
+/** 蝴蝶結（媽媽）：別在一邊耳朵的前面，兩片圓圓的結、中間一顆。畫在頭那一層（跟著頭歪）。A：{ bow, knot }。 */
+export function drawBow(ctx, A) {
+    ctx.save();
+    ctx.translate(2 * MID - EAR.x - 6, EAR.y + 30);
+    ctx.rotate(0.42);
+    ctx.fillStyle = A.bow;
+    for (const k of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.bezierCurveTo(k * 26, -62, k * 104, -66, k * 98, -4);
+        ctx.bezierCurveTo(k * 104, 58, k * 26, 54, 0, 0);
+        ctx.fill();
+    }
+    ctx.fillStyle = A.knot;
+    oval(ctx, 0, -3, 24, 27); ctx.fill();
+    ctx.restore();
+}
+
+/**
  * 整隻畫出來。opts：pose（名字或一個姿勢物件）、colors、face（false＝不畫眼睛和嘴，給 rig 當底）、
  * extra（疊在中間的東西，每個是 ctx => …）：behind 最後面、body 身體上（手的後面）、arms 手上面頭後面、head 頭上（跟著頭歪）。
  * 疊的順序（後到前）：後面的手 → 腿 → 身體 → 中間的手 → 下巴的影子 → 耳朵 → 頭 → 眼睛和嘴 → 前面的手。
