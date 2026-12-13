@@ -85,6 +85,14 @@ const Table = {
     studio_tab_sfx: ['音效', 'Effects'],
     studio_shared: ['{0}（整組共用）', '{0} (shared)'],
     // 幼稚園的同學是什麼動物（只有錄音室那一列用；名字本身是語音，在台詞清單裡）
+    // 同學內建的名字（錄音室那一列顯示用；語音清單 tools/prompts.csv 的 classmate_{誰} 要跟這裡一樣）
+    classmate_name_rabbit: ['米米', 'Mimi'], classmate_name_cat: ['琪琪', 'Kiki'], classmate_name_pig: ['嘟嘟', 'Dudu'],
+    classmate_name_monkey: ['樂樂', 'Lele'], classmate_name_dog: ['波波', 'Bobo'], classmate_name_koala: ['妮妮', 'Nini'],
+    classmate_name_frog: ['果果', 'Gogo'], classmate_name_penguin: ['皮皮', 'Pip'], classmate_name_lion: ['威威', 'Leo'],
+    classmate_name_hippo: ['安安', 'Annie'], classmate_name_raccoon: ['糖糖', 'Tutu'], classmate_name_deer: ['花花', 'Hana'],
+    classmate_name_fox: ['菲菲', 'Fifi'], classmate_name_cow: ['哞哞', 'Moomoo'], classmate_name_squirrel: ['咚咚', 'Sunny'],
+    studio_line_friend_hi: ['你好！', 'Hi!'],
+    studio_line_friend_bye: ['掰掰！明天見！', 'Bye-bye! See you tomorrow!'],
     classmate_kind_rabbit: ['兔子', 'Rabbit'],
     classmate_kind_cat: ['貓', 'Cat'],
     classmate_kind_pig: ['小豬', 'Pig'],

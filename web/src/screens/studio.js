@@ -15,7 +15,8 @@ import * as assets from '../core/assets.js';
 import { AppSettings } from '../core/settings.js';
 import { Strings } from '../core/strings.js';
 import { VoiceService } from '../core/audio.js';
-import { DeckLibrary, UsageStats } from '../core/data.js';
+import { DeckLibrary, UsageStats, promptPath } from '../core/data.js';
+import { Routines } from '../core/routines.js';
 import { Store } from '../core/store.js';
 import { CustomSounds } from '../core/custom.js';
 import { Recorder, RecordingStore } from '../core/recorder.js';
@@ -108,26 +109,47 @@ function promptItems(titles) {
     return list;
 }
 
-/** 同學的名字（照 CLASSMATES 的順序），後面接打招呼的那幾句。清單裡沒有就是空的。 */
+/**
+ * 同學的名字（照 CLASSMATES 的順序），後面接小熊跟同學打招呼的那幾句。
+ * **內建的語音還沒做也列得出來**（2026-12-13 使用者要錄音室先加上去）：清單裡沒有那個檔的，鑰匙用它該在的路徑（promptPath），
+ * 沒有內建的那一段可以試聽（builtin 是 null），錄了之後 Prompts.named 就找得到、小熊會用。
+ * 打招呼的那幾句是從流程的資料找的：有 lead 的東西的 line（畫面不寫死是哪幾句）。
+ */
 function classmateItems() {
     const manifest = assets.getManifest() || {};
     const paths = manifest.prompts || {}, texts = manifest.promptText || {};
-    const english = AppSettings.isEnglish;
-    const names = [], lines = [];
-    for (const name of Object.keys(paths)) {
-        if (name.endsWith('_en') !== english) continue;
-        if (name.startsWith(CLASSMATE)) {
-            const kind = name.slice(CLASSMATE.length, english ? -3 : undefined);
-            const animal = Strings.get('classmate_kind_' + kind), given = texts[name] || kind;
-            const label = animal === 'classmate_kind_' + kind ? given : Strings.format('studio_classmate', animal, given);   // 沒有這種動物的字就只寫名字
-            const rank = CLASSMATES.indexOf(kind);
-            names.push({ rank: rank < 0 ? CLASSMATES.length : rank, item: pathItem(label, C.Rose, paths[name], paths[name]) });
-        } else if (FRIEND_LINE.test(name)) {
-            lines.push(pathItem(texts[name] || name, C.CoverYellow, paths[name], paths[name]));
+    const suffix = AppSettings.isEnglish ? '_en' : '';
+    const row = (name, label, color) => pathItem(label, color, paths[name] || promptPath(name), paths[name] || null);
+    const text = (name, key) => texts[name] || (Strings.get(key) === key ? null : Strings.get(key));
+
+    const kinds = [...CLASSMATES];
+    for (const name of Object.keys(paths)) {           // 清單裡有、排序表沒列到的（之後多畫的同學）排在後面
+        if (!name.startsWith(CLASSMATE) || name.endsWith('_en')) continue;
+        const kind = name.slice(CLASSMATE.length);
+        if (!kinds.includes(kind)) kinds.push(kind);
+    }
+    const names = kinds.map(kind => {
+        const name = CLASSMATE + kind + suffix;
+        const animal = text('', 'classmate_kind_' + kind), given = text(name, 'classmate_name_' + kind) || kind;
+        return row(name, animal ? Strings.format('studio_classmate', animal, given) : given, C.Rose);   // 沒有這種動物的字就只寫名字
+    });
+
+    const lineNames = [];
+    for (const routine of Routines) {
+        for (const place of routine.places || []) {
+            for (const data of Object.values(place.things || {})) {
+                if (!data || !data.lead || !data.line) continue;
+                const name = 'routine_' + routine.id + '_' + data.line;
+                if (!lineNames.some(l => l.name === name)) lineNames.push({ name, line: data.line });
+            }
         }
     }
-    names.sort((a, b) => a.rank - b.rank);   // 同一個名次的維持清單的順序（sort 是穩定的）
-    return [...names.map(n => n.item), ...lines];
+    for (const name of Object.keys(paths)) {           // 清單裡符合那個名字規則、資料沒用到的也列（保險）
+        if (name.endsWith('_en') || !FRIEND_LINE.test(name) || lineNames.some(l => l.name === name)) continue;
+        lineNames.push({ name, line: name.replace(FRIEND_LINE, 'friend_') });
+    }
+    const lines = lineNames.map(l => row(l.name + suffix, text(l.name + suffix, 'studio_line_' + l.line) || l.name, C.CoverYellow));
+    return [...names, ...lines];
 }
 
 function sfxItems() {
@@ -353,7 +375,7 @@ export function create(parent, app) {
 
     /** 分類、語言、頁數變了：整頁重排。 */
     function rebuild() {
-        // 同學那一頁：清單裡有那些聲音檔才出現（那一條會自己重排）；正開著卻沒了就回第一頁
+        // 同學那一頁：有東西可以列才出現（那一條會自己重排）；正開著卻沒了就回第一頁
         const classmates = classmateItems().length > 0;
         for (const t of tabs) if (t.id === 'classmates') t.view.root.setActive(classmates);
         if (tab === 'classmates' && !classmates) { tab = TABS[0]; page = 0; }

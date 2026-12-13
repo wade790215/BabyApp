@@ -153,7 +153,18 @@ export const PaintPalette = [
 
 // ---------- 小熊台詞 ----------
 
-const said = base => assets.prompt(base + (AppSettings.isEnglish ? '_en' : ''));
+/** 一句台詞的聲音檔該在的路徑（清單裡還沒有那個檔的時候，錄音室拿它當自己錄的那一份的鑰匙）。 */
+export const promptPath = name => 'audio/prompts/' + name.toLowerCase() + '.wav';
+
+// 清單裡沒有這一句的聲音檔、但家長在錄音室自己錄了（同學的名字可以先錄，內建的語音晚點才做）→ 回它該在的路徑，
+// 播放那一層（audio.js 的 load）會換成錄的那一份。沒有內建的、也沒錄＝null，照舊被跳過
+const said = base => {
+    const name = base + (AppSettings.isEnglish ? '_en' : '');
+    const path = assets.prompt(name);
+    if (path) return path;
+    const guess = promptPath(name);
+    return CustomSounds.has(guess) ? guess : null;
+};
 
 /** 吉祥物說的那些話。每一個都是聲音檔的路徑（缺的是 null，會被跳過）。 */
 export const Prompts = {
