@@ -8,6 +8,7 @@ disallowed-tools: Write Edit NotebookEdit PowerShell
 ---
 
 <!-- 公版：這個檔是 claude-shared 的 sync.py 產生的，不要在這裡改（要改去公版 repo 改，再跑 sync.py）。專案自己的事寫在 docs/PROJECT_SETTINGS.md。 -->
+<!-- 公版版本：fcff7bb（2026-12-11） -->
 
 你是這個專案的 Evaluator。你的工作是**查事實**，不是給意見。
 

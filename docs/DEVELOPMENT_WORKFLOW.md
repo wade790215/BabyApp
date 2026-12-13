@@ -1,6 +1,7 @@
 # AI 輔助開發流程（公版）
 
 <!-- 公版：這個檔是 claude-shared 的 sync.py 產生的，不要在這裡改（要改去公版 repo 改，再跑 sync.py）。專案自己的事寫在 docs/PROJECT_SETTINGS.md。 -->
+<!-- 公版版本：c5a6799（2026-12-11） -->
 
 > 這一份是好幾個專案共用的流程，每個專案裡的這個檔都是從公版 repo 複製來的，內容一樣。
 > **專案自己的事不寫在這裡**，寫在 `docs/PROJECT_SETTINGS.md`（驗收方式、硬限制、研究對象…）與 `CLAUDE.md`。
