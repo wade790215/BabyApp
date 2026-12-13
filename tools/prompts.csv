@@ -263,7 +263,7 @@ routine_bike_cross_hi,zh,"到路口了，我停下來。"
 routine_bike_cross_wait,zh,"紅燈，我們等一下。"
 routine_bike_cross_green,zh,綠燈亮了！
 routine_bike_cross_red,zh,變紅燈了。
-routine_bike_cross_go,zh,"爸爸牽著我，我們過馬路。"
+routine_bike_cross_go,zh,"爸爸陪著我，我們過馬路。"
 routine_bike_park_hi,zh,到公園了！我把滑步車停好。
 routine_bike_park_helmet,zh,"安全帽拿下來，放好。"
 routine_bike_park_water,zh,"騎完車，喝口水。"
@@ -276,7 +276,7 @@ routine_bike_cross_hi_en,en,"Here is the crossing. I stop."
 routine_bike_cross_wait_en,en,Red light. We wait.
 routine_bike_cross_green_en,en,The light is green!
 routine_bike_cross_red_en,en,The light is red now.
-routine_bike_cross_go_en,en,"Daddy holds my hand, and we cross."
+routine_bike_cross_go_en,en,"Daddy walks with me, and we cross."
 routine_bike_park_hi_en,en,We're at the park! I park my bike.
 routine_bike_park_helmet_en,en,Helmet off. I put it on the bench.
 routine_bike_park_water_en,en,"After my ride, I drink some water."
