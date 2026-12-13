@@ -66,6 +66,7 @@ export function create(parent, app) {
     const stage = ui.stretch(ui.child('Stage', screen));
     const room = ui.child('Room', stage);
     const bg = ui.stretch(ui.image('Bg', room, null, { maxSize: BG_SIZE }));
+    const bgSides = ui.mirroredSides(bg);   // 比 16:9 寬的螢幕（手機）兩邊接鏡像
     const shadows = ui.stretch(ui.child('Shadows', room));
     // 這頁的小熊是工具的目標，被拖走就對不到了，所以不能拖
     const mascot = createMascot(room, [0.5, 0.5], [0, 0], 190, { draggable: false, maxSize: 1024 });
@@ -121,15 +122,16 @@ export function create(parent, app) {
 
     const side = () => Math.min(mascot.w, mascot.h);
 
-    // ---------- 版面：有房間就鋪滿、裁掉多的（跟「一天的流程」同一種鋪法） ----------
+    // ---------- 版面：有房間就照螢幕的高放滿（跟「一天的流程」同一種鋪法：平板左右裁掉一點，手機兩邊接鏡像） ----------
 
     function fitRoom() {
-        const k = rig ? Math.max(stage._w / 1600, stage._h / 900) : 0;
+        const k = rig ? stage._h / 900 : 0;
         room.anchorMin.x = room.anchorMin.y = room.anchorMax.x = room.anchorMax.y = 0.5;
         room.pivotUV.x = room.pivotUV.y = 0.5;
         room.anchoredPosition.x = room.anchoredPosition.y = 0;
         room.sizeDelta.x = rig ? 1600 * k : stage._w;
         room.sizeDelta.y = rig ? 900 * k : stage._h;
+        bgSides.fit(rig ? 1600 * k : stage._w, stage._w);
     }
     // 畫面大小變了（瀏覽器視窗被拉、Safari 的工具列收起來）：櫃子的格子會跟著房間移動，工具的「家」是進場時算的一個點，要重算。
     // 排版當下格子還沒排好，所以只記一筆，下一幀再搬
@@ -166,14 +168,14 @@ export function create(parent, app) {
         for (const node of [...shadows.nodes, ...front.nodes]) node.remove();
         // 背景圖載好才淡進來，不要「啪」一下換掉
         bg.stopAll();
-        bg.setGAlpha(0);
-        const loading = bg.setImage(rig ? roomArt(rig.bg) : null, BG_SIZE);
+        bg.alpha = 0;   // 用整個節點的 alpha：兩邊的鏡像是它的子物件，要一起淡進來
+        const loading = bgSides.set(rig ? roomArt(rig.bg) : null, BG_SIZE);
         if (rig) {
             bg.start(function* () {
                 yield loading;
                 let t = 0;
-                while (t < 0.2) { t += rt.time.dt; bg.setGAlpha(rt.clamp01(t / 0.2)); yield; }
-                bg.setGAlpha(1);
+                while (t < 0.2) { t += rt.time.dt; bg.alpha = rt.clamp01(t / 0.2); yield; }
+                bg.alpha = 1;
             });
         }
         // 房間蓋住整個螢幕：後面那層會動的背景看不到了，點擊也不要漏下去（不然會戳破看不見的泡泡）

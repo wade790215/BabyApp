@@ -160,7 +160,7 @@ const TUBE_GREEN = '#7fd36c', TUBE_DARK = '#5fb957', TUBE_IN = '#3f8f49', TUBE_C
 const PK = 1.3;                                                        // 整座放大幾倍（山丘、塔、出口那一圈都是照 1 倍畫的；小熊才不會跟塔一樣高）
 export const MOUND = { w: 5.8 * PK, top: 3.3 * PK };
 export const TOWER = { w: 2.7 * PK, deck: 3.3 * PK, top: 8.7 * PK };
-export const TUBE = { run: 6.7, top: 6.6, end: 2.55, r: 0.62 * PK };   // 那一長段：橫跨幾個單位、從多高下到多高（管子中心）、管子的半徑
+export const TUBE = { run: 8.85, top: 6.6, end: 1.3, mouth: 1.3, r: 0.62 * PK };   // 那一長段：橫跨幾個單位、從多高下到多高（管子中心；end 要等於 mouth＝出口那一圈中心的高度，shots.js 把那一圈擺在長段的左端）、管子的半徑
 
 /** 山丘和寬的磨石子滑梯（可以點：小熊從上面溜下來）。山丘是人工草皮，滑梯兩道、中間一條隆起來的分隔，下面一片緩緩的平台。 */
 export const mound = () => piece((g, ink) => {
@@ -204,11 +204,10 @@ export const tubeRun = () => piece((g, ink) => {
 
 /** 管狀溜滑梯的出口（可以點：小熊從塔上鑽進管子、從這裡溜出來）：最後一小段彎下來，一個大大的圓口朝著前面。 */
 export const tubeMouth = () => piece((g, ink) => {
-  g.scale(PK, PK);
-  g.fillStyle = ink(STEEL); D.rect(g, 0.55, 0, 0.18, 1.5);                                                           // 鐵柱
-  stroke(g, ink(TUBE_GREEN), TUBE.r / PK * 2, () => { g.moveTo(1.5, 2.0); g.quadraticCurveTo(0.6, 1.75, -0.15, 1.05); });
-  g.fillStyle = ink(TUBE_DARK, 'print'); D.ell(g, 0.85, 1.78, 0.09, TUBE.r / PK * 1.04, -0.5);
-  g.fillStyle = ink(TUBE_GREEN); D.ell(g, -0.55, 0.95, 1.0, 0.86, 0.5);                                              // 出口那一圈
-  g.fillStyle = ink(TUBE_DARK, 'print'); D.ell(g, -0.6, 0.92, 0.8, 0.68, 0.5);
-  g.fillStyle = ink(TUBE_IN, 'print'); D.ell(g, -0.56, 0.96, 0.66, 0.54, 0.5);                                        // 裡面暗暗的
-}, 3.6 * PK, 2.75 * PK, '溜滑梯的出口', 50);
+  // 只有出口那一圈（2026-12-13 改的）：原本這張卡還帶一小截管子去接那一長段，兩張圖的角度、粗細對不準，接縫看得出來。
+  // 現在長段自己一路畫到這一圈的中心（TUBE.mouth），這一圈蓋在它的尾巴上，就沒有要對的接縫了。
+  const [cx, cy] = [0, TUBE.mouth];
+  g.fillStyle = ink(TUBE_GREEN); D.ell(g, cx, cy, 1.0 * PK, 0.86 * PK, 0.5);                                           // 出口那一圈
+  g.fillStyle = ink(TUBE_DARK, 'print'); D.ell(g, cx - 0.05 * PK, cy - 0.03 * PK, 0.8 * PK, 0.68 * PK, 0.5);
+  g.fillStyle = ink(TUBE_IN, 'print'); D.ell(g, cx - 0.01 * PK, cy + 0.01 * PK, 0.66 * PK, 0.54 * PK, 0.5);            // 裡面暗暗的
+}, 2.3 * PK, TUBE.mouth + 1.05 * PK, '溜滑梯的出口', 50);

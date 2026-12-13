@@ -165,11 +165,11 @@ export const Routines = [
                     dad: { act: 'wave', with: 'bear', sfx: WAVE },
                     tower: { act: 'visit', style: 'hop', offset: [0, 0.02], sfx: [['bloop', 1.0], ['bloop', 1.4, 0.6]], line: 'playground_tower' },
                     tube: {
-                        act: 'slide', path: [['tower', 0.5, 0.02], ['tower', 0.08, 0.3], [0.62, 0.5], [0.3, 0.04]], hide: [1, 2], time: 1.5,
+                        act: 'slide', path: [['tower', 0.5, 0.02], ['tower', 0.06, 0.2], [0.5, 0.2], [0.3, -0.35]], hide: [1, 2], time: 1.5,   // 塔上 → 鑽進管子 → 從出口那一圈的中間冒出來 → 滑到圈前面的沙地上
                         sfx: [['bloop', 1.0], ['page', 0.8, 1.0], ['page', 1.2, 1.5], ['bloop', 1.6, 2.4]], line: 'playground_tube'
                     },
                     slide: {
-                        act: 'slide', path: [[0.5, 0.8], [0.5, 0.06]], time: 0.9, with: 'dad',
+                        act: 'slide', path: [[0.4, 0.8], [0.335, 0.07]], time: 0.9, with: 'dad',   // 走左邊那一道（中間是分隔的那一條，不是滑道）
                         sfx: [['bloop', 1.0], ['page', 1.3, 1.0], ['bloop', 1.5, 1.9]], line: 'playground_slide'
                     },
                     sandbox: { act: 'cycle', cycle: ['castle', 'flat'], sfx: [['bloop', 0.9]], lines: { castle: 'playground_sand' } },

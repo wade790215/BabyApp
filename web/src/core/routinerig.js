@@ -1505,23 +1505,23 @@ export const RoutineRig = {
         {
           "id": "tube",
           "art": "routine_park_playground_tube",
-          "u": 0.2454,
-          "v": 0.2483,
-          "w": 0.1782,
-          "h": 0.2135,
+          "u": 0.2126,
+          "v": 0.2578,
+          "w": 0.1021,
+          "h": 0.145,
           "order": 1
         },
         {
           "id": "slide",
           "art": "routine_park_playground_slide",
-          "u": 0.6184,
+          "u": 0.6409,
           "v": 0.2231,
           "w": 0.3081,
           "h": 0.3307,
           "order": 2,
           "shadow": {
             "art": "routine_park_playground_slide_shadow",
-            "u": 0.6345,
+            "u": 0.657,
             "v": 0.2101,
             "w": 0.3091,
             "h": 0.0278

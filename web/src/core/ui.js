@@ -718,6 +718,39 @@ export function stretch(node) {
     return node;
 }
 
+/**
+ * 場景背景的兩邊各接一張「左右翻過來的同一張圖」（2026-12-13）。
+ * 整張場景是 16:9，以前是「鋪滿螢幕、多的裁掉」——在比 16:9 還寬的手機上裁的是上下，站在最前面的角色腳被切掉、牆上的東西頭被切掉。
+ * 現在場景一律照螢幕的高放滿（4:3 的平板跟以前一樣是左右裁掉一點），比場景寬的螢幕兩邊就用這兩張鏡像接出去：
+ * 邊緣是同一排像素，接得起來。bg 是 ui.stretch 在場景裡的那張背景圖；回傳 { set(path, maxSize), fit(sceneW, stageW) }，
+ * 換背景一律叫 set（三張一起換）、畫面排版時叫 fit。兩張鏡像是 bg 的子物件，所以 bg.alpha 淡入淡出時一起變。
+ */
+export function mirroredSides(bg) {
+    const sides = [-1, 1].map(k => {
+        const s = image(k < 0 ? 'MirrorLeft' : 'MirrorRight', bg, null, { maxSize: bg._g.maxSize });
+        s.setAnchors(k < 0 ? 0 : 1, 0, k < 0 ? 0 : 1, 1);
+        s.pivotUV.x = s.pivotUV.y = 0.5;
+        s.setScale(-1, 1);
+        s.setActive(false);
+        return s;
+    });
+    return {
+        sides,
+        set(path, maxSize) {
+            for (const s of sides) s.setImage(path, maxSize);
+            return bg.setImage(path, maxSize);
+        },
+        fit(sceneW, stageW) {
+            const wide = stageW > sceneW + 1;
+            sides.forEach((s, i) => {
+                s.setActive(wide);
+                s.setSizeDelta(sceneW, 0);
+                s.anchoredPosition.x = (i ? 1 : -1) * (sceneW / 2 - 1);   // 疊一個像素，接縫才不會露出一條線
+            });
+        }
+    };
+}
+
 /** Inset：貼滿父物件但四邊往內縮。 */
 export function inset(node, px) {
     node.setAnchors(0, 0, 1, 1);

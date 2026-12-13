@@ -65,6 +65,7 @@ export function create(parent, app) {
     const fx = ui.stretch(ui.child('Fx', scene));
     const dim = ui.stretch(ui.solid('Dim', scene, DIM_COLOR, 0));
     nextBg.alpha = 0;
+    const bgSides = ui.mirroredSides(bg), nextBgSides = ui.mirroredSides(nextBg);   // 比 16:9 寬的螢幕（手機）兩邊接鏡像
 
     const previous = ui.roundButtonBase('PreviousButton', screen, ui.Colors.Mint, [0, 0], [110, 110], 160);
     ui.addIcon(previous.button, 'arrow', 0.45).setRot(180);
@@ -85,10 +86,10 @@ export function create(parent, app) {
     let plays = 0, taps = 0, lastLine = null, lastSound = null;
     let sceneW = 0, sceneH = 0;
 
-    // ---------- 版面：鋪滿、裁掉多的 ----------
+    // ---------- 版面：照螢幕的高放滿。比 16:9 窄的（平板）左右裁掉一點，比 16:9 寬的（手機）兩邊接鏡像 ----------
 
     stage.layoutFn = n => {
-        const k = Math.max(n._w / 1600, n._h / 900);
+        const k = n._h / 900;
         sceneW = 1600 * k;
         sceneH = 900 * k;
         scene.anchorMin.x = scene.anchorMin.y = scene.anchorMax.x = scene.anchorMax.y = 0.5;
@@ -96,6 +97,9 @@ export function create(parent, app) {
         scene.anchoredPosition.x = scene.anchoredPosition.y = 0;
         scene.sizeDelta.x = sceneW;
         scene.sizeDelta.y = sceneH;
+        bgSides.fit(sceneW, n._w);
+        nextBgSides.fit(sceneW, n._w);
+        dim.sizeDelta.x = Math.max(0, n._w - sceneW) + 4;   // 關燈那一層要蓋到兩邊的鏡像
         for (const t of things.values()) fit(t);
     };
 
@@ -688,7 +692,7 @@ export function create(parent, app) {
         const target = places[index], table = RoutineRig[routine.id][target.id];
         const slow = target.quiet ? 1 / QUIET.speed : 1;
         const path = artPath(table.bg);
-        const loading = nextBg.setImage(path, BG_SIZE);
+        const loading = nextBgSides.set(path, BG_SIZE);
         VoiceService.preload(...linesOf(target));
 
         const old = [...things.values()];
@@ -707,9 +711,9 @@ export function create(parent, app) {
         yield* over(SWAP_FADE * slow, p => { nextBg.alpha = p; dim.setGAlpha(dimFrom * (1 - p)); });
         dimOn = false;
         clearPlace();
-        yield bg.setImage(path, BG_SIZE);
+        yield bgSides.set(path, BG_SIZE);
         nextBg.alpha = 0;
-        nextBg.setImage(null);
+        nextBgSides.set(null);
 
         place = target;
         rig = table;
@@ -794,8 +798,8 @@ export function create(parent, app) {
         screen.stopAll();
         VoiceService.stopVoice();
         reset();
-        bg.setImage(null);
-        nextBg.setImage(null);
+        bgSides.set(null);
+        nextBgSides.set(null);
     });
 
     // 給 ?debug 看的：__babyapp.app.screens.routine.routine

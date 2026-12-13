@@ -147,11 +147,11 @@ export const Shots = {
     style: 'flat',
     playground: {   // 遊戲場（2026-12-13）：小山丘上的瞭望塔、綠色的管狀溜滑梯、寬的磨石子滑梯、沙坑。鏡頭退後一點、遠一點，塔才站得進天空裡
       world: 'park', at: [66, -15.2], view: { ...OUTDOOR_VIEW, across: 27, focus: 0.5 },
-      extra: [{ make: () => park.tubeRun(), x: 64.4, z: -8.3, float: true }],
+      extra: [{ make: () => park.tubeRun(), x: 63.325, z: -8.3, float: true }],   // 右端插進塔的左邊，左端＝出口那一圈的中心（x 要跟下面 tube 那一筆對：63.325 - TUBE.run / 2 = 58.9）
       things: [
         { id: 'tower', make: () => park.tower(), x: 69.45, z: -8.5, float: true },
-        { id: 'slide', make: () => park.mound(), x: 68.9, z: -7.6 },
-        { id: 'tube', make: () => park.tubeMouth(), x: 59.5, z: -8.25, float: true },
+        { id: 'slide', make: () => park.mound(), x: 69.45, z: -7.6 },                        // x 跟塔一樣：塔要站在滑梯平台的正上方
+        { id: 'tube', make: () => park.tubeMouth(), x: 58.9, z: -8.25, float: true },
         { id: 'dad', make: () => props.dad(), x: 64.2, z: -6.4 },
         { id: 'sandbox', make: () => day.sandHeap(), alts: { castle: () => day.sandCastle(), flat: () => day.sandFlat() }, x: 61.9, z: -5.2 },
         { id: 'bear', make: () => kid(), x: 67.7, z: -3.4 },
