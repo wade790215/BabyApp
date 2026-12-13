@@ -1486,10 +1486,10 @@ export const RoutineRig = {
           "order": 0,
           "shadow": {
             "art": "routine_care_bath_tub_shadow",
-            "u": 0.3757,
-            "v": 0.0677,
-            "w": 0.5278,
-            "h": 0.0781
+            "u": 0.3591,
+            "v": 0.0686,
+            "w": 0.4722,
+            "h": 0.0764
           }
         }
       ],

@@ -179,7 +179,10 @@ export const Backup = {
         return FOLDERS.some(folder => Store.names(folder).length > 0);
     },
 
-    /** 給設定頁提醒用：{ files 幾個檔, at 上次備份的時間（毫秒，沒備份過是 0）, needed 有沒有新的還沒備份 }。 */
+    /**
+     * 給設定頁那一條、首頁齒輪上的小黃點用：{ files 幾個檔, at 上次把備份檔交出去的時間（毫秒，沒交過是 0）,
+     * needed 有沒有新的還沒備份 }。at 只是「交出去」的時間，檔有沒有真的存好我們不知道（見 run 的說明）。
+     */
     get status() {
         let files = 0;
         for (const folder of FOLDERS) files += Store.names(folder).length;
@@ -211,7 +214,9 @@ export const Backup = {
 
     /**
      * 備份（要在點擊裡叫）。回傳 Promise<{ state, how, built }>：
-     *   'saved'      交出去了（開始下載了／在分享選單裡存好了）
+     *   'saved'      交出去了（叫瀏覽器下載了／分享選單回報做完了）。**只代表「交出去」，不代表檔真的落地**：
+     *                下載可能被家長按掉、分享選單裡選「拷貝」也算做完，我們沒辦法知道 zip 最後存到哪。
+     *                所以畫面上的字一律說「交出備份」、並請大人到「檔案」確認看得到那個 zip（2026-12-13）
      *   'cancelled'  分享選單按了取消
      *   'again'      包好了，但瀏覽器不讓我們隔了這麼久才交：請家長再按一次（那一次會當場交）
      *   'empty'      沒有東西可以備份
@@ -268,6 +273,7 @@ export const Backup = {
      * 把包好的檔交給家長（要在點擊裡叫）。加到主畫面的 App 沒有「下載」這回事，走系統的分享選單
      * （「儲存到檔案」）；一般的瀏覽器分頁就是下載。
      * 回傳 { how: 'share' 或 'download', finished: Promise<'saved'｜'cancelled'｜'blocked'> }。
+     * 'saved' 是「交出去了」：下載這條路一叫瀏覽器下載就算（落地沒有我們看不到），分享選單是它回報做完就算。
      * 'blocked'＝分享選單跳不出來（多半是離點擊太久）；同一份再交一次就改用下載，不會卡在那裡。
      */
     save(built) {

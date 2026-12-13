@@ -287,7 +287,8 @@ export const dad = (o = {}) => bear({ s: 1.32, fur: '#eeb93c', dark: '#d79a2a', 
  * 媽媽（2026-12-13，使用者要的；去公園、去博物館的大人是她，上幼稚園、玩滑步車還是爸爸）：跟爸爸同一套畫法，小一點點、
  * 毛色淺一階（淡麥色，不是小熊的亮黃）、一件紫色的洋裝、耳朵旁邊一個珊瑚色的蝴蝶結。顏色在 MOM。
  */
-export const MOM = { fur: '#f2c877', dark: '#dba650', dress: '#a58fd3', hem: '#c3b3e6', bow: '#ef7a63', knot: '#d9604b' };
+// 2026-12-13 加深過一次：原本淡麥色 #f2c877／洋裝 #a58fd3，在淡色背景上比爸爸弱很多。現在是焦糖色（比爸爸的金黃偏橘、比小熊的亮黃深）、洋裝飽和一點。
+export const MOM = { fur: '#e9a95a', dark: '#cf8a3c', dress: '#8e68d8', hem: '#bda6ee', bow: '#f0604c', knot: '#cf4636' };
 export const mom = (o = {}) => bear({ s: 1.28, fur: MOM.fur, dark: MOM.dark, dress: MOM.dress, bow: MOM.bow, name: '媽媽熊', ...o });
 
 // ---- 教室裡面 ------------------------------------------------------------------------------------------------------

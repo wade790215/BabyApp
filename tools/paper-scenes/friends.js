@@ -242,9 +242,9 @@ const PARTS = {
         }));
     },
     /** 往旁邊伸的葉子形耳朵（牛、鹿）。from／to：[x, y, 半徑]。 */
-    leafEars(ctx, C, X, { from, to, innerColor }, flop = 0) {
+    leafEars(ctx, C, X, { from, to, innerColor, color = null }, flop = 0) {
         both(ctx, () => hinge(ctx, from[0], from[1], flop, () => {
-            ctx.fillStyle = C.fur; taper(ctx, from[0], from[1], from[2], to[0], to[1], to[2]); ctx.fill();
+            ctx.fillStyle = color ? X.paper(color) : C.fur; taper(ctx, from[0], from[1], from[2], to[0], to[1], to[2]); ctx.fill();
             ctx.fillStyle = X.print(innerColor);
             taper(ctx, from[0] - 14, from[1] + 2, from[2] * 0.5, (from[0] + 2 * to[0]) / 3, (from[1] + 2 * to[1]) / 3 + 2, to[2] * 0.45); ctx.fill();
         }));
@@ -314,12 +314,12 @@ const PARTS = {
         });
     },
     /** 眼罩（浣熊）：兩塊深色，眼睛底下再墊一圈淺色，圓點眼睛才看得見。 */
-    eyeMask(ctx, C, X, { color, ring }) {
+    eyeMask(ctx, C, X, { color, ring, grow = 6 }) {
         inHead(ctx, () => {
             ctx.fillStyle = X.print(color);
             both(ctx, () => { ctx.save(); ctx.translate(384, 388); ctx.rotate(rad(-14)); oval(ctx, 0, 0, 112, 66); ctx.fill(); ctx.restore(); });
         });
-        if (ring) { ctx.fillStyle = X.print(ring); both(ctx, () => { oval(ctx, EYE.x, EYE.y, EYE.rx + 6, EYE.ry + 6); ctx.fill(); }); }
+        if (ring) { ctx.fillStyle = X.print(ring); both(ctx, () => { oval(ctx, EYE.x, EYE.y, EYE.rx + grow, EYE.ry + grow); ctx.fill(); }); }
     },
     /** 一塊斑（印的，只畫在頭裡面）：小狗眼睛旁邊的、牛頭上的。 */
     patch(ctx, C, X, { color, x, y, rx, ry, turn = 0 }) {
@@ -387,6 +387,11 @@ const PARTS = {
             both(ctx, () => stroke(ctx, X.paper(color), 26, () => { ctx.moveTo(452, 600); ctx.lineTo(430, 546); }));
         });
         ctx.fillStyle = X.print(c2); both(ctx, () => { oval(ctx, 456, 618, 12, 12); ctx.fill(); });
+    },
+    /** 胸前一顆鈴鐺（乳牛）：印在衣服上，不改外形。 */
+    bell(ctx, C, X, { color = '#f7cf4a', dark = '#c9952a', y = 652 }) {
+        ctx.fillStyle = X.print(color); oval(ctx, 512, y, 27, 27); ctx.fill();
+        ctx.fillStyle = X.print(dark); ctx.fillRect(487, y - 3, 50, 7); oval(ctx, 512, y + 13, 6, 6); ctx.fill();
     },
     /** 洋裝：蓋住整個身體，站著的時候下面一圈往外張的裙襬。 */
     dress(ctx, C, X, { color, c2 }, sit) {
@@ -467,7 +472,7 @@ export const CLASSMATES = [
         face: [['patch', { color: '#c58f60', x: 632, y: 372, rx: 70, ry: 78 }], ['muzzle', { rx: 92, ry: 74 }], ['blush', {}], ['nose', { k: 1.08 }]],
         top: [['flopEars', { color: '#8a5d3b' }]],
         clothes: [['shirt', { color: '#4fa86f', detail: 'star', c2: '#f7cf4a' }]] },
-    { id: 'koala', animal: '無尾熊', s: 0.94, w: 3.2, h: 3.4, fur: '#b3aca5', deep: '#978f88', cream: '#f4eee5', blush: '#f4a0a8',
+    { id: 'koala', animal: '無尾熊', s: 0.94, w: 3.2, h: 3.4, fur: '#c2b8ac', deep: '#a69b8e', cream: '#f4eee5', blush: '#f4a0a8',
         ears: [['fluffEars', { innerColor: '#f4eee5' }]],
         face: [['blush', {}], ['ovalNose', { y: 428, rx: 40, ry: 52 }]],
         mouth: ['shift', { dy: 44 }],
@@ -493,11 +498,11 @@ export const CLASSMATES = [
         face: [['blush', { dx: -18, dy: -34 }], ['wideMuzzle', { color: '#cfc1ea', hole: '#8f79bb' }]],
         mouth: ['shift', { dy: 46 }],
         clothes: [['shirt', { color: '#5cc7ac', detail: 'heart', c2: '#fbf7e4' }]] },
-    { id: 'raccoon', animal: '浣熊', s: 0.92, w: 3.0, h: 3.4, fur: '#a29daa', deep: '#87828f', cream: '#f6efe2', blush: '#f4a08a',
-        behind: [['tail', { p: [[636, 830], [790, 856], [858, 760], [832, 632]], width: 56, tip: 'rings', tipColor: '#716b7b' }]],
-        ears: [['pointEars', { pts: [[300, 252], [278, 100], [430, 142]], round: 40, inner: [[322, 214], [308, 142], [384, 164]], innerRound: 16, innerColor: '#716b7b' }]],
-        face: [['eyeMask', { color: '#716b7b' }], ['muzzle', { rx: 86, ry: 66, dy: 6 }], ['blush', { dx: -6, dy: 40, k: 0.86 }], ['nose', {}]],
-        clothes: [['shirt', { color: '#f6cf50', detail: 'stripes', c2: '#e8695a' }]] },
+    { id: 'raccoon', animal: '浣熊', s: 0.92, w: 3.0, h: 3.4, fur: '#8f8ba3', deep: '#76728b', cream: '#f6efe2', blush: '#f4a08a',
+        behind: [['tail', { p: [[636, 830], [790, 856], [858, 760], [832, 632]], width: 56, tip: 'rings', tipColor: '#55506a' }]],
+        ears: [['pointEars', { pts: [[300, 252], [278, 100], [430, 142]], round: 40, inner: [[322, 214], [308, 142], [384, 164]], innerRound: 16, innerColor: '#55506a' }]],
+        face: [['eyeMask', { color: '#55506a', ring: '#fdf8ec', grow: 10 }], ['muzzle', { rx: 86, ry: 66, dy: 6 }], ['blush', { dx: -6, dy: 40, k: 0.86 }], ['nose', {}]],
+        clothes: [['shirt', { color: '#e2493f', detail: 'stripes', c2: '#fbf7e4' }]] },
     { id: 'deer', animal: '小鹿', sleepFlop: 30, s: 0.94, w: 3.2, h: 3.8, fur: '#cf9460', deep: '#b47a48', cream: '#fbeed8', blush: '#f49a8a',
         ears: [['antlers', { color: '#8a5f3c' }], ['leafEars', { from: [300, 232, 46], to: [166, 176, 20], innerColor: '#f6c9b0' }]],
         face: [['dots', { color: '#fbeed8', dots: [[440, 214, 15], [512, 180, 17], [584, 214, 15], [476, 268, 11], [548, 268, 11]] }], ['muzzle', { rx: 80, ry: 64, dy: 6 }], ['blush', {}], ['ovalNose', { y: 420, rx: 27, ry: 20 }]],
@@ -506,19 +511,19 @@ export const CLASSMATES = [
         behind: [['tail', { p: [[630, 826], [806, 858], [888, 740], [842, 608]], width: 74, tip: 'white', tipColor: '#fff4e2' }]],
         ears: [['pointEars', { pts: [[286, 268], [240, 40], [452, 128]], round: 30, inner: [[308, 214], [276, 100], [392, 144]], innerRound: 14, innerColor: '#5b3a2e' }]],
         face: [['cheeks', {}], ['blush', {}], ['nose', { k: 0.86 }]],
-        clothes: [['shirt', { color: '#3d5a8c', detail: 'stripes', c2: '#fbf7e4' }]] },
-    { id: 'cow', animal: '乳牛', sleepFlop: 30, s: 0.98, w: 3.2, h: 3.6, fur: '#fbf6ea', deep: '#e4dccb', cream: '#fffdf6', blush: '#f4a0a8',
-        ears: [['horns', { color: '#dfb469' }], ['leafEars', { from: [296, 240, 44], to: [166, 226, 24], innerColor: '#f5b5bd' }]],
-        face: [['patch', { color: '#5a5560', x: 330, y: 206, rx: 112, ry: 92, turn: -20 }], ['patch', { color: '#5a5560', x: 734, y: 486, rx: 70, ry: 96, turn: 12 }],
+        clothes: [['shirt', { color: '#3d5a8c', detail: 'stripes', c2: '#fbf7e4' }], ['scarf', { color: '#58b368', c2: '#fbf7e4' }]] },
+    { id: 'cow', animal: '乳牛', sleepFlop: 30, s: 0.98, w: 3.2, h: 3.6, fur: '#f6eedd', deep: '#ddd2bd', cream: '#fffdf6', blush: '#f4a0a8',
+        ears: [['horns', { color: '#d9a548' }], ['leafEars', { from: [296, 240, 44], to: [166, 226, 24], innerColor: '#f5b5bd', color: '#5a5560' }]],
+        face: [['patch', { color: '#5a5560', x: 330, y: 206, rx: 112, ry: 92, turn: -20 }], ['patch', { color: '#5a5560', x: 734, y: 486, rx: 70, ry: 96, turn: 12 }], ['patch', { color: '#5a5560', x: 622, y: 196, rx: 60, ry: 44, turn: 14 }],
             ['blush', { dx: -14, dy: -26 }], ['wideMuzzle', { color: '#f5b5bd', hole: '#d9808f', y: 474, rx: 128, ry: 84, holeY: 452, holeX: 474 }]],
         mouth: ['shift', { dy: 46 }],
-        clothes: [['overalls', { color: '#ef6f5e', c2: '#fbf7e4' }]] },
-    { id: 'squirrel', animal: '松鼠', s: 0.9, w: 3.4, h: 3.3, fur: '#bf5f3a', deep: '#a34d2d', cream: '#fbe9cf', blush: '#f4937f',
-        behind: [['bushyTail', { light: '#d07a50' }]],
+        clothes: [['overalls', { color: '#ef6f5e', c2: '#fbf7e4' }], ['bell', {}]] },
+    { id: 'squirrel', animal: '松鼠', s: 0.9, w: 3.4, h: 3.3, fur: '#a8623a', deep: '#8c4e2b', cream: '#fbe9cf', blush: '#f4937f',
+        behind: [['bushyTail', { light: '#e9bd8a' }]],
         ears: [['pointEars', { pts: [[322, 214], [300, 70], [428, 128]], round: 26, inner: [[340, 180], [326, 112], [390, 138]], innerRound: 12 }]],
         face: [['muzzle', { rx: 104, ry: 70, dy: 8 }], ['blush', {}], ['nose', { k: 0.72 }]],
         top: [['teeth', {}]],
-        clothes: [['shirt', { color: '#63b3ef', detail: 'pocket', c2: '#fbf7e4' }]] }
+        clothes: [['shirt', { color: '#f7cf4a', detail: 'pocket', c2: '#a8623a' }]] }
 ];
 
 function makeKind(row) {

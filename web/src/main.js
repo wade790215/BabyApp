@@ -35,6 +35,21 @@ function report(message) {
 window.addEventListener('error', e => report((e.message || '錯誤') + (e.filename ? ' @ ' + e.filename.split('/').pop() + ':' + e.lineno : '')));
 window.addEventListener('unhandledrejection', e => report('Promise：' + (e.reason && e.reason.message ? e.reason.message : e.reason)));
 
+/**
+ * 畫面的檔 src/screens/{name}.js 在不在。只在那個畫面載不進來的時候才問。
+ * 「在」＝伺服器回 200 而且說它是程式（Cloudflare Pages 對不存在的網址會回首頁那份 HTML、狀態也是 200，
+ * 所以要連類型一起看）。問不到（沒有網路）也當成在：畫面載不進來又查不出原因，寧可講出來，不要安靜地少一格。
+ */
+async function screenFileExists(name) {
+    try {
+        const response = await fetch(new URL('./screens/' + name + '.js', import.meta.url), { cache: 'no-store' });
+        if (!response.ok) return false;
+        return /javascript|ecmascript/i.test(response.headers.get('content-type') || '');
+    } catch (e) {
+        return true;
+    }
+}
+
 async function boot() {
     // 上次開的時候在背景裝好了新版的話，先換過去、重新整理一次（見 core/offline.js）
     if (await Offline.applyUpdate()) return;
@@ -125,23 +140,37 @@ async function boot() {
     app.safe = safe;
 
     const modules = await Promise.allSettled(SCREEN_NAMES.map(name => import('./screens/' + name + '.js')));
-    SCREEN_NAMES.forEach((name, i) => {
-        const result = modules[i];
-        if (result.status !== 'fulfilled') {
-            const message = String(result.reason && result.reason.message);
-            // 檔案不在＝還沒寫，不是錯；其他的（語法錯、import 錯）要講出來
-            if (!/Failed to fetch|error loading|Importing a module script failed|404/i.test(message)) report('畫面 ' + name + ' 載不進來：' + message);
-            else console.info('[BabyApp] 還沒有畫面：' + name);
-            return;
+    for (let i = 0; i < SCREEN_NAMES.length; i++) {
+        const name = SCREEN_NAMES[i];
+        let module = modules[i].status === 'fulfilled' ? modules[i].value : null;
+        if (!module) {
+            let message = String(modules[i].reason && modules[i].reason.message);
+            // 檔案不在＝還沒寫，不是錯；其他的（語法錯、裡面的 import 打錯、舊平板不認得的寫法）要講出來。
+            // 不能只看錯誤訊息（2026-12-13）：瀏覽器對「檔不在」和「檔在但裡面 import 的東西載不到」給的是同一句
+            // （Chrome：Failed to fetch dynamically imported module；Safari：Importing a module script failed），
+            // 以前那樣判斷，畫面壞掉只會讓那一格安靜地從選單消失。所以真的去問一次那個檔在不在。
+            if (!(await screenFileExists(name))) {
+                console.info('[BabyApp] 還沒有畫面：' + name);
+                continue;
+            }
+            // 檔在：可能只是那一下沒連上（一次要二十幾個檔，本機的伺服器忙的時候會漏接），再要一次；還是不行才是真的壞了
+            try {
+                module = await import('./screens/' + name + '.js');
+                console.warn('[BabyApp] 畫面 ' + name + ' 第二次才載到（第一次：' + message + '）');
+            } catch (e) {
+                message = String(e && e.message);
+                report('畫面 ' + name + ' 載不進來：' + message);
+                continue;
+            }
         }
         try {
-            app.screens[name] = result.value.create(safe, app);
+            app.screens[name] = module.create(safe, app);
             // 畫面的根記著自己叫什麼：小熊靠這個知道自己在哪個畫面（自由玩的才會東張西望）
             app.screens[name].screenName = name;
         } catch (e) {
             report('畫面 ' + name + ' 建不起來：' + (e && e.stack ? e.stack : e));
         }
-    });
+    }
 
     resize();
     pixi.renderer.on('resize', resize);

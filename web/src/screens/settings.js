@@ -5,6 +5,7 @@
 // 存不了的瀏覽器（無痕模式之類）家人卡那顆不出現（錄音室還在：可以試聽）。
 // 「清除錄音」搬進錄音室了（2026-12-04），在那裡要按兩次才清。
 // 面板裡還有一長條「備份」（2026-12-05）：有新的照片或錄音還沒備份就變黃，按一下就把備份檔交出去。
+// 離線那一行的右邊有很小的一行版本（2026-12-13；打包出來的那一份才有，見下面 version 那一段）。
 // 右上角一顆「？」開給大人看的說明（screens/help.js）；在 iPad 的 Safari 分頁裡開的時候，
 // 離線那行小字的位置換成一條「加到主畫面」。
 import * as ui from '../core/ui.js';
@@ -19,7 +20,7 @@ import { Backup } from '../core/backup.js';
 
 const C = ui.Colors;
 const ON_COLOR = 0x34C759, OFF_COLOR = 0xBDBDBD;
-const BACKUP_OK = 0xE9ECF3; // 都備份過了：那一條是不搶眼的淡灰
+const BACKUP_OK = 0xE9ECF3; // 備份檔交出去之後沒有新的東西：那一條是不搶眼的淡灰
 
 /** 設定頁一列左邊的名稱，x、y 是面板寬高的百分比。 */
 function rowLabel(parent, key, y, x = 0.22) {
@@ -129,8 +130,45 @@ export function create(parent, app) {
         app.show('help');
     });
 
-    // 備份：一長條的鈕，寫著照片和錄音備份過了沒；有新的還沒備份就變黃。按一下就把備份檔交出去
+    // 線上那一份是哪個版本（2026-12-13）：打包時 tools/web-pack.py 寫的 version.json（git 的短 hash、打包時間、
+    // 打包當下工作區有沒有還沒 commit 的改動）。很小、很淡的一行，放在離線那一行的右邊；大人回報「某某壞了」時看得到平板上是哪一版，
+    // 也看得出改版之後換過去了沒。本機（web/ 直接開）沒有這個檔＝不顯示；抓不到、讀不懂都當作沒有，不報錯。只抓一次。
+    const version = ui.text('Version', panel, '', 20, C.Ink, { align: 'right' });
+    ui.anchor(version, [0.66, 0.115], [0.97, 0.185]);   // 4:3 的平板上面板比較窄，留到三成寬才排得成一行
+    ui.fitText(version, 12);
+    version.setGAlpha(0.5);
+    let versionInfo = null, versionAsked = false;
+    function showVersion() {
+        const label = versionInfo
+            ? versionInfo.commit + (versionInfo.dirty ? '+' : '') + (versionInfo.built ? ' · ' + versionInfo.built.slice(5) : '')
+            : '';   // 例：「版本 b46ab65 · 12-13 19:05」；打包時有還沒 commit 的改動是「b46ab65+」
+        // 空白全部換成不換行的：這一行寧可縮小也不要折成兩行
+        version.setText(label ? Strings.format('version_line', label).replace(/ /g, ' ') : '');
+        version.setActive(!!label);
+        // 有版本要顯示時，離線那一行和「加到主畫面」那一條讓出右邊那一段，才不會疊在一起
+        ui.anchor(offline, [0.04, 0.115], [label ? 0.65 : 0.96, 0.185]);
+        ui.anchor(addHome, [0.03, 0.115], [label ? 0.65 : 0.97, 0.185]);
+    }
+    function askVersion() {
+        if (versionAsked) return;
+        versionAsked = true;
+        fetch('version.json').then(r => (r.ok ? r.json() : null)).then(info => {
+            if (!info || typeof info.commit !== 'string' || !/^[0-9a-z]{4,40}$/i.test(info.commit)) return;
+            versionInfo = { commit: info.commit, dirty: info.dirty === true, built: typeof info.built === 'string' ? info.built.slice(0, 16) : '' };
+            showVersion();
+        }).catch(() => {});
+    }
+    screen.onEnable(askVersion);
+    // 除錯用：現在顯示的版本；show(info) 塞一個假的進來看版面（本機沒有 version.json）
+    screen.version = {
+        get info() { return versionInfo; },
+        get shown() { return version.active; },
+        show(info) { versionInfo = info; showVersion(); }
+    };
+
+    // 備份：一長條的鈕，寫著照片和錄音的備份檔交出去了沒；有新的還沒備份就變黃。按一下就把備份檔交出去
     // （進設定頁時先偷偷包好，見 core/backup.js）。這台上沒有照片也沒有錄音時整條不出現。
+    // 字只說「交出備份」、不說「備份過了」（2026-12-13）：檔有沒有真的存好我們看不到，所以請大人到「檔案」確認。
     const backup = ui.tile('BackupButton', panel, 1000, 66, BACKUP_OK);
     ui.place(backup.root, [0.5, 0.25], [0.5, 0.25], [0, 0], [1000, 66]);
     backup.root.setRaycast(true);
@@ -254,6 +292,7 @@ export function create(parent, app) {
             UsageStats.findCorrect, UsageStats.countRounds));
         showOffline();
         showBackup();
+        showVersion();
         // 每次進來重看一次（不在建畫面時算死）
         const inSafariTab = app.has('help') && navigator.standalone === false;
         addHome.setActive(inSafariTab);

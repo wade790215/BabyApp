@@ -26,7 +26,7 @@ import * as assets from '../core/assets.js';
 import { prefs, Backgrounds } from '../core/settings.js';
 import { Strings } from '../core/strings.js';
 import { VoiceService } from '../core/audio.js';
-import { DeckLibrary, Prompts, UsageStats } from '../core/data.js';
+import { DeckLibrary, Prompts } from '../core/data.js';
 import { FamilyLibrary } from '../core/family.js';
 import { createMascot, Pose } from '../core/mascot.js';
 
@@ -703,7 +703,7 @@ export function create(parent, app) {
         if (placed < pieces.length) return;
 
         busy = true;
-        UsageStats.countRoundFinished();
+        // 這裡以前會記一筆「數了一回」（UsageStats），結果設定頁的「數了幾回」混了拼圖的；2026-12-13 拿掉，那個數字只算數數
         VoiceService.playCorrect();
         VoiceService.playSequence(Prompts.done, VoiceService.sound(current.deck.soundFor(current.card)),
             current.card.localizedVoice);

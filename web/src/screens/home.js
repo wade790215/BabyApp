@@ -10,6 +10,8 @@ import { VoiceService } from '../core/audio.js';
 import { PaintPalette } from '../core/data.js';
 import { createMascot, Pose } from '../core/mascot.js';
 import { folderPreview } from '../core/folders.js';
+import { Store } from '../core/store.js';
+import { Backup } from '../core/backup.js';
 
 const C = ui.Colors;
 
@@ -100,6 +102,19 @@ export function create(parent, app) {
     ];
 
     const { button: settingsButton } = ui.holdButton('SettingsButton', screen, 'gear', C.Mint, [1, 1], [-90, -90], 130);
+    // 齒輪右上角的小黃點（2026-12-13）：這台上有照片或錄音還沒備份（跟設定頁那一條變黃是同一個判斷，Backup.status.needed）。
+    // 備份的提醒原本只在設定頁裡，而設定頁要長按才進得去，大人平常看不到。只是一個點：沒有字、不動、不出聲、點它沒有另外的反應；
+    // 備份交出去之後、或這台上根本沒有照片和錄音時不出現。每次回到首頁重看一次（照片、錄音、備份都是在別的畫面變的），
+    // 檔案櫃有東西存進來或刪掉時也看一次
+    const backupDot = ui.circle('BackupDot', settingsButton, C.Frame);
+    ui.place(backupDot, [0.5, 0.5], [0.5, 0.5], [36, 36], [34, 34]);
+    const backupDotFill = ui.circle('Fill', backupDot, C.Sun);
+    ui.place(backupDotFill, [0.5, 0.5], [0.5, 0.5], [0, 0], [24, 24]);
+    const showBackupDot = () => backupDot.setActive(Store.available && Backup.status.needed);
+    screen.onEnable(showBackupDot);
+    Store.onChanged(showBackupDot);
+    showBackupDot();
+    screen.backupDot = { get shown() { return backupDot.active; }, refresh: showBackupDot };   // 除錯用
     // 小熊放右下角：最後一排右邊空著（寬螢幕是上五下四），4:3 的平板上三排三個、右邊整條空著，牠站那裡不擋任何一格
     const mascot = createMascot(screen, [1, 0], [-130, 120], 190);
     screen.mascot = mascot;

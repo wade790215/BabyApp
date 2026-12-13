@@ -3,18 +3,24 @@
 // 放到另一邊不是錯：卡滑回中間、對的籃子亮起來彈兩下，小熊說同一句（不閃紅、沒有錯誤音、不說「不對」）；
 // 同一張第二次放到另一邊，小熊講完之後卡自己飛進對的籃子。
 // 一輪六張，放完小熊說「全部放好了！」，籃子裡的卡跳出來、籃子換位置，接著下一輪——是收尾，不是關卡：
-// 畫面上沒有任何數字，也什麼都不存。哪幾組當類別、哪幾張不出在 core/sortsets.js。
-// 規格 docs/specs/2026-12-07-分類.md，研究 docs/research/2026-12-07-分類專注與兩步驟指令.md。
+// 畫面上沒有任何數字，也什麼都不存。
+// 分哪幾類是資料（core/sortsets.js）：一類可以是一組卡片（動物／水果），也可以是一個顏色（紅／黃）；
+// 這支只把它當「類別」用，裡面沒有任何一張卡、任何一類的名字。
+// 家的下面那顆圓鈕（要按住）換下一種組合：鈕上的小圓就是現在分的那幾類，沒有字；只記「選了哪一種」。
+// 規格 docs/specs/2026-12-07-分類.md、docs/specs/2026-12-13-聽小熊說位置大小與顏色分類.md，
+// 研究 docs/research/2026-12-07-分類專注與兩步驟指令.md。
 import * as ui from '../core/ui.js';
 import * as rt from '../core/runtime.js';
 import * as assets from '../core/assets.js';
 import { VoiceService } from '../core/audio.js';
 import { Prompts } from '../core/data.js';
 import { createMascot, Pose } from '../core/mascot.js';
-import { SortSettings, sortableCards } from '../core/sortsets.js';
+import { SortSettings, SORT_ROUND_CARDS } from '../core/sortsets.js';
 
-const ROUND_CARDS = 6;            // 一輪幾張（每一類一樣多：兩類各三、三類各二）
+const ROUND_CARDS = SORT_ROUND_CARDS;   // 一輪幾張（每一類一樣多：兩類各三、三類各二）
 const HELP_AFTER_MISSES = 2;      // 同一張放到另一邊幾次之後，小熊講完卡就自己飛進對的籃子
+const HINT_DELAY = 3;             // 放到另一邊之後，小熊說完那一句再等這麼久還沒放對，對的籃子才亮（2026-12-13：以前是馬上亮）
+const WAIT_FOR_TAP = true;        // 一輪放完小熊睡著，等人點一下才有下一輪（收尾要清楚；以前是自己一直接下去）
 const SWAP_EVERY_CARD = false;    // 籃子多久換一次位置：false＝一輪換一次，true＝每張卡都換
 const FLY_SECONDS = 0.4;          // 點籃子：卡飛過去要幾秒
 const DROP_SECONDS = 0.16;        // 拖到籃子上放手：已經在旁邊了，很快收進去
@@ -43,11 +49,13 @@ const BASKET = {
     label: [[0.2, 0.02], [0.8, 0.9]]          // 名稱那一條放在這個框裡（ui.tileLabel 會再取下面一段）
 };
 
-/** 一組卡的封面：有專門的封面圖用它，沒有就用第一張可以出題的卡。 */
+// 組合鈕（家的下面，跟拼圖的「幾片」鈕同一個位置）和鈕面上那幾顆小圓
+const SET_BUTTON = { pos: [-100, -275], size: 124 };
+const CHIPS = { area: [[0.17, 0.17], [0.83, 0.83]], size: { 2: 0.46, 3: 0.30 }, gap: { 2: 0.06, 3: 0.04 } };
+
+/** 一類的封面：有專門的封面圖用它，沒有就用第一張可以出題的卡。 */
 function coverOf(deck) {
-    if (deck.cover) return deck.cover;
-    const cards = sortableCards(deck);
-    return cards.length > 0 ? cards[0].image : null;
+    return deck.cover || (deck.cards.length > 0 ? deck.cards[0].image : null);
 }
 
 function shuffled(list) {
@@ -76,10 +84,22 @@ export function create(parent, app) {
     // 小熊不能拖：會擋住籃子，而且能拖的小熊會把位置記在裝置上
     const mascot = createMascot(screen, [0, 1], [130, -110], 190, { draggable: false });
     mascot.onTapped(() => {
+        if (resting) { wake(); return; }
         if (busy || !current) return;
         mascot.react(Pose.Think, 1.2);
         ask();
     });
+
+    // 一輪放完、小熊睡著的時候才開：整個畫面一片透明的鈕，點哪裡都是把小熊叫起來
+    const restArea = ui.dismissArea(screen);
+    restArea.setActive(false);
+    restArea.onTap(() => wake());
+
+    // 分哪幾類：長按換下一種組合。鈕面沒有字，畫的是現在這幾類（一組卡＝主題色的小圓加封面；一個顏色＝那個顏色的圓）
+    const { button: setButton } = ui.holdButton('SetButton', screen, null, 0xFFFFFF, [1, 1], SET_BUTTON.pos, SET_BUTTON.size);
+    const chips = ui.child('Chips', setButton);
+    ui.anchor(chips, CHIPS.area[0], CHIPS.area[1]);
+    setButton.onTriggered(() => cycleSet());
 
     const { button: home } = ui.homeButton(screen);
     // 家＝回「動動腦」那一頁；再長按一次才是首頁
@@ -94,6 +114,8 @@ export function create(parent, app) {
     let current = null;        // 中間那張卡
     let misses = 0;
     let hint = null;           // 正在亮的那個籃子
+    let hintWait = null;       // 等著要亮的那個協程
+    let resting = false;       // 一輪放完、小熊睡著等人點
     let phase = 'intro';
     let busy = false;
     let lastLine = [];
@@ -104,7 +126,7 @@ export function create(parent, app) {
         VoiceService.playSequence(...paths);
     }
 
-    const lineFor = entry => [entry.card.localizedVoice, Prompts.named('sort_is_' + entry.deck.id)];
+    const lineFor = entry => [entry.card.localizedVoice, entry.deck.answerVoice];
 
     /** 出題那一句：卡名＋「放哪裡呢？」。點卡片、點小熊會再念一次。 */
     function ask() {
@@ -153,7 +175,7 @@ export function create(parent, app) {
         ui.bindSettings(label, () => label.setText(deck.localizedName));
 
         const basket = { deck, root, art, halo, inside, held: [], bounce: null };
-        basket.pool = sortableCards(deck);
+        basket.pool = deck.cards;
         root.onTap(() => onBasketTapped(basket));
         return basket;
     }
@@ -172,6 +194,30 @@ export function create(parent, app) {
         ui.anchor(node, [u - half, v - half], [u + half, v + half]);
         node.setRot(BASKET.heldTilt[slot]);
         basket.held.push({ card, node });
+    }
+
+    function cancelHintWait() {
+        if (hintWait) screen.stop(hintWait);
+        hintWait = null;
+    }
+
+    /** 過 HINT_DELAY 秒還沒放對，對的籃子才亮。 */
+    function hintLater(basket) {
+        cancelHintWait();
+        hintWait = screen.start(function* () {
+            yield* VoiceService.waitForSpeech(0);   // 小熊把那一句講完才開始算
+            yield HINT_DELAY;
+            hintWait = null;
+            if (phase !== 'waiting' || busy || !current) return;
+            setHint(basket);
+        });
+    }
+
+    /** 把睡著的小熊叫起來（一輪放完之後）。 */
+    function wake() {
+        if (!resting) return false;
+        resting = false;
+        return true;
     }
 
     function setHint(basket) {
@@ -436,6 +482,7 @@ export function create(parent, app) {
 
     function onBasketTapped(basket) {
         basket.root.pulse.play();
+        if (resting) { wake(); return; }
         // 卡還沒出來、正在飛、小熊還在講結果：籃子只彈一下
         if (busy || !current || current.at !== 'stage') return;
         screen.start(place(current, basket, false));
@@ -456,6 +503,7 @@ export function create(parent, app) {
 
     function* place(item, basket, dropped) {
         busy = true;
+        cancelHintWait();
         item.lock();
         item.at = 'flying';
         if (basket.deck === item.deck) {
@@ -473,8 +521,7 @@ export function create(parent, app) {
         phase = 'result';
         const right = baskets.find(b => b.deck === item.deck);
         mascot.react(Pose.Surprised, 0.8, false);
-        setHint(right);
-        say(...lineFor(item));
+        say(...lineFor(item));                  // 先只說那一句；籃子亮不亮等一下再說（hintLater）
         yield* glide(item, stageHome, RETURN_SECONDS, { scale: 1, turn: 0 });
         item.at = 'stage';
         yield Math.max(0, 0.8 - RETURN_SECONDS);
@@ -484,6 +531,7 @@ export function create(parent, app) {
         if (misses >= HELP_AFTER_MISSES) {
             // 第二次：小熊幫他放進去。不響「答對了」的聲音，也不再念一次
             phase = 'helping';
+            setHint(right);
             yield* flyInto(item, right, HELP_FLY_SECONDS);
             yield* settled(item, right, false);
             return;
@@ -491,13 +539,21 @@ export function create(parent, app) {
         phase = 'waiting';
         busy = false;
         item.unlock();
+        hintLater(right);
     }
 
     /** 卡進了對的籃子。celebrate＝小孩自己放對的（小熊幫忙放的那一次不慶祝）。 */
     function* settled(item, basket, celebrate) {
         setHint(null);
         basket.root.pulse.play();
-        if (celebrate) {
+        if (celebrate && misses > 0) {
+            // 自己放對的，但這一張先放到過另一邊（小熊已經講過是哪一類）：再說一次那一句，不響答對的聲音、不跳
+            phase = 'result';
+            mascot.react(Pose.Happy, 1.0, false);
+            say(...lineFor(item));
+            yield RESULT_HOLD;
+            yield* VoiceService.waitForSpeech(0.4);
+        } else if (celebrate) {
             phase = 'result';
             mascot.react(Pose.Happy, 1.4);
             VoiceService.playCorrect();
@@ -532,6 +588,7 @@ export function create(parent, app) {
     function deal() {
         const entry = queue[index];
         misses = 0;
+        cancelHintWait();
         setHint(null);
         current = createCard(entry);
         current.popIn();
@@ -568,6 +625,23 @@ export function create(parent, app) {
         yield 0.1 * nth + 0.45;
         yield* VoiceService.waitForSpeech(0.4);
 
+        if (WAIT_FOR_TAP) {
+            // 小熊睡著，等人點一下（小熊、籃子或畫面上任何地方）才有下一輪：玩到這裡是一個段落
+            phase = 'rest';
+            resting = true;
+            mascot.react(Pose.Sleep, 3600, false);
+            restArea.setActive(true);
+            restArea.toFront();
+            setButton.toFront();         // 睡著的時候大人還是可以換組合、回家
+            home.toFront();
+            while (resting) yield;
+            restArea.setActive(false);
+            mascot.react(Pose.Happy, 1.2);
+            VoiceService.playTap();
+            yield 0.5;
+            phase = 'roundEnd';
+        }
+
         lastRoundIds = queue.map(entry => entry.card.id);
         yield* rearrange();
         buildRound();
@@ -596,6 +670,10 @@ export function create(parent, app) {
 
     function reset() {
         screen.stopAll();
+        hintWait = null;
+        if (resting) mascot.react(Pose.Idle, 0.1, false);
+        resting = false;
+        restArea.setActive(false);
         if (current && current.node) current.node.remove();
         for (const node of field.nodes.slice()) node.remove();
         for (const basket of baskets) basket.root.remove();
@@ -605,9 +683,28 @@ export function create(parent, app) {
         phase = 'intro'; busy = false;
     }
 
-    screen.onEnable(() => {
-        reset();
+    /** 鈕面：現在這個組合的每一類一顆小圓（照資料的順序，不是籃子現在的左右）。 */
+    function drawChips() {
+        for (const node of chips.nodes.slice()) node.remove();
+        if (!set) return;
+        const n = set.decks.length;
+        const size = CHIPS.size[n] || 1 / (n + 1), gap = CHIPS.gap[n] || 0.03;
+        const left = 0.5 - (n * size + (n - 1) * gap) / 2;
+        set.decks.forEach((deck, i) => {
+            const x = left + i * (size + gap);
+            const chip = ui.circle('Chip', chips, deck.swatch === null ? deck.themeColor : deck.swatch);
+            ui.anchor(chip, [x, 0.5 - size / 2], [x + size, 0.5 + size / 2]);
+            if (deck.swatch !== null) return;
+            const cover = ui.image('Cover', chip, coverOf(deck), { preserveAspect: true, maxSize: 128 });
+            ui.anchor(cover, [0.10, 0.10], [0.90, 0.90]);
+        });
+    }
+
+    /** 照現在記著的組合開始：建籃子、排一輪、發第一張。 */
+    function start() {
         set = SortSettings.current;
+        setButton.setActive(!!set && SortSettings.ids.length > 1);
+        drawChips();
         if (!set) return;
         baskets = set.decks.map(createBasket);
         order = shuffled(baskets);
@@ -615,12 +712,26 @@ export function create(parent, app) {
         applyOrder();
         buildRound();
         busy = true;
-        VoiceService.preload(Prompts.named('sort_ask'), Prompts.named('sort_done'),
-            ...set.decks.map(deck => Prompts.named('sort_is_' + deck.id)));
+        VoiceService.preload(Prompts.named('sort_ask'), Prompts.named('sort_done'), ...set.decks.map(deck => deck.answerVoice));
         screen.start(function* () {
             yield 0.4;       // 等版面算好大小，卡台的位置才是對的
             deal();
         });
+    }
+
+    /** 換成下一種組合，記下來，馬上重排籃子、重新發牌。不會自己換，只有按住那顆鈕才換。 */
+    function cycleSet() {
+        VoiceService.playTap();       // 長按鈕自己有按下去的樣子，不用再彈
+        if (SortSettings.ids.length < 2) return;
+        SortSettings.next();
+        VoiceService.stopVoice();
+        reset();
+        start();
+    }
+
+    screen.onEnable(() => {
+        reset();
+        start();
     });
     screen.onDisable(() => {
         reset();
@@ -631,6 +742,12 @@ export function create(parent, app) {
 
     screen.sort = {
         get setId() { return set ? set.id : null; },
+        /** 可以選的組合（照順序）。 */
+        get sets() { return SortSettings.ids; },
+        /** 走跟「按住組合鈕」一樣的路。 */
+        cycleSet() { cycleSet(); },
+        setButtonCenter() { return toClient(setButton.toWorld(0, 0)); },
+        get chips() { return chips.nodes.length; },
         /** 籃子由左到右各是哪一組。 */
         get categories() { return order.map(basket => basket.deck.id); },
         get card() { return current ? current.card.id : null; },
@@ -639,6 +756,9 @@ export function create(parent, app) {
         get phase() { return phase; },
         get busy() { return busy; },
         get misses() { return misses; },
+        get hintPending() { return !!hintWait; },
+        get resting() { return resting; },
+        wake: () => wake(),
         get hint() { return hint ? hint.deck.id : null; },
         get dealt() { return queue.map(entry => entry.card.id); },
         get inBaskets() {
@@ -667,6 +787,10 @@ export function create(parent, app) {
             const out = { stage: box(stage), mascot: box(mascot), home: box(home), baskets: order.map(b => box(b.root)), problems: [] };
             const named = [['stage', out.stage], ['mascot', out.mascot], ['home', out.home]]
                 .concat(out.baskets.map((b, i) => ['basket' + i, b]));
+            if (setButton.active) {
+                out.setButton = box(setButton);
+                named.push(['setButton', out.setButton]);
+            }
             for (const [name, b] of named) {
                 if (b[0] < -0.001 || b[1] < -0.001 || b[2] > 1.001 || b[3] > 1.001) out.problems.push(name + ' 出界');
             }

@@ -1275,7 +1275,7 @@ export function holdButton(name, parent, iconName, faceColor, anchorPt, pos, sz,
     place(border, center, center, [0, 0], [inner, inner]);
     const face = circle('Face', button, faceColor);
     place(face, center, center, [0, 0], [inner - BORDER * 2, inner - BORDER * 2]);
-    addIcon(button, iconName, 0.42);
+    if (iconName) addIcon(button, iconName, 0.42);   // 沒給圖示：臉上要畫什麼由外面自己放（聽小熊說的幾步鈕）
 
     const tipCap = circle('TipCap', button, 0xFFFFFF);
     addShadow(tipCap, 2);

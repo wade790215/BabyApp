@@ -12,6 +12,10 @@
 //             talker（哪一樣是會講話的紙小熊：台詞響的時候牠的身體跟著聲音一伸一縮）、places
 // 地點的欄位：id、hi（進來時說的那一句）、quiet（安靜的地方：動作放慢、聲音變低變小）、things
 // 東西的欄位（都可以不寫；什麼都沒寫＝點了彈一下）：
+//   still    true＝佈景：照樣站在場景上，但不接點擊、不彈、不出聲（2026-12-13：一個地點能點的東西太多會把注意力拉走，
+//            所以每站盡量留六、七樣，其餘純裝飾的降成佈景）。只給「沒有台詞、動作只是彈／搖／跳／翻／靠／轉」的裝飾用；
+//            會講話的、角色、會換圖或跟別樣連動的不要降。原本的 act、sfx 留著沒關係（拿掉 still 就回來）；
+//            別的東西的 with／target／who／then 照樣可以帶到它（池塘的荷葉是佈景，青蛙照樣跳過去）。
 //   act      動作：bounce 彈、wiggle 搖、hop 跳、turn 翻面、lean 靠過去、wave 揮手、toggle 換成 on 那張圖再換回來、
 //            cycle 照 cycle 的清單輪流換圖、spin 轉、stack 疊積木、keys 一鍵一個音、splash 噴小東西、
 //            visit 紙小熊過去一下、feed 飛過去餵、eat 吃掉過一下補回來、dim 關燈／開燈、fly 飛起來停一下再降回來
@@ -41,7 +45,11 @@
 //            bits（任何動作都能加：冒出幾個小東西 { art: '資料夾/檔名', n, from, size, vx 左右散開, vy 往上多快, gravity, spin, life, tint }——泡泡、落葉）、
 //            height／sway／hold（fly：升多高（自己的幾倍）、左右擺幾度、停幾秒）、
 //            who／target／style／offset／time（visit：誰去、去哪一樣旁邊、'hop' 或 'walk'、offset 是那一樣的寬高的幾倍、單程幾秒）、target／keep／at（feed）、
-//            cycle（cycle 的清單）、refill（eat 幾秒後補回來）
+//            cycle（cycle 的清單）、refill（eat 幾秒後補回來）、
+//            wait／back（toggle：wait＝點了之後過幾秒才換成 on，像按行人按鈕——等的時候再點只彈一下、不重新計時；
+//            back＝換成 on 之後幾秒自己換回來，這種的 on 的時候點了也只彈一下。換過去時照 lines 說、再出一次 sfx；
+//            時間到了小熊正在講話會先等牠講完。別的東西用 then 把它換掉、或離開這個地點，排著的計時就作廢；
+//            有別的東西的動作帶著「then 要換它」正在做的時候，它的計時先停著——過馬路過到一半燈不會自己變紅）
 //
 // 「這個位置每次站不同的人」（cast，2026-12-13）：不是這裡寫的，是位置表（routinerig.js）那一筆帶的 cast: { 誰: { art, u, v, w, h } }
 // （shots.js 那個位置寫 cast: [誰, 誰, …]，工具每個人各畫一張）。畫面每次進那個地點從裡面隨機挑一個站進去：同一個地點不重複、
@@ -99,7 +107,7 @@ export const Routines = [
                     bear: { act: 'hop', sfx: [['bloop', 1.2]] },
                     hoop: { act: 'visit', style: 'hop', offset: [0, 0.55], sfx: [['bloop', 1.0], ['bloop', 1.4, 0.6]], line: 'pe_hoop' },
                     beam: { act: 'visit', style: 'walk', offset: [0, 0.4], sfx: [['tap', 1.2], ['tap', 1.2, 0.24], ['tap', 1.2, 0.48], ['tap', 1.2, 0.72]], line: 'pe_beam' },
-                    cones: { act: 'wiggle', sfx: [['tap', 1.7]] },
+                    cones: { still: true, act: 'wiggle', sfx: [['tap', 1.7]] },        // 佈景
                     ball: { act: 'hop', height: 0.5, sfx: [['bloop', 1.5]] },
                     teacher: { act: 'wave', sfx: WAVE },
                     pal1: { ...PAL_HI },
@@ -193,7 +201,7 @@ export const Routines = [
                     bucket: { act: 'wiggle', sfx: [['bloop', 0.9]], then: { thing: 'sandbox', alt: 'castle' } }
                 }
             },
-            {   // 池塘：餵鴨子（一小杯飼料，不是麵包）、烏龜縮進殼裡、青蛙跳到另一片荷葉、魚跳出水面
+            {   // 池塘：餵鴨子（一小杯飼料，不是麵包）、烏龜縮進殼裡、青蛙跳到另一片荷葉（點青蛙）、魚跳出水面
                 id: 'pond', hi: 'pond_hi',
                 things: {
                     bear: { act: 'hop', sfx: [['bloop', 1.2]] },
@@ -202,8 +210,9 @@ export const Routines = [
                     ducks: { act: 'hop', height: 0.3, card: 'animal_duck' },
                     feed: { act: 'feed', target: 'ducks', at: [0.45, 0.45], sfx: [['chew', 1.3, 0.45]], line: 'pond_feed' },
                     turtle: { act: 'toggle', sfx: [['tap', 0.8]], lines: { on: 'pond_turtle' } },
-                    frog: { act: 'hop', sfx: [['bloop', 1.7]] },
-                    lilypad: { act: 'visit', who: 'frog', style: 'hop', offset: [0.12, 0.2], sfx: [['bloop', 1.7], ['bloop', 1.4, 0.6]] },
+                    // 點青蛙＝跳到另一片荷葉再跳回來（原本要點那片荷葉；荷葉降成佈景，免得點青蛙沒反應、點旁邊的葉子牠才跳）
+                    frog: { act: 'visit', who: 'frog', target: 'lilypad', style: 'hop', offset: [0.12, 0.2], sfx: [['bloop', 1.7], ['bloop', 1.4, 0.6]] },
+                    lilypad: { still: true },
                     fish: { act: 'splash', particles: 'drops', from: [0.5, 0.25], sfx: [['bloop', 1.9], ['bloop', 1.5, 0.15]], card: 'animal_fish' }
                 }
             },
@@ -235,7 +244,7 @@ export const Routines = [
                         act: 'wiggle', sfx: [['page', 1.1], ['page', 1.4, 0.25]],
                         bits: { art: 'care/care_leaf', n: 6, from: [0.5, 0.7], size: 60, vx: 90, vy: -60, spin: 160, life: 2 }
                     },
-                    flowers: { act: 'wiggle', sfx: [['page', 1.5]] },
+                    flowers: { still: true, act: 'wiggle', sfx: [['page', 1.5]] },        // 佈景
                     bench: { act: 'visit', style: 'hop', offset: [0, 0.45], sfx: [['bloop', 1.0], ['bloop', 1.4, 0.6]] }
                 }
             }
@@ -254,7 +263,7 @@ export const Routines = [
                     mom: { act: 'wave', sfx: WAVE },
                     booth: { act: 'bounce', sfx: [['door', 1.2], ['tap', 1.7, 0.25]], line: 'lobby_ticket' },
                     hook: { act: 'toggle', sfx: [['tap', 1.3]] },
-                    poster: { act: 'wiggle', pivot: 'center', sfx: [['page', 1.2]] },
+                    poster: { still: true, act: 'wiggle', pivot: 'center', sfx: [['page', 1.2]] },        // 佈景
                     toy: { act: 'feed', target: 'bear', keep: true, at: [0.5, 0.4], sfx: [['bloop', 1.6], ['bloop', 1.9, 0.5]] },
                     prints: { act: 'visit', style: 'hop', offset: [0, 0.35], sfx: [['bloop', 1.0], ['bloop', 1.4, 0.6]] }
                 }
@@ -267,7 +276,7 @@ export const Routines = [
                     dad: { act: 'wave', with: 'bear', sfx: WAVE },
                     mom: { act: 'wave', sfx: WAVE },
                     skeleton: { act: 'wiggle', sfx: [['door', 0.5], ['tap', 0.5, 0.22], ['tap', 0.45, 0.44]], line: 'hall_big' },
-                    ptero: { act: 'wiggle', long: true, pivot: 'center', sfx: [['page', 0.8], ['page', 0.8, 0.5]] },
+                    ptero: { still: true, act: 'wiggle', long: true, pivot: 'center', sfx: [['page', 0.8], ['page', 0.8, 0.5]] },        // 佈景
                     case: { act: 'toggle', glow: true, sfx: [['tap', 1.4]] },
                     egg: { act: 'cycle', cycle: ['crack', 'baby'], sfx: [['tap', 1.8]], lines: { baby: 'hall_egg' } },
                     rope: { act: 'wiggle', face: 'behind', sfx: [['bloop', 0.9]], line: 'hall_look' }
@@ -291,7 +300,7 @@ export const Routines = [
     },
     {
         // 玩滑步車（2026-12-13）：家門口 → 人行道 → 路口 → 公園。爸爸全程在旁邊。
-        // 放進去的五件事（使用者定的）：戴安全帽、騎在人行道上、到路口停下來、紅燈等綠燈、爸爸牽著過馬路。
+        // 放進去的五件事（使用者定的）：戴安全帽、騎在人行道上、到路口停下來、紅燈等綠燈、爸爸陪著過馬路（畫面上沒有畫牽手，台詞是「爸爸陪著我」）。
         // 都是小熊講牠自己怎麼做，不對小孩下指令；紅燈時點牠不是「不行」，是牠自己說要等。
         id: 'bike', color: Colors.Sun, tile: 'tile_bike', talker: 'bear',
         places: [
@@ -322,11 +331,12 @@ export const Routines = [
                     }
                 }
             },
-            {   // 路口：紅綠燈點了換（原本是紅燈）。紅燈時點小熊，牠說「紅燈，我們等一下」、不走；
-                // 綠燈時點牠，爸爸和牠一起走斑馬線到對面再回來，回來之後燈變回紅的
+            {   // 路口：紅綠燈原本是紅燈。點它＝按行人按鈕：彈一下、出一聲，過 4 秒才自己變綠（2026-12-13 改的：以前一點就綠，
+                // 「等」的時間是零）；綠燈放著 10 秒沒人過馬路就自己變回紅的。紅燈時點小熊，牠說「紅燈，我們等一下」、不走；
+                // 綠燈時點牠，爸爸和牠一起走斑馬線到對面再回來，回來之後燈變回紅的（過馬路的時候燈不會自己變）
                 id: 'cross', hi: 'cross_hi',
                 things: {
-                    light: { act: 'toggle', sfx: [['tap', 1.5]], lines: { on: 'cross_green', off: 'cross_red' } },
+                    light: { act: 'toggle', wait: 4, back: 10, sfx: [['tap', 1.5]], lines: { on: 'cross_green', off: 'cross_red' } },
                     bear: {
                         act: 'bounce', sfx: [['bloop', 0.8]], line: 'cross_wait',
                         when: {

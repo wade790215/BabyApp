@@ -19,6 +19,7 @@ const C = ui.Colors;
 const AUTOPLAY_PAUSE_SECONDS = 1.5; // 自動播放時，聲音播完後再停幾秒才翻頁
 const COVERED_CARDS_PER_DECK = 3;   // 同一組打開幾張蓋子之後，後面的卡就不再蓋
 const CHAIN_DECKS = true;           // 滑到最後一張再往後翻，自動接下一個主題
+const YOUR_TURN_SECONDS = 2.2;      // 名字念完之後小熊托著臉安靜聽這麼久：留一個讓小孩跟著說的空檔（2026-12-13；不做語音辨識、不判斷有沒有說）
 const AUTOPLAY_OFF = 0x7ED9A8;
 const AUTOPLAY_ON = 0xFF9F68;
 
@@ -328,6 +329,7 @@ export function create(parent, app) {
     /** 把目前這張卡放上來。前幾張蓋著，聲音要等他自己把蓋子打開；看熟了之後直接露出來，等卡片滑進來就自己播。 */
     function show() {
         VoiceService.stopVoice();
+        stopYourTurn();
         if (delayedPlay) { screen.stop(delayedPlay); delayedPlay = null; }
         const current = cards[index];
         const covered = reveals < COVERED_CARDS_PER_DECK;
@@ -360,9 +362,28 @@ export function create(parent, app) {
         playCurrentCard();
     }
 
+    let yourTurn = null;   // 念完之後「換你說」的那個空檔
+    let lastYourTurn = null;   // 給 ?debug 看：上一次留空檔是哪一張卡
+    screen.yourTurn = { get last() { return lastYourTurn; }, get pending() { return !!yourTurn; } };
+    function stopYourTurn() {
+        if (yourTurn) screen.stop(yourTurn);
+        yourTurn = null;
+    }
+
     function playCurrentCard() {
         if (cards.length === 0) return;
         const current = cards[index];
+        stopYourTurn();
+        if (!autoplay) {
+            yourTurn = screen.start(function* () {
+                yield 0.3;                                  // 等這一張的聲音真的開始
+                yield* VoiceService.waitForSpeech(0.15);
+                yourTurn = null;
+                if (autoplay || cards[index] !== current || animating) return;
+                mascot.react(Pose.Think, YOUR_TURN_SECONDS, false);
+                lastYourTurn = current.id;
+            });
+        }
         // 有自己錄的就用自己錄的，沒有才用內建語音（localizedVoice 自己會看）
         const voice = current.localizedVoice;
         // 卡片自己沒有叫聲就用這組共用的（水果全部都是咬一口的咔滋）

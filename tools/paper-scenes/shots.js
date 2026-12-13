@@ -317,7 +317,7 @@ export const Shots = {
   //   rug    小熊腳下那塊墊子 [x, z, 寬, 深]
   // 鏡頭很近（across 12），所以 look 把紙卡和地面都印細一點。小熊的框、櫃子的位置四間一樣，換房間不會跳。
   care: {
-    style: 'soft', look: { printQ: 170, groundQ: 110 },
+    style: 'flat', look: { printQ: 170, groundQ: 110 },      // 2026-12-13 從 'soft' 換成跟出去玩同一種乾淨的平塗（使用者同意的建議）
     doctor: {
       world: 'room', room: 'doctor', at: [0, 0], view: { across: 12 }, bear: BEAR,
       extra: [{ make: () => care.examBed(), x: -2.1, z: 2.6 }, PLANT],

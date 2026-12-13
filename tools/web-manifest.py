@@ -24,6 +24,9 @@
 檔名對不上任何一張卡的檔（多半是打錯字）、同一個名字有兩個檔、台詞清單上有但沒有聲音檔的、
 互動情境的位置表（routinerig.js）寫了但沒有圖檔的。
 沒有叫聲、沒有封面不算問題（兔子本來就沒叫聲，顏色、生活用品、身體本來就沒封面）。
+
+結束碼：都接上了是 0；有東西沒接上是 2（清單照樣寫好，只是告訴叫它的人「這一份不該上線」——
+tools/web-pack.py 看到 2 會停，所以 tools\\web-deploy.cmd 也會停）；出錯、清單沒寫出來是其他的碼。
 """
 import csv
 import hashlib
@@ -38,6 +41,8 @@ for stream in (sys.stdout, sys.stderr):
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ASSETS = os.path.join(ROOT, 'web', 'assets')
+# 結束碼：0＝清單寫好了、沒有發現沒接上的；2＝清單寫好了，但有東西沒接上（上面印了哪些）；其他＝出錯了、清單沒寫
+NOT_WIRED = 2
 CARDS_CSV = os.path.join(ROOT, 'tools', 'CardManifest.csv')
 PROMPTS_CSV = os.path.join(ROOT, 'tools', 'prompts.csv')
 ROUTINE_RIG = os.path.join(ROOT, 'web', 'src', 'core', 'routinerig.js')
@@ -239,8 +244,10 @@ def main():
         print('有 %d 個地方沒接上：' % len(problems))
         for line in problems:
             print('  - ' + line)
-    else:
-        print('沒有發現沒接上的東西。')
+        # 清單照樣寫好了，但結束碼不是 0（2026-12-13）：以前不管有沒有沒接上的都回 0，打包和上線照樣過，
+        # 缺圖、缺聲音的版本就這樣上去了。tools/web-pack.py 看到這個碼會停下來（要硬過加 --allow-missing）。
+        return NOT_WIRED
+    print('沒有發現沒接上的東西。')
     return 0
 
 

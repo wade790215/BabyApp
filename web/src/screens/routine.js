@@ -15,6 +15,11 @@
 // 「這個位置每次站不同的人」（2026-12-13）：位置表的一筆可以帶 cast: { 誰: { art, u, v, w, h } }——每次進那個地點，
 // 從這幾個裡面隨機挑一個站進去（同一個地點不重複、盡量不跟這個位置上一次一樣；上一次是誰只記在記憶體，什麼都不存）。
 // 挑中的是誰記在那樣東西的 who，資料的 lead 裡寫 {who} 就會換成它（先念那個人的名字、再念 line 那一句）。
+//
+// 佈景（2026-12-13）：資料寫 still: true 的東西照樣站在場景上，但不接點擊（點它等於點到後面的東西或背景）、不彈、不出聲——
+// 一個地點能點的東西太多會把注意力拉走，所以純裝飾的降成佈景；別的東西的動作照樣可以帶到它（with、target、then）。
+// 過一下才換的 toggle（資料的 wait／back，2026-12-13）：計時掛在那樣東西自己的節點上，換地點、離開畫面跟著一起停；
+// 時間到了如果小熊正在講話，先等牠講完（最多多等 FLIP_PATIENCE 秒），換過去的那一句才聽得到。
 import * as ui from '../core/ui.js';
 import * as rt from '../core/runtime.js';
 import * as assets from '../core/assets.js';
@@ -37,6 +42,7 @@ const FACE_MIN = 1.2;         // 換臉至少維持幾秒（語音關掉的時�
 const STACK_RESET = 1.5;      // 積木倒了之後幾秒回到原本那一堆
 const HOP = 0.25, LEAN_DEG = 10, LEAN_SHIFT = 0.15, WAVE_DEG = 6, WIGGLE_DEG = 8;
 const SAND = 0xE3C98C;
+const FLIP_PATIENCE = 3;      // 過一下才換的 toggle：時間到了小熊還在講話，最多再等幾秒
 const GLOW_COLOR = 0xFFE9A0, GLOW_ALPHA = 0.5, GLOW_TIME = 1.6, GLOW_SIZE = 1.7;   // 光暈：顏色、最亮多亮、亮多久、是那樣東西的幾倍大
 
 const ease = rt.smoothStep;
@@ -166,6 +172,7 @@ export function create(parent, app) {
         const entry = alt ? t.piece.alts && t.piece.alts[alt] : t.piece;
         if (!entry) return false;
         t.alt = alt || null;
+        t.timer = null;          // 不管是誰換的，排著的「過一下才換」都作廢（過完馬路燈被換回紅的，就不用再自己變一次）
         t.art.setImage(artPath(entry.art), ART_SIZE);
         fit(t);
         const line = speak && t.data.lines && t.data.lines[alt || 'off'];
@@ -176,7 +183,7 @@ export function create(parent, app) {
     /** who：這個位置這次站誰（位置表那一筆有 cast 才有）。站進來的人用自己的圖和框，其他（前後順序、影子）照那個位置的。 */
     function makeThing(slot, data, who) {
         const piece = who && slot.cast && slot.cast[who] ? { ...slot, ...slot.cast[who] } : slot;
-        const t = { id: piece.id, piece, data, who: piece === slot ? null : who, busy: false, step: 0, alt: null, toy: null, dx: 0, dy: 0, home: { x: 0, y: 0 }, shadow: null };
+        const t = { id: piece.id, piece, data, who: piece === slot ? null : who, busy: false, step: 0, alt: null, toy: null, timer: null, hold: 0, dx: 0, dy: 0, home: { x: 0, y: 0 }, shadow: null };
         const loads = [];
         if (piece.shadow) {
             t.shadow = ui.image('Shadow_' + piece.id, shadows, null, { maxSize: SHADOW_SIZE });
@@ -196,7 +203,7 @@ export function create(parent, app) {
         loads.push(t.art.setImage(artPath(piece.art), ART_SIZE));
         for (const alt of Object.values(piece.alts || {})) loads.push(assets.texture(artPath(alt.art), ART_SIZE));   // 換圖的時候不用等
         fit(t);
-        t.node.onDown(e => tap(t.id, e.global));
+        if (!data.still) t.node.onDown(e => tap(t.id, e.global));     // 佈景不接點擊：節點沒有人聽，手指會點到後面的東西
         return { t, loads };
     }
 
@@ -380,8 +387,17 @@ export function create(parent, app) {
             });
         },
 
+        // wait＝點了之後過幾秒才換成 on（像按行人按鈕：等的時候再點只彈一下、不重新計時）；
+        // back＝換成 on 之後幾秒自己換回來（這種的 on 的時候點了也只彈一下，它會自己回去）。兩個都沒寫＝點了馬上換。
         *toggle(t, o, c) {
-            showAlt(t, t.alt === 'on' ? null : 'on', true);
+            const on = t.alt === 'on';
+            if (on ? o.back > 0 : o.wait > 0) {
+                if (!on && !t.timer) later(t, o, o.wait, 'on');
+                yield* ACTS.bounce(t, { amount: 0.6 }, c);
+                return;
+            }
+            showAlt(t, on ? null : 'on', true);
+            if (!on && o.back > 0) later(t, o, o.back, null);
             yield* over(0.25 / c.speed, p => pose(t, mix(1.12, 1, ease(p))));
         },
 
@@ -586,6 +602,33 @@ export function create(parent, app) {
         }
     };
 
+    /**
+     * 過 seconds 秒把 t 換成 alt 那張圖（null＝原本那張），換過去時照 lines 說一句、再出一次 sfx。toggle 的 wait／back 在用。
+     * 計時掛在 t 自己的節點上（換地點、離開畫面一起停）；中間被別人換了圖（showAlt）這一份就作廢。
+     * 時間到了但 t 正在動、被 then 扣著（hold）、或紙小熊正在講話，就再等一下——講話最多多等 FLIP_PATIENCE 秒。
+     */
+    function later(t, o, seconds, alt) {
+        const mine = t.timer = { alt, left: seconds };
+        t.node.start(function* () {
+            let patience = FLIP_PATIENCE;
+            while (t.timer === mine) {
+                const dt = rt.time.dt;
+                if (mine.left > 0) { if (!t.hold) mine.left -= dt; yield; continue; }
+                if (t.hold || t.busy || transitioning) { yield; continue; }
+                if (VoiceService.isSpeaking && patience > 0) { patience -= dt; yield; continue; }
+                break;
+            }
+            if (t.timer !== mine) return;
+            const c = tone(o);
+            sounds(o.sfx, c);
+            showAlt(t, alt, true);
+            if (alt && o.back > 0) later(t, o, o.back, null);
+            t.busy = true;
+            try { yield* over(0.25 / c.speed, p => pose(t, mix(1.12, 1, ease(p)))); }
+            finally { rest(t); }
+        });
+    }
+
     /** 讓一樣東西做一個動作（o 是那一步的資料）。回傳：台詞有沒有念（或本來就沒有台詞）。 */
     function perform(t, o) {
         const c = tone(o);
@@ -606,10 +649,13 @@ export function create(parent, app) {
         if (t && o.bits) scatter(t, o, c);
         if (t && o.glow) glow(t, o, c);
         // 沒有被點的東西（整個地點的動作，例如關燈）掛在光暈那一層：換地點時跟著一起停
+        // 做完要換圖的那一樣（then）：動作期間先扣住它自己的計時，免得走到一半它自己換掉（過馬路過到一半燈變紅）
+        const held = o.then ? things.get(o.then.thing) : null;
+        if (held) held.hold++;
         (t ? t.node : glows).start(function* () {
             // 動作中途出錯也要歸位，不然那一樣會永遠點不動
             try { yield* act(t, { ...o }, c, mate, mover); }
-            finally { for (const x of cast) rest(x); }
+            finally { for (const x of cast) rest(x); if (held) held.hold--; }
             const after = o.then && things.get(o.then.thing);
             if (after) showAlt(after, o.then.follow && t && !t.alt ? null : o.then.alt, true);     // follow：被點的這一樣換回原本的圖時，那一樣也換回來
         });
@@ -631,6 +677,7 @@ export function create(parent, app) {
         let t = things.get(id);
         if (!t) return;
         taps++;
+        if (t.data.still) return;        // 佈景：不接點擊（節點本來就沒有人聽；這裡擋的是驗收用的 tap(id)）
         if (t.data.same && things.get(t.data.same)) t = things.get(t.data.same);
         if (t.busy) return;
         const steps = t.data.steps;
@@ -874,6 +921,17 @@ export function create(parent, app) {
         get busy() { return ordered().filter(t => t.busy).map(t => t.id); },
         get steps() { return Object.fromEntries(ordered().filter(t => t.data.steps).map(t => [t.id, t.step])); },
         get alts() { return Object.fromEntries(ordered().filter(t => t.alt).map(t => [t.id, t.alt])); },
+        /** 這個地點哪幾樣是佈景（still：站在場景上、不接點擊）、哪幾樣點得到。 */
+        get still() { return ordered().filter(t => t.data.still).map(t => t.id); },
+        get tappable() { return ordered().filter(t => !t.data.still).map(t => t.id); },
+        /** 這個情境每個地點的佈景（照資料，不用走到那一站）：{ 地點: [東西…] }，沒有的地點不列。 */
+        get stills() {
+            return Object.fromEntries(places.map(p => [p.id, Object.keys(p.things).filter(id => p.things[id].still)]).filter(([, list]) => list.length));
+        },
+        /** 排著「過一下才換」的東西：{ 東西: { to 要換成哪張（'off'＝原本那張）, left 還有幾秒, hold 被 then 扣著幾層 } }。 */
+        get timers() {
+            return Object.fromEntries(ordered().filter(t => t.timer).map(t => [t.id, { to: t.timer.alt || 'off', left: Math.round(t.timer.left * 100) / 100, hold: t.hold }]));
+        },
         get toys() {
             return Object.fromEntries(ordered().filter(t => t.toy).map(t => {
                 const { bricks, ...shown } = t.toy;

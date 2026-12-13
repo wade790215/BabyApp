@@ -5,7 +5,7 @@
 import * as ui from '../core/ui.js';
 import * as rt from '../core/runtime.js';
 import { VoiceService } from '../core/audio.js';
-import { DeckLibrary, Prompts, UsageStats } from '../core/data.js';
+import { DeckLibrary, Prompts } from '../core/data.js';
 import { createMascot, Pose } from '../core/mascot.js';
 
 const NEXT_ROUND_DELAY = 1.8;
@@ -143,7 +143,7 @@ export function create(parent, app) {
             VoiceService.playSequence(Prompts.correct, VoiceService.sound(target.deck.soundFor(target.card)),
                 target.card.localizedVoice);
             mascot.react(Pose.Happy, NEXT_ROUND_DELAY);
-            UsageStats.findAnsweredCorrectly();
+            // 這裡以前會記一筆「找對」（UsageStats），結果設定頁的「找對幾次」混了配對的；2026-12-13 拿掉，那個數字只算找一找
             screen.start(startAfter(NEXT_ROUND_DELAY));
         } else {
             screen.start(helpFind(slot));
