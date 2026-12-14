@@ -167,12 +167,16 @@ export const bench = () => piece((g, ink) => {
   g.fillStyle = ink(C.wood, 'print'); D.rect(g, -1.85, 1.55, 3.7, 0.08);
 }, 4.1, 2.2, '長椅');
 
-export const mailbox = () => piece((g, ink) => {
+export const mailbox = ({ letter = false } = {}) => piece((g, ink) => {
   g.fillStyle = ink(C.trunk); D.rect(g, -0.14, 0, 0.28, 1.6, 0.06);
+  if (letter) {                                                                                                     // 一封信從上面露出半截（首頁家門口：點了換成這張）
+    g.fillStyle = ink('#fffdf6'); D.rect(g, -0.52, 2.2, 0.9, 0.78, 0.06);
+    g.fillStyle = ink(C.pink, 'print'); many(g, () => { D.ell(g, -0.16, 2.68, 0.1, 0.1); D.ell(g, 0.02, 2.68, 0.1, 0.1); D.poly(g, [[-0.26, 2.66], [0.12, 2.66], [-0.07, 2.46]]); });
+  }
   g.fillStyle = ink(C.roof); D.rect(g, -0.75, 1.45, 1.5, 0.95, 0.35);
   g.fillStyle = ink(C.cream, 'print'); D.rect(g, -0.45, 1.95, 0.9, 0.12, 0.05);
   g.fillStyle = ink(C.sun); D.rect(g, 0.6, 1.9, 0.14, 0.8); D.rect(g, 0.6, 2.4, 0.5, 0.32, 0.05);
-}, 2.4, 2.8, '信箱');
+}, 2.4, letter ? 3.1 : 2.8, letter ? '信箱（有信）' : '信箱');
 
 export const ball = (seed, s = 1) => piece((g, ink) => {
   g.scale(s, s);

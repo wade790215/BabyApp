@@ -7,6 +7,8 @@
 // 位置表（core/routinerig.js 的 shop[店的 id]，工具 python tools/paper-scenes.py shop 畫的）slots 的順序是固定的：
 //   slots[0 .. crates-1] 架子的每一格、slots[crates] 放籃子的小木台（籃子站在它的上緣）。
 import { DeckLibrary } from './data.js';
+import * as assets from './assets.js';
+import { measureOf } from './measures.js';
 
 export const SHOP_KINDS_KEY = 'babyapp.shop.kinds';   // 偏好：一張單子最多買幾種（1＝每次只買一種）
 export const SHOP_DEFAULT_KINDS = 2;
@@ -33,7 +35,10 @@ export const ShopStalls = {
     }
 };
 
-/** 這間店上架的卡：[{ card, deckId }]（有圖、不在 exclude 裡的）。 */
+/**
+ * 這間店上架的卡：[{ card, deckId }]（有圖、不在 exclude 裡的）。
+ * 量詞的聲音檔還沒做的卡不上架：小熊說不出「兩片」，只念得出「二、西瓜」，聽起來是錯的。聲音檔做好就自己回到架上。
+ */
 export function shopCards(id) {
     const stall = ShopStalls[id];
     if (!stall) return [];
@@ -45,7 +50,10 @@ export function shopCards(id) {
             continue;
         }
         for (const card of deck.cards) {
-            if (card && card.hasImage && stall.exclude.indexOf(card.id) < 0) out.push({ card, deckId });
+            if (!card || !card.hasImage || stall.exclude.indexOf(card.id) >= 0) continue;
+            const measure = measureOf(card, deckId);
+            if (!measure || !assets.prompt('num_1_' + measure)) continue;
+            out.push({ card, deckId });
         }
     }
     return out;

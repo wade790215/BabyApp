@@ -24,6 +24,11 @@
 //          位置表那一片有 cast（每次來換人站，工具 shots.js 的 cast）才有 who；這次沒有人站的位置整個藏起來、點不到
 //   bear   'wave'＝點了小熊也揮一下手
 //   act    另外還有 'wave'：整個人左右擺幾下
+//   act    2026-12-15 多的：'fly'（飛起來、在上面飄一下再回來；rise＝飛多高，自己的高的幾倍，預設 1）、'hop'（原地跳 hops 下，預設 2）、
+//          'spin'（繞自己轉 turns 圈，預設 2；要寫 pivot: 'center'）、'visit'（跑到小熊腳邊再跑回來；faces＝圖朝哪邊，1 右、-1 左，寫了才會轉身）
+//   idle   沒事的時候自己動（不用點；家長設定的「會動的背景」關掉就不動）。idleAmp＝幅度的倍數（預設 1）
+//            'sway' 左右輕輕搖（花、氣球）、'breathe' 一呼一吸（人和動物）、'float' 飄（風箏）、'flutter' 飄＋拍翅膀（蝴蝶）、
+//            'hop' 偶爾跳一小下（小鳥）、'turn' 慢慢轉（風車）、'rumble' 引擎的小抖動（機械）、'drift' 慢慢左右飄（雲）
 //   comeFrom  來到這一間的時候從旁邊移進來：從場景寬的幾倍遠（負的＝左邊）；bob: true＝邊走邊上下晃；time＝走幾秒；
 //             comeChance（0～1，預設 1）＝這一次要不要走進來（不走進來就是已經站在那裡）
 //
@@ -32,6 +37,7 @@
 //   arrows  { left: 房間, right: 房間 }：左下、右下的箭頭走到哪一間（沒寫就沒有那顆；那一間還沒畫也不出現）。
 //           手指橫著滑也是照這個走（往左滑＝去 right 那一間）；沒寫的那一邊滑了不動——兩頭不繞回去
 //   events  回到這一間的時候可能發生的小事件（下面 HomeEvents 的鍵）
+//   icon    別間的箭頭通到這一間的時候，箭頭上畫這一間的哪一樣東西（things 的 id）——小孩看圖知道那一邊去哪裡。沒寫＝只有箭頭
 //   crowd   [最少, 最多]：有 cast 的位置每次來幾個站人（沒寫＝每個位置都站）。挑了誰只放在記憶體
 //
 // 這些東西的狀態（晚上、花開了、換了哪張畫）只放在記憶體：App 開著的時候回客廳還是原樣，重開就回到原本的樣子。什麼都不存、不計數。
@@ -60,7 +66,7 @@ export const HomeRooms = [
             window:    { act: 'toggle', alt: 'night', sfx: [['page', 0.8]] },
             clock:     { act: 'toggle', alt: 'out', back: 1.6, card: 'animal_bird' },
             frame:     { act: 'cycle', cycle: ['star', 'fish'], sfx: [['page', 1.2]] },
-            plant:     { act: 'toggle', alt: 'bloom', sfx: [['bloop', 1.4]], stars: 2 },
+            plant:     { act: 'toggle', alt: 'bloom', sfx: [['bloop', 1.4]], stars: 2, idle: 'sway', idleAmp: 0.6 },
             ball:      { act: 'roll', pivot: 'center', sfx: [['bloop', 0.8]] }
         },
         events: ['clock', 'ball', 'wave', 'sparkle']   // 回到這間的時候可能發生的小事件（下面 HomeEvents 的鍵）
@@ -89,83 +95,112 @@ export const HomeRooms = [
     // stand 是對著畫面調的：每一頁的主角都比小熊高，蓋不到它的正中間；要避開的是前排那幾樣小東西。
     {
         // 家門口：從客廳的門走出來到這裡（不是用箭頭）；點房子＝回家。
+        // 戶外六頁是一圈（2026-12-15 使用者要的：出門口也可以往左）：家門口往左是工地、工地往右回到家門口，順序還是原本那一條路。
         id: 'front',
         tint: '#cdeafa',
-        arrows: { right: 'school' },
+        icon: 'house',
+        arrows: { left: 'site', right: 'school' },
         things: {
             house:     { room: 'living', arrive: 'door', opens: { id: 'housedoor', alt: 'on' }, stand: 0.02, label: 'home_house', zoom: 2.2, sfx: [['door', 1]] },
             housedoor: { still: true },                       // 家的門：一片單獨的圖，小熊進出的時候換成開著的那張
             bike:      { go: 'routine', arg: 'bike', stand: -0.72, label: 'routine_bike', veil: '#f8eedb', sfx: [['tap', 1.5], ['tap', 1.5, 0.14]] },
             // 點了只是好玩的
-            mailbox:   { sfx: [['door', 1.5]] },
-            cat:       { card: 'animal_cat' }
+            mailbox:   { act: 'toggle', alt: 'on', back: 2.5, sfx: [['door', 1.5]] },          // 一封信露出來，過一下自己收回去
+            cat:       { card: 'animal_cat', act: 'wave', idle: 'breathe' },
+            flowers:   { act: 'wiggle', idle: 'sway', stars: 2, sfx: [['bloop', 1.5]] },
+            butterfly: { act: 'fly', rise: 0.8, idle: 'flutter', sfx: [['bloop', 1.8]] },
+            cloud:     { still: true, idle: 'drift' }
         },
-        events: ['wave', 'cat']
+        events: ['wave', 'cat', 'butterfly', 'flowers']
     },
     {
         // 幼稚園：一整棟學校。門口每次來隨機站兩三個同學（三個位置各有自己的池子，十五個同學都有地方站），有的從旁邊走進來；
         // 點同學＝牠揮手、小熊說「名字｜你好！」；大象老師一直都在，點了小熊說「老師早！」。同學只在這一頁，不會跟進校門。
         id: 'school',
         tint: '#cdeafa',
+        icon: 'kinder',
         arrows: { left: 'front', right: 'shops' },
         crowd: [2, 3],
         things: {
             kinder:  { go: 'routine', arg: 'kindergarten', stand: 0.1, label: 'routine_kindergarten', zoom: 2.0, veil: '#fbeccb', sfx: [['tap', 1], ['tap', 1.26, 0.12]] },
-            teacher: { act: 'wave', say: 'routine_kindergarten_gate_teacher', bear: 'wave', sfx: WAVE },
-            pal1:    { act: 'wave', lead: 'classmate_{who}', say: 'routine_kindergarten_friend_hi', bear: 'wave', sfx: WAVE, comeFrom: -0.3, bob: true, comeChance: 0.6 },
-            pal2:    { act: 'wave', lead: 'classmate_{who}', say: 'routine_kindergarten_friend_hi', bear: 'wave', sfx: WAVE, comeFrom: 0.42, bob: true, comeChance: 0.6 },
-            pal3:    { act: 'wave', lead: 'classmate_{who}', say: 'routine_kindergarten_friend_hi', bear: 'wave', sfx: WAVE }
+            teacher: { act: 'wave', say: 'routine_kindergarten_gate_teacher', bear: 'wave', sfx: WAVE, idle: 'breathe' },
+            pal1:    { act: 'wave', lead: 'classmate_{who}', say: 'routine_kindergarten_friend_hi', bear: 'wave', sfx: WAVE, comeFrom: -0.3, bob: true, comeChance: 0.6, idle: 'breathe' },
+            pal2:    { act: 'wave', lead: 'classmate_{who}', say: 'routine_kindergarten_friend_hi', bear: 'wave', sfx: WAVE, comeFrom: 0.42, bob: true, comeChance: 0.6, idle: 'breathe' },
+            pal3:    { act: 'wave', lead: 'classmate_{who}', say: 'routine_kindergarten_friend_hi', bear: 'wave', sfx: WAVE, idle: 'breathe' },
+            // 點了只是好玩的（前排站滿了人，這兩樣在學校兩邊的天空）
+            balloons:  { act: 'fly', rise: 0.45, hold: 0.5, idle: 'sway', sfx: [['bloop', 1.1]] },
+            butterfly: { act: 'fly', rise: 0.6, idle: 'flutter', sfx: [['bloop', 1.8]] },
+            cloud:     { still: true, idle: 'drift' }
         },
-        events: ['wave', 'teacher', 'pal1', 'pal2', 'pal3']
+        events: ['wave', 'teacher', 'pal1', 'pal2', 'pal3', 'balloons', 'butterfly']
     },
     {
         // 商店街：診所、牙醫、理髮店、水果店（四間都是入口）。
         id: 'shops',
         tint: '#cdeafa',
+        icon: 'fruit',
         arrows: { left: 'school', right: 'park' },
         things: {
             clinic:  { go: 'care', arg: 'doctor',  stand: 0,    label: 'care_doctor',  zoom: 2.4, veil: '#eef6e6', sfx: [['door', 1.2]] },
             dentist: { go: 'care', arg: 'dentist', stand: 0,    label: 'care_dentist', zoom: 2.4, veil: '#eaf4fb', sfx: [['door', 1.2]] },
             barber:  { go: 'care', arg: 'hair',    stand: 0,    label: 'care_hair',    zoom: 2.4, veil: '#f6ecf8', sfx: [['door', 1.2]] },
-            fruit:   { go: 'shop', arg: 'fruit',   stand: 0,    label: 'shop_fruit',   zoom: 2.4, veil: '#fff3dc', sfx: [['door', 1.2]] }
+            fruit:   { go: 'shop', arg: 'fruit',   stand: 0,    label: 'shop_fruit',   zoom: 2.4, veil: '#fff3dc', sfx: [['door', 1.2]] },
+            // 點了只是好玩的
+            pinwheel: { act: 'spin', pivot: 'center', idle: 'turn', sfx: [['page', 1.4]] },       // 風車：自己慢慢轉，點了轉很快
+            balloons: { act: 'fly', rise: 0.2, hold: 0.5, idle: 'sway', idleAmp: 0.7, sfx: [['bloop', 1.1]] },
+            cloud:    { still: true, idle: 'drift' }
         },
-        events: ['wave']
+        events: ['wave', 'pinwheel', 'balloons']
     },
     {
         // 公園：整個公園的入口。
         id: 'park',
         tint: '#cdeafa',
+        icon: 'park',
         arrows: { left: 'shops', right: 'museum' },
         things: {
             park:  { go: 'routine', arg: 'park', stand: 0, label: 'routine_park', zoom: 2.0, veil: '#d5ecc0', sfx: [['bloop', 1.2]] },
             // 點了只是好玩的
-            dog:   { card: 'animal_dog' },
-            birds: { card: 'animal_bird' }
+            dog:   { card: 'animal_dog', act: 'visit', faces: 1, idle: 'breathe' },                // 跑到小熊旁邊再跑回去
+            birds: { card: 'animal_bird', act: 'fly', rise: 1.1, idle: 'hop' },
+            kite:  { act: 'fly', rise: 0.3, hold: 0.9, idle: 'float', sfx: [['page', 1.3]] },
+            ball:  { act: 'roll', pivot: 'center', sfx: [['bloop', 0.8]] },
+            cloud: { still: true, idle: 'drift' }
         },
-        events: ['wave', 'dog', 'birds']
+        events: ['wave', 'dog', 'birds', 'ball', 'kite']
     },
     {
         // 博物館：一整棟。門口的小恐龍點了只是好玩（沒有恐龍的叫聲，用低音的木頭聲）。
         id: 'museum',
         tint: '#cdeafa',
+        icon: 'museum',
         arrows: { left: 'park', right: 'site' },
         things: {
             museum: { go: 'routine', arg: 'museum', stand: 0, label: 'routine_museum', zoom: 2.0, veil: '#f5eddd', sfx: [['door', 0.8]] },
-            dino:   { act: 'wiggle', sfx: [['bloop', 0.6]] }
+            dino:   { act: 'wiggle', sfx: [['bloop', 0.6]], idle: 'breathe' },
+            egg:       { act: 'cycle', cycle: ['crack', 'baby'], sfx: [['tap', 0.9]] },          // 恐龍蛋 → 裂開 → 小恐龍探頭 → 蛋
+            butterfly: { act: 'fly', rise: 0.8, idle: 'flutter', sfx: [['bloop', 1.8]] },
+            cloud:     { still: true, idle: 'drift' }
         },
-        events: ['wave', 'dino']
+        events: ['wave', 'dino', 'butterfly']
     },
     {
         // 工地（路的盡頭）：停著三台機械，點哪一台就進去操作哪一台（screens/site.js）。veil 是工地畫面的天空。
         id: 'site',
         tint: '#cdeafa',
-        arrows: { left: 'museum' },
+        icon: 'digger',
+        arrows: { left: 'museum', right: 'front' },
         things: {
-            digger: { go: 'site', arg: 'digger', stand: 0.62,  label: 'site_digger', zoom: 2.2, veil: '#cdeafa', sfx: [['tap', 0.7], ['tap', 0.7, 0.16]] },
-            dozer:  { go: 'site', arg: 'dozer',  stand: -0.75, label: 'site_dozer',  zoom: 2.2, veil: '#cdeafa', sfx: [['tap', 0.6], ['tap', 0.6, 0.16]] },
-            crane:  { go: 'site', arg: 'crane',  stand: -0.68, label: 'site_crane',  zoom: 2.2, veil: '#cdeafa', sfx: [['tap', 0.8], ['tap', 0.8, 0.16]] }
+            digger: { go: 'site', arg: 'digger', stand: 0.62,  label: 'site_digger', zoom: 2.2, veil: '#cdeafa', sfx: [['tap', 0.7], ['tap', 0.7, 0.16]], idle: 'rumble' },
+            dozer:  { go: 'site', arg: 'dozer',  stand: -0.75, label: 'site_dozer',  zoom: 2.2, veil: '#cdeafa', sfx: [['tap', 0.6], ['tap', 0.6, 0.16]], idle: 'rumble' },
+            crane:  { go: 'site', arg: 'crane',  stand: -0.68, label: 'site_crane',  zoom: 2.2, veil: '#cdeafa', sfx: [['tap', 0.8], ['tap', 0.8, 0.16]], idle: 'rumble' },
+            // 點了只是好玩的
+            cones:  { act: 'hop', sfx: [['tap', 1.4], ['tap', 1.4, 0.3]] },
+            pipes:  { sfx: [['bloop', 0.5]] },
+            dirt:   { amount: 0.6, sfx: [['bloop', 0.7]] },
+            cloud:  { still: true, idle: 'drift' }
         },
-        events: ['wave']
+        events: ['wave', 'cones']
     }
 ];
 
@@ -183,6 +218,12 @@ export const HomeEvents = {
     dog:     { thing: 'dog', only: true, act: 'wiggle', sfx: [['bloop', 1.3]] },                                  // 小狗自己扭一下
     birds:   { thing: 'birds', only: true, act: 'bounce', sfx: [['bloop', 1.7]] },                                // 小鳥自己跳一下
     dino:    { thing: 'dino', only: true, act: 'wiggle', sfx: [['bloop', 0.6]] },                                 // 小恐龍自己扭一下
+    butterfly: { thing: 'butterfly' },                                                                             // 蝴蝶自己飛起來一下
+    flowers:   { thing: 'flowers', only: true, act: 'wiggle', sfx: [['bloop', 1.5]] },                             // 花自己搖一下
+    balloons:  { thing: 'balloons', only: true, act: 'wiggle', sfx: [['bloop', 1.1]] },                            // 氣球自己晃一下
+    pinwheel:  { thing: 'pinwheel' },                                                                              // 風車自己轉快一下
+    kite:      { thing: 'kite' },                                                                                  // 風箏自己飛高一下
+    cones:     { thing: 'cones' },                                                                                 // 三角錐自己跳兩下
     teacher: { thing: 'teacher', only: true, act: 'wave', sfx: WAVE },                                            // 老師自己揮揮手（小事件不講話）
     pal1:    { thing: 'pal1', only: true, act: 'wave', sfx: WAVE },                                               // 同學自己揮揮手（這次沒有人站的位置不會被挑到）
     pal2:    { thing: 'pal2', only: true, act: 'wave', sfx: WAVE },

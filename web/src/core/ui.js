@@ -1221,6 +1221,7 @@ export function arrowButton(name, parent, left) {
     const base = roundButtonBase(name, parent, Colors.Mint, left ? [0, 0.5] : [1, 0.5], [left ? 110 : -110, 0], 170);
     const arrow = addIcon(base.button, 'arrow', 0.45);
     if (left) arrow.setRot(180);
+    base.arrow = arrow;          // 首頁會在鈕上放目的地的小圖，那時候把中間這個大箭頭藏起來
     return base;
 }
 

@@ -359,6 +359,11 @@ num_2_chuan,zh,兩串
 num_3_chuan,zh,三串
 num_4_chuan,zh,四串
 num_5_chuan,zh,五串
+num_1_pian,zh,一片
+num_2_pian,zh,兩片
+num_3_pian,zh,三片
+num_4_pian,zh,四片
+num_5_pian,zh,五片
 shop_and_en,en,and
 shop_please_1_en,en,"One, please!"
 shop_please_2_en,en,"Two, please!"

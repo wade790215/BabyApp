@@ -13,7 +13,7 @@ import { AppSettings } from './settings.js';
 /** 代號 → 字（給 prompts.csv 對照、除錯看的；畫面上不顯示）。 */
 export const MEASURES = {
     ge: '個', zhi: '隻', ke: '顆', tai: '台',
-    tiao: '條', gen: '根', chuan: '串', jia: '架', sou: '艘', zhi2: '支', shuang: '雙', ding: '頂', zhang: '張'
+    tiao: '條', gen: '根', chuan: '串', pian: '片', jia: '架', sou: '艘', zhi2: '支', shuang: '雙', ding: '頂', zhang: '張'
 };
 
 /** 每一組卡預設的量詞。顏色不拿來數；身體那組用「個」。 */
@@ -24,7 +24,9 @@ export const DECK_MEASURES = {
 /** 跟那一組預設不一樣的卡。 */
 export const CARD_MEASURES = {
     animal_fish: 'tiao',
-    fruit_banana: 'gen', fruit_grape: 'chuan',
+    // 量詞要跟卡片上畫的對得上（2026-12-15 使用者發現的）：香蕉那張畫的是一整串、西瓜畫的是切好的一片。
+    // 「根」現在沒有卡在用（聲音檔留著，哪天香蕉換成一根的圖再接回來）；「片」的聲音檔同一天補了
+    fruit_banana: 'chuan', fruit_grape: 'chuan', fruit_watermelon: 'pian',
     vehicle_airplane: 'jia', vehicle_boat: 'sou',
     daily_spoon: 'zhi2', daily_toothbrush: 'zhi2', daily_shoes: 'shuang', daily_hat: 'ding',
     daily_bed: 'zhang', daily_chair: 'zhang', daily_ball: 'ke',

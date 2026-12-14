@@ -129,3 +129,49 @@ export const park = (s = 1) => piece((g, ink) => {
   g.fillStyle = ink(TUBE_DARK, 'print'); D.ell(g, 1.92, 1.03, 0.68, 0.58, 0.3);
   g.fillStyle = ink(TUBE_IN, 'print'); D.ell(g, 1.94, 1.04, 0.54, 0.45, 0.3);
 }, 7.0 * s, 4.5 * s, '公園', R);
+
+// ---- 路上的小東西（2026-12-15：每一頁多幾樣點了好玩、自己會動的）------------------------------------------------
+
+const BALLOON = [C.roof, C.sun, C.sky, C.pink, '#8fc7c2'];
+/**
+ * 一束氣球：三顆擠在一起（中間不留縫：被圍起來的洞會被填成白紙），一條線垂下去。
+ * lift = 0：線垂到地上的小沙包（站在地上的）；lift > 0：沒有沙包、線很短，整束畫在這麼高的地方（飄在空中的，擺的時候 float）。
+ */
+export const balloons = (seed = 0, s = 1, lift = 0) => piece((g, ink) => {
+  g.scale(s, s);
+  const col = (i) => BALLOON[(seed + i) % BALLOON.length], top = lift > 0 ? lift / s + 1.0 : 2.3;
+  // 線要伸進最上面那一顆裡面：只碰到兩顆中間的縫的話，線和沙包不算連在一起，會整段不見
+  stroke(g, ink('#b9a58c'), 0.08, () => { g.moveTo(0, lift > 0 ? lift / s : 0.3); g.lineTo(0, top + 0.25); });
+  if (!(lift > 0)) { g.fillStyle = ink('#d9a066'); D.rect(g, -0.34, 0, 0.68, 0.42, 0.14); }
+  g.fillStyle = ink(col(0)); D.ell(g, -0.46, top, 0.56, 0.66);
+  g.fillStyle = ink(col(1)); D.ell(g, 0.48, top + 0.06, 0.56, 0.66);
+  g.fillStyle = ink(col(2)); D.ell(g, 0.02, top + 0.66, 0.6, 0.7);
+  g.fillStyle = ink(WHITE, 'print'); many(g, () => { D.ell(g, -0.66, top + 0.24, 0.09, 0.15); D.ell(g, 0.3, top + 0.3, 0.09, 0.15); D.ell(g, -0.2, top + 0.96, 0.09, 0.15); });
+}, 2.4 * s, (lift > 0 ? lift : 0) + 3.9 * s, '氣球');
+
+/** 風車的頭：四片不同顏色的葉片繞著中間轉（畫在 at 這麼高的地方；擺的時候 float，轉的時候繞自己的中心）。桿子是另一張（pinwheelStick）。 */
+export const PINWHEEL = { at: 1.8, r: 1.15 };
+export const pinwheel = (s = 1) => piece((g, ink) => {
+  const { at, r } = PINWHEEL, R2 = r * s, cols = [C.roof, C.sun, '#8fc7c2', C.pink];
+  for (let i = 0; i < 4; i++) {
+    const a = i * Math.PI / 2, p = (d, k) => [Math.cos(a + d) * R2 * k, at + Math.sin(a + d) * R2 * k];
+    g.fillStyle = ink(cols[i]); D.poly(g, [[0, at], p(0, 1), p(0.5, 0.92), p(1.0, 0.72)]);
+  }
+  // 中間的軸是一層紙，不是印的：四片葉片只在正中間碰到一個點，那樣不算連在一起（只會留下一片）
+  g.fillStyle = ink(WHITE); D.ell(g, 0, at, 0.3 * s, 0.3 * s);
+  g.fillStyle = ink('#c98f58', 'print'); D.ell(g, 0, at, 0.11 * s, 0.11 * s);
+}, 2.4 * s, PINWHEEL.at + 1.3 * s, '風車');
+export const pinwheelStick = () => piece((g, ink) => {
+  g.fillStyle = ink('#c98f58'); D.rect(g, -0.07, 0.3, 0.14, PINWHEEL.at - 0.2, 0.05);
+  g.fillStyle = ink('#e59a6a'); D.poly(g, [[-0.55, 0.62], [0.55, 0.62], [0.42, 0], [-0.42, 0]]);                      // 小花盆
+  g.fillStyle = ink('#d8824f', 'print'); D.rect(g, -0.6, 0.5, 1.2, 0.16, 0.06);
+}, 1.6, PINWHEEL.at + 0.3, '風車的桿子');
+
+/** 一朵雲（畫在 at 這麼高的地方；擺的時候 float、still：自己慢慢飄，不能點）。 */
+export const cloud = (seed = 0, s = 1, at = 6) => piece((g, ink) => {
+  g.translate(0, at); g.scale(s, s);
+  g.fillStyle = ink('#fffefb'); many(g, () => {
+    D.rect(g, -1.5, 0, 3.0, 0.7, 0.35);
+    D.ell(g, -0.75, 0.6, 0.7, 0.55); D.ell(g, 0.2, 0.85 + (seed % 2) * 0.1, 0.9, 0.75); D.ell(g, 1.0, 0.5, 0.55, 0.42);
+  });
+}, 3.6 * s, at + 2.0 * s, '雲');

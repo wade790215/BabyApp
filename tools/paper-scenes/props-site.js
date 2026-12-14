@@ -53,13 +53,14 @@ export const barrier = (n = 3) => piece((g, ink) => {
 }, n * 2.2 + 0.4, 1.6, '圍欄', 40);
 
 /** 幾個三角錐。 */
-export const cones = (n = 2) => piece((g, ink) => {
+export const cones = (n = 2, s = 1) => piece((g, ink) => {
+  g.scale(s, s);
   for (let i = 0; i < n; i++) {
     const x = (i - (n - 1) / 2) * 1.25;
     g.fillStyle = ink('#f58423'); many(g, () => { D.rect(g, x - 0.5, 0, 1.0, 0.2, 0.08); D.poly(g, [[x - 0.36, 0.15], [x + 0.36, 0.15], [x + 0.1, 1.3], [x - 0.1, 1.3]]); });
     g.fillStyle = ink('#fff8e6', 'print'); D.poly(g, [[x - 0.27, 0.55], [x + 0.27, 0.55], [x + 0.2, 0.85], [x - 0.2, 0.85]]);
   }
-}, n * 1.25 + 0.3, 1.4, '三角錐', 46);
+}, (n * 1.25 + 0.3) * s, 1.4 * s, '三角錐', 46);
 
 /** 一堆土（背景裡的，不能挖）。 */
 export const dirtPile = (s = 1) => piece((g, ink) => {

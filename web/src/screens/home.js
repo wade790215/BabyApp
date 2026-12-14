@@ -63,7 +63,11 @@ const EXIT_U = 1.05;          // 按箭頭換房間：小熊走到場景的哪�
 const SLIDE_AT = 0.72;        // 小熊走過這裡，房間開始往旁邊滑
 const SLIDE = 0.35;           // 滑出去、滑進來各幾秒
 const SLIDE_DIST = 0.3;       // 滑多遠（畫面寬的比例）
-const ARROW_SIZE = 150, ARROW_AT = 105;   // 換房間的箭頭多大、離角落多遠
+const ARROW_SIZE = 170, ARROW_AT = 105;   // 換房間的箭頭多大、離角落多遠
+const ARROW_ART = 256;        // 箭頭上那張目的地的小圖載多大
+const ARROW_PICTURE = [0.16, 0.2, 0.84, 0.88];   // 小圖佔鈕的哪裡；ARROW_BADGE＝角落那顆小箭頭多大（鈕的比例）
+const ARROW_BADGE = 0.38;
+const IDLE_DRIFT = 0.03;      // 雲自己飄：左右各飄場景寬的幾分之幾
 const SWIPE_MIN = 0.07;       // 手指橫著滑過畫面寬的這個比例＝換到隔壁那一間（跟按箭頭一樣；往左滑去右邊那一間）
 const SWIPE_SLOPE = 1.5;      // 橫的要比直的多這麼多倍才算（斜斜地摸、往上往下滑都不算）
 const SWIPE_SECONDS = 0.7;    // 按下去超過這麼久才滑到的不算（手放在螢幕上慢慢移）
@@ -107,14 +111,26 @@ export function create(parent, app) {
 
     // 建立順序就是疊放順序：Stage（每一間房一個 View，一次只開一間）→ 換房間的箭頭 → 齒輪
     const stage = ui.stretch(ui.child('Stage', screen));
-    const arrows = {};
+    const arrows = {}, arrowLooks = {};
     for (const side of ['left', 'right']) {
-        const { button } = ui.arrowButton('Arrow_' + side, screen, side === 'left');
+        const { button, arrow } = ui.arrowButton('Arrow_' + side, screen, side === 'left');
         const x = side === 'left' ? 0 : 1;
         ui.place(button, [x, 0], [x, 0], [side === 'left' ? ARROW_AT : -ARROW_AT, ARROW_AT], [ARROW_SIZE, ARROW_SIZE]);
         button.setActive(false);
         button.onTap(() => arrowTap(side));
         arrows[side] = button;
+        // 鈕上畫著會去哪裡（那一間的資料寫了 icon＝用它哪一樣東西的圖）：小孩不認字，看圖才知道這一邊通到哪。
+        // 有圖的時候中間的大箭頭收起來，換成外側角落一顆小的
+        const where = ui.image('Where', button, null, { preserveAspect: true, maxSize: ARROW_ART });
+        ui.anchor(where, [ARROW_PICTURE[0], ARROW_PICTURE[1]], [ARROW_PICTURE[2], ARROW_PICTURE[3]]);
+        const badge = ui.circle('Badge', button, C.Frame);
+        const bx = side === 'left' ? -0.02 : 1.02 - ARROW_BADGE;
+        ui.anchor(badge, [bx, -0.02], [bx + ARROW_BADGE, ARROW_BADGE - 0.02]);
+        const mark = ui.addIcon(badge, 'arrow', 0.6);
+        if (side === 'left') mark.setRot(180);
+        where.setActive(false);
+        badge.setActive(false);
+        arrowLooks[side] = { arrow, where, badge, art: null };
     }
 
     const { button: settingsButton } = ui.holdButton('SettingsButton', screen, 'gear', C.Mint, [1, 1], [-90, -90], 130);
@@ -215,6 +231,18 @@ export function create(parent, app) {
         if (t.shadow) t.shadow.setPos(dx, dy);
     }
 
+    /** 把圖抬離地面（版面單位）：影子留在地上，飛得越高越淡、越小。 */
+    function hover(t, dx, dy) {
+        t.dx = dx;
+        t.dy = dy;
+        t.body.setPos(t.home.x + dx, t.home.y + dy);
+        if (!t.shadow) return;
+        const k = rt.clamp01(dy / Math.max(1, t.piece.h * sceneH));
+        t.shadow.setPos(dx, 0);
+        t.shadow.alpha = 1 - 0.6 * k;
+        t.shadow.setScale(1 - 0.3 * k, 1 - 0.3 * k);
+    }
+
     function rest(t) {
         pose(t, 1, 1);
         t.body.setRot(0);
@@ -260,6 +288,11 @@ export function create(parent, app) {
         t.body.setAnchors(0, 0, 1, 1);
         t.body.setPivot(0.5, data.pivot === 'center' ? 0.5 : 0);
         t.art = ui.stretch(ui.image('Art', t.body, null, { maxSize: ART_SIZE }));
+        // 沒事的時候自己動的（資料的 idle）動的是圖這一層；搖的、呼吸的繞著底邊，其他的繞著中心。每一樣錯開一點，不要整頁同一個節拍
+        if (data.idle === 'sway' || data.idle === 'breathe') t.art.setPivot(0.5, 0);
+        t.phase = 0;
+        for (let i = 0; i < piece.id.length; i++) t.phase = (t.phase * 31 + piece.id.charCodeAt(i) + R.id.length * 7) % 628;
+        t.phase /= 100;
         t.art.setImage(artPath(piece.art), ART_SIZE);
         paths.push([artPath(piece.art), ART_SIZE]);
         for (const alt of Object.values(piece.alts || {})) paths.push([artPath(alt.art), ART_SIZE]);   // 換圖的時候不用等
@@ -396,28 +429,61 @@ export function create(parent, app) {
         },
 
         // 滾到小熊腳邊（reach＝只滾這麼遠就回頭），小熊開心一下，再滾回來
-        *roll(t, o) {
-            const p0 = t.piece, reach = o.reach == null ? 1 : o.reach;
-            const side = p0.u >= bear.u ? 1 : -1;
-            const dx = (bear.u + side * (p0.w * 0.5 + 0.02) - p0.u) * sceneW * reach;
-            const dy = (t.R.footV - 0.045 - p0.v) * sceneH * reach;
-            const dist = Math.sqrt(dx * dx + dy * dy);
-            if (dist < 4) { yield* ACTS.bounce(t, o); return; }
-            const seconds = rt.clamp(dist / (ROLL_SPEED * sceneW), 0.3, 0.8);
-            const turn = -dx / (Math.PI * p0.w * sceneW) * 360;    // 滾多遠就轉多少（往右滾＝順時針）
-            const far = 1 - 0.1 * reach;                            // 往裡面滾，看起來小一點
-            const go = (a, b) => over(seconds, p => {
-                const k = mix(a, b, ease(p));
-                move(t, dx * k, dy * k);
-                t.body.setRot(turn * k);
-                pose(t, mix(1, far, k));
+        *roll(t, o) { yield* toBear(t, o, true); },
+
+        // 跑到小熊腳邊再跑回來（跟 roll 一樣的路，只是不轉、邊跑邊上下晃；faces＝圖朝哪邊，1 右、-1 左，寫了才會轉身）
+        *visit(t, o) { yield* toBear(t, o, false); },
+
+        // 飛起來（rise＝飛多高，自己的高的幾倍）、在上面飄一下（hold 秒）、再回來。影子留在地上
+        *fly(t, o) {
+            const h = t.piece.h * sceneH * (o.rise == null ? 1 : o.rise), w = t.piece.w * sceneW * 0.3;
+            yield* over(0.45, p => hover(t, Math.sin(p * Math.PI) * w * 0.5, h * ease(p)));
+            yield* over(o.hold == null ? 0.7 : o.hold, p => hover(t, Math.sin(p * Math.PI * 2) * w, h * (1 + 0.08 * Math.sin(p * Math.PI * 3))));
+            yield* over(0.5, p => hover(t, 0, h * (1 - ease(p))));
+        },
+
+        // 原地跳幾下（hops，預設 2；rise＝跳多高，自己的高的幾倍）
+        *hop(t, o) {
+            const n = o.hops || 2, h = t.piece.h * sceneH * (o.rise == null ? 0.3 : o.rise);
+            yield* over(0.3 * n, p => {
+                const up = p >= 1 ? 0 : Math.sin(((p * n) % 1) * Math.PI);
+                hover(t, 0, h * up);
+                pose(t, 1 - 0.05 * up, 1 + 0.07 * up);
             });
-            yield* go(0, 1);
-            if (!o.quiet && phase === 'idle') cheer(0.9, true);
-            yield 0.3;
-            yield* go(1, 0);
+        },
+
+        // 繞自己轉幾圈（turns，預設 2；資料要寫 pivot: 'center'），越轉越慢
+        *spin(t, o) {
+            const turns = o.turns || 2;
+            yield* over(1.1, p => t.body.setRot(-360 * turns * (1 - (1 - p) * (1 - p))));
         }
     };
+
+    /** roll 和 visit 共用：到小熊腳邊（reach＝只走這麼遠就回頭），小熊開心一下，再回來。rolling＝滾的（轉），不然是跑的（晃）。 */
+    function* toBear(t, o, rolling) {
+        const p0 = t.piece, reach = o.reach == null ? 1 : o.reach;
+        const side = p0.u >= bear.u ? 1 : -1;
+        const dx = (bear.u + side * (p0.w * 0.5 + 0.02) - p0.u) * sceneW * reach;
+        const dy = (t.R.footV - 0.045 - p0.v) * sceneH * reach;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist < 4) { yield* ACTS.bounce(t, o); return; }
+        const seconds = rt.clamp(dist / (ROLL_SPEED * sceneW), 0.3, 0.8) * (rolling ? 1 : 1.5);
+        const turn = rolling ? -dx / (Math.PI * p0.w * sceneW) * 360 : 0;    // 滾多遠就轉多少（往右滾＝順時針）
+        const far = 1 - 0.1 * reach;                                          // 往裡面走，看起來小一點
+        const step = rolling ? 0 : p0.h * sceneH * 0.07;
+        const go = (a, b) => over(seconds, p => {
+            const k = mix(a, b, ease(p));
+            move(t, dx * k, dy * k + Math.abs(Math.sin(p * seconds / STEP_SECONDS * Math.PI)) * step * Math.min(1, (1 - p) * 6));
+            t.body.setRot(turn * k);
+            // 跑的：往圖朝的反方向跑的那一趟左右翻過來
+            const heading = (b - a) * dx >= 0 ? 1 : -1;
+            pose(t, mix(1, far, k) * (!rolling && o.faces && heading !== o.faces ? -1 : 1), mix(1, far, k));
+        });
+        yield* go(0, 1);
+        if (!o.quiet && phase === 'idle') cheer(0.9, true);
+        yield 0.3;
+        yield* go(1, 0);
+    }
 
     /** 過 seconds 秒把 t 換回原本那張圖。計時掛在 t 自己的節點上（離開畫面一起停）；中間被點回去了這一份就作廢。 */
     function later(t, seconds) {
@@ -745,10 +811,23 @@ export function create(parent, app) {
         if (old !== R) restage(R);
     }
 
+    /** 通到 id 那一間的箭頭上要畫的圖（那一間的資料的 icon＝它哪一樣東西）；沒寫、或位置表裡沒有那一樣就回 null（只有箭頭）。 */
+    function iconOf(id) {
+        const data = roomData(id), rig = rigs[id];
+        const piece = data && data.icon && rig ? rig.pieces.find(p => p.id === data.icon) : null;
+        return piece ? artPath(piece.art) : null;
+    }
+
     function showArrows() {
         for (const side of ['left', 'right']) {
             const to = cur && cur.data.arrows ? cur.data.arrows[side] : null;
-            arrows[side].setActive(!!to && roomReady(to));
+            const on = !!to && roomReady(to), look = arrowLooks[side];
+            arrows[side].setActive(on);
+            look.art = on ? iconOf(to) : null;
+            look.where.setActive(!!look.art);
+            look.badge.setActive(!!look.art);
+            look.arrow.setActive(!look.art);
+            if (look.art) look.where.setImage(look.art, ARROW_ART);
         }
     }
 
@@ -1044,7 +1123,49 @@ export function create(parent, app) {
         if (!cur || !mascot) return;
         cur.bearHit.setPos(mascot.posX, mascot.posY);
         cur.bearShadow.setPos(mascot.posX, 0);
+        idleTick();
     });
+
+    // ---------- 沒事的時候自己動一動（資料的 idle） ----------
+    // 不用點就在動的小動靜：花搖、人和動物一呼一吸、蝴蝶拍翅膀、雲慢慢飄……（2026-12-15 使用者要的：每一頁有點動態）。
+    // 動的是圖那一層（t.art），點了之後的動作動的是外面那一層（t.body），兩邊不會搶。
+    // 家長設定的「會動的背景」關掉＝這些也停（小熊自己的眨眼和小動作不歸它管）。跟小孩做了什麼無關，什麼都不記。
+    const IDLE = {
+        sway(t, s, a) { t.art.setRot(2.4 * a * Math.sin(s * 1.6)); },
+        breathe(t, s, a) { const k = Math.sin(s * 2.2); t.art.setScale(1 - 0.008 * a * k, 1 + 0.016 * a * k); },
+        float(t, s, a) {
+            const r = t.art.rect;
+            t.art.setPos(Math.sin(s * 0.8) * r.width * 0.08 * a, Math.sin(s * 1.5) * r.height * 0.05 * a);
+            t.art.setRot(3 * a * Math.sin(s * 1.1));
+        },
+        flutter(t, s, a) {
+            const r = t.art.rect;
+            t.art.setPos(Math.sin(s * 0.9) * r.width * 0.2 * a, Math.sin(s * 1.7) * r.height * 0.16 * a);
+            t.art.setScale(0.7 + 0.3 * Math.abs(Math.cos(s * 7)), 1);
+        },
+        hop(t, s, a) {
+            const c = s % 3.4;
+            t.art.setPos(0, c < 0.26 ? Math.sin(c / 0.26 * Math.PI) * t.art.rect.height * 0.14 * a : 0);
+        },
+        turn(t, s, a) { t.art.setRot(-(s * 50 * a) % 360); },
+        rumble(t, s, a) { t.art.setPos(0, Math.sin(s * 34) * 0.9 * a); },
+        drift(t, s, a) { t.art.setPos(Math.sin(s * 0.11) * sceneW * IDLE_DRIFT * a, 0); }
+    };
+    let idleClock = 0, idleOn = true, idleAllowed = true;
+    ui.bindSettings(screen, () => { idleAllowed = AppSettings.ambientEnabled; });
+
+    function idleTick() {
+        const on = idleAllowed;
+        if (!on && !idleOn) return;
+        idleClock += rt.time.dt;
+        for (const t of cur.things.values()) {
+            const fn = IDLE[t.data.idle];
+            if (!fn || !t.node.active) continue;
+            if (on) fn(t, idleClock + t.phase, t.data.idleAmp == null ? 1 : t.data.idleAmp);
+            else { t.art.setPos(0, 0); t.art.setRot(0); t.art.setScale(1, 1); }      // 剛關掉：歸位一次
+        }
+        idleOn = on;
+    }
 
     // ---------- 開始：蓋第一間 ----------
 

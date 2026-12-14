@@ -35,6 +35,9 @@ const C = props.C;
 const kid = (o) => props.bear({ hat: true, ...o });
 // 首頁的戶外六頁：鏡頭、小熊的框、每一頁的主角放大多少
 const TOWN = { at: [0, -3], across: 24, siteAcross: 28, bear: [0.4297, 0.223, 0.5703, 0.473], house: 0.95, school: 0.8, shop: 1.07, park: 1.6, museum: 1.3, machine: 1, pal: 1 };
+// 首頁戶外每一頁天上一朵自己慢慢飄的雲（不能點；homerooms.js 的 idle: 'drift'）。x、at（多高）要挑一塊空的天空：
+// 它排在最前面（z 在建築前面——排在後面的話會被樹和屋頂擋到，擺回去就跟整張圖對不上），飄的範圍裡不要有屋頂和樹。
+const CLOUD = (seed, x, at = 6.9) => ({ id: 'cloud', make: () => town.cloud(seed, 0.9, at), x, z: 1, float: true, still: true });
 const rider = (o) => props.bear({ bikeHelmet: true, ride: true, ...o });   // 戴安全帽、騎在滑步車上的小熊
 // 幼稚園的同學站的位置：id 是 pal1、pal2…（routines.js 裡用同一個名字），cast 是會輪流站進來的那幾個人
 const pal = (id, cast, x, z, o = {}) => ({ id, cast, make: (k) => props.friend(k), x, z, ...o });
@@ -450,20 +453,23 @@ export const Shots = {
     // 每一頁只有一個主角，所以鏡頭拉近（across 34～36 → 24 上下）、房子放大到跟「出去玩」裡差不多的比例：小熊大約是房子的三分之一高。
     // 世界都是 world-town.js，block 決定是哪一頁。右上角是齒輪、左下右下是箭頭，東西不要放到角落（corners 列出這一頁要檢查的角）。
     front: {
-      // 家門口：自己家（回客廳）、門口的滑步車；信箱、貓點了只是好玩。只有右邊有箭頭。
-      world: 'town', block: 'front', at: TOWN.at, view: { ...OUTDOOR_VIEW, across: TOWN.across, focus: 0.5 }, corners: ['top-right', 'bottom-right'],
+      // 家門口：自己家（回客廳）、門口的滑步車；信箱、貓、花、蝴蝶點了只是好玩。左邊的箭頭繞到工地、右邊去幼稚園。
+      // 滑步車和貓的大小跟「玩滑步車」裡面一樣：車大約是小熊的三分之二高（2026-12-15 使用者說家門口那台比例怪怪的——原本比小熊還大）。
+      world: 'town', block: 'front', at: TOWN.at, view: { ...OUTDOOR_VIEW, across: TOWN.across, focus: 0.5 },
       bear: TOWN.bear,
       extra: [
         { make: () => props.fence(1), x: -11.4, z: -0.6 },
         { make: () => props.fence(3), x: 9.6, z: -0.6 },
-        { make: () => props.flowers(3, 1.2), x: 4.6, z: 0.1 },
       ],
       things: [
         { id: 'house', make: () => st.house(TOWN.house), x: -1.8, z: -1 },                                           // 回客廳
         { id: 'housedoor', make: () => st.door({ s: TOWN.house }), alts: { on: () => st.door({ s: TOWN.house, open: true, inside: [home.HOME.wall, home.HOME.rug] }) }, x: -1.8 + st.DOORWAY.x * TOWN.house, z: -0.9, float: true, still: true },
-        { id: 'mailbox', make: () => props.mailbox(), x: 6.9, z: 0.2 },                                               // 小東西：信箱
-        { id: 'bike', make: () => st.balanceBike({ s: 1.4 }), x: 4.0, z: 3.0 },                                      // 玩滑步車
-        { id: 'cat', make: () => props.cat({ k: 1.2 }), x: -5.6, z: 3.6 },                                           // 小東西：喵
+        CLOUD(1, 4.6),
+        { id: 'mailbox', make: () => props.mailbox(), alts: { on: () => props.mailbox({ letter: true }) }, x: 6.9, z: 0.2 },   // 小東西：信箱（點了有一封信露出來）
+        { id: 'flowers', make: () => props.flowers(3, 1.4), x: 4.2, z: 0.1 },                                        // 小東西：花
+        { id: 'butterfly', make: () => st.butterfly({ y: 3.6 }), x: 5.0, z: 0.4, float: true },              // 小東西：蝴蝶（在花上面飛）
+        { id: 'bike', make: () => st.balanceBike({ s: 0.9 }), x: 3.8, z: 4.2 },                                      // 玩滑步車
+        { id: 'cat', make: () => props.cat({ k: 1.0 }), x: -5.4, z: 3.6 },                                           // 小東西：喵
       ],
     },
     school: {
@@ -483,6 +489,10 @@ export const Shots = {
         { id: 'pal1', cast: ['rabbit', 'pig', 'koala', 'penguin'], make: (k) => props.friend(k, { k: TOWN.pal }), x: -6.2, z: 2.6 },
         { id: 'pal2', cast: ['cat', 'frog', 'deer', 'lion'], make: (k) => props.friend(k, { k: TOWN.pal }), x: 3.1, z: 4.2 },
         { id: 'pal3', cast: ['dog', 'monkey', 'hippo', 'raccoon', 'fox', 'cow', 'squirrel'], make: (k) => props.friend(k, { k: TOWN.pal }), x: -3.1, z: 4.4 },
+        // 前排已經站滿了人，新的小東西放在學校兩邊的天空：左邊一束飄著的氣球、右邊一隻蝴蝶
+        CLOUD(2, -6.9),
+        { id: 'balloons', make: () => town.balloons(0, 1.15, 3.0), x: -6.7, z: 0.2, float: true },
+        { id: 'butterfly', make: () => st.butterfly({ y: 3.7 }), x: 6.6, z: 0.3, float: true },
       ],
     },
     shops: {
@@ -492,8 +502,12 @@ export const Shots = {
       extra: [
         { make: () => props.bush(6), x: -10.4, z: 0.2 },
         { make: () => props.bush(9), x: 10.4, z: 0.2 },
+        { make: () => town.pinwheelStick(), x: -5.8, z: 3.9 },                                                        // 風車的桿子和小花盆（頭是另一片，會轉）
       ],
       things: [
+        CLOUD(3, -5.3),
+        { id: 'pinwheel', make: () => town.pinwheel(), x: -5.8, z: 3.95, float: true },                              // 小東西：風車
+        { id: 'balloons', make: () => town.balloons(2, 1.1), x: 4.2, z: 4.1 },                                       // 小東西：氣球
         { id: 'clinic', make: () => town.shop('doctor', TOWN.shop), x: -6.0, z: -1 },                               // 看醫生
         { id: 'dentist', make: () => town.shop('dentist', TOWN.shop), x: -2.0, z: -1 },                             // 看牙醫
         { id: 'barber', make: () => town.shop('hair', TOWN.shop), x: 2.0, z: -1 },                                  // 剪頭髮
@@ -512,6 +526,9 @@ export const Shots = {
         { id: 'park', make: () => town.park(TOWN.park), x: 0, z: -1 },                                               // 去公園
         { id: 'dog', make: () => park.dog(1.0), x: 5.4, z: 3.0 },                                                      // 小東西：汪
         { id: 'birds', make: () => park.birds(1.0), x: -5.0, z: 2.6 },                                                 // 小東西：啾
+        CLOUD(4, -3.2, 7.2),
+        { id: 'kite', make: () => park.kite(), x: -6.9, z: -4.6, float: true },                                       // 小東西：風箏（在左邊的天空）
+        { id: 'ball', make: () => props.ball(1, 1.45), x: 2.4, z: 4.8 },                                              // 小東西：球（會滾到小熊腳邊）
       ],
     },
     museum: {
@@ -520,29 +537,34 @@ export const Shots = {
       bear: TOWN.bear,
       extra: [
         { make: () => props.bush(4), x: -8.4, z: 0.2 },
-        { make: () => props.flowers(2, 1.2), x: -6.0, z: 0.5 },
+        { make: () => props.flowers(2, 1.2), x: -6.9, z: 0.5 },
       ],
       things: [
         { id: 'museum', make: () => town.museum(TOWN.museum), x: 0, z: -1 },                                         // 去博物館
         { id: 'dino', make: () => mus.toyDino({ y: 0 }), x: 5.6, z: 2.0 },                                            // 小東西：小恐龍
+        CLOUD(5, -6.4),
+        { id: 'egg', make: () => mus.egg(), alts: { crack: () => mus.egg({ state: 'crack' }), baby: () => mus.egg({ state: 'baby' }) }, x: -4.6, z: 2.6 },   // 小東西：恐龍蛋（蛋 → 裂開 → 小恐龍）
+        { id: 'butterfly', make: () => st.butterfly({ y: 3.2 }), x: -6.4, z: 0.5, float: true },             // 小東西：蝴蝶
       ],
     },
     site: {
       // 工地（路的盡頭，整片泥土地）：後面停著挖土機和吊車、右前方一台推土機，點哪一台就進去操作哪一台
-      // （畫法跟 App 裡操作的是同一份，props-site.js）。只有左邊有箭頭。
-      world: 'town', block: 'site', at: TOWN.at, view: { ...OUTDOOR_VIEW, across: TOWN.siteAcross, focus: 0.5 }, corners: ['top-right', 'bottom-left'],
+      // （畫法跟 App 裡操作的是同一份，props-site.js）。右邊的箭頭繞回家門口。三角錐、水泥管、土堆點了只是好玩。
+      world: 'town', block: 'site', at: TOWN.at, view: { ...OUTDOOR_VIEW, across: TOWN.siteAcross, focus: 0.5 },
       bear: TOWN.bear,
       extra: [
         { make: () => site.barrier(2), x: -12.8, z: -3.6 },
         { make: () => site.barrier(2), x: 12.8, z: -3.6 },
         { make: () => site.cones(2), x: 0.2, z: -1.6 },
-        { make: () => site.pipes(), x: -10.6, z: 5.4 },
-        { make: () => site.dirtPile(0.9), x: -3.4, z: 7.2 },
       ],
       things: [
         { id: 'digger', make: () => site.excavator(TOWN.machine), x: -5.6, z: -1.6 },                                // 工地：挖土機
         { id: 'crane', make: () => site.crane(TOWN.machine), x: 5.8, z: -1.6 },                                      // 工地：吊車
-        { id: 'dozer', make: () => site.bulldozer(TOWN.machine), x: 6.0, z: 5.0 },                                   // 工地：推土機
+        { id: 'dozer', make: () => site.bulldozer(TOWN.machine), x: 6.0, z: 4.8 },                                   // 工地：推土機
+        CLOUD(6, 0.5, 8.0),
+        { id: 'cones', make: () => site.cones(1, 1.9), x: -3.4, z: 3.0 },                                             // 小東西：三角錐
+        { id: 'pipes', make: () => site.pipes(), x: -6.9, z: 4.4 },                                                   // 小東西：水泥管
+        { id: 'dirt', make: () => site.dirtPile(0.9), x: -3.0, z: 7.2 },                                              // 小東西：土堆
       ],
     },
   },

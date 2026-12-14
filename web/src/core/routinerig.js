@@ -3493,6 +3493,40 @@ export const RoutineRig = {
             "w": 0.1499,
             "h": 0.0286
           }
+        },
+        {
+          "id": "cloud",
+          "art": "routine_home_shops_cloud",
+          "u": 0.2688,
+          "v": 0.8099,
+          "w": 0.1206,
+          "h": 0.1033,
+          "order": 4
+        },
+        {
+          "id": "pinwheel",
+          "art": "routine_home_shops_pinwheel",
+          "u": 0.2358,
+          "v": 0.2639,
+          "w": 0.1045,
+          "h": 0.1615,
+          "order": 5
+        },
+        {
+          "id": "balloons",
+          "art": "routine_home_shops_balloons",
+          "u": 0.6924,
+          "v": 0.2109,
+          "w": 0.1035,
+          "h": 0.283,
+          "order": 6,
+          "shadow": {
+            "art": "routine_home_shops_balloons_shadow",
+            "u": 0.6978,
+            "v": 0.1962,
+            "w": 0.1035,
+            "h": 0.0313
+          }
         }
       ],
       "bear": [
@@ -3523,19 +3557,69 @@ export const RoutineRig = {
           }
         },
         {
+          "id": "butterfly",
+          "art": "routine_home_museum_butterfly",
+          "u": 0.2212,
+          "v": 0.526,
+          "w": 0.1084,
+          "h": 0.125,
+          "order": 1
+        },
+        {
+          "id": "cloud",
+          "art": "routine_home_museum_cloud",
+          "u": 0.2205,
+          "v": 0.8099,
+          "w": 0.1206,
+          "h": 0.1033,
+          "order": 2
+        },
+        {
           "id": "dino",
           "art": "routine_home_museum_dino",
           "u": 0.7415,
           "v": 0.3021,
           "w": 0.1304,
           "h": 0.1563,
-          "order": 1,
+          "order": 3,
           "shadow": {
             "art": "routine_home_museum_dino_shadow",
             "u": 0.748,
             "v": 0.2873,
             "w": 0.1299,
             "h": 0.0304
+          }
+        },
+        {
+          "id": "egg",
+          "art": "routine_home_museum_egg",
+          "u": 0.2942,
+          "v": 0.2769,
+          "w": 0.1206,
+          "h": 0.1875,
+          "order": 4,
+          "shadow": {
+            "art": "routine_home_museum_egg_shadow",
+            "u": 0.3003,
+            "v": 0.2622,
+            "w": 0.1211,
+            "h": 0.0304
+          },
+          "alts": {
+            "crack": {
+              "art": "routine_home_museum_egg_crack",
+              "u": 0.2942,
+              "v": 0.2769,
+              "w": 0.1206,
+              "h": 0.1875
+            },
+            "baby": {
+              "art": "routine_home_museum_egg_baby",
+              "u": 0.2942,
+              "v": 0.276,
+              "w": 0.1206,
+              "h": 0.2222
+            }
           }
         }
       ],
@@ -3567,13 +3651,40 @@ export const RoutineRig = {
           }
         },
         {
+          "id": "balloons",
+          "art": "routine_home_school_balloons",
+          "u": 0.21,
+          "v": 0.5738,
+          "w": 0.1035,
+          "h": 0.184,
+          "order": 1
+        },
+        {
+          "id": "butterfly",
+          "art": "routine_home_school_butterfly",
+          "u": 0.7866,
+          "v": 0.5668,
+          "w": 0.1084,
+          "h": 0.125,
+          "order": 2
+        },
+        {
+          "id": "cloud",
+          "art": "routine_home_school_cloud",
+          "u": 0.1985,
+          "v": 0.8099,
+          "w": 0.1206,
+          "h": 0.0964,
+          "order": 3
+        },
+        {
           "id": "pal1",
           "art": "routine_home_school_pal1_rabbit",
           "u": 0.2227,
           "v": 0.2769,
           "w": 0.0908,
           "h": 0.276,
-          "order": 1,
+          "order": 4,
           "shadow": {
             "art": "routine_home_school_pal1_shadow",
             "u": 0.2271,
@@ -3619,7 +3730,7 @@ export const RoutineRig = {
           "v": 0.2682,
           "w": 0.1553,
           "h": 0.2813,
-          "order": 2,
+          "order": 5,
           "shadow": {
             "art": "routine_home_school_teacher_shadow",
             "u": 0.7727,
@@ -3635,7 +3746,7 @@ export const RoutineRig = {
           "v": 0.2066,
           "w": 0.0835,
           "h": 0.2023,
-          "order": 3,
+          "order": 6,
           "shadow": {
             "art": "routine_home_school_pal2_shadow",
             "u": 0.6484,
@@ -3681,7 +3792,7 @@ export const RoutineRig = {
           "v": 0.1979,
           "w": 0.1084,
           "h": 0.2118,
-          "order": 4,
+          "order": 7,
           "shadow": {
             "art": "routine_home_school_pal3_shadow",
             "u": 0.3633,
@@ -3786,19 +3897,76 @@ export const RoutineRig = {
           }
         },
         {
+          "id": "cloud",
+          "art": "routine_home_site_cloud",
+          "u": 0.5198,
+          "v": 0.829,
+          "w": 0.103,
+          "h": 0.0833,
+          "order": 2
+        },
+        {
+          "id": "cones",
+          "art": "routine_home_site_cones",
+          "u": 0.3687,
+          "v": 0.2934,
+          "w": 0.0723,
+          "h": 0.1476,
+          "order": 3,
+          "shadow": {
+            "art": "routine_home_site_cones_shadow",
+            "u": 0.3723,
+            "v": 0.2813,
+            "w": 0.0728,
+            "h": 0.026
+          }
+        },
+        {
+          "id": "pipes",
+          "art": "routine_home_site_pipes",
+          "u": 0.2288,
+          "v": 0.2405,
+          "w": 0.145,
+          "h": 0.2031,
+          "order": 4,
+          "shadow": {
+            "art": "routine_home_site_pipes_shadow",
+            "u": 0.2363,
+            "v": 0.2283,
+            "w": 0.1455,
+            "h": 0.0269
+          }
+        },
+        {
           "id": "dozer",
           "art": "routine_home_site_dozer",
-          "u": 0.7388,
-          "v": 0.2179,
-          "w": 0.1953,
-          "h": 0.2031,
-          "order": 2,
+          "u": 0.738,
+          "v": 0.2257,
+          "w": 0.1948,
+          "h": 0.2023,
+          "order": 5,
           "shadow": {
             "art": "routine_home_site_dozer_shadow",
-            "u": 0.7488,
-            "v": 0.2049,
-            "w": 0.1958,
+            "u": 0.748,
+            "v": 0.2127,
+            "w": 0.1953,
             "h": 0.0269
+          }
+        },
+        {
+          "id": "dirt",
+          "art": "routine_home_site_dirt",
+          "u": 0.3777,
+          "v": 0.1285,
+          "w": 0.2349,
+          "h": 0.1424,
+          "order": 6,
+          "shadow": {
+            "art": "routine_home_site_dirt_shadow",
+            "u": 0.3896,
+            "v": 0.1155,
+            "w": 0.2354,
+            "h": 0.0278
           }
         }
       ],
@@ -3848,50 +4016,93 @@ export const RoutineRig = {
           }
         },
         {
+          "id": "flowers",
+          "art": "routine_home_front_flowers",
+          "u": 0.6816,
+          "v": 0.3802,
+          "w": 0.1514,
+          "h": 0.1328,
+          "order": 2,
+          "shadow": {
+            "art": "routine_home_front_flowers_shadow",
+            "u": 0.6897,
+            "v": 0.3655,
+            "w": 0.1519,
+            "h": 0.0304
+          }
+        },
+        {
           "id": "mailbox",
           "art": "routine_home_front_mailbox",
           "u": 0.8071,
           "v": 0.3759,
           "w": 0.0801,
           "h": 0.1823,
-          "order": 2,
+          "order": 3,
           "shadow": {
             "art": "routine_home_front_mailbox_shadow",
             "u": 0.811,
             "v": 0.362,
             "w": 0.0801,
             "h": 0.0295
+          },
+          "alts": {
+            "on": {
+              "art": "routine_home_front_mailbox_on",
+              "u": 0.8071,
+              "v": 0.3759,
+              "w": 0.0801,
+              "h": 0.1997
+            }
+          }
+        },
+        {
+          "id": "butterfly",
+          "art": "routine_home_front_butterfly",
+          "u": 0.7175,
+          "v": 0.5564,
+          "w": 0.1089,
+          "h": 0.1259,
+          "order": 4
+        },
+        {
+          "id": "cloud",
+          "art": "routine_home_front_cloud",
+          "u": 0.7026,
+          "v": 0.8099,
+          "w": 0.1201,
+          "h": 0.1033,
+          "order": 5
+        },
+        {
+          "id": "cat",
+          "art": "routine_home_front_cat",
+          "u": 0.2573,
+          "v": 0.2335,
+          "w": 0.083,
+          "h": 0.2005,
+          "order": 6,
+          "shadow": {
+            "art": "routine_home_front_cat_shadow",
+            "u": 0.2617,
+            "v": 0.2179,
+            "w": 0.083,
+            "h": 0.0313
           }
         },
         {
           "id": "bike",
           "art": "routine_home_front_bike",
-          "u": 0.6802,
-          "v": 0.2595,
-          "w": 0.1963,
-          "h": 0.2083,
-          "order": 3,
+          "u": 0.6738,
+          "v": 0.2066,
+          "w": 0.1279,
+          "h": 0.1363,
+          "order": 7,
           "shadow": {
             "art": "routine_home_front_bike_shadow",
-            "u": 0.6902,
-            "v": 0.2448,
-            "w": 0.1968,
-            "h": 0.0304
-          }
-        },
-        {
-          "id": "cat",
-          "art": "routine_home_front_cat",
-          "u": 0.2485,
-          "v": 0.2335,
-          "w": 0.0996,
-          "h": 0.2396,
-          "order": 4,
-          "shadow": {
-            "art": "routine_home_front_cat_shadow",
-            "u": 0.2534,
-            "v": 0.2179,
-            "w": 0.0996,
+            "u": 0.6807,
+            "v": 0.1918,
+            "w": 0.1279,
             "h": 0.0313
           }
         }
@@ -3908,13 +4119,22 @@ export const RoutineRig = {
       "tilt": 0.866,
       "pieces": [
         {
+          "id": "kite",
+          "art": "routine_home_park_kite",
+          "u": 0.218,
+          "v": 0.5573,
+          "w": 0.106,
+          "h": 0.283,
+          "order": 0
+        },
+        {
           "id": "park",
           "art": "routine_home_park_park",
           "u": 0.4993,
           "v": 0.4236,
           "w": 0.48,
           "h": 0.4531,
-          "order": 0,
+          "order": 1,
           "shadow": {
             "art": "routine_home_park_park_shadow",
             "u": 0.5242,
@@ -3924,13 +4144,22 @@ export const RoutineRig = {
           }
         },
         {
+          "id": "cloud",
+          "art": "routine_home_park_cloud",
+          "u": 0.3608,
+          "v": 0.8307,
+          "w": 0.1201,
+          "h": 0.0955,
+          "order": 2
+        },
+        {
           "id": "birds",
           "art": "routine_home_park_birds",
           "u": 0.2761,
           "v": 0.2769,
           "w": 0.2056,
           "h": 0.1319,
-          "order": 1,
+          "order": 3,
           "shadow": {
             "art": "routine_home_park_birds_shadow",
             "u": 0.2869,
@@ -3946,13 +4175,29 @@ export const RoutineRig = {
           "v": 0.2595,
           "w": 0.1484,
           "h": 0.1753,
-          "order": 2,
+          "order": 4,
           "shadow": {
             "art": "routine_home_park_dog_shadow",
             "u": 0.7537,
             "v": 0.2448,
             "w": 0.1489,
             "h": 0.0304
+          }
+        },
+        {
+          "id": "ball",
+          "art": "routine_home_park_ball",
+          "u": 0.6104,
+          "v": 0.1797,
+          "w": 0.0801,
+          "h": 0.1233,
+          "order": 5,
+          "shadow": {
+            "art": "routine_home_park_ball_shadow",
+            "u": 0.6145,
+            "v": 0.1641,
+            "w": 0.0806,
+            "h": 0.0321
           }
         }
       ],
