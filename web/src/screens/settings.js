@@ -16,7 +16,6 @@ import { VoiceService } from '../core/audio.js';
 import { DeckLibrary, UsageStats } from '../core/data.js';
 import { Store } from '../core/store.js';
 import { FamilyLibrary } from '../core/family.js';
-import { Offline } from '../core/offline.js';
 import { Backup } from '../core/backup.js';
 
 const C = ui.Colors;
@@ -104,21 +103,10 @@ export function create(parent, app) {
     ui.anchor(stats, [0.04, 0.02], [0.96, 0.11]);
     ui.fitText(stats, 18);
 
-    // 離線的檔存了多少（只有 HTTPS 的網址上有；沒有這個功能時這一行是空的）
-    const offline = ui.text('Offline', panel, '', 26, C.Ink);
-    ui.anchor(offline, [0.04, 0.115], [0.96, 0.185]);
-    ui.fitText(offline, 14);
-    offline.setGAlpha(0.6);
-    const showOffline = () => {
-        const s = Offline.state;
-        if (!s.supported || s.total === 0) offline.setText('');
-        else if (s.cached >= s.total) offline.setText(Strings.get('offline_ready'));
-        else offline.setText(Strings.format('offline_progress', s.cached, s.total));
-    };
-    screen.onEnable(() => Offline.onChanged(showOffline));
-    screen.onDisable(() => Offline.offChanged(showOffline));
+    // 這裡原本有一行小字講離線的檔存了多少（「已經存在這台平板上，沒有網路也能玩」），2026-12-14 使用者說拿掉。
+    // 離線功能本身沒動；存了幾個檔用 ?debug 看 __babyapp.Offline.state（supported、cached、total）。
 
-    // 在 iPad／iPhone 的 Safari 分頁裡開的（navigator.standalone === false）：離線那行的位置換成一條淡黃底的
+    // 在 iPad／iPhone 的 Safari 分頁裡開的（navigator.standalone === false）：統計上面那一行出現一條淡黃底的
     // 「加到主畫面」，點了打開說明頁。從主畫面開（true）、不是 iOS（undefined）都不出現。只看這個屬性、不讀 User-Agent
     // （iPadOS 的 Safari 預設送桌面版的）。顏色不用備份條的那種黃：兩條緊鄰，同色會像兩個警告。
     const addHome = ui.rounded('AddToHome', panel, C.CoverYellow, 1, 24);
@@ -136,7 +124,7 @@ export function create(parent, app) {
     });
 
     // 線上那一份是哪個版本（2026-12-13）：打包時 tools/web-pack.py 寫的 version.json（git 的短 hash、打包時間、
-    // 打包當下工作區有沒有還沒 commit 的改動）。很小、很淡的一行，放在離線那一行的右邊；大人回報「某某壞了」時看得到平板上是哪一版，
+    // 打包當下工作區有沒有還沒 commit 的改動）。很小、很淡的一行，放在統計上面那一行的右邊；大人回報「某某壞了」時看得到平板上是哪一版，
     // 也看得出改版之後換過去了沒。本機（web/ 直接開）沒有這個檔＝不顯示；抓不到、讀不懂都當作沒有，不報錯。只抓一次。
     const version = ui.text('Version', panel, '', 20, C.Ink, { align: 'right' });
     ui.anchor(version, [0.66, 0.115], [0.97, 0.185]);   // 4:3 的平板上面板比較窄，留到三成寬才排得成一行
@@ -150,8 +138,7 @@ export function create(parent, app) {
         // 空白全部換成不換行的：這一行寧可縮小也不要折成兩行
         version.setText(label ? Strings.format('version_line', label).replace(/ /g, ' ') : '');
         version.setActive(!!label);
-        // 有版本要顯示時，離線那一行和「加到主畫面」那一條讓出右邊那一段，才不會疊在一起
-        ui.anchor(offline, [0.04, 0.115], [label ? 0.65 : 0.96, 0.185]);
+        // 有版本要顯示時，「加到主畫面」那一條讓出右邊那一段，才不會疊在一起
         ui.anchor(addHome, [0.03, 0.115], [label ? 0.65 : 0.97, 0.185]);
     }
     function askVersion() {
@@ -352,14 +339,12 @@ export function create(parent, app) {
         rings.forEach((ring, i) => ring.setEnabled(i === selected));
         stats.setText(Strings.format('stats', UsageStats.todayViews, topCardName(), UsageStats.recordings,
             UsageStats.findCorrect, UsageStats.countRounds));
-        showOffline();
         showBackup();
         showSync();
         showVersion();
         // 每次進來重看一次（不在建畫面時算死）
         const inSafariTab = app.has('help') && navigator.standalone === false;
         addHome.setActive(inSafariTab);
-        offline.setActive(!inSafariTab);
     }
     ui.bindSettings(screen, refresh);
 

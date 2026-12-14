@@ -23,7 +23,10 @@ const SCREEN_NAMES = [
 const errors = [];
 window.__babyapp = { errors };
 // 除錯用：?debug 時可以直接從 Console 放檔進檔案櫃（驗雲端同步要用）
-if (new URLSearchParams(location.search).has('debug')) window.__babyapp.Store = Store;
+if (new URLSearchParams(location.search).has('debug')) {
+    window.__babyapp.Store = Store;
+    window.__babyapp.Offline = Offline;   // 設定頁那行離線的小字拿掉了（2026-12-14），存了幾個檔看 Offline.state
+}
 
 function report(message) {
     errors.push(message);

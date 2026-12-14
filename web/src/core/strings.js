@@ -190,9 +190,6 @@ const Table = {
     // 設定頁：在 iPad／iPhone 的 Safari 分頁裡開時才出現的那一條（navigator.standalone === false）
     add_home: ['建議加到主畫面：Safari 按分享（或「⋯」）→「加入主畫面」，再從那個圖示開　按這裡看說明',
         'Tip: in Safari tap Share (or "⋯") → Add to Home Screen, then open from that icon · Tap for help'],
-    // 下面兩句只有網頁版有（Unity 的 App 本來就整個裝在平板上）
-    offline_ready: ['已經存在這台平板上，沒有網路也能玩', 'Saved on this tablet: works without internet'],
-    offline_progress: ['正在存到這台平板上（{0}／{1}），存完沒有網路也能玩', 'Saving to this tablet ({0}/{1}) for offline play'],
     // 設定頁那顆「備份」：照片和錄音有新的還沒備份就變黃，按一下就把備份檔交出去
     backup_never: ['照片和錄音還沒備份（{0} 個檔）　按這裡備份', 'Photos & recordings not backed up yet ({0} files) · Tap to back up'],
     backup_stale: ['有新的照片或錄音還沒備份（上次交出備份：{0}）　按這裡備份', 'New photos or recordings since the last backup ({0}) · Tap to back up'],
