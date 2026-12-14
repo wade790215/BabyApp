@@ -229,7 +229,8 @@ const apiBase = () => new URL('api/sync/v1/', document.baseURI);
 async function api(method, path, options = {}) {
     if (halting && !options.force) throw new Stop('offline', '同步先停一下');
     const who = options.keys || keys;
-    if (!who) throw new Stop('offline', '同步沒開');
+    // 「/」開頭的路（ping）不用家庭的金鑰：同步還沒開的時候也要問得到伺服器在不在
+    if (!who && !path.startsWith('/')) throw new Stop('offline', '同步沒開');
     const url = path.startsWith('/')
         ? new URL(path.slice(1), apiBase())
         : new URL('f/' + who.fid + (path ? '/' + path : ''), apiBase());
