@@ -56,6 +56,18 @@ export function folderItems(id, app) {
     return app ? items.filter(item => app.has(item.screen)) : items;
 }
 
+/**
+ * 這個畫面是從哪一頁選單進來的（它的家長按要回那裡）：有哪個資料夾裡有它就回那個資料夾，都沒有就是首頁。
+ * 一層一層退——玩法 → 資料夾 → 門後面那一頁 → 客廳（2026-12-14 使用者要的：
+ * 原本資料夾和工地直接跳回客廳，想換一個玩就得再從門走一次）。
+ */
+export function parentScreen(name, app) {
+    for (const id of Object.keys(Folders)) {
+        if (id !== name && app.has(id) && folderItems(id, app).some(item => item.screen === name)) return id;
+    }
+    return 'home';
+}
+
 /** 幾格排幾排：三格以內一排，再多就兩排（五格是上三下二）。 */
 function rowsFor(count) {
     return count <= 3 ? 1 : 2;
@@ -101,7 +113,7 @@ export function createFolderScreen(parent, app, id, name) {
     ui.centeredRows(grid, rowsFor(items.length), 36, 70, items.length <= 3 ? 340 : 300);
 
     const { button: home } = ui.homeButton(screen);
-    home.onTriggered(() => app.goHome());
+    home.onTriggered(() => app.show(parentScreen(id, app)));
     const mascot = createMascot(screen, [0, 0], [150, 150], 220);
     screen.mascot = mascot;
 

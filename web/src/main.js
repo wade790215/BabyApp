@@ -205,6 +205,9 @@ async function boot() {
 
     ui.goLive();
     app.goHome();
+    // 開機之後有沒有離開過首頁（離線功能問的：還沒離開過，背景裝好的新版才可以直接換，見 core/offline.js）
+    let leftHome = false;
+    app.onScreenChanged(name => { if (name !== 'home') leftHome = true; });
     // 網址加 ?show=畫面名稱：開機後直接跳到那個畫面。給還沒有入口的新畫面在平板上試玩用（例如 ?show=sort）
     const jump = new URLSearchParams(location.search).get('show');
     if (jump && app.has(jump)) app.show(jump);
@@ -217,7 +220,7 @@ async function boot() {
     const loading = document.getElementById('loading');
     loading.style.opacity = '0';
     // 離線：畫面出來之後才在背景註冊、慢慢把檔存到這台裝置上
-    Offline.start();
+    Offline.start(() => !leftHome && app.current === 'home');
     setTimeout(() => loading.remove(), 350);
 }
 

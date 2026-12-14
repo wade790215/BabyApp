@@ -76,6 +76,47 @@ async function fill() {
 
 const wanted = () => location.protocol === 'https:' || new URLSearchParams(location.search).has('sw');
 
+/**
+ * 叫等著的新版接手，它接手之後整頁重新整理。回傳 Promise<boolean>：true＝正要重新整理了。
+ * 等不到（3 秒）就算了，照舊版繼續（下次開機再換）。
+ */
+function swap(registration) {
+    return new Promise(resolve => {
+        if (!registration.waiting) { resolve(false); return; }
+        const timer = setTimeout(() => resolve(false), 3000);
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+            clearTimeout(timer);
+            resolve(true);
+            location.reload();
+        }, { once: true });
+        registration.waiting.postMessage({ type: 'activate' });
+    });
+}
+
+// 「現在可以直接換成新版嗎」：main.js 給的（開機之後還沒離開過首頁才可以）。沒給就一律不換。
+let canSwapNow = null;
+
+/**
+ * 這次開著的時候新版在背景裝好了：如果人還在首頁、還沒開始玩，就直接換過去（2026-12-14）。
+ * 不這樣的話，這一次從頭到尾都是舊程式——而沒存在這台上的圖是當場上網抓的，抓到的是新圖，
+ * 舊程式配新圖會壞（小熊重畫之後很久沒開的裝置：頭和身體被拉寬、耳朵手腳不見）。
+ * 已經進了別的畫面就不換，照原本的規則等下次開機。
+ */
+function watchForUpdate(registration) {
+    // 這台上本來沒有舊版（第一次裝）：新的會自己接手，沒有東西要換
+    if (!navigator.serviceWorker.controller) return;
+    const track = worker => {
+        if (!worker) return;
+        worker.addEventListener('statechange', () => {
+            if (worker.state !== 'installed' || !registration.waiting) return;
+            state.updateReady = true;
+            if (canSwapNow && canSwapNow()) swap(registration).then(done => { if (done) state.swapped = true; });
+        });
+    };
+    track(registration.installing);
+    registration.addEventListener('updatefound', () => track(registration.installing));
+}
+
 export const Offline = {
     get state() { return state; },
 
@@ -88,16 +129,7 @@ export const Offline = {
         try {
             const registration = await navigator.serviceWorker.getRegistration();
             if (!registration || !registration.waiting) return false;
-            return await new Promise(resolve => {
-                // 等不到就算了，照舊版開（下次再換）
-                const timer = setTimeout(() => resolve(false), 3000);
-                navigator.serviceWorker.addEventListener('controllerchange', () => {
-                    clearTimeout(timer);
-                    resolve(true);
-                    location.reload();
-                }, { once: true });
-                registration.waiting.postMessage({ type: 'activate' });
-            });
+            return await swap(registration);
         } catch (e) {
             return false;
         }
@@ -106,8 +138,12 @@ export const Offline = {
     onChanged(fn) { listeners.add(fn); },
     offChanged(fn) { listeners.delete(fn); },
 
-    /** 開機時叫一次。不會擋住開機：註冊與下載都在背景做。 */
-    start() {
+    /**
+     * 開機時叫一次。不會擋住開機：註冊與下載都在背景做。
+     * canSwap（可以不給）：回傳「現在可以直接換成新版嗎」的函式，見 watchForUpdate。
+     */
+    start(canSwap) {
+        canSwapNow = canSwap || null;
         if (!('serviceWorker' in navigator)) return;
         if (!wanted()) {
             // 本機開發：以前開過的拆掉，免得一直看到舊版
@@ -118,6 +154,7 @@ export const Offline = {
         }
         state.supported = true;
         navigator.serviceWorker.register('sw.js')
+            .then(registration => watchForUpdate(registration))
             // 等畫面都建好、小孩開始玩了再開始抓
             .then(() => sleep(3000))
             .then(fill)
