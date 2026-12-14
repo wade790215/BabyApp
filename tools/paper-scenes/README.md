@@ -66,7 +66,8 @@ python tools/web-manifest.py                                 # 畫完一定要�
 | `props-park.js` | 自己寫 | 公園的東西：鴨子、飼料杯、烏龜（兩個樣子）、青蛙、荷葉和荷花、魚、風箏（畫在半空）、泡泡水、小狗、噴水池、兩隻小鳥 |
 | `outdoor.js` | 自己寫 | 戶外的地點共用的：草地／院子／天空／小山的顏色 `FLAT`、最後面那片天空和小山 `backdrop()`、鏡頭 `OUTDOOR_VIEW`。之後的公園、滑步車也用這一份 |
 | `friends.js` | 自己寫 | 兔子、貓、大象老師怎麼畫（2026-12-12）：跟小熊同一套——頭形、身體、手腳、眼睛、腮紅、姿勢都用 `bear.js` 的，每隻只換顏色、耳朵、鼻口、衣服。**不改 `bear.js` 的畫法**（那邊只多了幾個 `export`） |
-| `world-town.js`、`props-town.js` | 自己寫 | 首頁的兩個戶外場景（2026-12-14）：`block` 不寫＝家門口的街、`'far'`＝遠一點的地方；小店、博物館、公園的入口 |
+| `world-town.js`、`props-town.js` | 自己寫 | 首頁的戶外六頁（2026-12-14）：`block` 決定是哪一頁（`front`／`school`／`shops`／`park`／`museum`／`site`）；小店（含水果店）、博物館、公園的入口 |
+| `props-shop.js` | 自己寫 | 水果店店裡的東西（2026-12-15）：六格的架子 `fruitStand()`（`standCells` 是六格在圖上的比例：左上、右上、左中、右中、左下、右下）、放籃子的小木台 `basketStep()`。房間借照顧小熊那一套（`world-room.js`），顏色和牆上掛的在 `props-care.js` 的 `ROOMS.fruit`／`DECOR.fruit`——**牆的顏色要跟 `props-town.js` 的 `SHOPS.fruit.wall` 一樣**。`python tools/paper-scenes.py shop fruit`，位置表寫到 `RoutineRig.shop.fruit`（只有背景和 `slots`、`bear`，沒有能點的片；水果和籃子是 App 自己放的） |
 | `machines.js` | 自己寫 | 工地三台機械、砂石車、土堆、箱子怎麼畫、怎麼拆成一片一片、關節在哪、能動多少（2026-12-14）。**App 裡的機械（`python tools/machine-rig.py`）和場景裡停著的紙卡機械共用這一份** |
 | `machine-rig.html`、`machine-rig.js`、`../machine-rig.py` | 自己寫 | 把 `machines.js` 的每一片畫成圖、量位置、自己檢查、寫 `web/assets/site/mach_*.png` 和 `web/src/core/machinerig.js`（見下面「工地的機械」） |
 | `world-site.js`、`props-site.js` | 自己寫 | 工地的世界（泥土地、輪胎痕、後面的天空小山）和東西：停著的三台機械、工務所、圍欄、角錐、土堆、水管、機械站的那條土埂 `groundRow` |
@@ -151,11 +152,15 @@ python tools/web-manifest.py                                 # 畫完一定要�
 - 牆上掛的東西（門、窗、鐘、畫框）用 `float: true`，圖裡自己畫在該有的高度。
 - 之後加房間：`shots.js` 的 `home` 底下再加一筆、`homerooms.js` 的 `HomeRooms` 加一筆。
 
-**現在 `home` 底下有四筆**（2026-12-14 第二階段）：
+**現在 `home` 底下有九筆**（2026-12-14 第二階段；戶外同一天從一條街 → 兩景 → 六頁）：
+
+（2026-12-15：`school` 那一頁多了老師和三個同學的位置——thing 寫 `cast: [kinds]`、`make: (k) => props.friend(k, { k: TOWN.pal })`，跟一天的流程的同學同一種寫法；`shops` 那一頁的水果店不再是 `still`。）
 
 - **`living` 客廳、`playroom` 遊戲間**：同一個世界 `world-home.js`，place 的 **`palette`** 決定牆、踢腳板、地毯的顏色（`props-home.js` 的 `PALETTES`；不寫是客廳的）。遊戲間的東西（浴室的門、算盤、牆上的圖卡、餐櫃、放大鏡、拼圖、籃子、小桌子）也在 `props-home.js`。
-- **`street` 街上**：世界是 **`world-town.js`**（後面一排房子站的草地、一片人行道廣場、一條馬路和斑馬線、馬路對面的草地；顏色從 `world-street.js` 拿，跟玩滑步車的街同一套），房子是 **`props-town.js`**（三間小店 `shop('doctor'|'dentist'|'hair', s)`）加上現有的畫法縮小來用：`props.school(0.4)`、`street.house(0.55)`、`street.door({ s, inside })`、`street.car(1.2)`、`props.friend('cat', { k: 1.35 })`——這幾個函式多了一個倍率的參數，預設 1，別的流程畫出來跟以前一樣。鏡頭拉得很遠（`across: 34`；博物館、公園、工地搬到 `outskirts` 之後從 40 拉近的），所以每一棟都要顧到「最短邊 110 單位」那一條檢查。右下角是去 `outskirts` 的箭頭（`corners: ['top-right', 'bottom-right']`）。
-- **`outskirts` 遠一點的地方**（2026-12-14）：同一個 `world-town.js`，place 寫 **`block: 'far'`**——一片草地、中間一條橫的步道、兩條短的小路通到博物館和公園，前面一大塊工地的泥土地（`YARD`）。後面是 `town.museum(s)`、`town.park(s)`（倍率在 `shots.js` 的 `FAR`），前面停著三台機械 `site.excavator(s)`／`bulldozer(s)`／`crane(s)`（**`props-site.js`，叫 `machines.js` 把整台照停著的姿勢 `PARKED` 畫成一張紙卡**——跟 App 裡拿來操作的是同一份畫法）。左下角是回街上的箭頭（`corners: ['top-right', 'bottom-left']`）。三台很寬、又都在前排，位置要顧到安全區和左下角；圍欄、角錐、土堆、水管、小鳥是 `extra`。
+- **戶外六頁 `front`（家門口）、`school`（幼稚園）、`shops`（商店街）、`park`（公園）、`museum`（博物館）、`site`（工地）**：世界都是 **`world-town.js`**，place 的 **`block`** 決定是哪一頁（`BLOCKS`；不認得的會丟錯）。每一頁從後往前是同一個排法——天空和小山、幾棵樹、主角站的那一條線（`ROW`）、人行道（`PLAZA`，小熊站在這裡）、路緣、一條橫的馬路（`ROADWAY`；鏡頭拉近之後只在最下面露出一條邊）——所以在 App 裡換頁像沿著同一條路走。不一樣的只有：家門口有斑馬線，公園、博物館的人行道往後接一小段到門口（`walk`），工地整片是泥土地（`dirt`）。顏色從 `world-street.js` 拿，跟玩滑步車的街同一套。
+  - 鏡頭、小熊的框、每一頁主角放大多少都在 `shots.js` 的 **`TOWN`**（`at: [0, -3]`、`across: 24`、工地 28；每一頁只有一個主角，小熊大約是房子的三分之一高）。主角是現成的畫法：`street.house(s)`＋`street.door({ s, inside })`、`props.school(s)`、`town.shop('doctor'|'dentist'|'hair'|'fruit', s)`、`town.park(s)`、`town.museum(s)`、`site.excavator(s)`／`bulldozer(s)`／`crane(s)`（**`props-site.js` 叫 `machines.js` 把整台照停著的姿勢畫成一張紙卡**——跟 App 裡拿來操作的是同一份畫法）。
+  - 每一頁的左下、右下是換頁的箭頭、右上是齒輪：東西不要放到那三個角（家門口沒有左箭頭、工地沒有右箭頭，`corners` 照實寫；其他四頁用預設＝三個角都查）。前排的小東西（貓、滑步車、小狗、小鳥、小恐龍）要顧到安全區 0.15～0.85。
+  - 加一頁：`BLOCKS` 加一種、`shots.js` 的 `home` 加一筆、`homerooms.js` 加一筆並把兩邊鄰居的 `arrows` 接上。**拿掉一頁**：先從 `shots.js` 拿掉，再跑 `python tools/paper-scenes.py home --forget 地點`（把位置表那一筆拿掉、圖刪掉；工具不會自己清）。
 - **`library` 書房**：選主題頁（`web/src/screens/deckpick.js`）的背景，沒有可以點的片。一整面三層的大書櫃是 `marks` 畫進背景的（`props-home.js` 的 `bigShelf`），`cells`（`bigShelfCells`）是三層空著的那一塊，工具算成位置表的 `slots`——書是 App 照卡片組排上去的，所以加一組卡不用重畫。鏡頭很近（`across: 14`、`at` 往牆後面移），書櫃才從地板一路到畫面頂端。
 
 ## 工地（routine＝site）和工地的機械
@@ -172,7 +177,7 @@ python tools/web-manifest.py                                 # 畫完一定要�
 - 一台機械在 `machines.js` 是一筆資料：`joints`（`hinge` 繞一個點轉、`slide` 沿一個方向滑、`spin` 輪子）、`parts`（每一片怎麼畫、掛在哪一串關節下面 `chain`；`strut` 是兩個點中間自己拉長的油壓缸，兩頭各跟著自己的關節；`slot` 是留給 App 放東西的位置）、`points`（鏟斗口、吊臂尖這種有名字的點）。
 - 工具把每一片各畫成一張圖、量它的框，寫 27 張 `mach_*.png` 和位置表；自己檢查「幾個姿勢疊回去跟整台直接畫的差多少、每一片有沒有碰到畫布的邊」，印「寫好了」才算好。對照圖在 `Builds/machine-check/`。
 - 在背景畫的圖每次位元組可能不一樣，沒改到的不要順手重跑；跑完要跑 `python tools/web-manifest.py`。
-- 改了 `machines.js` 而且動到停著的樣子，`python tools/paper-scenes.py home outskirts` 也要重畫（那三台紙卡是同一份畫法）。
+- 改了 `machines.js` 而且動到停著的樣子，`python tools/paper-scenes.py home site` 也要重畫（那三台紙卡是同一份畫法）。
 
 **`piece(draw, w, h, name, res)` 的 `w` 是整張卡的寬**（畫布是 ±w/2），不是半寬——2026-12-14 寫 `props-site.js` 的時候傳成半寬，機械左右各被切掉一截。
 

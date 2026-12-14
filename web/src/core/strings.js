@@ -12,11 +12,12 @@ const Table = {
     care_hair: ['剪頭髮', 'Haircut'],
     care_bath: ['洗澡', 'Bath'],
     routine_kindergarten: ['上幼稚園', 'Kindergarten'],
+    shop_fruit: ['水果店', 'Fruit Shop'],
     routine_park: ['去公園', 'Park'],
     routine_museum: ['去博物館', 'Museum'],
     routine_bike: ['玩滑步車', 'Balance Bike'],
     dress: ['換裝', 'Dress Up'],
-    site_digger: ['挖土機', 'Excavator'],   // 工地的三台機械：首頁「遠一點的地方」那三個入口的名稱
+    site_digger: ['挖土機', 'Excavator'],   // 工地的三台機械：首頁戶外工地那一頁三個入口的名稱
     site_dozer: ['推土機', 'Bulldozer'],
     site_crane: ['吊車', 'Crane'],
     songs: ['兒歌', 'Songs'],
@@ -138,8 +139,8 @@ const Table = {
     find: ['找一找', 'Find It'],
     count: ['數數', 'Count'],
     cards: ['卡片', 'Cards'],
-    home_door: ['出門', 'Outside'],         // 客廳的門：通到街上；「顯示文字」開著時那條名稱
-    home_house: ['回家', 'Home'],           // 街上小熊的家：回客廳
+    home_door: ['出門', 'Outside'],         // 客廳的門：通到戶外的家門口那一頁；「顯示文字」開著時那條名稱
+    home_house: ['回家', 'Home'],           // 家門口那一頁小熊的家：回客廳
     touch: ['摸一摸', 'Touch'],
     match: ['配對', 'Match'],
     puzzle: ['拼圖', 'Puzzle'],

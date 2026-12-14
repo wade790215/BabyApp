@@ -27,6 +27,7 @@ import { VoiceService } from '../core/audio.js';
 import { DeckLibrary, Prompts } from '../core/data.js';
 import { Routines } from '../core/routines.js';
 import { RoutineRig } from '../core/routinerig.js';
+import { castPiece, leadKeys, planCast as pickCast } from '../core/cast.js';
 
 // 都是起始值，等使用者和小孩看過再調
 const MIN_HIT = 160;          // 點得到的範圍最少這麼大（版面單位；圖比較小的往外補）
@@ -182,7 +183,7 @@ export function create(parent, app) {
 
     /** who：這個位置這次站誰（位置表那一筆有 cast 才有）。站進來的人用自己的圖和框，其他（前後順序、影子）照那個位置的。 */
     function makeThing(slot, data, who) {
-        const piece = who && slot.cast && slot.cast[who] ? { ...slot, ...slot.cast[who] } : slot;
+        const piece = castPiece(slot, who);
         const t = { id: piece.id, piece, data, who: piece === slot ? null : who, busy: false, step: 0, alt: null, toy: null, timer: null, hold: 0, dx: 0, dy: 0, home: { x: 0, y: 0 }, shadow: null };
         const loads = [];
         if (piece.shadow) {
@@ -231,11 +232,7 @@ export function create(parent, app) {
     }
 
     /** 資料的 lead（念在 line／say 前面的台詞，一個或幾個完整的名字）；{who} 換成那個位置這次站的人。寫了 {who} 但那樣東西沒有 who＝整串不念。 */
-    function leadKeys(o, who) {
-        const list = o && o.lead ? [].concat(o.lead) : [];
-        if (!who && list.some(key => key.includes('{who}'))) return [];
-        return list.map(key => key.split('{who}').join(who));
-    }
+    // （leadKeys 在 core/cast.js，跟首頁共用）
 
     /** 說一句（lead 接 line／say）或出叫聲（card）；t 是被點的那一樣（lead 的 {who} 看它）。全部在同一串裡念。正在講話就不說，回 false；沒有東西要說也回 true。 */
     function voice(o, t) {
@@ -734,23 +731,9 @@ export function create(parent, app) {
     /** 這個地點每個有 cast 的位置這次站誰：{ 位置: 誰 }。同一個地點不重複（人不夠分才重複），盡量不跟這個位置上一次一樣。 */
     function planCast(target) {
         const table = RoutineRig[routine.id][target.id], key = castKey(target);
-        const slots = table.pieces.filter(p => p.cast && Object.keys(p.cast).length > 0);
-        const last = castLast[key] || {}, forced = castForced[key] || {}, plan = {}, used = new Set();
+        const forced = castForced[key];
         delete castForced[key];
-        for (const slot of slots) {
-            if (!slot.cast[forced[slot.id]]) continue;
-            plan[slot.id] = forced[slot.id];
-            used.add(forced[slot.id]);
-        }
-        for (const slot of slots) {
-            if (plan[slot.id]) continue;
-            const pool = Object.keys(slot.cast), free = pool.filter(who => !used.has(who));
-            const open = free.length ? free : pool, fresh = open.filter(who => who !== last[slot.id]);
-            const from = fresh.length ? fresh : open;
-            plan[slot.id] = from[rt.randomInt(0, from.length)];
-            used.add(plan[slot.id]);
-        }
-        return plan;
+        return pickCast(table.pieces, castLast[key], forced);
     }
 
     /** 下一次進這個地點要用的那一份（還沒挑就現在挑）。 */

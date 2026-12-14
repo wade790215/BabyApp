@@ -27,13 +27,14 @@ import * as rt from '../core/runtime.js';
 import * as assets from '../core/assets.js';
 import { AppSettings } from '../core/settings.js';
 import { VoiceService } from '../core/audio.js';
-import { DeckLibrary } from '../core/data.js';
+import { DeckLibrary, Prompts } from '../core/data.js';
 import { createMascot, Pose } from '../core/mascot.js';
 import { Store } from '../core/store.js';
 import { Backup } from '../core/backup.js';
 import { RoutineRig } from '../core/routinerig.js';
 import { HomeRooms, HomeEvents, findEntrance } from '../core/homerooms.js';
 import { colorOf } from '../core/veil.js';
+import { castPiece, planCast, leadKeys } from '../core/cast.js';
 
 const C = ui.Colors;
 
@@ -63,8 +64,15 @@ const SLIDE_AT = 0.72;        // 小熊走過這裡，房間開始往旁邊滑
 const SLIDE = 0.35;           // 滑出去、滑進來各幾秒
 const SLIDE_DIST = 0.3;       // 滑多遠（畫面寬的比例）
 const ARROW_SIZE = 150, ARROW_AT = 105;   // 換房間的箭頭多大、離角落多遠
+const SWIPE_MIN = 0.07;       // 手指橫著滑過畫面寬的這個比例＝換到隔壁那一間（跟按箭頭一樣；往左滑去右邊那一間）
+const SWIPE_SLOPE = 1.5;      // 橫的要比直的多這麼多倍才算（斜斜地摸、往上往下滑都不算）
+const SWIPE_SECONDS = 0.7;    // 按下去超過這麼久才滑到的不算（手放在螢幕上慢慢移）
 const EVENT_DELAY = [0.8, 1.6];           // 回到房間之後過多久放小事件
 const WIGGLE_DEG = 7;
+const WAVE_DEG = 6;           // 揮手（整個人左右擺）擺幾度
+const WALK_IN = 1.4;          // 走進這一間的人（資料的 comeFrom）走幾秒；CAST_FADE＝一開始花幾秒淡出來
+const CAST_FADE = 0.2;
+const WALK_IN_BOB = 0.04;     // 走進來的時候每一步抬多高（自己的高為單位）
 const ROLL_SPEED = 0.5;       // 球滾：每秒滾場景寬的幾分之幾
 const LABEL_SIZE = [170, 50];
 const BEAR_SHADOW = [0x8C6A3F, 0.2];      // 小熊腳下那團影子的顏色、多淡
@@ -147,6 +155,7 @@ export function create(parent, app) {
     let touched = false;         // 回到房間之後小孩點過東西了沒（點過就不放這一次的小事件）
     let eventCount = 0;
     let taps = 0, plays = 0;
+    let lastScript = null;       // 小熊最後一次想說的那一串台詞鍵
     const bear = { u: 0.5, lift: 0, hop: 0 };
     let hopping = null;          // 小熊正在跳的那一小下
 
@@ -213,6 +222,7 @@ export function create(parent, app) {
         move(t, 0, 0);
         if (t.shadow) { t.shadow.alpha = 1; t.shadow.setScale(1, 1); }
         t.busy = false;
+        t.coming = false;
     }
 
     /** 這一樣東西圖上的一點（u、v 是圖的比例，左下是 0,0）在 to 那一層的哪裡。 */
@@ -233,7 +243,8 @@ export function create(parent, app) {
     }
 
     function makeThing(R, piece, data, layer) {
-        const t = { id: piece.id, R, piece, data, busy: false, alt: null, timer: null, act: null, dx: 0, dy: 0, home: { x: 0, y: 0 }, shadow: null };
+        const t = { id: piece.id, R, piece, data, busy: false, alt: null, timer: null, act: null, dx: 0, dy: 0, home: { x: 0, y: 0 }, shadow: null,
+            slot: null, who: null, coming: false };
         const paths = [];
         if (piece.shadow) {
             t.shadow = ui.image('Shadow_' + piece.id, R.shadows, null, { maxSize: SHADOW_SIZE });
@@ -252,6 +263,13 @@ export function create(parent, app) {
         t.art.setImage(artPath(piece.art), ART_SIZE);
         paths.push([artPath(piece.art), ART_SIZE]);
         for (const alt of Object.values(piece.alts || {})) paths.push([artPath(alt.art), ART_SIZE]);   // 換圖的時候不用等
+        // 每次來換人站的位置（位置表的 cast）：池子裡每一個人的圖都跟著這一間留著，換人不用等；誰站進來是 restage 挑的，先藏著
+        if (piece.cast && Object.keys(piece.cast).length) {
+            t.slot = piece;
+            for (const entry of Object.values(piece.cast)) paths.push([artPath(entry.art), ART_SIZE]);
+            t.node.setActive(false);
+            if (t.shadow) t.shadow.setActive(false);
+        }
         fit(t);
         // 手指按下去的那一刻就有反應。佈景不接點擊：節點沒有人聽，手指會點到後面的東西
         if (!data.still) t.node.onDown(() => tap(t.id));
@@ -279,6 +297,23 @@ export function create(parent, app) {
         }
         if (path && !VoiceService.isSpeaking) VoiceService.playSequence(VoiceService.sound(path));
         else VoiceService.playEffect('tap', 1.8);
+    }
+
+    /** 小熊說一句（資料的 lead 接 say；lead 的 {who} 換成這個位置現在站的人）。牠正在講話就不插話，回 false。 */
+    function speak(o, t) {
+        const keys = leadKeys(o, t.who).concat(o.say ? [o.say] : []);
+        if (!keys.length) return true;
+        lastScript = keys;                                       // 想念什麼（聲音檔還沒做也看得到）
+        if (VoiceService.isSpeaking) return false;
+        VoiceService.playSequence(...keys.map(key => Prompts.named(key)));
+        return true;
+    }
+
+    /** 資料寫了 bear: 'wave'：小熊也揮一下手（牠正在走去別的地方就不揮）。 */
+    function bearGreets(o) {
+        if (o.bear !== 'wave' || phase !== 'idle' || !mascot) return;
+        mascot.wave('r', 1);
+        mascot.react(Pose.Happy, 0.8, false);
     }
 
     // ---------- 飛出來的小東西 ----------
@@ -327,6 +362,22 @@ export function create(parent, app) {
 
         *wiggle(t) {
             yield* over(0.6, p => t.body.setRot(WIGGLE_DEG * Math.sin(p * 3 * Math.PI * 2) * (1 - p)));
+        },
+
+        // 揮手：整個人左右擺幾下
+        *wave(t) {
+            yield* over(0.75, p => t.body.setRot(WAVE_DEG * Math.sin(Math.min(1, p / 0.8) * 4 * Math.PI * 2)));
+        },
+
+        // 從旁邊移進來（comeFrom＝從場景寬的幾倍遠，負的＝左邊）；bob＝邊走邊上下晃（人），沒寫＝平移（車子）。點擊的框一直在終點
+        *arrive(t, o) {
+            const from = (o.comeFrom || 0) * sceneW, seconds = o.time || WALK_IN, step = t.piece.h * sceneH * WALK_IN_BOB;
+            yield* over(seconds, p => {
+                const lift = o.bob ? Math.abs(Math.sin(p * seconds / STEP_SECONDS * Math.PI)) * step * Math.min(1, (1 - p) * 6) : 0;
+                move(t, from * (1 - p) * (1 - p * 0.35), lift);
+                t.body.alpha = rt.clamp01(p * seconds / CAST_FADE);
+                if (t.shadow) t.shadow.alpha = t.body.alpha;
+            });
         },
 
         // 換成 alt 那張圖，再點換回來；有 back 的話過一下自己換回來
@@ -387,6 +438,8 @@ export function create(parent, app) {
         if (t.busy) return false;
         plays++;
         t.busy = true;
+        speak(o, t);
+        bearGreets(o);
         const closing = o.act === 'toggle' && !!t.alt;     // 換回原本那張的那一下不放叫聲
         sounds(o.sfx);
         if (o.card && !closing) chirp(o.card);
@@ -411,6 +464,68 @@ export function create(parent, app) {
         });
     }
 
+
+    // ---------- 每次來換人站的位置（位置表的 cast）、走進來的人 ----------
+
+    /** 這個位置換成 who 站（null＝這次沒有人，藏起來）。 */
+    function castInto(t, who) {
+        if (t.act) t.node.stop(t.act);
+        t.act = null;
+        rest(t);
+        t.who = who && t.slot.cast[who] ? who : null;
+        t.piece = castPiece(t.slot, t.who);
+        t.alt = null;
+        const r = span(t.piece);
+        t.node.setAnchors(r[0], r[1], r[2], r[3]);
+        t.art.setImage(artPath(t.piece.art), ART_SIZE);
+        t.node.setActive(!!t.who);
+        if (t.shadow) t.shadow.setActive(!!t.who);
+        fit(t);
+    }
+
+    /** 從旁邊走進來（資料的 comeFrom）。走的時候點它只會打招呼，不打斷。 */
+    function comeIn(t) {
+        if (t.act) t.node.stop(t.act);
+        rest(t);
+        t.busy = true;
+        t.coming = true;
+        move(t, (t.data.comeFrom || 0) * sceneW, 0);
+        t.body.alpha = 0;
+        if (t.shadow) t.shadow.alpha = 0;
+        t.act = t.node.start(function* () {
+            try { yield* ACTS.arrive(t, t.data); }
+            finally { rest(t); }
+        });
+    }
+
+    /**
+     * 來到這一間：有 cast 的位置重新挑人（房間的 crowd＝[最少, 最多] 幾個位置站人；沒寫＝每個位置都站），
+     * 寫了 comeFrom 的照 comeChance 決定這一次要不要從旁邊走進來（有人站的話至少一個走進來）。挑了誰只放在記憶體。
+     */
+    function restage(R) {
+        const all = [...R.things.values()], slots = all.filter(t => t.slot);
+        if (slots.length) {
+            const crowd = R.data.crowd, n = crowd ? rt.randomInt(crowd[0], crowd[1] + 1) : undefined;
+            const forced = R.castForced;
+            R.castForced = null;
+            const plan = planCast(slots.map(t => t.slot), R.castLast, forced, n);
+            R.castLast = plan;
+            for (const t of slots) castInto(t, plan[t.id] || null);
+            const lines = [];
+            for (const t of all) {
+                if (!t.node.active || t.data.still) continue;
+                for (const key of leadKeys(t.data, t.who).concat(t.data.say ? [t.data.say] : [])) lines.push(Prompts.named(key));
+            }
+            VoiceService.preload(...lines.filter(Boolean));
+        }
+        const walkers = all.filter(t => t.data.comeFrom != null && t.node.active && !t.data.still);
+        const coming = walkers.filter(t => Math.random() < (t.data.comeChance == null ? 1 : t.data.comeChance));
+        if (!coming.length && walkers.length && slots.length) coming.push(walkers[rt.randomInt(0, walkers.length)]);
+        for (const t of walkers) {
+            if (coming.indexOf(t) >= 0) comeIn(t);
+            else if (t.coming) { t.node.stop(t.act); t.act = null; rest(t); }
+        }
+    }
 
     // ---------- 小熊：站在哪、走過去 ----------
 
@@ -627,6 +742,7 @@ export function create(parent, app) {
         ui.flushLayout();
         bear.lift = bear.hop = 0;
         placeBear();
+        if (old !== R) restage(R);
     }
 
     function showArrows() {
@@ -829,6 +945,52 @@ export function create(parent, app) {
         if (walkToRoom(to, side)) VoiceService.playEffect('page', 1);
     }
 
+    // ---------- 手指橫著滑：也是走到隔壁那一間 ----------
+    // 跟箭頭是同一件事：資料的 arrows 有寫那一邊才會動，到頭了就不動（不繞回另一頭）。
+    // 聽的是整個視窗的手指，不是某一個節點：這個畫面上的東西都是「按下去那一刻就算」，
+    // 手指落在哪一樣東西上都可能是要滑。滑過門檻的那一刻就換（不等放手），
+    // 所以從一個入口上起滑的，小熊還沒走到、還沒開始拉近，就改成換房間了（walkToRoom 會把那一趟取消）；
+    // 往沒有房間的那一邊滑，也會把那一趟取消（callOff），小熊走回中間。
+    let swipe = null, swipes = 0;
+    const swipeAt = ev => screen.toLocal(ui.clientToGlobal(ev));
+    const swipeDown = ev => {
+        if (ev.isPrimary === false) return;
+        // 上一根手指的放開沒收到（系統手勢、切到別的 App）：過了時限就不等它了，不然之後都滑不動
+        if (swipe && performance.now() - swipe.t <= SWIPE_SECONDS * 1000) return;
+        const at = swipeAt(ev);
+        swipe = { id: ev.pointerId, x: at.x, y: at.y, t: performance.now() };
+    };
+    const swipeMove = ev => {
+        if (!swipe || ev.pointerId !== swipe.id) return;
+        const at = swipeAt(ev), dx = at.x - swipe.x, dy = at.y - swipe.y;
+        if (performance.now() - swipe.t > SWIPE_SECONDS * 1000) { swipe = null; return; }
+        if (Math.abs(dx) < Math.max(40, screen.rect.width * SWIPE_MIN) || Math.abs(dx) < Math.abs(dy) * SWIPE_SLOPE) return;
+        swipe = null;                                            // 一次按下去只算一次
+        if (!swipeTo(dx < 0 ? 'right' : 'left')) callOff();      // 那一邊沒有房間：至少不要變成「點了手指落下的那個入口」
+    };
+    const swipeUp = ev => { if (swipe && ev.pointerId === swipe.id) swipe = null; };
+    function swipeTo(side) {
+        const to = cur && cur.data.arrows ? cur.data.arrows[side] : null;
+        if (!to || !arrows[side].active) return false;           // 那一邊沒有房間（或還沒畫好）
+        touched = true;
+        if (!walkToRoom(to, side)) return false;
+        swipes++;
+        VoiceService.playEffect('page', 1);
+        return true;
+    }
+    /** 手指是要滑、不是要點：小熊正走向按下去時碰到的那個入口的話，不去了，走回中間（已經開始拉近就來不及了）。 */
+    function callOff() {
+        if (phase !== 'walking' || !target) return false;
+        if (trip) screen.stop(trip);
+        if (cur.opened) swing(cur, target, false);
+        target = null;
+        phase = 'idle';
+        const R = cur;
+        trip = screen.start(function* () { yield* walkTo(R.homeU); trip = null; });
+        return true;
+    }
+    const swipeEvents = [['pointerdown', swipeDown], ['pointermove', swipeMove], ['pointerup', swipeUp], ['pointercancel', swipeUp]];
+
     // ---------- 回到房間的小事件 ----------
 
     function canPlayEvent(key) {
@@ -836,7 +998,7 @@ export function create(parent, app) {
         if (!e || !cur) return false;
         if (e.bear) return true;
         const t = cur.things.get(e.thing);
-        return !!t && !t.busy && !t.data.still;
+        return !!t && !t.busy && !t.data.still && t.node.active;
     }
 
     function playEvent(key) {
@@ -861,9 +1023,11 @@ export function create(parent, app) {
         if (!t) return;
         taps++;
         touched = true;
-        if (t.data.still) return;        // 佈景（節點本來就沒有人聽；這裡擋的是驗收用的 tap(id)）
+        if (t.data.still || !t.node.active) return;        // 佈景、這次沒有人站的位置（節點本來就沒有人聽；這裡擋的是驗收用的 tap(id)）
         if (isEntrance(t)) { enter(t); return; }
         if (locked()) return;
+        // 還在走進來的人：照樣打招呼，只是不打斷牠走路
+        if (t.coming) { sounds(t.data.sfx); speak(t.data, t); bearGreets(t.data); return; }
         perform(t, t.data);
     }
 
@@ -924,18 +1088,24 @@ export function create(parent, app) {
     // ---------- 進出這個畫面 ----------
 
     screen.onEnable(() => {
+        swipe = null;
+        for (const [type, fn] of swipeEvents) window.addEventListener(type, fn, true);
+    });
+    screen.onEnable(() => {
         if (!cur) return;
         // 回到哪一間、從哪樣東西出來：記著的那個入口；沒記（?show= 直接跳進玩法再回來）就照上一個畫面去找
         let back = launched;
         if (!back && veil.alpha > 0 && app.previous) back = findEntrance(app.previous, app.previousArg);
         const R = (back && ensureRoom(back.room)) || cur;
-        if (R !== cur) {
+        const same = R === cur;
+        if (!same) {
             bear.u = R.homeU;
             switchTo(R);
         }
         // 版面要先排好：下面要用場景的大小擺小熊和鏡頭
         ui.flushLayout();
         showArrows();
+        if (same) restage(cur);                                  // 每次回到這一間都重新挑人、重新走進來（剛換過來的 switchTo 挑過了）
         const from = back ? cur.things.get(back.id) || null : null;
         if (from) arrive(from, RETURN_WAIT);
         else if (!cur.loaded) arrive(null, OPEN_WAIT);
@@ -951,6 +1121,8 @@ export function create(parent, app) {
     });
 
     screen.onDisable(() => {
+        for (const [type, fn] of swipeEvents) window.removeEventListener(type, fn, true);
+        swipe = null;
         screen.stopAll();
         trip = null;
         stroll = null;
@@ -980,7 +1152,7 @@ export function create(parent, app) {
         return { x0: Math.min(a.x, b.x), y0: Math.min(a.y, b.y), x1: Math.max(a.x, b.x), y1: Math.max(a.y, b.y) };
     };
     const thingList = () => (cur ? [...cur.things.values()] : []);
-    const tappable = () => thingList().filter(t => !t.data.still);
+    const tappable = () => thingList().filter(t => !t.data.still && t.node.active);
 
     screen.room = {
         get roomId() { return cur ? cur.id : null; },
@@ -1018,7 +1190,39 @@ export function create(parent, app) {
         get events() { return eventCount; },
         get labels() { return cur && cur.labels.active ? cur.labels.nodes.length : 0; },
         get taps() { return taps; },
+        get swipes() { return swipes; },
+        /** 跟手指橫著滑一樣：往 side 那一邊的房間走（沒有那一邊就回 false）。 */
+        swipe(side) { return swipeTo(side); },
         get plays() { return plays; },
+        /** 每次來換人站的位置：現在各站誰（沒站人的不列）、每個位置的池子、正在走進來的、小熊最後想說的那一串。 */
+        get cast() {
+            const out = {};
+            for (const t of thingList()) if (t.slot && t.who) out[t.id] = t.who;
+            return out;
+        },
+        get castPools() {
+            const out = {};
+            for (const t of thingList()) if (t.slot) out[t.id] = Object.keys(t.slot.cast);
+            return out;
+        },
+        get coming() { return thingList().filter(t => t.coming).map(t => t.id); },
+        get lastScript() { return lastScript ? lastScript.slice() : null; },
+        /** 驗收用：馬上把這幾個位置換成指定的人（null＝沒有人）；{ 位置: 誰 }。 */
+        forceCast(who) {
+            if (!cur) return false;
+            for (const id of Object.keys(who || {})) {
+                const t = cur.things.get(id);
+                if (t && t.slot) castInto(t, who[id]);
+            }
+            return true;
+        },
+        /** 驗收用：這一間重新挑一次人（跟剛走進這一間一樣）；next＝這一次指定誰。 */
+        restage(next) {
+            if (!cur) return false;
+            if (next) cur.castForced = next;
+            restage(cur);
+            return true;
+        },
         get arrows() {
             const out = {};
             for (const side of ['left', 'right']) out[side] = arrows[side].active ? cur.data.arrows[side] : null;
@@ -1085,6 +1289,15 @@ export function create(parent, app) {
                     if (inside(mid(boxes[other.id]), there)) problems.push('小熊站在 ' + t.id + ' 旁邊會擋住 ' + other.id);
                 }
             });
+            // 每次來換人站的位置（在小熊後面那一排的）：小熊站在中間、站在每個入口旁邊的時候，身體不能蓋住它的正中間
+            const stops = [['中間', cur.homeU]].concat(list.filter(isEntrance).map(t => [t.id + ' 旁邊', standU(t)]));
+            for (const t of list) {
+                if (!t.slot || t.node.parent !== cur.back) continue;
+                for (const stop of stops) {
+                    const shift = (stop[1] - bear.u) * sceneW * k;
+                    if (inside(mid(boxes[t.id]), { x0: bearBox.x0 + shift, x1: bearBox.x1 + shift, y0: bearBox.y0, y1: bearBox.y1 })) problems.push('小熊站在' + stop[0] + '會擋住 ' + t.id);
+                }
+            }
             for (const name of Object.keys(fixed)) if (hit(bearBox, fixed[name]) > 0) problems.push('小熊撞到' + name);
             return { screen: { w: W, h: H }, things: boxes, bear: bearBox, gear, fixed, problems };
         }

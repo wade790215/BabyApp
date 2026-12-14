@@ -1,7 +1,7 @@
-// 首頁「街上」的建築和招牌（2026-12-14 場景式首頁第二階段）：出了家門之後選要去哪裡。
+// 首頁戶外那幾頁的建築和招牌（2026-12-14 場景式首頁第二階段）：出了家門之後選要去哪裡。
 // 每一棟的主色用「進去之後第一眼看到的顏色」：博物館是入口大廳的米白石牆、三間小店是照顧小熊那三個房間的櫃子色、
 // 公園是管狀溜滑梯的綠。房子、幼稚園、滑步車、小汽車、貓是別的檔已經有的，這裡不重畫；工地的三台機械在 props-site.js（跟 App 裡操作的是同一份畫法）。
-// 每一種都可以給 s（縮放）：家門口的街用原本的大小，「遠一點的地方」只有兩棟，放大一點。
+// 每一種都可以給 s（縮放）：每一頁放大多少在 shots.js 的 TOWN。
 // 畫法的規則跟 props.js 開頭寫的一樣：只描最外面一圈、每一塊都要碰到、同色不重疊的用 many()。
 import { C, D, many, piece } from './props.js';
 
@@ -39,6 +39,7 @@ const SHOPS = {
   doctor: { name: '診所', wall: '#eef6e6', main: '#7fcdb0', dark: '#58ab8f', band: '#bfe3cf' },
   dentist: { name: '牙醫', wall: '#eaf4fb', main: '#8cc6e8', dark: '#5fa5cf', band: '#bcdcf0' },
   hair: { name: '理髮店', wall: '#f6ecf8', main: '#c3a6e6', dark: '#9d7fc9', band: '#dcc6ee' },
+  fruit: { name: '水果店', wall: '#fff3dc', main: '#f6b45e', dark: '#e0913a', band: '#fbdcae' },
 };
 const GLASS = '#e3f5fb';
 const SIGNS = {
@@ -60,7 +61,13 @@ const SIGNS = {
   },
 };
 
-/** 一間小店：牆、遮雨棚、正中間一扇門、兩邊各一扇小窗，屋頂上立著一塊圓招牌。kind: 'doctor'｜'dentist'｜'hair'。 */
+SIGNS.fruit = (g, ink, x, y) => {                                                                                      // 一顆紅蘋果，上面一片葉子
+  g.fillStyle = ink('#f0685a', 'print'); many(g, () => { D.ell(g, x - 0.13, y - 0.04, 0.26, 0.3); D.ell(g, x + 0.13, y - 0.04, 0.26, 0.3); });
+  g.fillStyle = ink('#8a5a3c', 'print'); D.rect(g, x - 0.03, y + 0.2, 0.06, 0.2, 0.03);
+  g.fillStyle = ink('#7fc46a', 'print'); D.ell(g, x + 0.16, y + 0.36, 0.16, 0.08, 0.5);
+};
+
+/** 一間小店：牆、遮雨棚、正中間一扇門、兩邊各一扇小窗，屋頂上立著一塊圓招牌。kind: 'doctor'｜'dentist'｜'hair'｜'fruit'。 */
 export const shop = (kind, s = 1) => {
   const k = SHOPS[kind];
   if (!k) throw new Error('props-town.js 沒有這種店：' + kind);
@@ -87,6 +94,11 @@ export const shop = (kind, s = 1) => {
       g.fillStyle = ink('#7fb8ee', 'print'); many(g, () => { for (const y of [0.4, 1.1, 1.8]) D.poly(g, [[-1.28, y], [-0.76, y + 0.3], [-0.76, y + 0.5], [-1.28, y + 0.2]]); });
       g.restore();
       g.fillStyle = ink(k.dark, 'print'); many(g, () => { D.rect(g, -1.3, 0.5, 0.56, 0.16, 0.06); D.rect(g, -1.3, 2.16, 0.56, 0.16, 0.06); });
+    } else if (kind === 'fruit') {                                                                                     // 水果店左邊是一個斜斜的木箱，裡面一顆顆水果
+      g.fillStyle = ink('#c98f58', 'print'); D.poly(g, [[-1.36, 0.42], [-0.66, 0.42], [-0.66, 1.25], [-1.36, 1.0]]);
+      g.fillStyle = ink('#f0685a', 'print'); many(g, () => { D.ell(g, -1.18, 1.12, 0.14, 0.14); D.ell(g, -0.84, 1.3, 0.14, 0.14); });
+      g.fillStyle = ink('#f7c948', 'print'); D.ell(g, -1.0, 1.22, 0.14, 0.14);
+      g.fillStyle = ink('#f39a4a', 'print'); many(g, () => { D.ell(g, -1.14, 1.4, 0.13, 0.13); D.ell(g, -0.88, 1.56, 0.13, 0.13); });
     } else {
       g.fillStyle = ink(GLASS, 'print'); D.rect(g, -1.28, 0.85, 0.56, 1.2, 0.1);
     }

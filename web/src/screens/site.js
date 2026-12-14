@@ -10,7 +10,7 @@
 // 這支只是殼：背景、小熊、回家鈕、把手指的位置交給那台機械。每台機械自己的玩法在 core/site{digger,dozer,crane}.js，
 // 機械怎麼組起來、怎麼動在 core/sitekit.js；每一片的圖和位置是 tools/machine-rig.py 寫的（core/machinerig.js），
 // 背景是 python tools/paper-scenes.py site 畫的（core/routinerig.js 的 site：bg 背景、slots[0].v 地面線、bear 小熊站的框）。
-// 入口在首頁「遠一點的地方」（core/homerooms.js 的 outskirts：三台停著的機械各是一個入口）。長按家＝回那裡。
+// 入口在首頁戶外的最後一頁「工地」（core/homerooms.js 的 site：三台停著的機械各是一個入口）。長按家＝回那裡。
 // 被場景蓋住的自由玩畫面：不列在 ambient.js 的 ZONES，列在 COVERED_FREE_PLAY（小熊沒事照樣東張西望）。
 // 規格 docs/specs/2026-12-14-工地操作與戶外兩景.md，研究 docs/research/2026-12-14-工程車操作手勢與分畫面.md。
 import * as ui from '../core/ui.js';
@@ -52,7 +52,7 @@ export function create(parent, app) {
     mascot.onTapped(() => mascot.react(Pose.Happy, 0.8));
 
     const { button: home } = ui.homeButton(screen);
-    home.onTriggered(() => app.goHome());    // 回首頁出發的那個地方（遠一點的地方那台機械旁邊）
+    home.onTriggered(() => app.goHome());    // 回首頁出發的那個地方（工地那一頁那台機械旁邊）
 
     let machine = null, rig = null, lastId = null, pendingId = null, bgLoading = null, ready = false;
     let pointer = null;                      // 現在按著的那根手指：{ p, t, grabbed }

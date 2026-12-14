@@ -6,6 +6,7 @@
     python tools/paper-scenes.py kindergarten gate yard    # 只畫這幾個地點
     python tools/paper-scenes.py --serve                   # 只開伺服器不開瀏覽器（Claude 的內建瀏覽器用）
     python tools/paper-scenes.py kindergarten --show       # 用看得到的預設瀏覽器開（除錯用；會多一個分頁）
+    python tools/paper-scenes.py home --forget street      # 不要了的地點：從位置表拿掉、圖刪掉（先從 shots.js 拿掉）
     python tools/web-manifest.py                           # 畫完要跑這個
 
 一個地點會寫出：
@@ -127,11 +128,40 @@ def places_of(routine):
     return re.findall(r'^    ([a-z0-9]+): \{', m.group(1), re.M) if m else []
 
 
+def forget_places(routine, places):
+    """--forget：把不要了的地點從位置表拿掉、圖刪掉（shots.js 裡已經沒有的地點，工具不會自己清）。"""
+    if not places:
+        print('要寫是哪幾個地點：python tools/paper-scenes.py %s --forget 地點…' % routine)
+        return 1
+    known = places_of(routine)
+    if not known:                                 # 讀不懂 shots.js 的那一塊就不知道哪些還在用：不刪
+        print('tools/paper-scenes/shots.js 裡找不到情境：%s（讀不到它有哪些地點，所以不刪）' % routine)
+        return 1
+    still = [p for p in places if p in known]
+    if still:
+        print('shots.js 的 %s 裡還有這幾個地點，先從那裡拿掉再來：%s' % (routine, '、'.join(still)))
+        return 1
+    rig = read_rig()
+    for place in places:
+        gone = bool(rig.get(routine, {}).pop(place, None))
+        prefix = 'routine_%s_%s_' % (routine, place)
+        files = [f for f in os.listdir(ART) if f.startswith(prefix)]
+        for f in files:
+            os.remove(os.path.join(ART, f))
+        print('%s / %s：%s，刪了 %d 張圖' % (routine, place, '從位置表拿掉了' if gone else '位置表裡本來就沒有', len(files)))
+    write_rig(rig)
+    print('接著跑：python tools/web-manifest.py')
+    return 0
+
+
 def main():
     args = sys.argv[1:]
     serve_only = '--serve' in args
     show = '--show' in args
+    forget = '--forget' in args
     args = [a for a in args if not a.startswith('--')]
+    if forget and args:
+        return forget_places(args[0], args[1:])  # 不用開伺服器
     server = http.server.ThreadingHTTPServer(('127.0.0.1', PORT), functools.partial(Handler, directory=ROOT))
     if serve_only:
         print('剪紙風場景： http://localhost:%d/shoot.html?routine=…&places=…' % PORT, flush=True)

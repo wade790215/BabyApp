@@ -28,12 +28,13 @@ import * as st from './props-street.js';
 import * as home from './props-home.js';
 import * as town from './props-town.js';
 import * as site from './props-site.js';
+import * as shop from './props-shop.js';
 import { FLAT, OUTDOOR_VIEW } from './outdoor.js';
 
 const C = props.C;
 const kid = (o) => props.bear({ hat: true, ...o });
-const TOWN = { house: 0.55, school: 0.4 };                                     // 首頁的街上：現成的房子、幼稚園縮到多小
-const FAR = { museum: 1.3, park: 1.25, machine: 0.85 };                        // 首頁「遠一點的地方」：博物館、公園放大多少，停著的機械縮到多小
+// 首頁的戶外六頁：鏡頭、小熊的框、每一頁的主角放大多少
+const TOWN = { at: [0, -3], across: 24, siteAcross: 28, bear: [0.4297, 0.223, 0.5703, 0.473], house: 0.95, school: 0.8, shop: 1.07, park: 1.6, museum: 1.3, machine: 1, pal: 1 };
 const rider = (o) => props.bear({ bikeHelmet: true, ride: true, ...o });   // 戴安全帽、騎在滑步車上的小熊
 // 幼稚園的同學站的位置：id 是 pal1、pal2…（routines.js 裡用同一個名字），cast 是會輪流站進來的那幾個人
 const pal = (id, cast, x, z, o = {}) => ({ id, cast, make: (k) => props.friend(k), x, z, ...o });
@@ -348,6 +349,21 @@ export const Shots = {
       things: [{ id: 'tub', make: () => care.tubFront(), x: -1.9, z: 3.95, still: true }],
     },
   },
+  // 水果店的店裡（2026-12-15）：畫面是 web/src/screens/shop.js，房間借照顧小熊那一套（world-room.js，room: 'fruit'）。
+  // **背景裡沒有可以點的東西**：水果、籃子都是 App 疊上去的。marks 寫進位置表的 slots，順序是固定的：
+  // slots[0..5] 架子的六格（上排左、上排右、中排左、中排右、下排左、下排右）、slots[6] 放籃子的小木台（籃子站在它的上緣）。
+  // 架子跟照顧小熊的工具櫃同一個位置、同一個大小；bear 是 App 的小熊（客人）站的框。
+  shop: {
+    style: 'flat', look: { printQ: 170, groundQ: 110 },
+    fruit: {
+      world: 'room', room: 'fruit', at: [0, 0], view: { across: 12 }, bear: BEAR,
+      extra: [PLANT],
+      marks: [
+        { id: 'stand', make: () => shop.fruitStand(), x: 2.33, z: 4.0, cells: shop.standCells },
+        { id: 'step', make: () => shop.basketStep(), x: -0.05, z: 4.7, cells: shop.stepCells },
+      ],
+    },
+  },
   // 工地（2026-12-14）：三個畫面（挖土機、推土機、吊車）各一張背景，畫面是 web/src/screens/site.js。
   // **背景裡沒有可以點的東西**（things 是空的）：機械、土堆、砂石車、箱子都是 App 用 web/assets/site/mach_*.png 疊上去的（tools/machine-rig.py）。
   // marks 的 ground 是機械站的那條線（一條很矮的土埂）：它在畫面上的位置寫進位置表的 slots[0]，v＝地面線的高度（要在 0.22～0.30）。
@@ -429,61 +445,104 @@ export const Shots = {
       marks: [{ id: 'shelf', make: () => home.bigShelf(), x: -0.75, z: 0.9, cells: home.bigShelfCells }],
       things: [],
     },
-    street: {
-      // 家門口的街（2026-12-14；同一天把博物館、公園、工地搬到「遠一點的地方」，這裡只留家附近的）：從客廳的門走出來。
-      // 後面一排建築——家（回客廳）、幼稚園、診所、牙醫、理髮店；小熊站在中間的人行道上；人行道上一台滑步車；馬路上一台等著的小汽車；
-      // 最前面的草地上一隻貓。少了三樣，鏡頭拉近一點（across 40 → 34，每一棟大約大兩成）。
-      // 右下角是去「遠一點的地方」的箭頭、右上角是齒輪，東西不要放到那兩個角。
-      world: 'town', at: [0, 0], view: { ...OUTDOOR_VIEW, across: 34, focus: 0.5 }, corners: ['top-right', 'bottom-right'],
-      bear: [0.4297, 0.345, 0.5703, 0.595],
+    // ---- 戶外六頁（2026-12-14，使用者看了兩景的版本說每個地方要各自一頁、物件比例要調）----
+    // 從客廳的門走出來是 front，往右一頁一頁是 school、shops、park、museum、site；左下、右下的箭頭（或手指滑）換頁。
+    // 每一頁只有一個主角，所以鏡頭拉近（across 34～36 → 24 上下）、房子放大到跟「出去玩」裡差不多的比例：小熊大約是房子的三分之一高。
+    // 世界都是 world-town.js，block 決定是哪一頁。右上角是齒輪、左下右下是箭頭，東西不要放到角落（corners 列出這一頁要檢查的角）。
+    front: {
+      // 家門口：自己家（回客廳）、門口的滑步車；信箱、貓點了只是好玩。只有右邊有箭頭。
+      world: 'town', block: 'front', at: TOWN.at, view: { ...OUTDOOR_VIEW, across: TOWN.across, focus: 0.5 }, corners: ['top-right', 'bottom-right'],
+      bear: TOWN.bear,
       extra: [
-        { make: () => props.fence(1), x: -16.4, z: -0.6 },
-        { make: () => props.fence(3), x: 15.4, z: -0.6 },
-        { make: () => props.mailbox(), x: -12.6, z: 0.7 },
-        { make: () => props.bench(), x: 6.6, z: 13.2 },                   // 前面的草地：長椅、花、矮樹叢（都是佈景）
-        { make: () => props.bush(5), x: -12.4, z: 14.2 },
-        { make: () => props.flowers(3, 1.2), x: -4.4, z: 13.4 },
-        { make: () => props.flowers(8, 1.2), x: -9.8, z: 15.4 },
-        { make: () => props.bush(11), x: 14.6, z: 15.0 },
+        { make: () => props.fence(1), x: -11.4, z: -0.6 },
+        { make: () => props.fence(3), x: 9.6, z: -0.6 },
+        { make: () => props.flowers(3, 1.2), x: 4.6, z: 0.1 },
       ],
       things: [
-        { id: 'house', make: () => st.house(TOWN.house), x: -8.8, z: -1 },                                           // 回客廳
-        { id: 'housedoor', make: () => st.door({ s: TOWN.house }), alts: { on: () => st.door({ s: TOWN.house, open: true, inside: [home.HOME.wall, home.HOME.rug] }) }, x: -8.8 + st.DOORWAY.x * TOWN.house, z: -0.9, float: true, still: true },
-        { id: 'kinder', make: () => props.school(TOWN.school), x: -2.5, z: -1 },                                     // 上幼稚園
-        { id: 'clinic', make: () => town.shop('doctor'), x: 2.5, z: -1 },                                            // 看醫生
-        { id: 'dentist', make: () => town.shop('dentist'), x: 6.0, z: -1 },                                          // 看牙醫
-        { id: 'barber', make: () => town.shop('hair'), x: 9.5, z: -1 },                                              // 剪頭髮
-        { id: 'bike', make: () => st.balanceBike({ s: 1.5 }), x: -6.6, z: 4.6 },                                     // 玩滑步車
-        { id: 'car', make: () => st.car(1.2), x: -7.0, z: 10.3 },                                                     // 小東西：叭叭
-        { id: 'cat', make: () => props.cat({ k: 1.35 }), x: 1.6, z: 13.9 },                                          // 小東西：喵
+        { id: 'house', make: () => st.house(TOWN.house), x: -1.8, z: -1 },                                           // 回客廳
+        { id: 'housedoor', make: () => st.door({ s: TOWN.house }), alts: { on: () => st.door({ s: TOWN.house, open: true, inside: [home.HOME.wall, home.HOME.rug] }) }, x: -1.8 + st.DOORWAY.x * TOWN.house, z: -0.9, float: true, still: true },
+        { id: 'mailbox', make: () => props.mailbox(), x: 6.9, z: 0.2 },                                               // 小東西：信箱
+        { id: 'bike', make: () => st.balanceBike({ s: 1.4 }), x: 4.0, z: 3.0 },                                      // 玩滑步車
+        { id: 'cat', make: () => props.cat({ k: 1.2 }), x: -5.6, z: 3.6 },                                           // 小東西：喵
       ],
     },
-    outskirts: {
-      // 遠一點的地方（2026-12-14，使用者說所有戶外的去處擠在同一條街上很怪）：從街上右下的箭頭過來，左下的箭頭回街上。
-      // 後面是博物館和公園的入口（比街上那一排大）；小熊站在中間的步道上；前面一大塊工地的泥土地，上面停著三台機械——
-      // 挖土機、推土機、吊車各是一個入口（點哪一台就進去操作哪一台；畫法跟 App 裡操作的是同一份，props-site.js）。
-      // 小狗點了只是好玩（汪）。左下角是箭頭、右上角是齒輪，東西不要放到那兩個角。
-      world: 'town', block: 'far', at: [0, 0], view: { ...OUTDOOR_VIEW, across: 36, focus: 0.5 }, corners: ['top-right', 'bottom-left'],
-      bear: [0.4297, 0.345, 0.5703, 0.595],
+    school: {
+      // 幼稚園：整棟學校（進去上幼稚園）。門口每次來隨機站兩三個同學（cast；資料的 crowd），大象老師站在學校旁邊。
+      // 同學和老師都站在前面的人行道上、跟小熊差不多一排：站在建築正前面的話，點擊範圍會跟學校疊在一起。
+      world: 'town', block: 'school', at: TOWN.at, view: { ...OUTDOOR_VIEW, across: TOWN.across, focus: 0.5 },
+      bear: TOWN.bear,
       extra: [
-        { make: () => site.barrier(2), x: -13.6, z: 7.0 },               // 工地邊上的圍欄（中間留一個口）
-        { make: () => site.barrier(2), x: 13.6, z: 7.0 },
-        { make: () => site.cones(2), x: -3.9, z: 7.5 },
-        { make: () => site.cones(2), x: 4.3, z: 7.5 },
-        { make: () => site.dirtPile(0.9), x: -14.2, z: 15.6 },           // 最前面：土堆、水泥管、三角錐（寬螢幕才看得到兩邊的）
-        { make: () => site.pipes(), x: 13.2, z: 15.2 },
-        { make: () => site.cones(3), x: 3.4, z: 16.6 },
-        { make: () => props.bush(4), x: -13.4, z: 0.4 },
-        { make: () => props.flowers(6, 1.2), x: 1.6, z: 0.6 },
-        { make: () => park.birds(), x: -2.9, z: 2.3 },                    // 兩隻小鳥：佈景（放大到點得到的大小會比博物館的門還大）
+        { make: () => props.flowers(4, 1.2), x: -7.4, z: 0.3 },
+        { make: () => props.flowers(9, 1.2), x: 7.4, z: 0.3 },
+        { make: () => props.fence(2), x: -10.6, z: -0.6 },
+        { make: () => props.fence(4), x: 10.6, z: -0.6 },
       ],
       things: [
-        { id: 'museum', make: () => town.museum(FAR.museum), x: -7.3, z: -1 },                                       // 去博物館
-        { id: 'park', make: () => town.park(FAR.park), x: 6.4, z: -1 },                                              // 去公園
-        { id: 'dog', make: () => park.dog(1.25), x: 9.5, z: 3.8 },                                                       // 小東西：汪
-        { id: 'digger', make: () => site.excavator(FAR.machine), x: -7.6, z: 9.4 },                                 // 工地：挖土機
-        { id: 'dozer', make: () => site.bulldozer(FAR.machine), x: 0.2, z: 9.4 },                                   // 工地：推土機
-        { id: 'crane', make: () => site.crane(FAR.machine), x: 8.0, z: 9.4 },                                       // 工地：吊車
+        { id: 'kinder', make: () => props.school(TOWN.school), x: 0, z: -1 },                                        // 上幼稚園
+        { id: 'teacher', make: () => props.elephant({ k: TOWN.pal }), x: 5.9, z: 2.8 },                              // 老師早！
+        { id: 'pal1', cast: ['rabbit', 'pig', 'koala', 'penguin'], make: (k) => props.friend(k, { k: TOWN.pal }), x: -6.2, z: 2.6 },
+        { id: 'pal2', cast: ['cat', 'frog', 'deer', 'lion'], make: (k) => props.friend(k, { k: TOWN.pal }), x: 3.1, z: 4.2 },
+        { id: 'pal3', cast: ['dog', 'monkey', 'hippo', 'raccoon', 'fox', 'cow', 'squirrel'], make: (k) => props.friend(k, { k: TOWN.pal }), x: -3.1, z: 4.4 },
+      ],
+    },
+    shops: {
+      // 商店街：診所、牙醫、理髮店、水果店四間並排。水果店的玩法還沒做，先當佈景（still）。
+      world: 'town', block: 'shops', at: TOWN.at, view: { ...OUTDOOR_VIEW, across: TOWN.across, focus: 0.5 },
+      bear: TOWN.bear,
+      extra: [
+        { make: () => props.bush(6), x: -10.4, z: 0.2 },
+        { make: () => props.bush(9), x: 10.4, z: 0.2 },
+      ],
+      things: [
+        { id: 'clinic', make: () => town.shop('doctor', TOWN.shop), x: -6.0, z: -1 },                               // 看醫生
+        { id: 'dentist', make: () => town.shop('dentist', TOWN.shop), x: -2.0, z: -1 },                             // 看牙醫
+        { id: 'barber', make: () => town.shop('hair', TOWN.shop), x: 2.0, z: -1 },                                  // 剪頭髮
+        { id: 'fruit', make: () => town.shop('fruit', TOWN.shop), x: 6.0, z: -1 },                                  // 水果店（screens/shop.js）
+      ],
+    },
+    park: {
+      // 公園：整個公園的入口（進去去公園）。小狗、小鳥點了只是好玩。
+      world: 'town', block: 'park', at: TOWN.at, view: { ...OUTDOOR_VIEW, across: TOWN.across, focus: 0.5 },
+      bear: TOWN.bear,
+      extra: [
+        { make: () => props.bench(), x: 8.6, z: 0.4 },
+        { make: () => props.flowers(6, 1.2), x: -8.2, z: 0.4 },
+      ],
+      things: [
+        { id: 'park', make: () => town.park(TOWN.park), x: 0, z: -1 },                                               // 去公園
+        { id: 'dog', make: () => park.dog(1.0), x: 5.4, z: 3.0 },                                                      // 小東西：汪
+        { id: 'birds', make: () => park.birds(1.0), x: -5.0, z: 2.6 },                                                 // 小東西：啾
+      ],
+    },
+    museum: {
+      // 博物館：一整棟（進去去博物館）。門口一隻小恐龍，點了只是好玩。
+      world: 'town', block: 'museum', at: TOWN.at, view: { ...OUTDOOR_VIEW, across: TOWN.across, focus: 0.5 },
+      bear: TOWN.bear,
+      extra: [
+        { make: () => props.bush(4), x: -8.4, z: 0.2 },
+        { make: () => props.flowers(2, 1.2), x: -6.0, z: 0.5 },
+      ],
+      things: [
+        { id: 'museum', make: () => town.museum(TOWN.museum), x: 0, z: -1 },                                         // 去博物館
+        { id: 'dino', make: () => mus.toyDino({ y: 0 }), x: 5.6, z: 2.0 },                                            // 小東西：小恐龍
+      ],
+    },
+    site: {
+      // 工地（路的盡頭，整片泥土地）：後面停著挖土機和吊車、右前方一台推土機，點哪一台就進去操作哪一台
+      // （畫法跟 App 裡操作的是同一份，props-site.js）。只有左邊有箭頭。
+      world: 'town', block: 'site', at: TOWN.at, view: { ...OUTDOOR_VIEW, across: TOWN.siteAcross, focus: 0.5 }, corners: ['top-right', 'bottom-left'],
+      bear: TOWN.bear,
+      extra: [
+        { make: () => site.barrier(2), x: -12.8, z: -3.6 },
+        { make: () => site.barrier(2), x: 12.8, z: -3.6 },
+        { make: () => site.cones(2), x: 0.2, z: -1.6 },
+        { make: () => site.pipes(), x: -10.6, z: 5.4 },
+        { make: () => site.dirtPile(0.9), x: -3.4, z: 7.2 },
+      ],
+      things: [
+        { id: 'digger', make: () => site.excavator(TOWN.machine), x: -5.6, z: -1.6 },                                // 工地：挖土機
+        { id: 'crane', make: () => site.crane(TOWN.machine), x: 5.8, z: -1.6 },                                      // 工地：吊車
+        { id: 'dozer', make: () => site.bulldozer(TOWN.machine), x: 6.0, z: 5.0 },                                   // 工地：推土機
       ],
     },
   },

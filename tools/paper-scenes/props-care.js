@@ -17,6 +17,9 @@ export const ROOMS = {
     floor: '#fbf3e4', floorB: '#ecdff3', line: '#e0d2ea', pattern: 'checker', rug: '#ffc9d3', rugRim: '#f7a3b3' },
   bath: { wall: '#fff6dc', band: '#bfe6f2', trim: WHITE, skirt: '#8fcbe0', cab: '#ffd27a', cabDark: '#f0b450',
     floor: '#e6f3f6', floorB: '#d6eaf0', line: '#c3dde6', pattern: 'tile', rug: '#fff3c9', rugRim: '#ffe08a' },
+  // 水果店（不是照顧小熊的情境：screens/shop.js 的店裡，借同一套房間）。wall 要跟 props-town.js 的 SHOPS.fruit.wall、入口資料的 veil 同一個顏色
+  fruit: { wall: '#fff3dc', band: '#d3ebb6', trim: WHITE, skirt: '#9ccb7a', cab: '#f6b45e', cabDark: '#e0913a',
+    floor: '#f8eedb', floorB: '#f1e3c6', line: '#e6d5b3', pattern: 'tile', rug: '#ffe2b8', rugRim: '#ffc98a' },
 };
 
 // ---- 牆上的小東西（都畫在牆那張卡裡面） ----------------------------------------------------------------------------
@@ -98,6 +101,16 @@ const DECOR = {
     g.fillStyle = ink('#ffd6de', 'print'); D.rect(g, 1.05, 3.3, 1.05, 0.16);
     g.fillStyle = ink('#9fd9c4'); D.rect(g, 2.35, 3.3, 0.95, 1.15, 0.12);
     g.fillStyle = ink('#c9eede', 'print'); D.rect(g, 2.35, 3.52, 0.95, 0.14);
+  },
+  fruit(g, ink, k) {
+    windowAt(g, ink, -3.25, 2.95, 2.5, 1.75, { curtain: '#ffb86b' });
+    poster(g, ink, -6.3, 2.6, 1.7, 2.0, '#9ccb7a', (cx, cy) => {                                                      // 最左邊一張蘋果的海報（寬螢幕才看得到）
+      g.fillStyle = ink('#f0605a', 'print'); D.ell(g, cx, cy - 0.06, 0.46, 0.44);
+      g.fillStyle = ink('#6fb565', 'print'); D.ell(g, cx + 0.2, cy + 0.5, 0.2, 0.1);
+    });
+    g.fillStyle = ink(WHITE); D.rect(g, -0.2, 4.55, 5.2, 0.1, 0.05);                                                  // 架子上面那條掛旗子的繩子
+    const flags = ['#f0605a', '#ffd166', '#6fb565', '#f6a24e', '#f0605a', '#ffd166', '#6fb565'];
+    flags.forEach((c, i) => { g.fillStyle = ink(c, 'print'); D.poly(g, [[0.0 + i * 0.7, 4.56], [0.56 + i * 0.7, 4.56], [0.28 + i * 0.7, 3.96]]); });
   },
 };
 

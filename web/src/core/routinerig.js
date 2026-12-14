@@ -3395,164 +3395,6 @@ export const RoutineRig = {
         0.718
       ]
     },
-    "street": {
-      "bg": "routine_home_street_bg",
-      "tilt": 0.866,
-      "pieces": [
-        {
-          "id": "house",
-          "art": "routine_home_street_house",
-          "u": 0.2444,
-          "v": 0.5252,
-          "w": 0.1724,
-          "h": 0.2118,
-          "order": 0,
-          "shadow": {
-            "art": "routine_home_street_house_shadow",
-            "u": 0.2532,
-            "v": 0.5156,
-            "w": 0.1733,
-            "h": 0.02
-          }
-        },
-        {
-          "id": "kinder",
-          "art": "routine_home_street_kinder",
-          "u": 0.4272,
-          "v": 0.5252,
-          "w": 0.165,
-          "h": 0.1693,
-          "order": 1,
-          "shadow": {
-            "art": "routine_home_street_kinder_shadow",
-            "u": 0.4358,
-            "v": 0.5156,
-            "w": 0.1655,
-            "h": 0.02
-          }
-        },
-        {
-          "id": "clinic",
-          "art": "routine_home_street_clinic",
-          "u": 0.5728,
-          "v": 0.5252,
-          "w": 0.0947,
-          "h": 0.224,
-          "order": 2,
-          "shadow": {
-            "art": "routine_home_street_clinic_shadow",
-            "u": 0.5776,
-            "v": 0.5156,
-            "w": 0.0947,
-            "h": 0.02
-          }
-        },
-        {
-          "id": "dentist",
-          "art": "routine_home_street_dentist",
-          "u": 0.6743,
-          "v": 0.5252,
-          "w": 0.0947,
-          "h": 0.224,
-          "order": 3,
-          "shadow": {
-            "art": "routine_home_street_dentist_shadow",
-            "u": 0.6792,
-            "v": 0.5156,
-            "w": 0.0947,
-            "h": 0.02
-          }
-        },
-        {
-          "id": "barber",
-          "art": "routine_home_street_barber",
-          "u": 0.7761,
-          "v": 0.5252,
-          "w": 0.0952,
-          "h": 0.224,
-          "order": 4,
-          "shadow": {
-            "art": "routine_home_street_barber_shadow",
-            "u": 0.781,
-            "v": 0.5156,
-            "w": 0.0952,
-            "h": 0.02
-          }
-        },
-        {
-          "id": "housedoor",
-          "art": "routine_home_street_housedoor",
-          "u": 0.2808,
-          "v": 0.5226,
-          "w": 0.042,
-          "h": 0.092,
-          "order": 5,
-          "alts": {
-            "on": {
-              "art": "routine_home_street_housedoor_on",
-              "u": 0.2808,
-              "v": 0.5226,
-              "w": 0.042,
-              "h": 0.092
-            }
-          }
-        },
-        {
-          "id": "bike",
-          "art": "routine_home_street_bike",
-          "u": 0.2944,
-          "v": 0.3715,
-          "w": 0.1455,
-          "h": 0.1554,
-          "order": 6,
-          "shadow": {
-            "art": "routine_home_street_bike_shadow",
-            "u": 0.3018,
-            "v": 0.362,
-            "w": 0.1455,
-            "h": 0.0208
-          }
-        },
-        {
-          "id": "car",
-          "art": "routine_home_street_car",
-          "u": 0.2644,
-          "v": 0.191,
-          "w": 0.186,
-          "h": 0.1536,
-          "order": 7,
-          "shadow": {
-            "art": "routine_home_street_car_shadow",
-            "u": 0.2739,
-            "v": 0.1797,
-            "w": 0.1865,
-            "h": 0.0234
-          }
-        },
-        {
-          "id": "cat",
-          "art": "routine_home_street_cat",
-          "u": 0.5593,
-          "v": 0.0608,
-          "w": 0.0884,
-          "h": 0.2118,
-          "order": 8,
-          "shadow": {
-            "art": "routine_home_street_cat_shadow",
-            "u": 0.564,
-            "v": 0.0486,
-            "w": 0.0879,
-            "h": 0.0243
-          }
-        }
-      ],
-      "bear": [
-        0.4297,
-        0.345,
-        0.5703,
-        0.595
-      ]
-    },
     "library": {
       "bg": "routine_home_library_bg",
       "tilt": 0.766,
@@ -3584,112 +3426,541 @@ export const RoutineRig = {
         0.36
       ]
     },
-    "outskirts": {
-      "bg": "routine_home_outskirts_bg",
+    "shops": {
+      "bg": "routine_home_shops_bg",
       "tilt": 0.866,
       "pieces": [
         {
-          "id": "museum",
-          "art": "routine_home_outskirts_museum",
-          "u": 0.2998,
-          "v": 0.5234,
-          "w": 0.2207,
-          "h": 0.3438,
+          "id": "clinic",
+          "art": "routine_home_shops_clinic",
+          "u": 0.2437,
+          "v": 0.4236,
+          "w": 0.1494,
+          "h": 0.3524,
           "order": 0,
           "shadow": {
-            "art": "routine_home_outskirts_museum_shadow",
-            "u": 0.311,
-            "v": 0.5148,
-            "w": 0.2217,
-            "h": 0.0191
+            "art": "routine_home_shops_clinic_shadow",
+            "u": 0.2512,
+            "v": 0.4097,
+            "w": 0.1499,
+            "h": 0.0286
           }
         },
         {
-          "id": "park",
-          "art": "routine_home_outskirts_park",
-          "u": 0.6753,
-          "v": 0.5234,
-          "w": 0.2412,
-          "h": 0.2283,
+          "id": "dentist",
+          "art": "routine_home_shops_dentist",
+          "u": 0.4146,
+          "v": 0.4236,
+          "w": 0.1494,
+          "h": 0.3524,
           "order": 1,
           "shadow": {
-            "art": "routine_home_outskirts_park_shadow",
-            "u": 0.6877,
-            "v": 0.5148,
-            "w": 0.2417,
-            "h": 0.0191
+            "art": "routine_home_shops_dentist_shadow",
+            "u": 0.4221,
+            "v": 0.4097,
+            "w": 0.1499,
+            "h": 0.0286
           }
         },
         {
-          "id": "dog",
-          "art": "routine_home_outskirts_dog",
-          "u": 0.7793,
-          "v": 0.401,
-          "w": 0.1201,
-          "h": 0.1424,
+          "id": "barber",
+          "art": "routine_home_shops_barber",
+          "u": 0.5854,
+          "v": 0.4236,
+          "w": 0.1494,
+          "h": 0.3524,
           "order": 2,
           "shadow": {
-            "art": "routine_home_outskirts_dog_shadow",
-            "u": 0.7852,
-            "v": 0.3915,
-            "w": 0.1201,
-            "h": 0.02
+            "art": "routine_home_shops_barber_shadow",
+            "u": 0.593,
+            "v": 0.4097,
+            "w": 0.1499,
+            "h": 0.0286
           }
         },
         {
-          "id": "digger",
-          "art": "routine_home_outskirts_digger",
-          "u": 0.2622,
-          "v": 0.237,
-          "w": 0.1797,
-          "h": 0.2161,
+          "id": "fruit",
+          "art": "routine_home_shops_fruit",
+          "u": 0.7563,
+          "v": 0.4236,
+          "w": 0.1494,
+          "h": 0.3524,
           "order": 3,
           "shadow": {
-            "art": "routine_home_outskirts_digger_shadow",
-            "u": 0.2715,
-            "v": 0.2266,
-            "w": 0.1807,
-            "h": 0.0217
-          }
-        },
-        {
-          "id": "dozer",
-          "art": "routine_home_outskirts_dozer",
-          "u": 0.5068,
-          "v": 0.237,
-          "w": 0.1328,
-          "h": 0.1372,
-          "order": 4,
-          "shadow": {
-            "art": "routine_home_outskirts_dozer_shadow",
-            "u": 0.5134,
-            "v": 0.2266,
-            "w": 0.1323,
-            "h": 0.0217
-          }
-        },
-        {
-          "id": "crane",
-          "art": "routine_home_outskirts_crane",
-          "u": 0.7515,
-          "v": 0.237,
-          "w": 0.1514,
-          "h": 0.1892,
-          "order": 5,
-          "shadow": {
-            "art": "routine_home_outskirts_crane_shadow",
-            "u": 0.759,
-            "v": 0.2266,
-            "w": 0.1519,
-            "h": 0.0217
+            "art": "routine_home_shops_fruit_shadow",
+            "u": 0.7639,
+            "v": 0.4097,
+            "w": 0.1499,
+            "h": 0.0286
           }
         }
       ],
       "bear": [
         0.4297,
-        0.345,
+        0.223,
         0.5703,
-        0.595
+        0.473
+      ]
+    },
+    "museum": {
+      "bg": "routine_home_museum_bg",
+      "tilt": 0.866,
+      "pieces": [
+        {
+          "id": "museum",
+          "art": "routine_home_museum_museum",
+          "u": 0.5,
+          "v": 0.4236,
+          "w": 0.3438,
+          "h": 0.5339,
+          "order": 0,
+          "shadow": {
+            "art": "routine_home_museum_museum_shadow",
+            "u": 0.5178,
+            "v": 0.4097,
+            "w": 0.3452,
+            "h": 0.0286
+          }
+        },
+        {
+          "id": "dino",
+          "art": "routine_home_museum_dino",
+          "u": 0.7415,
+          "v": 0.3021,
+          "w": 0.1304,
+          "h": 0.1563,
+          "order": 1,
+          "shadow": {
+            "art": "routine_home_museum_dino_shadow",
+            "u": 0.748,
+            "v": 0.2873,
+            "w": 0.1299,
+            "h": 0.0304
+          }
+        }
+      ],
+      "bear": [
+        0.4297,
+        0.223,
+        0.5703,
+        0.473
+      ]
+    },
+    "school": {
+      "bg": "routine_home_school_bg",
+      "tilt": 0.866,
+      "pieces": [
+        {
+          "id": "kinder",
+          "art": "routine_home_school_kinder",
+          "u": 0.5,
+          "v": 0.4236,
+          "w": 0.4854,
+          "h": 0.4948,
+          "order": 0,
+          "shadow": {
+            "art": "routine_home_school_kinder_shadow",
+            "u": 0.5254,
+            "v": 0.4097,
+            "w": 0.4873,
+            "h": 0.0286
+          }
+        },
+        {
+          "id": "pal1",
+          "art": "routine_home_school_pal1_rabbit",
+          "u": 0.2227,
+          "v": 0.2769,
+          "w": 0.0908,
+          "h": 0.276,
+          "order": 1,
+          "shadow": {
+            "art": "routine_home_school_pal1_shadow",
+            "u": 0.2271,
+            "v": 0.2622,
+            "w": 0.0908,
+            "h": 0.0304
+          },
+          "cast": {
+            "rabbit": {
+              "art": "routine_home_school_pal1_rabbit",
+              "u": 0.2227,
+              "v": 0.2769,
+              "w": 0.0908,
+              "h": 0.276
+            },
+            "pig": {
+              "art": "routine_home_school_pal1_pig",
+              "u": 0.2224,
+              "v": 0.2769,
+              "w": 0.0894,
+              "h": 0.2127
+            },
+            "koala": {
+              "art": "routine_home_school_pal1_koala",
+              "u": 0.2227,
+              "v": 0.2769,
+              "w": 0.1221,
+              "h": 0.217
+            },
+            "penguin": {
+              "art": "routine_home_school_pal1_penguin",
+              "u": 0.2224,
+              "v": 0.2769,
+              "w": 0.0815,
+              "h": 0.1979
+            }
+          }
+        },
+        {
+          "id": "teacher",
+          "art": "routine_home_school_teacher",
+          "u": 0.7646,
+          "v": 0.2682,
+          "w": 0.1553,
+          "h": 0.2813,
+          "order": 2,
+          "shadow": {
+            "art": "routine_home_school_teacher_shadow",
+            "u": 0.7727,
+            "v": 0.2535,
+            "w": 0.1558,
+            "h": 0.0304
+          }
+        },
+        {
+          "id": "pal2",
+          "art": "routine_home_school_pal2_cat",
+          "u": 0.6443,
+          "v": 0.2066,
+          "w": 0.0835,
+          "h": 0.2023,
+          "order": 3,
+          "shadow": {
+            "art": "routine_home_school_pal2_shadow",
+            "u": 0.6484,
+            "v": 0.1918,
+            "w": 0.084,
+            "h": 0.0313
+          },
+          "cast": {
+            "cat": {
+              "art": "routine_home_school_pal2_cat",
+              "u": 0.6443,
+              "v": 0.2066,
+              "w": 0.0835,
+              "h": 0.2023
+            },
+            "frog": {
+              "art": "routine_home_school_pal2_frog",
+              "u": 0.6418,
+              "v": 0.2066,
+              "w": 0.0835,
+              "h": 0.2144
+            },
+            "deer": {
+              "art": "routine_home_school_pal2_deer",
+              "u": 0.6418,
+              "v": 0.2066,
+              "w": 0.1206,
+              "h": 0.2326
+            },
+            "lion": {
+              "art": "routine_home_school_pal2_lion",
+              "u": 0.6414,
+              "v": 0.2066,
+              "w": 0.1177,
+              "h": 0.2396
+            }
+          }
+        },
+        {
+          "id": "pal3",
+          "art": "routine_home_school_pal3_dog",
+          "u": 0.3579,
+          "v": 0.1979,
+          "w": 0.1084,
+          "h": 0.2118,
+          "order": 4,
+          "shadow": {
+            "art": "routine_home_school_pal3_shadow",
+            "u": 0.3633,
+            "v": 0.1823,
+            "w": 0.1084,
+            "h": 0.0321
+          },
+          "cast": {
+            "dog": {
+              "art": "routine_home_school_pal3_dog",
+              "u": 0.3579,
+              "v": 0.1979,
+              "w": 0.1084,
+              "h": 0.2118
+            },
+            "monkey": {
+              "art": "routine_home_school_pal3_monkey",
+              "u": 0.3577,
+              "v": 0.1979,
+              "w": 0.1138,
+              "h": 0.2118
+            },
+            "hippo": {
+              "art": "routine_home_school_pal3_hippo",
+              "u": 0.3579,
+              "v": 0.1979,
+              "w": 0.0898,
+              "h": 0.2283
+            },
+            "raccoon": {
+              "art": "routine_home_school_pal3_raccoon",
+              "u": 0.3652,
+              "v": 0.1979,
+              "w": 0.1006,
+              "h": 0.2135
+            },
+            "fox": {
+              "art": "routine_home_school_pal3_fox",
+              "u": 0.3655,
+              "v": 0.1979,
+              "w": 0.1099,
+              "h": 0.2318
+            },
+            "cow": {
+              "art": "routine_home_school_pal3_cow",
+              "u": 0.3579,
+              "v": 0.1979,
+              "w": 0.127,
+              "h": 0.2387
+            },
+            "squirrel": {
+              "art": "routine_home_school_pal3_squirrel",
+              "u": 0.3708,
+              "v": 0.1979,
+              "w": 0.1099,
+              "h": 0.2144
+            }
+          }
+        }
+      ],
+      "bear": [
+        0.4297,
+        0.223,
+        0.5703,
+        0.473
+      ]
+    },
+    "site": {
+      "bg": "routine_home_site_bg",
+      "tilt": 0.866,
+      "pieces": [
+        {
+          "id": "digger",
+          "art": "routine_home_site_digger",
+          "u": 0.2983,
+          "v": 0.4549,
+          "w": 0.2441,
+          "h": 0.2925,
+          "order": 0,
+          "shadow": {
+            "art": "routine_home_site_digger_shadow",
+            "u": 0.3108,
+            "v": 0.4427,
+            "w": 0.2446,
+            "h": 0.0243
+          }
+        },
+        {
+          "id": "crane",
+          "art": "routine_home_site_crane",
+          "u": 0.7109,
+          "v": 0.454,
+          "w": 0.2051,
+          "h": 0.2569,
+          "order": 1,
+          "shadow": {
+            "art": "routine_home_site_crane_shadow",
+            "u": 0.7214,
+            "v": 0.4427,
+            "w": 0.2056,
+            "h": 0.0243
+          }
+        },
+        {
+          "id": "dozer",
+          "art": "routine_home_site_dozer",
+          "u": 0.7388,
+          "v": 0.2179,
+          "w": 0.1953,
+          "h": 0.2031,
+          "order": 2,
+          "shadow": {
+            "art": "routine_home_site_dozer_shadow",
+            "u": 0.7488,
+            "v": 0.2049,
+            "w": 0.1958,
+            "h": 0.0269
+          }
+        }
+      ],
+      "bear": [
+        0.4297,
+        0.223,
+        0.5703,
+        0.473
+      ]
+    },
+    "front": {
+      "bg": "routine_home_front_bg",
+      "tilt": 0.866,
+      "pieces": [
+        {
+          "id": "house",
+          "art": "routine_home_front_house",
+          "u": 0.4231,
+          "v": 0.4236,
+          "w": 0.438,
+          "h": 0.5373,
+          "order": 0,
+          "shadow": {
+            "art": "routine_home_front_house_shadow",
+            "u": 0.4458,
+            "v": 0.4097,
+            "w": 0.4395,
+            "h": 0.0286
+          }
+        },
+        {
+          "id": "housedoor",
+          "art": "routine_home_front_housedoor",
+          "u": 0.5166,
+          "v": 0.4201,
+          "w": 0.1055,
+          "h": 0.2309,
+          "order": 1,
+          "alts": {
+            "on": {
+              "art": "routine_home_front_housedoor_on",
+              "u": 0.5166,
+              "v": 0.4201,
+              "w": 0.1055,
+              "h": 0.2309
+            }
+          }
+        },
+        {
+          "id": "mailbox",
+          "art": "routine_home_front_mailbox",
+          "u": 0.8071,
+          "v": 0.3759,
+          "w": 0.0801,
+          "h": 0.1823,
+          "order": 2,
+          "shadow": {
+            "art": "routine_home_front_mailbox_shadow",
+            "u": 0.811,
+            "v": 0.362,
+            "w": 0.0801,
+            "h": 0.0295
+          }
+        },
+        {
+          "id": "bike",
+          "art": "routine_home_front_bike",
+          "u": 0.6802,
+          "v": 0.2595,
+          "w": 0.1963,
+          "h": 0.2083,
+          "order": 3,
+          "shadow": {
+            "art": "routine_home_front_bike_shadow",
+            "u": 0.6902,
+            "v": 0.2448,
+            "w": 0.1968,
+            "h": 0.0304
+          }
+        },
+        {
+          "id": "cat",
+          "art": "routine_home_front_cat",
+          "u": 0.2485,
+          "v": 0.2335,
+          "w": 0.0996,
+          "h": 0.2396,
+          "order": 4,
+          "shadow": {
+            "art": "routine_home_front_cat_shadow",
+            "u": 0.2534,
+            "v": 0.2179,
+            "w": 0.0996,
+            "h": 0.0313
+          }
+        }
+      ],
+      "bear": [
+        0.4297,
+        0.223,
+        0.5703,
+        0.473
+      ]
+    },
+    "park": {
+      "bg": "routine_home_park_bg",
+      "tilt": 0.866,
+      "pieces": [
+        {
+          "id": "park",
+          "art": "routine_home_park_park",
+          "u": 0.4993,
+          "v": 0.4236,
+          "w": 0.48,
+          "h": 0.4531,
+          "order": 0,
+          "shadow": {
+            "art": "routine_home_park_park_shadow",
+            "u": 0.5242,
+            "v": 0.4097,
+            "w": 0.4819,
+            "h": 0.0286
+          }
+        },
+        {
+          "id": "birds",
+          "art": "routine_home_park_birds",
+          "u": 0.2761,
+          "v": 0.2769,
+          "w": 0.2056,
+          "h": 0.1319,
+          "order": 1,
+          "shadow": {
+            "art": "routine_home_park_birds_shadow",
+            "u": 0.2869,
+            "v": 0.2622,
+            "w": 0.2065,
+            "h": 0.0304
+          }
+        },
+        {
+          "id": "dog",
+          "art": "routine_home_park_dog",
+          "u": 0.7461,
+          "v": 0.2595,
+          "w": 0.1484,
+          "h": 0.1753,
+          "order": 2,
+          "shadow": {
+            "art": "routine_home_park_dog_shadow",
+            "u": 0.7537,
+            "v": 0.2448,
+            "w": 0.1489,
+            "h": 0.0304
+          }
+        }
+      ],
+      "bear": [
+        0.4297,
+        0.223,
+        0.5703,
+        0.473
       ]
     }
   },
@@ -3749,6 +4020,63 @@ export const RoutineRig = {
         0.015,
         0.2956,
         0.265
+      ]
+    }
+  },
+  "shop": {
+    "fruit": {
+      "bg": "routine_shop_fruit_bg",
+      "tilt": 0.766,
+      "pieces": [],
+      "slots": [
+        {
+          "u": 0.6355,
+          "v": 0.5074,
+          "w": 0.1213,
+          "h": 0.1546
+        },
+        {
+          "u": 0.7708,
+          "v": 0.5074,
+          "w": 0.1213,
+          "h": 0.1546
+        },
+        {
+          "u": 0.6355,
+          "v": 0.3362,
+          "w": 0.1213,
+          "h": 0.1546
+        },
+        {
+          "u": 0.7708,
+          "v": 0.3362,
+          "w": 0.1213,
+          "h": 0.1546
+        },
+        {
+          "u": 0.6355,
+          "v": 0.1649,
+          "w": 0.1213,
+          "h": 0.1546
+        },
+        {
+          "u": 0.7708,
+          "v": 0.1649,
+          "w": 0.1213,
+          "h": 0.1546
+        },
+        {
+          "u": 0.4956,
+          "v": 0.0278,
+          "w": 0.1494,
+          "h": 0.0556
+        }
+      ],
+      "bear": [
+        0.135,
+        0.06,
+        0.535,
+        0.771
       ]
     }
   }

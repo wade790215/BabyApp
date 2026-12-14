@@ -339,3 +339,29 @@ sort_is_red,zh,是紅色的！
 sort_is_red_en,en,It's red!
 sort_is_yellow,zh,是黃色的！
 sort_is_yellow_en,en,It's yellow!
+shop_want,zh,我要
+shop_and,zh,還有
+shop_thanks,zh,謝謝你！
+shop_many,zh,好多喔！
+shop_bye,zh,買好了！謝謝，掰掰！
+num_1_ke,zh,一顆
+num_2_ke,zh,兩顆
+num_3_ke,zh,三顆
+num_4_ke,zh,四顆
+num_5_ke,zh,五顆
+num_1_gen,zh,一根
+num_2_gen,zh,兩根
+num_3_gen,zh,三根
+num_4_gen,zh,四根
+num_5_gen,zh,五根
+num_1_chuan,zh,一串
+num_2_chuan,zh,兩串
+num_3_chuan,zh,三串
+num_4_chuan,zh,四串
+num_5_chuan,zh,五串
+shop_and_en,en,and
+shop_please_1_en,en,"One, please!"
+shop_please_2_en,en,"Two, please!"
+shop_thanks_en,en,Thank you!
+shop_many_en,en,"Oh, that's a lot!"
+shop_bye_en,en,"All done. Thank you, bye-bye!"

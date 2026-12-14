@@ -104,7 +104,7 @@ export const bubbleJar = () => piece((g, ink) => {
   g.fillStyle = ink('#bfe6f2', 'print'); many(g, () => { D.ell(g, -0.12, 0.64, 0.2, 0.2); D.ell(g, 0.2, 0.9, 0.12, 0.12); });
 }, 4.0, 3.5, '泡泡水');
 
-/** 小狗（側面，頭朝右）。s：縮放（首頁「遠一點的地方」用大一點的）。 */
+/** 小狗（側面，頭朝右）。s：縮放。 */
 export const dog = (s = 1) => piece((g, ink) => {
   g.scale(s, s);
   const fur = '#d9a066', dark = '#b97a44';
