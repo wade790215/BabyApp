@@ -25,6 +25,7 @@ import * as day from './props-day.js';
 import * as park from './props-park.js';
 import * as mus from './props-museum.js';
 import * as st from './props-street.js';
+import * as home from './props-home.js';
 import { FLAT, OUTDOOR_VIEW } from './outdoor.js';
 
 const C = props.C;
@@ -338,6 +339,37 @@ export const Shots = {
       extra: [{ make: () => care.tubBack(), x: -1.9, z: 3.45 }, PLANT],
       marks: [SHELF('bath')],
       things: [{ id: 'tub', make: () => care.tubFront(), x: -1.9, z: 3.95, still: true }],
+    },
+  },
+  // 小熊的家（首頁的場景，2026-12-14 草圖，還沒接到 App）：客廳。每一樣可以點的家具是一個玩法的入口。
+  // 只用 ?look 看（python tools/paper-scenes.py --serve，開 shoot.html?routine=home&places=living&look）；
+  // 還沒有對應的畫面和資料，所以不要不帶 look 跑（會寫出 App 沒在用的圖和位置表）。
+  home: {
+    style: 'flat', look: { printQ: 150, groundQ: 100 },
+    living: {
+      // 兩排：靠牆一排（門、衣櫃、窗、書櫃）、地板一排（玩具箱、鐵琴、畫架），中間是小熊。前排的東西都矮，不擋後排。
+      // 六個入口之外還有五樣「點了會變」的小東西（不通到別的畫面）：咕咕鐘、畫框、窗、盆栽、球。
+      world: 'home', at: [0, 0.0], view: { across: 20 }, rug: [0.5, 4.5, 8.4, 3.6],
+      extra: [
+        { make: () => props.bear({ s: 1.35 }), x: 0.5, z: 3.3 },          // 草圖用：實際上這裡站的是 App 那隻會動的小熊
+        { make: () => home.lamp(), x: -8.5, z: 1.3 },                     // 最左、最右：只有寬螢幕看得到的佈景
+        { make: () => home.armchair(), x: 8.5, z: 1.6 },
+      ],
+      things: [
+        // 入口
+        { id: 'door', make: () => home.door(), x: -5.3, z: 0.62, float: true },// 出去（其他玩法）
+        { id: 'wardrobe', make: () => home.wardrobe(), x: -2.4, z: 1.3 },     // 換裝
+        { id: 'bookshelf', make: () => home.bookshelf(), x: 5.4, z: 1.3 },    // 卡片
+        { id: 'toybox', make: () => home.toybox(), x: -5.1, z: 4.3 },         // 摸一摸
+        { id: 'xylophone', make: () => home.xylophone(), x: -2.3, z: 6.3 },   // 兒歌
+        { id: 'easel', make: () => home.easel(0.9), x: 3.4, z: 5.7 },         // 畫畫
+        // 點了會變的小東西
+        { id: 'window', make: () => home.windowPane(), alts: { night: () => home.windowPane({ night: true }) }, x: 1.5, z: 0.58, float: true },
+        { id: 'clock', make: () => home.cuckoo(), alts: { out: () => home.cuckoo({ out: true }) }, x: -5.3, z: 0.58, float: true },
+        { id: 'frame', make: () => home.frame(), alts: { star: () => home.frame({ pic: 'star' }), fish: () => home.frame({ pic: 'fish' }) }, x: -2.4, z: 0.58, float: true },
+        { id: 'plant', make: () => home.flowerpot(), alts: { bloom: () => home.flowerpot({ bloom: true }) }, x: 5.75, z: 4.3 },
+        { id: 'ball', make: () => home.ball(), x: 0.95, z: 6.2 },
+      ],
     },
   },
 };
