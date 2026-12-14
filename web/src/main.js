@@ -11,17 +11,19 @@ import { mascotArt } from './core/mascot.js';
 
 // 畫面的名字＝ src/screens/ 底下的檔名。每個檔 export 一個 create(parent, app)，回傳那個畫面的 Node。
 // 還沒寫的畫面就是檔案不在，首頁那一格點了只會彈一下。
-// family（家長編輯家人相片卡）、studio（錄音室）、help（給大人看的說明）從設定頁進去，首頁沒有它們的格子。
-// 畫面照這個順序建；設定頁建的時候用 app.has(…) 決定那三個入口要不要出現，所以它們要排在 settings 前面。
+// family（家長編輯家人相片卡）、studio（錄音室）、help（給大人看的說明）、sync（雲端同步）從設定頁進去，首頁沒有它們的格子。
+// 畫面照這個順序建；設定頁建的時候用 app.has(…) 決定那幾個入口要不要出現，所以它們要排在 settings 前面。
 // 三個資料夾 brain（動動腦）、bearhome（小熊的家）、outing（出去玩）也一樣：格子是照裡面的畫面在不在決定的
 // （清單在 core/folders.js），所以要排在它們裡面那些畫面的後面。
 const SCREEN_NAMES = [
     'home', 'deckpick', 'deck', 'touch', 'find', 'count', 'match', 'puzzle', 'sort', 'listen',
-    'paint', 'feed', 'dress', 'site', 'song', 'care', 'routine', 'brain', 'bearhome', 'outing', 'family', 'studio', 'help', 'settings'
+    'paint', 'feed', 'dress', 'site', 'song', 'care', 'routine', 'brain', 'bearhome', 'outing', 'family', 'studio', 'help', 'sync', 'settings'
 ];
 
 const errors = [];
 window.__babyapp = { errors };
+// 除錯用：?debug 時可以直接從 Console 放檔進檔案櫃（驗雲端同步要用）
+if (new URLSearchParams(location.search).has('debug')) window.__babyapp.Store = Store;
 
 function report(message) {
     errors.push(message);
@@ -95,6 +97,7 @@ async function boot() {
         screens: {},
         current: null,
         ambient: null,
+        sync: null,
         _listeners: [],
 
         has(name) { return !!this.screens[name]; },
@@ -135,6 +138,18 @@ async function boot() {
         console.info('[BabyApp] 沒有會動的背景：' + e.message);
     }
 
+    // 雲端同步（給大人用的；預設是關的）。跟背景一樣，載不進來也不能擋住開機——畫面用 app.sync 看有沒有。
+    // 讀回上次的狀態之後過幾秒才跑第一次，之後自己看時機同步（見 core/sync.js）。
+    try {
+        const syncModule = await import('./core/sync.js');
+        app.sync = syncModule.Sync;
+        window.__babyapp.sync = app.sync;
+        app.sync.start(app).catch(e => console.warn('[BabyApp] 雲端同步開不起來：' + (e && e.message ? e.message : e)));
+    } catch (e) {
+        app.sync = null;
+        console.warn('[BabyApp] 沒有雲端同步：' + (e && e.message ? e.message : e));
+    }
+
     const safe = ui.child('SafeArea', root);
     ui.fitSafeArea(safe);
     app.safe = safe;
@@ -163,6 +178,8 @@ async function boot() {
                 continue;
             }
         }
+        // 雲端同步那一頁要有 core/sync.js 才有意義；那一支沒載進來就不建（設定頁也就不會有入口）
+        if (name === 'sync' && !app.sync) continue;
         try {
             app.screens[name] = module.create(safe, app);
             // 畫面的根記著自己叫什麼：小熊靠這個知道自己在哪個畫面（自由玩的才會東張西望）

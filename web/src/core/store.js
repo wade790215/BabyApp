@@ -20,9 +20,10 @@ let revision = 0;
 let ready = false;
 const watchers = new Set();
 
-function changed(name, what) {
+/** from 是「誰改的」：平常是 undefined；雲端同步寫進來、刪掉的是 'sync'（它自己和備份提醒靠這個分辨）。 */
+function changed(name, what, from) {
     for (const fn of [...watchers]) {
-        try { fn(name, what); } catch (e) { console.warn('[BabyApp] 檔案櫃的通知出錯', e); }
+        try { fn(name, what, from); } catch (e) { console.warn('[BabyApp] 檔案櫃的通知出錯', e); }
     }
 }
 
@@ -60,6 +61,9 @@ export const Store = {
     /** 開機時叫一次：把現在有哪些檔讀進來。打不開（無痕模式之類）就當成空的，App 照樣能玩，只是存不了。 */
     async init() {
         try {
+            // 測試用：網址同時有 ?debug 和 nostore 就假裝儲存空間打不開（驗「檔案櫃打不開不會把雲端清空」）
+            const query = new URLSearchParams(location.search);
+            if (query.has('debug') && query.has('nostore')) throw new Error('測試：假裝打不開');
             const keys = await run('readonly', store => store.getAllKeys());
             for (const key of keys || []) known.set(String(key), ++revision);
             ready = true;
@@ -94,24 +98,27 @@ export const Store = {
         return new Blob([record.data], { type: record.type || 'application/octet-stream' });
     },
 
-    /** 存一個檔（同名的蓋掉）。 */
-    async write(name, blob) {
+    /** 存一個檔（同名的蓋掉）。options.from 會原樣傳給 onChanged 的回呼。 */
+    async write(name, blob, options = {}) {
         const data = await blob.arrayBuffer();
         await run('readwrite', store => store.put({ type: blob.type, data, saved: Date.now() }, name));
         known.set(name, ++revision);
         // 第一次真的存了東西：請瀏覽器不要在空間緊的時候自己把它清掉（不保證會答應）
         if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-        changed(name, 'write');
+        changed(name, 'write', options.from);
     },
 
-    async remove(name) {
+    async remove(name, options = {}) {
         if (!known.has(name)) return;
         await run('readwrite', store => store.delete(name));
         known.delete(name);
-        changed(name, 'remove');
+        changed(name, 'remove', options.from);
     },
 
-    /** 有檔存進來或被刪掉時叫 fn(名字, 'write' 或 'remove')。備份用它知道「包好的檔舊了」「有新的還沒備份」。 */
+    /**
+     * 有檔存進來或被刪掉時叫 fn(名字, 'write' 或 'remove', 誰改的)。
+     * 備份用它知道「包好的檔舊了」「有新的還沒備份」，雲端同步用它知道哪些要傳。
+     */
     onChanged(fn) { watchers.add(fn); },
 
     /** 名字以 prefix 開頭的檔有哪些。 */
@@ -120,12 +127,12 @@ export const Store = {
     },
 
     /** 把名字以 prefix 開頭的檔全部刪掉，回傳刪了幾個。 */
-    async removeAll(prefix) {
+    async removeAll(prefix, options = {}) {
         const names = this.names(prefix);
         if (names.length === 0) return 0;
         await run('readwrite', store => { for (const name of names) store.delete(name); });
         for (const name of names) known.delete(name);
-        for (const name of names) changed(name, 'remove');
+        for (const name of names) changed(name, 'remove', options.from);
         return names.length;
     }
 };

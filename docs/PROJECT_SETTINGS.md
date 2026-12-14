@@ -26,7 +26,7 @@
 - **要上線的**：`python tools/web-pack.py` 的輸出（幾個檔、離線清單幾個）。
 - Claude 還驗得到：檔案存在、尺寸正確、去背正確；「畫面上有哪些東西、在哪裡」（讀 `app.screens` 的 Node 與各畫面的除錯物件，例如 `layout().problems`）。
 - **只有人能驗的**（永遠 NOT_RUN，要寫成「在哪一頁、按什麼、應該看到／聽到什麼」）：畫面長這樣、聲音聽起來對、動起來順不順；實機（iPad、Android）上的行為沒有實機就是 NOT_RUN。
-- **Evaluator 可以跑的命令**：`git`、`grep`、`node --check`、唯讀的 `node -e`／`python -B` 小腳本（產生 `tools/__pycache__` 的話刪掉）。`python tools/web-manifest.py` 可以跑——它會重寫 `web/assets/manifest.json`，素材沒變的話內容不會變；跑完用 `git status --porcelain web/assets/manifest.json` 確認，有變就照實回報（代表實作者改了素材卻沒跑它）。
+- **Evaluator 可以跑的命令**：`git`、`grep`、`node --check`、唯讀的 `node -e`／`python -B` 小腳本（產生 `tools/__pycache__` 的話刪掉）。`python tools/web-manifest.py` 可以跑——它會重寫 `web/assets/manifest.json`，素材沒變的話內容不會變；跑完用 `git status --porcelain web/assets/manifest.json` 確認，有變就照實回報（代表實作者改了素材卻沒跑它）。**雲端同步的測試也可以跑**：`node tools/sync-test.mjs`（`crypto` 加密和家庭代碼、`--worker` 後端那支 `web/_worker.js` 配記憶體裡的假 R2；兩組都不寫任何檔、不連網路），最後一行要是「全部通過」。`node tools/sync-test.mjs --api http://localhost:埠` 是對本機的假後端跑同一套 API 測試——它會讓那支 `web-serve.py` 在假後端的資料夾裡寫檔（測試自己建的家庭跑完會刪掉，只留下當天的計數），所以只有實作者已經把假後端開在一個測試用的資料夾時才跑；**不要對線上的網址跑**（那要使用者同意，而且會用掉當天建立家庭的次數）。
 - **語法檢查**：`node --check web/src/…/檔.js`。
 - **新東西要接幾處**：新畫面三處——`web/src/screens/xxx.js`（export `create(parent, app)`）、`web/src/main.js` 的 `SCREEN_NAMES`、首頁 `web/src/screens/home.js` 的 `tiles`（或選主題頁；放進資料夾的話是 `web/src/core/folders.js` 的 `Folders`）。少一處就是「有程式但進不去」。自由玩的畫面還要在 `web/src/core/ambient.js` 的 `ZONES` 加一行。
 - 檔案事實的例子：某張卡有沒有圖，查 `web/assets/manifest.json` 裡那張卡的 `image` 是不是 `null`。
@@ -69,7 +69,7 @@
 
 ## 會寫檔的工具、對外的動作、不該進版控的東西
 
-- **會寫檔的工具**（planner 不跑；evaluator 只能跑上面寫明的 `web-manifest.py`）：`tools/web-manifest.py`、`tools/web-pack.py`、`tools/make-voices-azure.py`、`tools/make-voices-gemini.py`、`tools/bear-rig.py`、`tools/paper-scenes.py`、`tools/draw-*.py`。要知道素材狀況就直接讀 `web/assets/manifest.json`。
+- **會寫檔的工具**（planner 不跑；evaluator 只能跑上面寫明的 `web-manifest.py`）：`tools/web-manifest.py`、`tools/web-pack.py`、`tools/make-voices-azure.py`、`tools/make-voices-gemini.py`、`tools/bear-rig.py`、`tools/paper-scenes.py`、`tools/draw-*.py`。要知道素材狀況就直接讀 `web/assets/manifest.json`。**`tools/web-serve.py` 平常不寫檔，但有人打雲端同步的 API（`/api/sync/v1/…`）時會寫 `Builds/sync-fake/`**（假後端的資料：加密過的東西，路徑就是線上 R2 的 key；`--sync-dir` 可以換地方、`--no-sync` 整個不開；`Builds/` 不進版控）。
 - **對外的動作**（要使用者同意）：`tools\web-deploy.cmd`（上傳到 Cloudflare Pages——要放上網路才算交付的改動，使用者沒說要放就先問）、`git push`、會花額度的語音／圖片 API。線上網址不寫進任何檔案或 commit 訊息。
 - **不該進版控的東西**：`tools/azure.key`、`tools/gemini.key`、`tools/cloudflare-project.txt`、`.claude/launch.json`、`.claude/settings.local.json`，以及任何檔案或 commit 訊息裡的線上網址（`pages.dev`）。
 

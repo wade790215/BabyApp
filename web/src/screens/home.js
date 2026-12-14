@@ -110,9 +110,13 @@ export function create(parent, app) {
     ui.place(backupDot, [0.5, 0.5], [0.5, 0.5], [36, 36], [34, 34]);
     const backupDotFill = ui.circle('Fill', backupDot, C.Sun);
     ui.place(backupDotFill, [0.5, 0.5], [0.5, 0.5], [0, 0], [24, 24]);
-    const showBackupDot = () => backupDot.setActive(Store.available && Backup.status.needed);
+    // 雲端同步好好的時候不亮（2026-12-14）：照片和錄音在雲端有一份了，不用再催大人交 zip（設定頁的備份條照舊）。
+    // 這裡只看同步「安不安靜」，首頁上沒有任何跟同步有關的記號
+    const synced = () => !!(app.sync && app.sync.quiet);
+    const showBackupDot = () => backupDot.setActive(Store.available && Backup.status.needed && !synced());
     screen.onEnable(showBackupDot);
     Store.onChanged(showBackupDot);
+    if (app.sync) app.sync.onChanged(showBackupDot);
     showBackupDot();
     screen.backupDot = { get shown() { return backupDot.active; }, refresh: showBackupDot };   // 除錯用
     // 小熊放右下角：最後一排右邊空著（寬螢幕是上五下四），4:3 的平板上三排三個、右邊整條空著，牠站那裡不擋任何一格

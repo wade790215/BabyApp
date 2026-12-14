@@ -8,6 +8,10 @@
 輸出的 Builds/web-site/ 就是整個網站：index.html、app.webmanifest、_headers、sw.js、src/、vendor/、assets/，
 再加一個這裡寫的 version.json。說明檔（web/README.md）不放進去。Builds/ 不進版控。
 
+**雲端同步的後端也在這一包裡**（2026-12-14）：_worker.js（Cloudflare Pages 的進階模式，只處理 /api/*）
+和 _routes.json（告訴 Cloudflare 只有 /api/* 要經過它）。這兩個跟 _headers 一樣是給 Cloudflare 看的，
+**不能進離線清單**：線上拿不到這兩個檔，Service Worker 安裝時抓不到就整個裝不起來。
+
 **素材清單說有東西沒接上（缺圖、缺聲音、位置表對不上圖）就不打包**（2026-12-13；以前照樣打包、照樣上線）。
 要先把它們接上；真的要照這樣出去才加 --allow-missing。
 
@@ -45,12 +49,12 @@ ALLOW_MISSING = '--allow-missing'
 MANIFEST_NOT_WIRED = 2   # tools/web-manifest.py 的結束碼：清單寫好了，但有東西沒接上
 
 # web/ 底下要放進網站的東西；沒列的（README.md…）不放
-INCLUDE = ['index.html', 'app.webmanifest', '_headers', 'sw.js', 'src', 'vendor', 'assets']
+INCLUDE = ['index.html', 'app.webmanifest', '_headers', '_worker.js', '_routes.json', 'sw.js', 'src', 'vendor', 'assets']
 # 有就放、沒有也不算錯的
-OPTIONAL = {'sw.js'}
+OPTIONAL = {'sw.js', '_worker.js', '_routes.json'}
 
-# 不放進離線清單的：_headers 是給 Cloudflare 看的設定（不會被當成檔案送出來），sw.js 是它自己
-NOT_CACHED = {'_headers', 'sw.js'}
+# 不放進離線清單的：_headers、_worker.js、_routes.json 是給 Cloudflare 看的設定（不會被當成檔案送出來），sw.js 是它自己
+NOT_CACHED = {'_headers', '_worker.js', '_routes.json', 'sw.js'}
 SW_MARK_BEGIN, SW_MARK_END = '/*__FILES__*/', '/*__END__*/'
 
 DRAG_DROP_MAX_FILES = 1000
@@ -177,6 +181,15 @@ def main():
               % (len(changed), '、'.join(line[3:].strip() for line in changed[:3]), ' 等' if len(changed) > 3 else ''))
     if offline > 0:
         print('  離線清單：%d 個檔（寫在 sw.js 裡）' % offline)
+    has_worker = os.path.exists(os.path.join(OUT, '_worker.js'))
+    has_routes = os.path.exists(os.path.join(OUT, '_routes.json'))
+    if has_worker and has_routes:
+        print('  後端：有 _worker.js（雲端同步，只處理 /api/*；不在離線清單裡）')
+    elif has_worker:
+        print('  後端：有 _worker.js 但是沒有 _routes.json——這樣每一個請求都會經過它，沒有打包。')
+        return 1
+    else:
+        print('  後端：沒有 _worker.js（這一包沒有雲端同步）')
     if too_big:
         print('  這些檔超過 25 MiB，Cloudflare Pages 不收：' + '、'.join(too_big))
         return 1

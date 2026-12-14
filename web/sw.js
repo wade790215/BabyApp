@@ -87,6 +87,8 @@ self.addEventListener('activate', event => {
 
 self.addEventListener('fetch', event => {
     if (event.request.method !== 'GET') return;
+    // 雲端同步的 API 一律不管、不存：它本來就不在清單裡，這一行只是保險
+    if (new URL(event.request.url).pathname.includes('/api/')) return;
     const path = pathOf(event.request.url);
     if (!path) return;
     event.respondWith((async () => {

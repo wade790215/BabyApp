@@ -8,6 +8,7 @@
 // 離線那一行的右邊有很小的一行版本（2026-12-13；打包出來的那一份才有，見下面 version 那一段）。
 // 右上角一顆「？」開給大人看的說明（screens/help.js）；在 iPad 的 Safari 分頁裡開的時候，
 // 離線那行小字的位置換成一條「加到主畫面」。
+// 備份那一條的右邊有一條「雲端同步」（2026-12-14）：寫著同步的狀態，點了進雲端同步頁（screens/sync.js）。
 import * as ui from '../core/ui.js';
 import { AppSettings, Backgrounds } from '../core/settings.js';
 import { Strings } from '../core/strings.js';
@@ -21,6 +22,10 @@ import { Backup } from '../core/backup.js';
 const C = ui.Colors;
 const ON_COLOR = 0x34C759, OFF_COLOR = 0xBDBDBD;
 const BACKUP_OK = 0xE9ECF3; // 備份檔交出去之後沒有新的東西：那一條是不搶眼的淡灰
+const SYNC_BAR = 0xD6ECFB;  // 雲端同步那一條：淡天空藍
+// 備份條和同步條排在同一列（面板寬高的比例）。沒有雲端同步那一頁的時候，備份條自己佔一整條
+const BAR_Y = [0.197, 0.303];
+const BACKUP_BAR = [0.03, 0.655], SYNC_BAR_X = [0.67, 0.97], BACKUP_ALONE = [0.128, 0.872];
 
 /** 設定頁一列左邊的名稱，x、y 是面板寬高的百分比。 */
 function rowLabel(parent, key, y, x = 0.22) {
@@ -169,13 +174,15 @@ export function create(parent, app) {
     // 備份：一長條的鈕，寫著照片和錄音的備份檔交出去了沒；有新的還沒備份就變黃。按一下就把備份檔交出去
     // （進設定頁時先偷偷包好，見 core/backup.js）。這台上沒有照片也沒有錄音時整條不出現。
     // 字只說「交出備份」、不說「備份過了」（2026-12-13）：檔有沒有真的存好我們看不到，所以請大人到「檔案」確認。
-    const backup = ui.tile('BackupButton', panel, 1000, 66, BACKUP_OK);
-    ui.place(backup.root, [0.5, 0.25], [0.5, 0.25], [0, 0], [1000, 66]);
+    const hasSync = app.has('sync') && !!app.sync;
+    const backupSpan = hasSync ? BACKUP_BAR : BACKUP_ALONE;
+    const backup = ui.tile('BackupButton', panel, 0, 0, BACKUP_OK);
+    ui.anchor(backup.root, [backupSpan[0], BAR_Y[0]], [backupSpan[1], BAR_Y[1]]);
     backup.root.setRaycast(true);
     ui.addPulse(backup.root);
-    const backupLabel = ui.text('Label', backup.root, '', 30, C.Ink);
+    // 一行寫完、放不下就縮字，不折行（備份條變窄之後折成兩行會頂到上下緣）
+    const backupLabel = ui.text('Label', backup.root, '', 30, C.Ink, { bestFit: [14, 30] });
     ui.inset(backupLabel, ui.BORDER);
-    ui.fitText(backupLabel, 14);
     let backupBusy = false;     // 還在包
     let backupNote = null;      // 暫時蓋掉平常那行字的話（'backup_share'、'backup_again'）
 
@@ -232,6 +239,61 @@ export function create(parent, app) {
         if (Store.available && Backup.status.needed) Backup.prepare().catch(() => {});
     });
     screen.onDisable(() => Backup.release());
+
+    // 雲端同步：一條寫著狀態的鈕，點了進雲端同步頁。有那一頁就一直在（還不能用也照實寫），
+    // 不像備份條——沒有照片也沒有錄音時備份條會藏起來。
+    const syncBar = ui.tile('SyncButton', panel, 0, 0, SYNC_BAR);
+    ui.anchor(syncBar.root, [SYNC_BAR_X[0], BAR_Y[0]], [SYNC_BAR_X[1], BAR_Y[1]]);
+    syncBar.root.setRaycast(true);
+    ui.addPulse(syncBar.root);
+    const syncLabel = ui.text('Label', syncBar.root, '', 28, C.Ink, { bestFit: [14, 28] });
+    ui.inset(syncLabel, ui.BORDER);
+    syncBar.root.setActive(hasSync);
+    syncBar.root.onTap(() => {
+        syncBar.root.pulse.play();
+        tap();
+        app.show('sync');
+    });
+
+    function syncWhen(at) {
+        const minutes = Math.floor((Date.now() - at) / 60000);
+        if (minutes < 1) return Strings.get('sync_just_now');
+        if (minutes < 60) return Strings.format('sync_minutes', minutes);
+        return when(at);
+    }
+
+    function showSync() {
+        if (!hasSync) return;
+        const sync = app.sync;
+        const state = sync.state;
+        let text;
+        if (state === 'unsupported') text = Strings.get('sync_bar_unsupported');
+        else if (state === 'off' || state === 'nobackend') text = Strings.get('sync_bar_off');
+        else if (state === 'gone') text = Strings.get('sync_bar_gone');
+        else if (state === 'badauth') text = Strings.get('sync_bar_badauth');
+        else if (sync.busy) text = Strings.get('sync_bar_busy');
+        else if (state === 'offline') text = Strings.get('sync_bar_offline');
+        else if (state === 'full') text = Strings.get('sync_bar_full');
+        else if (sync.pending > 0) text = Strings.format('sync_bar_pending', sync.pending);
+        else text = Strings.format('sync_bar_ok', sync.lastOk ? syncWhen(sync.lastOk) : Strings.get('sync_never'));
+        syncLabel.setText(text);
+        syncBar.fill.setColor(state === 'gone' || state === 'badauth' || state === 'full' ? C.Sun : SYNC_BAR);
+    }
+    if (hasSync) {
+        screen.onEnable(() => app.sync.onChanged(showSync));
+        screen.onDisable(() => app.sync.offChanged(showSync));
+    }
+    // 除錯用：兩條鈕現在寫什麼、字縮到多小（最長的那幾句在 4:3 的平板上要量）
+    screen.bars = {
+        get backup() { return { shown: backup.root.active, text: backupLabel.text, font: backupLabel._g.obj.style.fontSize }; },
+        get sync() { return { shown: syncBar.root.active, text: syncLabel.text, font: syncLabel._g.obj.style.fontSize }; },
+        /** 塞一句字進去量（不改狀態，下次重整就蓋掉）。 */
+        measure(which, text) {
+            const label = which === 'sync' ? syncLabel : backupLabel;
+            label.setText(text);
+            return label._g.obj.style.fontSize;
+        }
+    };
 
     const close = ui.textButton('CloseButton', screen, 'back_home', C.Mint, [0.5, 0.085], [0, 0], [300, 96]);
     close.button.onTap(() => {
@@ -292,6 +354,7 @@ export function create(parent, app) {
             UsageStats.findCorrect, UsageStats.countRounds));
         showOffline();
         showBackup();
+        showSync();
         showVersion();
         // 每次進來重看一次（不在建畫面時算死）
         const inSafariTab = app.has('help') && navigator.standalone === false;

@@ -165,12 +165,12 @@ let prepared = null; // 先包好等著的那一份：{ promise, built }
 let version = 0;     // 要備份的東西每變一次加一
 let restoring = false;
 
-Store.onChanged((name, what) => {
+Store.onChanged((name, what, from) => {
     if (!FOLDERS.some(folder => name.startsWith(folder))) return;
     version++;
     prepared = null; // 包好的那一份舊了
-    // 還原進來的檔本來就是從備份檔來的，不算「新的還沒備份」
-    if (what === 'write' && !restoring) prefs.set(CHANGED_KEY, Date.now());
+    // 還原進來的檔本來就是從備份檔來的，不算「新的還沒備份」；雲端同步拉下來的也不算（別台存的，雲端有一份）
+    if (what === 'write' && !restoring && from !== 'sync') prefs.set(CHANGED_KEY, Date.now());
 });
 
 export const Backup = {

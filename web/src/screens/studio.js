@@ -362,7 +362,9 @@ export function create(parent, app) {
         else if (waiting) backup.label.setText(Strings.format('studio_backup_save', (waiting.bytes / 1048576).toFixed(1)));
         else backup.label.setText(Strings.get('studio_backup'));
         backup.fill.setColor(waiting && !building ? C.Sun : C.Lavender);
-        clear.label.setText(Strings.get(clearArmed > 0 ? 'studio_clear_confirm' : 'studio_clear'));
+        // 雲端同步開著的時候，這裡清掉的別台也會跟著清：第二下之前講清楚
+        const synced = !!(app.sync && app.sync.on && ['ok', 'offline', 'full'].includes(app.sync.state));
+        clear.label.setText(Strings.get(clearArmed > 0 ? (synced ? 'studio_clear_synced' : 'studio_clear_confirm') : 'studio_clear'));
         clear.fill.setColor(clearArmed > 0 ? C.Rose : C.Peach);
         pageLabel.setText((page + 1) + ' / ' + pageCount());
     }

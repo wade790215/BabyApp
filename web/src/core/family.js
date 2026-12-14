@@ -42,6 +42,12 @@ function bump() {
     for (const fn of [...listeners]) fn();
 }
 
+// 雲端同步從別台拉下來（或照別台刪掉）的家人照片和稱呼：這裡自己存、刪的時候本來就會 bump，
+// 同步寫進來的不會經過這裡，所以聽檔案櫃的通知補上——選主題頁、拼圖的「家人」那一格才會跟著變。
+Store.onChanged((name, what, from) => {
+    if (from === 'sync' && name.startsWith('family/')) bump();
+});
+
 /** 固定四格的預設稱呼語音；language 是 'zh' 或 'en'。 */
 const fallback = (i, english) => (i < FIXED_SLOTS ? assets.prompt(IDS[i] + (english ? '_en' : '')) : null);
 
