@@ -269,7 +269,8 @@ web/
 | `screens/deckpick.js` 的書櫃（每層幾本、書多大） | `core/routinerig.js` 的 `home.library`（三層架子空著的那一塊 `slots`、小熊的框；`python tools/paper-scenes.py home library`）、`tools/CardManifest.csv` 有幾組卡 | 書排到架子外面、撞到小熊或回家鈕（`app.screens.deckpick.shelf.layout().problems`）；卡片組多到一本小於 150 單位就要換四層的書櫃 |
 | `core/ambient.js` 的 `ZONES` | 各畫面的版面（格子、小熊在哪） | 雲和星星跑到格子後面點不到 |
 | `core/routinerig.js` 的 `care`（小熊的框 `bear`、櫃子四格 `slots`） | `tools/paper-scenes/shots.js` 的 `care`、`props-care.js` 的櫃子 | 工具沒有落在櫃子的格子裡、小熊沒站在墊子上。改了房間要重跑 `python tools/paper-scenes.py care` |
-| `screens/site.js` 裡挖土機的關節、插銷（1024 圖上的像素） | `tools/site-digger-layers.py` 開頭同一組數字，與挖土機的卡片圖 | 換了挖土機的圖手臂會脫臼、露縫 |
+| `core/machinerig.js`（工地三台機械每一片的圖、位置、關節；`python tools/machine-rig.py` 產生，不要手改） | `tools/paper-scenes/machines.js`（畫法、每一片怎麼拆、關節能動多少）、`core/sitekit.js`（照位置表把一台組起來）、`web/assets/site/mach_*.png` | 機械的某一片歪掉、脫臼、露縫；要改樣子和關節範圍改 `machines.js` 再重跑工具，之後跑 `web-manifest.py` |
+| `core/sitedigger.js`／`sitedozer.js`／`sitecrane.js` 最上面的常數（土堆、砂石車、箱子在場地的哪裡，單位 S） | `core/routinerig.js` 的 `site.*`（`slots[0]` 地面線、`bear` 小熊的框；`python tools/paper-scenes.py site`）、`machinerig.js` 裡那一台的大小和手臂長度 | 鏟斗搆不到土堆或車斗、吊鉤升不到箱子上面、機械浮在地面線上面；每一台的 `layout().problems` 會講 |
 
 **背景的泡泡**（2026-12-03，使用者要「可以戳破的感覺」）：八顆大小不一的泡泡從底下慢慢飄上去，戳到就破掉、濺出一圈小水珠與一圈往外擴的圓，
 聲音是同一聲「噗」變音高（小泡泡高、大泡泡低），過一兩秒底下再冒一顆。只在自由玩的畫面、在所有畫面的後面（飄到格子後面就看不到也戳不到）、
@@ -310,6 +311,12 @@ web/
 每一片對不對不用在 App 裡看：`python tools/bear-rig.py` 自己會把每個表情疊回去跟整隻直接畫的比，對照圖在 `Builds/mascot-check/`（`wear.png` 是每樣配件戴起來的樣子）。小熊身上有名字的點問 `小熊節點.point('mouth')`（`mascotrig.js` 的 `spots`）。
 
 數數（`screens/count.js`）：除錯物件是 `app.screens.count.counting`——`card`、`deckId`、`food`（是不是吃的：只有水果才說好好吃）、`total`、`done`、`lastScript`（最後一次送去念的那一串）、`tap(i)` 走跟點一下一樣的路。
+
+工地（`screens/site.js`，2026-12-14 重做）：`app.show('site', 'digger'|'dozer'|'crane')`（要從別的畫面過來才會換機械），除錯物件是 `app.screens.site.site`——
+`machine`／`ready`／`phase`（idle／manual／auto／back）／`auto`／`pointer`、`state`（那一台自己的狀態）、`taps`／`drags`／`ignoredTaps`、`spots`（有名字的位置）、`layout().problems`。
+不用發事件就能試：`site.tap()`（點一下＝自己做一輪）、`site.press(x, y)`／`drag(x, y)`／`release()`（場地座標的看不見的手指，單位 S，原點是畫面中間的地面線）。
+要發真的手指：`site.point(x, y)` 或 `site.center('heap')` 拿螢幕座標，對 `app.pixi.canvas` 發 `pointerdown` → 幾個 `pointermove` → `pointerup`（三種都發在 canvas 上、同一個 `pointerId`、`bubbles: true`）；
+點一下是 down＋up 在同一點、中間不發 move。視窗不在最前面時記得自己推時鐘，不然機械不會動、也追不到手指。
 
 上幼稚園（`screens/routine.js`，2026-12-07）：`app.show('routine', 'kindergarten')` 進去（要從別的畫面過來），除錯物件是 `app.screens.routine.routine`——
 `placeId`／`placeIndex`／`places` 現在在哪個地點、`transitioning` 是不是正在換地點（換的時候點東西、按箭頭都不算）、`go(n)` 直接跳到第 n 個地點、

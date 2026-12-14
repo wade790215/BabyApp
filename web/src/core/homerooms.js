@@ -73,27 +73,43 @@ export const HomeRooms = [
         events: ['wave', 'beads']
     },
     {
-        // 街上：從客廳的門走出來（不是用箭頭）。後面一排建築、前面的草地上兩個去處，每一樣是一個地方；回家＝點小熊的家。
-        // veil＝進去之後第一眼的主色（博物館的石牆、三個房間的牆、幼稚園的院子、公園的草地、家門口的人行道），拉近到底蓋上它，換畫面才不會跳。
+        // 家門口的街：從客廳的門走出來（不是用箭頭）。後面一排建築，每一棟是一個地方；回家＝點小熊的家；右下的箭頭去「遠一點的地方」。
+        // veil＝進去之後第一眼的主色（三個房間的牆、幼稚園的院子、家門口的人行道），拉近到底蓋上它，換畫面才不會跳。
         // stand 是對著畫面調的：建築的正中間都比小熊的頭高，蓋不到；會被蓋到的只有滑步車，所以落點都避開它。
         id: 'street',
         tint: '#cdeafa',
+        arrows: { right: 'outskirts' },
         things: {
             house:     { room: 'living', arrive: 'door', opens: { id: 'housedoor', alt: 'on' }, stand: -0.11, label: 'home_house', zoom: 2.6, sfx: [['door', 1]] },
             housedoor: { still: true },                       // 家的門：一片單獨的圖，小熊進出的時候換成開著的那張
             bike:      { go: 'routine', arg: 'bike',         stand: 1.15,  label: 'routine_bike',         veil: '#f8eedb', sfx: [['tap', 1.5], ['tap', 1.5, 0.14]] },
-            kinder:    { go: 'routine', arg: 'kindergarten', stand: 0.13,  label: 'routine_kindergarten', zoom: 2.4, veil: '#fbeccb', sfx: [['tap', 1], ['tap', 1.26, 0.12]] },
-            museum:    { go: 'routine', arg: 'museum',       stand: 0.12,  label: 'routine_museum',       zoom: 2.4, veil: '#f5eddd', sfx: [['door', 0.8]] },
+            kinder:    { go: 'routine', arg: 'kindergarten', stand: 0.2,   label: 'routine_kindergarten', zoom: 2.4, veil: '#fbeccb', sfx: [['tap', 1], ['tap', 1.26, 0.12]] },
             clinic:    { go: 'care',    arg: 'doctor',       stand: 0,     label: 'care_doctor',          zoom: 2.4, veil: '#eef6e6', sfx: [['door', 1.2]] },
             dentist:   { go: 'care',    arg: 'dentist',      stand: 0,     label: 'care_dentist',         zoom: 2.4, veil: '#eaf4fb', sfx: [['door', 1.2]] },
-            barber:    { go: 'care',    arg: 'hair',         stand: -0.12,   label: 'care_hair',            zoom: 2.4, veil: '#f6ecf8', sfx: [['door', 1.2]] },
-            park:      { go: 'routine', arg: 'park',         stand: 0.39,  label: 'routine_park',         veil: '#d5ecc0', sfx: [['bloop', 1.2]] },
-            site:      { go: 'site',                         stand: -0.09, label: 'site',                 sfx: [['tap', 0.7], ['tap', 0.7, 0.16]] },
+            barber:    { go: 'care',    arg: 'hair',         stand: -0.12, label: 'care_hair',            zoom: 2.4, veil: '#f6ecf8', sfx: [['door', 1.2]] },
             // 點了只是好玩的
             car:       { card: 'vehicle_car' },
             cat:       { card: 'animal_cat' }
         },
         events: ['wave', 'car', 'cat']
+    },
+    {
+        // 遠一點的地方（2026-12-14；使用者說所有戶外的去處擠在同一條街上很怪）：從街上右下的箭頭過來，左下的箭頭回街上。
+        // 後面是博物館和公園；前面一大塊工地，上面停著三台機械，點哪一台就進去操作哪一台（screens/site.js）。
+        // veil：博物館入口的石牆、公園的草地、工地畫面的天空。stand 是對著畫面調的：小熊站在機械的旁邊、後面，不蓋住隔壁那一台的正中間。
+        id: 'outskirts',
+        tint: '#cdeafa',
+        arrows: { left: 'street' },
+        things: {
+            museum: { go: 'routine', arg: 'museum', stand: 0.45,  label: 'routine_museum', zoom: 2.2, veil: '#f5eddd', sfx: [['door', 0.8]] },
+            park:   { go: 'routine', arg: 'park',   stand: -0.31, label: 'routine_park',   zoom: 2.0, veil: '#d5ecc0', sfx: [['bloop', 1.2]] },
+            digger: { go: 'site',    arg: 'digger', stand: 0.77,  label: 'site_digger',    zoom: 2.2, veil: '#cdeafa', sfx: [['tap', 0.7], ['tap', 0.7, 0.16]] },
+            dozer:  { go: 'site',    arg: 'dozer',  stand: 0,     label: 'site_dozer',     zoom: 2.2, veil: '#cdeafa', sfx: [['tap', 0.6], ['tap', 0.6, 0.16]] },
+            crane:  { go: 'site',    arg: 'crane',  stand: -0.87, label: 'site_crane',     zoom: 2.2, veil: '#cdeafa', sfx: [['tap', 0.8], ['tap', 0.8, 0.16]] },
+            // 點了只是好玩的
+            dog:    { card: 'animal_dog' }
+        },
+        events: ['wave', 'dog']
     }
 ];
 
@@ -108,7 +124,8 @@ export const HomeEvents = {
     sparkle: { thing: 'toybox', only: true, act: 'bounce', stars: 3, from: [0.5, 0.85], sfx: [['bloop', 1.5]] },  // 玩具箱冒星星
     beads:   { thing: 'abacus', only: true, act: 'bounce', sfx: [['tap', 1], ['tap', 1.26, 0.12]] },              // 算盤自己響兩聲
     car:     { thing: 'car', only: true, act: 'bounce', sfx: [['bloop', 0.7]] },                                  // 小汽車自己晃一下
-    cat:     { thing: 'cat', only: true, act: 'wiggle', sfx: [['bloop', 1.6]] }                                   // 貓自己扭一下
+    cat:     { thing: 'cat', only: true, act: 'wiggle', sfx: [['bloop', 1.6]] },                                  // 貓自己扭一下
+    dog:     { thing: 'dog', only: true, act: 'wiggle', sfx: [['bloop', 1.3]] }                                   // 小狗自己扭一下
 };
 
 /** 這個畫面（＋參數）是從哪一間的哪一樣東西進去的：{ room, id }；找不到回 null。 */

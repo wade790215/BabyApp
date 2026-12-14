@@ -104,8 +104,9 @@ export const bubbleJar = () => piece((g, ink) => {
   g.fillStyle = ink('#bfe6f2', 'print'); many(g, () => { D.ell(g, -0.12, 0.64, 0.2, 0.2); D.ell(g, 0.2, 0.9, 0.12, 0.12); });
 }, 4.0, 3.5, '泡泡水');
 
-/** 小狗（側面，頭朝右）。 */
-export const dog = () => piece((g, ink) => {
+/** 小狗（側面，頭朝右）。s：縮放（首頁「遠一點的地方」用大一點的）。 */
+export const dog = (s = 1) => piece((g, ink) => {
+  g.scale(s, s);
   const fur = '#d9a066', dark = '#b97a44';
   g.fillStyle = ink(fur); D.ell(g, -1.3, 1.5, 0.16, 0.46, 0.6);                                                     // 尾巴
   g.fillStyle = ink(dark); many(g, () => { D.rect(g, -0.95, 0, 0.36, 0.8, 0.14); D.rect(g, 0.28, 0, 0.36, 0.8, 0.14); });   // 後面的兩隻腳
@@ -117,7 +118,7 @@ export const dog = () => piece((g, ink) => {
   g.fillStyle = ink('#fbe9cc', 'print'); D.ell(g, 1.36, 1.66, 0.36, 0.28);                                          // 嘴邊
   g.fillStyle = ink(INK, 'print'); D.ell(g, 1.62, 1.76, 0.1, 0.08);                                                 // 鼻子
   eye(g, ink, 1.05, 2.0); blush(g, ink, 0.86, 1.62);
-}, 3.6, 2.8, '小狗');
+}, 3.6 * s, 2.8 * s, '小狗');
 
 // ---- 小徑與噴水池 ----------------------------------------------------------------------------------------------------
 /** 圓形的噴水池：下面一個大水盆、中間一根柱子、上面一個小水盆、頂上一團水花。 */
@@ -132,8 +133,9 @@ export const fountain = () => piece((g, ink) => {
   g.fillStyle = ink('#ffffff', 'print'); many(g, () => { D.ell(g, 0, 3.35, 0.14, 0.3); D.ell(g, -0.9, 1.04, 0.36, 0.05); D.ell(g, 0.8, 0.98, 0.3, 0.05); });
 }, 5.2, 4.0, '噴水池');
 
-/** 兩隻小鳥（麻雀），站在一小塊地上、面對面。 */
-export const birds = () => piece((g, ink) => {
+/** 兩隻小鳥（麻雀），站在一小塊地上、面對面。s：縮放。 */
+export const birds = (s = 1) => piece((g, ink) => {
+  g.scale(s, s);
   const one = (flip) => {
     g.save(); g.scale(flip, 1);
     g.fillStyle = ink('#b98556'); D.poly(g, [[-1.3, 1.0], [-2.05, 1.42], [-1.45, 0.7]]);                            // 尾巴
@@ -147,7 +149,7 @@ export const birds = () => piece((g, ink) => {
   };
   g.fillStyle = ink('#f1e2bd'); D.ell(g, 0, 0.2, 2.3, 0.22);                                                         // 腳下的一小塊地
   one(1); one(-1);
-}, 4.8, 2.3, '小鳥');
+}, 4.8 * s, 2.3 * s, '小鳥');
 
 // ---- 遊戲場（2026-12-13）：小山丘上的瞭望塔、綠色的管狀溜滑梯、寬的磨石子滑梯 --------------------------------------
 // 參考的是台灣的特色公園（使用者給的照片）。三張卡疊起來才是一整座：後面是塔（只畫山丘以上的那一截，所以是 float 的卡）、

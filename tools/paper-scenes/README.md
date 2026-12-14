@@ -66,6 +66,10 @@ python tools/web-manifest.py                                 # 畫完一定要�
 | `props-park.js` | 自己寫 | 公園的東西：鴨子、飼料杯、烏龜（兩個樣子）、青蛙、荷葉和荷花、魚、風箏（畫在半空）、泡泡水、小狗、噴水池、兩隻小鳥 |
 | `outdoor.js` | 自己寫 | 戶外的地點共用的：草地／院子／天空／小山的顏色 `FLAT`、最後面那片天空和小山 `backdrop()`、鏡頭 `OUTDOOR_VIEW`。之後的公園、滑步車也用這一份 |
 | `friends.js` | 自己寫 | 兔子、貓、大象老師怎麼畫（2026-12-12）：跟小熊同一套——頭形、身體、手腳、眼睛、腮紅、姿勢都用 `bear.js` 的，每隻只換顏色、耳朵、鼻口、衣服。**不改 `bear.js` 的畫法**（那邊只多了幾個 `export`） |
+| `world-town.js`、`props-town.js` | 自己寫 | 首頁的兩個戶外場景（2026-12-14）：`block` 不寫＝家門口的街、`'far'`＝遠一點的地方；小店、博物館、公園的入口 |
+| `machines.js` | 自己寫 | 工地三台機械、砂石車、土堆、箱子怎麼畫、怎麼拆成一片一片、關節在哪、能動多少（2026-12-14）。**App 裡的機械（`python tools/machine-rig.py`）和場景裡停著的紙卡機械共用這一份** |
+| `machine-rig.html`、`machine-rig.js`、`../machine-rig.py` | 自己寫 | 把 `machines.js` 的每一片畫成圖、量位置、自己檢查、寫 `web/assets/site/mach_*.png` 和 `web/src/core/machinerig.js`（見下面「工地的機械」） |
+| `world-site.js`、`props-site.js` | 自己寫 | 工地的世界（泥土地、輪胎痕、後面的天空小山）和東西：停著的三台機械、工務所、圍欄、角錐、土堆、水管、機械站的那條土埂 `groundRow` |
 | `shots.js` | 自己寫 | 每個情境的每個地點：哪個世界、鏡頭、哪幾樣可以點 |
 | `shoot.html`、`shoot.js` | 自己寫 | 把一個地點畫出來、拆開、檢查、存檔 |
 | `../paper-scenes.py` | 自己寫 | 本機的小伺服器：接圖、接位置表、印報告 |
@@ -150,8 +154,27 @@ python tools/web-manifest.py                                 # 畫完一定要�
 **現在 `home` 底下有四筆**（2026-12-14 第二階段）：
 
 - **`living` 客廳、`playroom` 遊戲間**：同一個世界 `world-home.js`，place 的 **`palette`** 決定牆、踢腳板、地毯的顏色（`props-home.js` 的 `PALETTES`；不寫是客廳的）。遊戲間的東西（浴室的門、算盤、牆上的圖卡、餐櫃、放大鏡、拼圖、籃子、小桌子）也在 `props-home.js`。
-- **`street` 街上**：世界是 **`world-town.js`**（後面一排房子站的草地、一片人行道廣場、一條馬路和斑馬線、馬路對面的草地；顏色從 `world-street.js` 拿，跟玩滑步車的街同一套），房子是 **`props-town.js`**（博物館、三間小店 `shop('doctor'|'dentist'|'hair')`、公園的入口、工地）加上現有的畫法縮小來用：`props.school(0.4)`、`street.house(0.55)`、`street.door({ s, inside })`、`street.car(1.2)`、`props.friend('cat', { k: 1.35 })`——這幾個函式多了一個倍率的參數，預設 1，別的流程畫出來跟以前一樣。鏡頭拉得很遠（`across: 40`），所以每一棟都要顧到「最短邊 110 單位」那一條檢查。
+- **`street` 街上**：世界是 **`world-town.js`**（後面一排房子站的草地、一片人行道廣場、一條馬路和斑馬線、馬路對面的草地；顏色從 `world-street.js` 拿，跟玩滑步車的街同一套），房子是 **`props-town.js`**（三間小店 `shop('doctor'|'dentist'|'hair', s)`）加上現有的畫法縮小來用：`props.school(0.4)`、`street.house(0.55)`、`street.door({ s, inside })`、`street.car(1.2)`、`props.friend('cat', { k: 1.35 })`——這幾個函式多了一個倍率的參數，預設 1，別的流程畫出來跟以前一樣。鏡頭拉得很遠（`across: 34`；博物館、公園、工地搬到 `outskirts` 之後從 40 拉近的），所以每一棟都要顧到「最短邊 110 單位」那一條檢查。右下角是去 `outskirts` 的箭頭（`corners: ['top-right', 'bottom-right']`）。
+- **`outskirts` 遠一點的地方**（2026-12-14）：同一個 `world-town.js`，place 寫 **`block: 'far'`**——一片草地、中間一條橫的步道、兩條短的小路通到博物館和公園，前面一大塊工地的泥土地（`YARD`）。後面是 `town.museum(s)`、`town.park(s)`（倍率在 `shots.js` 的 `FAR`），前面停著三台機械 `site.excavator(s)`／`bulldozer(s)`／`crane(s)`（**`props-site.js`，叫 `machines.js` 把整台照停著的姿勢 `PARKED` 畫成一張紙卡**——跟 App 裡拿來操作的是同一份畫法）。左下角是回街上的箭頭（`corners: ['top-right', 'bottom-left']`）。三台很寬、又都在前排，位置要顧到安全區和左下角；圍欄、角錐、土堆、水管、小鳥是 `extra`。
 - **`library` 書房**：選主題頁（`web/src/screens/deckpick.js`）的背景，沒有可以點的片。一整面三層的大書櫃是 `marks` 畫進背景的（`props-home.js` 的 `bigShelf`），`cells`（`bigShelfCells`）是三層空著的那一塊，工具算成位置表的 `slots`——書是 App 照卡片組排上去的，所以加一組卡不用重畫。鏡頭很近（`across: 14`、`at` 往牆後面移），書櫃才從地板一路到畫面頂端。
+
+## 工地（routine＝site）和工地的機械
+
+`python tools/paper-scenes.py site`：三張背景（`digger`、`dozer`、`crane`），給 `web/src/screens/site.js` 當場景。**沒有可以點的片**（`things: []`）——
+機械、土、箱子都是 App 自己照 `machinerig.js` 組的，不是紙卡。
+
+- `marks` 的 `ground`（`props-site.js` 的 `groundRow`）是機械站的那條線：它在畫面上的位置算成位置表的 `slots[0]`，`v` 就是地面線的高度，畫面拿它放場地的原點。
+- `bear` 是 App 的小熊站的框，原樣寫進位置表。
+- 工務所、圍欄、角錐、水管都是 `extra`（佈景）。機械會在畫面中間左右動，所以中間那一帶不要放高的東西。
+
+`python tools/machine-rig.py`：畫機械本身（跟 `bear-rig.py` 同一種做法，8142 埠，預設在背景跑；`--look` 只畫對照圖不寫檔、`--show` 開看得到的分頁、`--serve` 只開伺服器）。
+
+- 一台機械在 `machines.js` 是一筆資料：`joints`（`hinge` 繞一個點轉、`slide` 沿一個方向滑、`spin` 輪子）、`parts`（每一片怎麼畫、掛在哪一串關節下面 `chain`；`strut` 是兩個點中間自己拉長的油壓缸，兩頭各跟著自己的關節；`slot` 是留給 App 放東西的位置）、`points`（鏟斗口、吊臂尖這種有名字的點）。
+- 工具把每一片各畫成一張圖、量它的框，寫 27 張 `mach_*.png` 和位置表；自己檢查「幾個姿勢疊回去跟整台直接畫的差多少、每一片有沒有碰到畫布的邊」，印「寫好了」才算好。對照圖在 `Builds/machine-check/`。
+- 在背景畫的圖每次位元組可能不一樣，沒改到的不要順手重跑；跑完要跑 `python tools/web-manifest.py`。
+- 改了 `machines.js` 而且動到停著的樣子，`python tools/paper-scenes.py home outskirts` 也要重畫（那三台紙卡是同一份畫法）。
+
+**`piece(draw, w, h, name, res)` 的 `w` 是整張卡的寬**（畫布是 ±w/2），不是半寬——2026-12-14 寫 `props-site.js` 的時候傳成半寬，機械左右各被切掉一截。
 
 ## 照顧小熊的房間（routine＝care）
 

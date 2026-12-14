@@ -3402,195 +3402,147 @@ export const RoutineRig = {
         {
           "id": "house",
           "art": "routine_home_street_house",
-          "u": 0.2258,
-          "v": 0.5208,
-          "w": 0.147,
-          "h": 0.1806,
+          "u": 0.2444,
+          "v": 0.5252,
+          "w": 0.1724,
+          "h": 0.2118,
           "order": 0,
           "shadow": {
             "art": "routine_home_street_house_shadow",
-            "u": 0.2336,
-            "v": 0.5139,
-            "w": 0.147,
-            "h": 0.0165
+            "u": 0.2532,
+            "v": 0.5156,
+            "w": 0.1733,
+            "h": 0.02
           }
         },
         {
           "id": "kinder",
           "art": "routine_home_street_kinder",
-          "u": 0.3716,
-          "v": 0.5217,
-          "w": 0.1406,
-          "h": 0.1432,
+          "u": 0.4272,
+          "v": 0.5252,
+          "w": 0.165,
+          "h": 0.1693,
           "order": 1,
           "shadow": {
             "art": "routine_home_street_kinder_shadow",
-            "u": 0.3789,
-            "v": 0.5139,
-            "w": 0.1406,
-            "h": 0.0165
-          }
-        },
-        {
-          "id": "museum",
-          "art": "routine_home_street_museum",
-          "u": 0.521,
-          "v": 0.5217,
-          "w": 0.1533,
-          "h": 0.2378,
-          "order": 2,
-          "shadow": {
-            "art": "routine_home_street_museum_shadow",
-            "u": 0.5288,
-            "v": 0.5139,
-            "w": 0.1533,
-            "h": 0.0165
+            "u": 0.4358,
+            "v": 0.5156,
+            "w": 0.1655,
+            "h": 0.02
           }
         },
         {
           "id": "clinic",
           "art": "routine_home_street_clinic",
-          "u": 0.6409,
-          "v": 0.5217,
-          "w": 0.0806,
-          "h": 0.1901,
-          "order": 3,
+          "u": 0.5728,
+          "v": 0.5252,
+          "w": 0.0947,
+          "h": 0.224,
+          "order": 2,
           "shadow": {
             "art": "routine_home_street_clinic_shadow",
-            "u": 0.6448,
-            "v": 0.5139,
-            "w": 0.0806,
-            "h": 0.0165
+            "u": 0.5776,
+            "v": 0.5156,
+            "w": 0.0947,
+            "h": 0.02
           }
         },
         {
           "id": "dentist",
           "art": "routine_home_street_dentist",
-          "u": 0.7224,
-          "v": 0.5217,
-          "w": 0.0806,
-          "h": 0.1901,
-          "order": 4,
+          "u": 0.6743,
+          "v": 0.5252,
+          "w": 0.0947,
+          "h": 0.224,
+          "order": 3,
           "shadow": {
             "art": "routine_home_street_dentist_shadow",
-            "u": 0.7263,
-            "v": 0.5139,
-            "w": 0.0806,
-            "h": 0.0165
+            "u": 0.6792,
+            "v": 0.5156,
+            "w": 0.0947,
+            "h": 0.02
           }
         },
         {
           "id": "barber",
           "art": "routine_home_street_barber",
-          "u": 0.8037,
-          "v": 0.5217,
-          "w": 0.0811,
-          "h": 0.1901,
-          "order": 5,
+          "u": 0.7761,
+          "v": 0.5252,
+          "w": 0.0952,
+          "h": 0.224,
+          "order": 4,
           "shadow": {
             "art": "routine_home_street_barber_shadow",
-            "u": 0.8079,
-            "v": 0.5139,
-            "w": 0.0806,
-            "h": 0.0165
+            "u": 0.781,
+            "v": 0.5156,
+            "w": 0.0952,
+            "h": 0.02
           }
         },
         {
           "id": "housedoor",
           "art": "routine_home_street_housedoor",
-          "u": 0.2568,
-          "v": 0.5191,
-          "w": 0.0352,
-          "h": 0.0781,
-          "order": 6,
+          "u": 0.2808,
+          "v": 0.5226,
+          "w": 0.042,
+          "h": 0.092,
+          "order": 5,
           "alts": {
             "on": {
               "art": "routine_home_street_housedoor_on",
-              "u": 0.2568,
-              "v": 0.5191,
-              "w": 0.0352,
-              "h": 0.0781
+              "u": 0.2808,
+              "v": 0.5226,
+              "w": 0.042,
+              "h": 0.092
             }
           }
         },
         {
           "id": "bike",
           "art": "routine_home_street_bike",
-          "u": 0.2986,
-          "v": 0.3906,
-          "w": 0.1235,
-          "h": 0.1319,
-          "order": 7,
+          "u": 0.2944,
+          "v": 0.3715,
+          "w": 0.1455,
+          "h": 0.1554,
+          "order": 6,
           "shadow": {
             "art": "routine_home_street_bike_shadow",
-            "u": 0.3049,
-            "v": 0.3828,
-            "w": 0.1235,
-            "h": 0.0182
+            "u": 0.3018,
+            "v": 0.362,
+            "w": 0.1455,
+            "h": 0.0208
           }
         },
         {
           "id": "car",
           "art": "routine_home_street_car",
-          "u": 0.2651,
-          "v": 0.237,
-          "w": 0.1582,
-          "h": 0.1311,
-          "order": 8,
+          "u": 0.2644,
+          "v": 0.191,
+          "w": 0.186,
+          "h": 0.1536,
+          "order": 7,
           "shadow": {
             "art": "routine_home_street_car_shadow",
-            "u": 0.2732,
-            "v": 0.2274,
-            "w": 0.1587,
-            "h": 0.02
+            "u": 0.2739,
+            "v": 0.1797,
+            "w": 0.1865,
+            "h": 0.0234
           }
         },
         {
           "id": "cat",
           "art": "routine_home_street_cat",
-          "u": 0.5671,
-          "v": 0.0764,
-          "w": 0.0767,
-          "h": 0.1849,
-          "order": 9,
+          "u": 0.5593,
+          "v": 0.0608,
+          "w": 0.0884,
+          "h": 0.2118,
+          "order": 8,
           "shadow": {
             "art": "routine_home_street_cat_shadow",
-            "u": 0.571,
-            "v": 0.0668,
-            "w": 0.0767,
-            "h": 0.0208
-          }
-        },
-        {
-          "id": "park",
-          "art": "routine_home_street_park",
-          "u": 0.2949,
-          "v": 0.066,
-          "w": 0.2188,
-          "h": 0.2066,
-          "order": 10,
-          "shadow": {
-            "art": "routine_home_street_park_shadow",
-            "u": 0.3062,
-            "v": 0.0564,
-            "w": 0.2188,
-            "h": 0.0208
-          }
-        },
-        {
-          "id": "site",
-          "art": "routine_home_street_site",
-          "u": 0.7219,
-          "v": 0.0668,
-          "w": 0.2388,
-          "h": 0.2083,
-          "order": 11,
-          "shadow": {
-            "art": "routine_home_street_site_shadow",
-            "u": 0.7341,
-            "v": 0.0564,
-            "w": 0.2397,
-            "h": 0.0208
+            "u": 0.564,
+            "v": 0.0486,
+            "w": 0.0879,
+            "h": 0.0243
           }
         }
       ],
@@ -3630,6 +3582,173 @@ export const RoutineRig = {
         0.075,
         0.86,
         0.36
+      ]
+    },
+    "outskirts": {
+      "bg": "routine_home_outskirts_bg",
+      "tilt": 0.866,
+      "pieces": [
+        {
+          "id": "museum",
+          "art": "routine_home_outskirts_museum",
+          "u": 0.2998,
+          "v": 0.5234,
+          "w": 0.2207,
+          "h": 0.3438,
+          "order": 0,
+          "shadow": {
+            "art": "routine_home_outskirts_museum_shadow",
+            "u": 0.311,
+            "v": 0.5148,
+            "w": 0.2217,
+            "h": 0.0191
+          }
+        },
+        {
+          "id": "park",
+          "art": "routine_home_outskirts_park",
+          "u": 0.6753,
+          "v": 0.5234,
+          "w": 0.2412,
+          "h": 0.2283,
+          "order": 1,
+          "shadow": {
+            "art": "routine_home_outskirts_park_shadow",
+            "u": 0.6877,
+            "v": 0.5148,
+            "w": 0.2417,
+            "h": 0.0191
+          }
+        },
+        {
+          "id": "dog",
+          "art": "routine_home_outskirts_dog",
+          "u": 0.7793,
+          "v": 0.401,
+          "w": 0.1201,
+          "h": 0.1424,
+          "order": 2,
+          "shadow": {
+            "art": "routine_home_outskirts_dog_shadow",
+            "u": 0.7852,
+            "v": 0.3915,
+            "w": 0.1201,
+            "h": 0.02
+          }
+        },
+        {
+          "id": "digger",
+          "art": "routine_home_outskirts_digger",
+          "u": 0.2622,
+          "v": 0.237,
+          "w": 0.1797,
+          "h": 0.2161,
+          "order": 3,
+          "shadow": {
+            "art": "routine_home_outskirts_digger_shadow",
+            "u": 0.2715,
+            "v": 0.2266,
+            "w": 0.1807,
+            "h": 0.0217
+          }
+        },
+        {
+          "id": "dozer",
+          "art": "routine_home_outskirts_dozer",
+          "u": 0.5068,
+          "v": 0.237,
+          "w": 0.1328,
+          "h": 0.1372,
+          "order": 4,
+          "shadow": {
+            "art": "routine_home_outskirts_dozer_shadow",
+            "u": 0.5134,
+            "v": 0.2266,
+            "w": 0.1323,
+            "h": 0.0217
+          }
+        },
+        {
+          "id": "crane",
+          "art": "routine_home_outskirts_crane",
+          "u": 0.7515,
+          "v": 0.237,
+          "w": 0.1514,
+          "h": 0.1892,
+          "order": 5,
+          "shadow": {
+            "art": "routine_home_outskirts_crane_shadow",
+            "u": 0.759,
+            "v": 0.2266,
+            "w": 0.1519,
+            "h": 0.0217
+          }
+        }
+      ],
+      "bear": [
+        0.4297,
+        0.345,
+        0.5703,
+        0.595
+      ]
+    }
+  },
+  "site": {
+    "digger": {
+      "bg": "routine_site_digger_bg",
+      "tilt": 0.866,
+      "pieces": [],
+      "slots": [
+        {
+          "u": 0.5,
+          "v": 0.2283,
+          "w": 0.8857,
+          "h": 0.013
+        }
+      ],
+      "bear": [
+        0.155,
+        0.015,
+        0.2956,
+        0.265
+      ]
+    },
+    "dozer": {
+      "bg": "routine_site_dozer_bg",
+      "tilt": 0.866,
+      "pieces": [],
+      "slots": [
+        {
+          "u": 0.5,
+          "v": 0.2283,
+          "w": 0.8857,
+          "h": 0.013
+        }
+      ],
+      "bear": [
+        0.155,
+        0.015,
+        0.2956,
+        0.265
+      ]
+    },
+    "crane": {
+      "bg": "routine_site_crane_bg",
+      "tilt": 0.866,
+      "pieces": [],
+      "slots": [
+        {
+          "u": 0.5,
+          "v": 0.2283,
+          "w": 0.8857,
+          "h": 0.013
+        }
+      ],
+      "bear": [
+        0.155,
+        0.015,
+        0.2956,
+        0.265
       ]
     }
   }

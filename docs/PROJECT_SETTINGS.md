@@ -69,7 +69,7 @@
 
 ## 會寫檔的工具、對外的動作、不該進版控的東西
 
-- **會寫檔的工具**（planner 不跑；evaluator 只能跑上面寫明的 `web-manifest.py`）：`tools/web-manifest.py`、`tools/web-pack.py`、`tools/make-voices-azure.py`、`tools/make-voices-gemini.py`、`tools/bear-rig.py`、`tools/paper-scenes.py`、`tools/draw-*.py`。要知道素材狀況就直接讀 `web/assets/manifest.json`。**`tools/web-serve.py` 平常不寫檔，但有人打雲端同步的 API（`/api/sync/v1/…`）時會寫 `Builds/sync-fake/`**（假後端的資料：加密過的東西，路徑就是線上 R2 的 key；`--sync-dir` 可以換地方、`--no-sync` 整個不開；`Builds/` 不進版控）。
+- **會寫檔的工具**（planner 不跑；evaluator 只能跑上面寫明的 `web-manifest.py`）：`tools/web-manifest.py`、`tools/web-pack.py`、`tools/make-voices-azure.py`、`tools/make-voices-gemini.py`、`tools/bear-rig.py`、`tools/machine-rig.py`、`tools/paper-scenes.py`、`tools/draw-*.py`。要知道素材狀況就直接讀 `web/assets/manifest.json`。**`tools/web-serve.py` 平常不寫檔，但有人打雲端同步的 API（`/api/sync/v1/…`）時會寫 `Builds/sync-fake/`**（假後端的資料：加密過的東西，路徑就是線上 R2 的 key；`--sync-dir` 可以換地方、`--no-sync` 整個不開；`Builds/` 不進版控）。
 - **對外的動作**（要使用者同意）：`tools\web-deploy.cmd`（上傳到 Cloudflare Pages——要放上網路才算交付的改動，使用者沒說要放就先問）、`git push`、會花額度的語音／圖片 API。線上網址不寫進任何檔案或 commit 訊息。
 - **不該進版控的東西**：`tools/azure.key`、`tools/gemini.key`、`tools/cloudflare-project.txt`、`.claude/launch.json`、`.claude/settings.local.json`，以及任何檔案或 commit 訊息裡的線上網址（`pages.dev`）。
 

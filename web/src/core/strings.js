@@ -16,7 +16,9 @@ const Table = {
     routine_museum: ['去博物館', 'Museum'],
     routine_bike: ['玩滑步車', 'Balance Bike'],
     dress: ['換裝', 'Dress Up'],
-    site: ['工地', 'Diggers'],
+    site_digger: ['挖土機', 'Excavator'],   // 工地的三台機械：首頁「遠一點的地方」那三個入口的名稱
+    site_dozer: ['推土機', 'Bulldozer'],
+    site_crane: ['吊車', 'Crane'],
     songs: ['兒歌', 'Songs'],
     // 兒歌的歌名（只有歌名，沒有歌詞）：代號跟 songbook.js 的 id 一樣
     song_twinkle: ['小星星', 'Twinkle Twinkle'],

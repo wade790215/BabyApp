@@ -49,7 +49,7 @@ const ZONES = {
 
 // 自由玩、但整個畫面被自己的場景蓋住的畫面：背景這一層看不到，所以不列在 ZONES（飄浮物和泡泡不用白白在後面跑），
 // 可是小熊沒事還是會東張西望。照顧小熊（2026-12-07 起每個情境有自己的房間）、首頁（2026-12-14 起是小熊的客廳）就是這種。
-const COVERED_FREE_PLAY = ['care', 'home'];
+const COVERED_FREE_PLAY = ['care', 'home', 'site'];   // 工地（2026-12-14 起每台機械一個場景）也是
 
 /** 這個畫面是不是自由玩的（上面有列的，加上被場景蓋住的那幾個）。小熊用這個決定沒事的時候要不要東張西望（core/mascot.js）。 */
 export function isFreePlay(screenName) {

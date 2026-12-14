@@ -57,7 +57,7 @@ tools/
   make-voices-gemini.py  用 Gemini 語音做中英文的名稱與台詞
   make-voices-azure.py   以前用的 Azure 語音（現在不用了，留著備用）
   knockout-white.py      去白底
-  site-digger-layers.py  把挖土機的卡片圖切成工地用的八層
+  machine-rig.py         畫工地三台機械的每一片圖和關節位置表
   ogg-strip-skeleton.py、fetch-commons-sounds.py、gen-images.py   處理叫聲與生圖的小工具
 docs/
   DEVELOPMENT_WORKFLOW.md   開發流程與驗收回報格式（公版，跟別的專案共用，不要在這裡改）

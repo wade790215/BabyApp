@@ -46,6 +46,7 @@ NOT_WIRED = 2
 CARDS_CSV = os.path.join(ROOT, 'tools', 'CardManifest.csv')
 PROMPTS_CSV = os.path.join(ROOT, 'tools', 'prompts.csv')
 ROUTINE_RIG = os.path.join(ROOT, 'web', 'src', 'core', 'routinerig.js')
+MACHINE_RIG = os.path.join(ROOT, 'web', 'src', 'core', 'machinerig.js')
 
 IMAGE_EXT = ('.png', '.jpg', '.jpeg', '.webp')
 # 同名有兩個檔時的優先順序
@@ -211,6 +212,22 @@ def main():
                     if name and name.lower() not in art['routines']:
                         problems.append('位置表的 %s / %s 要用 routines/%s.webp，但沒有這張圖（重跑 python tools/paper-scenes.py %s %s）'
                                         % (routine, place, name, routine, place))
+
+    # 工地機械的位置表（工具產生的 machinerig.js）寫到的每一張圖都要在 web/assets/site/ 裡
+    if os.path.exists(MACHINE_RIG):
+        text = io.open(MACHINE_RIG, encoding='utf-8').read()
+        try:
+            machines = json.loads(text[text.index('{', text.index('MachineRig')):text.rindex('}') + 1])
+        except ValueError:
+            machines = {}
+            problems.append('web/src/core/machinerig.js 讀不懂（它是工具產生的，重跑 python tools/machine-rig.py）')
+        for key, entry in sorted(machines.items()):
+            if not isinstance(entry, dict):
+                continue
+            names = [p.get('art') for p in entry.values()] if key == 'props' else [p.get('art') for p in entry.get('parts', [])]
+            for name in sorted(set(n for n in names if n)):
+                if name.lower() not in art['site']:
+                    problems.append('工地機械的位置表（%s）要用 site/%s.png，但沒有這張圖（重跑 python tools/machine-rig.py）' % (key, name))
 
     # 內容一模一樣的叫聲（卡車與工程車共用聲是同一段錄音的兩個檔）：找一找要知道它們是同一個聲音，
     # 才不會出「這是誰的聲音」這種只能用猜的題目。路徑 → 同一組的代號

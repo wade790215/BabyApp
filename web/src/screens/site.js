@@ -1,705 +1,266 @@
-// 工地：三台工程車各佔一條區域，手指一按下去那台車就把一個動作從頭做到尾——
-// 推土機把土推進土山再倒車回來、吊車把箱子吊到另一邊、挖土機伸手臂挖一鏟土倒到旁邊的土堆。
-// 純沙盒：沒有順序、沒有「蓋好了」、不會沒東西可做；動作中再點同一台會被忽略，三台可以同時動。
+// 工地（2026-12-14 重做）：三台機械各一個畫面，小孩用手指直接操作——
+//   app.show('site', 'digger')  挖土機：手指帶著鏟斗走，伸進土堆就挖一斗、移到砂石車上面就倒進去
+//   app.show('site', 'dozer')   推土機：手指往哪，鏟刀就開到哪，把地上的土一路推進土山
+//   app.show('site', 'crane')   吊車：手指帶著吊鉤走，碰到箱子的吊環就勾起來，放開就落下去、可以疊高
+// 三台共用的規矩（使用者定的）：**按在畫面的哪裡都算**（不用對準機械；右上的回家鈕和小熊除外），機械會動的那一部分往手指去；
+// **放開手，機械自己把做到一半的事做完、再收回原位**（永遠不會卡在奇怪的姿勢，也沒有「做錯」）；
+// **點一下（沒有拖）＝機械自己做完整的一趟**。沒有按鈕、沒有拉桿、沒有分數、沒有做完；做了什麼只在記憶體，離開就歸零。
+// 沒有新的台詞和聲音：進來的時候念一次那台車的名字和叫聲（卡片的），動作是六個木頭聲變音高。
 //
-// 推土機與吊車是卡片那張整張圖，能做的只有整台平移、顛一顛，加上程式畫的土與箱子。
-// 挖土機例外：圖切成一層一層（履帶、車身、大臂、小臂、鏟斗），手臂三節各自繞自己的關節轉，
-// 三支油壓缸是另外的小圖，兩頭對準插銷去擺，手臂一動就跟著伸縮。
-// 區域裡所有位置都用「S＝區域的高＝車子正方形的邊長」當單位，從區域左下角算，
-// 每次都乘上當下的 S，換螢幕比例不用改數字。三張車圖的輪子底都在圖高 0.15，所以地面線＝0.15 S。
-// 做法：協程只改狀態，再由 applyXxx 把狀態擺到畫面上；版面大小變了只要重新 apply，動到一半也不會跑掉。
-// 對應 Unity 的 SiteScreen ＋ SiteLane ＋ Builder 的 CreateSiteScreen / CreateDiggerRig。數字全部照抄。
+// 這支只是殼：背景、小熊、回家鈕、把手指的位置交給那台機械。每台機械自己的玩法在 core/site{digger,dozer,crane}.js，
+// 機械怎麼組起來、怎麼動在 core/sitekit.js；每一片的圖和位置是 tools/machine-rig.py 寫的（core/machinerig.js），
+// 背景是 python tools/paper-scenes.py site 畫的（core/routinerig.js 的 site：bg 背景、slots[0].v 地面線、bear 小熊站的框）。
+// 入口在首頁「遠一點的地方」（core/homerooms.js 的 outskirts：三台停著的機械各是一個入口）。長按家＝回那裡。
+// 被場景蓋住的自由玩畫面：不列在 ambient.js 的 ZONES，列在 COVERED_FREE_PLAY（小熊沒事照樣東張西望）。
+// 規格 docs/specs/2026-12-14-工地操作與戶外兩景.md，研究 docs/research/2026-12-14-工程車操作手勢與分畫面.md。
 import * as ui from '../core/ui.js';
 import * as rt from '../core/runtime.js';
 import * as assets from '../core/assets.js';
 import { VoiceService } from '../core/audio.js';
-import { DeckLibrary, Prompts } from '../core/data.js';
+import { DeckLibrary } from '../core/data.js';
 import { createMascot, Pose } from '../core/mascot.js';
+import { RoutineRig } from '../core/routinerig.js';
+import { UNIT } from '../core/sitekit.js';
+import { createDigger } from '../core/sitedigger.js';
+import { createDozer } from '../core/sitedozer.js';
+import { createCrane } from '../core/sitecrane.js';
 
-const C = ui.Colors;
-const ART_SIZE = 768; // 車圖載多大（最長邊）。車子在畫面上大約是螢幕高的四成，768 夠清楚
-
-// 從車圖上量的位置（0～1，左下角是原點）；換車圖要重量
-const HOOK_TIP = { x: 0.91, y: 0.48 };  // 吊車圖上畫好的那個鉤子的底端，繩子從這裡垂下來
-const BLADE = { x: 0.06, y: 0.17 };     // 推土機鏟刀最前面貼地的那一點
-
-// 大小（以 S 為單位）
-const GROUND_Y = 0.15, BOX_SIZE = 0.15, HOOK_SIZE = 0.08, ROPE_WIDTH = 0.012, MIN_ROPE = 0.03;
-const HEAP_STEPS = 2; // 挖土機旁邊那堆土最多長高幾次，之後只會晃
-const HILL_WIDTH = 0.70, PILE_WIDTH = 0.40;
-const DIGGER_X = -0.05, MOUND_X = 0.79, HEAP_LEFT = 0.98;
-
-// 從挖土機的圖上量的點（1024 的圖上的像素，y 往下）。tools/site-digger-layers.py 切圖用的是同一組，
-// Unity 的 SiteScreen 裡也是同一組，三邊要一起改。
-const DIGGER_ART = 1024;
-const px = (x, y) => ({ x: x / DIGGER_ART, y: 1 - y / DIGGER_ART });
-const BOOM_JOINT = px(481, 471);       // 大臂接車身
-const STICK_JOINT = px(803, 256);      // 小臂接大臂
-const BUCKET_JOINT = px(888.5, 528);   // 鏟斗接小臂
-// 三支油壓缸兩頭的插銷：FROM 是缸筒那一頭，TO 是活塞桿那一頭
-const BOOM_CYL_FROM = px(511.75, 641.75), BOOM_CYL_TO = px(552, 404);
-const STICK_CYL_FROM = px(566.75, 288.5), STICK_CYL_TO = px(780.6, 170);
-const BUCKET_CYL_FROM = px(868.5, 301), BUCKET_CYL_TO = px(941.5, 549.5);
-// 鏟斗口的正中間往裡面一點（土堆的底貼在這裡），以及鏟斗口在卡片圖上斜了幾度
-const BUCKET_MOUTH = px(833, 606.5);
-const BUCKET_MOUTH_TILT = 30.9;
-// 車身點頭的支點：轉盤頂端的正中間
-const NOD_PIVOT = { x: 0.444, y: 0.347 };
-// 油壓缸小圖的大小（像素）與釘住的那一頭在小圖上的高度
-const BARS = {
-    rod: { w: 21, h: 156, pivotY: 3 / 156 },
-    cyl: { w: 32, h: 171, pivotY: 16 / 171 },
-    cyl_dark: { w: 38, h: 153, pivotY: 3 / 153 }
-};
-
-const smooth = p => p * p * (3 - 2 * p);
-/** 稍微衝過頭再彈回來。 */
-const outBack = p => {
-    const c1 = 1.70158, c3 = c1 + 1, q = p - 1;
-    return 1 + c3 * q * q * q + c1 * q * q;
-};
-/** 壓一下再彈回來：0 → 1 → 0。 */
-const bump = p => Math.sin(rt.clamp01(p) * Math.PI);
-/** 履帶在地上顛：一直是往上的小跳。 */
-const rumble = seconds => Math.abs(Math.sin(seconds * 22)) * 0.006;
-
-function* run(seconds, step) {
-    let t = 0;
-    while (t < seconds) {
-        t += rt.time.dt;
-        step(rt.clamp01(t / seconds));
-        yield;
-    }
-    step(1);
-}
-
-/** 圖上的一點繞著關節轉了幾度之後在哪（都是 0～1 的圖上位置）。 */
-function swing(point, joint, degrees) {
-    const rad = degrees * rt.DEG2RAD;
-    const cos = Math.cos(rad), sin = Math.sin(rad);
-    const dx = point.x - joint.x, dy = point.y - joint.y;
-    return { x: joint.x + dx * cos - dy * sin, y: joint.y + dx * sin + dy * cos };
-}
-
-/** 貼滿父物件的一層圖：繞著圖上的某一點（0～1）轉。 */
-function hinge(node, pivot, degrees) {
-    if (!node) return;
-    if (node.pivotUV.x !== pivot.x || node.pivotUV.y !== pivot.y) node.setPivot(pivot.x, pivot.y);
-    node.setRot(degrees);
-}
-
-/**
- * 一支油壓缸：缸筒的底釘在 from、活塞桿的頭釘在 to，兩支都指向對方，重疊的那一段藏在缸筒裡。
- * 兩張小圖都是直立的（釘住的那一頭在下）、大小是 1024 圖上的像素，所以整個縮成 S／1024。
- */
-function strut(cylinder, rod, from, to, s) {
-    const angle = Math.atan2(to.y - from.y, to.x - from.x) * rt.RAD2DEG - 90;
-    const scale = s / DIGGER_ART;
-    cylinder.setPos(from.x * s, from.y * s);
-    cylinder.setRot(angle);
-    cylinder.setScale(scale);
-    rod.setPos(to.x * s, to.y * s);
-    rod.setRot(angle + 180);
-    rod.setScale(scale);
-}
-
-const put = (node, x, y, s) => node.setPos(x * s, y * s);
-const resize = (node, w, h, s) => {
-    if (node.sizeDelta.x !== w * s || node.sizeDelta.y !== h * s) node.setSizeDelta(w * s, h * s);
-};
+const MAKERS = { digger: createDigger, dozer: createDozer, crane: createCrane };
+const MACHINE_IDS = Object.keys(MAKERS);
+const BG_SIZE = 2048;
+const GROUND_V = 0.23;                       // 位置表不見的時候（不該發生）地面線放這裡
+const BEAR_BOX = [0.155, 0.015, 0.2956, 0.265];
+const VEIL_WAIT = 3;                         // 幕最多等背景幾秒
+const TAP_SLOP = 20;                         // 手指移動不到這麼多（CSS 像素）、
+const TAP_TIME = 0.5;                        // 而且這麼快就放開，才算「點一下」
+const EDGE_DEAD = 0.04;                      // 畫面最下面這一條不接手指（扶著平板的手掌常常靠在底邊，那一下不要變成「第一根手指」）
+const SKY = '#cdeafa';
 
 export function create(parent, app) {
     const screen = ui.screen('SiteScreen', parent);
-    const S0 = 378; // 參考解析度下區域的高，只是先擺個大概；真正的大小每次 apply 時照區域的高算
 
-    // 一整片沙地，從畫面底鋪到比上排輪子再高一點：車子是站在地上，不是站在地平線上
-    const ground = ui.solid('Ground', screen, C.Sand);
-    ui.anchor(ground, [0, 0], [1, 0.565]);
-
-    const siteArt = name => assets.art('site', 'site_' + name);
-    const cardArt = id => {
-        for (const deck of DeckLibrary.all) {
-            for (const card of deck.cards) if (card && card.id === id) return card.image;
-        }
-        console.warn('[BabyApp] 工地找不到車子的圖 ' + id + '，那台車會是空的。');
-        return null;
-    };
-
-    /** 一台車的整條區域：整條都吃點擊，手指一按下去就算（不等放開）。區域裡的座標都從左下角算。 */
-    function createLane(name, min, max, onPressed) {
-        const lane = ui.child(name, screen);
-        ui.anchor(lane, min, max);
-        lane.setPivot(0, 0);
-        lane.onDown(onPressed);
-        return lane;
-    }
-
-    /** 區域裡的一樣東西：錨在區域左下角、不吃點擊。 */
-    function sitePart(node, pivot, size, pos) {
-        node.setAnchors(0, 0, 0, 0);
-        node.setPivot(pivot[0], pivot[1]);
-        node.setSizeDelta(size[0], size[1]);
-        node.setPos(pos[0], pos[1]);
-        return node;
-    }
-    const part = (name, lane, path, pivot, size, pos) =>
-        sitePart(ui.image(name, lane, path, { maxSize: 512 }), pivot, size, pos);
-
-    /** 工程車：一個正方形的車身，裡面貼滿那張圖（圖另外一層，挖土機才能只轉圖不動車身的位置）。 */
-    function vehicle(name, lane, cardId, layered) {
-        const body = sitePart(ui.child(name, lane), [0, 0], [S0, S0], [0, 0]);
-        const art = layered ? ui.child('Art', body)
-            : ui.image('Art', body, cardArt(cardId), { preserveAspect: true, maxSize: ART_SIZE });
-        ui.stretch(art);
-        return { body, art };
-    }
-
-    // 吊車：車身 → 繩 → 箱子 → 鉤（鉤蓋在箱子的吊環上）
-    const craneLane = createLane('CraneLane', [0.02, 0.48], [0.56, 0.90], onCranePressed);
-    const craneBody = vehicle('CraneBody', craneLane, 'construction_crane', false).body;
-    const rope = sitePart(ui.solid('Rope', craneLane, C.Steel), [0.5, 1], [4, 4], [0, 0]);
-    rope.setActive(false);
-    const box = part('Box', craneLane, siteArt('box'), [0.5, 0], [0.15 * S0, 0.15 * S0], [0.91 * S0, 0.15 * S0]);
-    const hook = part('Hook', craneLane, siteArt('hook'), [0.5, 1], [0.08 * S0, 0.08 * S0], [0, 0]);
-    hook.setActive(false);
-
-    // 挖土機：旁邊的土堆 → 車身與手臂（一層一層）→ 鏟斗前面那一小堆土（蓋在車前面）
-    const diggerLane = createLane('DiggerLane', [0.56, 0.48], [0.98, 0.90], onDiggerPressed);
-    const heap = part('Heap', diggerLane, siteArt('pile'), [0.5, 0], [0.5 * S0, 0.5 * S0], [1.23 * S0, 0.15 * S0]);
-    const digger = vehicle('DiggerBody', diggerLane, 'construction_excavator', true);
-    const diggerBody = digger.body, diggerArt = digger.art;
-
-    // 疊放順序（後面的蓋前面的）：
-    //   Under 履帶（不動）
-    //   Art 車身以上的框（鏟下去時整個微微點頭）
-    //     BoomRod、BoomCylinder 大臂底下那支油壓缸 → Boom 大臂 → Body 車身（蓋住大臂的腳與缸筒的底）
-    //     BoomFrame 跟大臂一起轉的空框（小臂要跟著大臂走，又要畫在車身前面，所以另外開一個框排在車身後面）
-    //       StickRod、StickCylinder → Stick 小臂
-    //         BucketRod、BucketCylinder → BucketDirt 鏟斗裡的土 → Bucket 鏟斗
-    const layer = (name, parentNode, sprite) => {
-        const node = ui.image(name, parentNode, siteArt('digger_' + sprite), { preserveAspect: true, maxSize: ART_SIZE });
-        ui.stretch(node);
-        return node;
-    };
-    const bar = (name, parentNode, sprite) => {
-        const info = BARS[sprite];
-        const node = ui.image(name, parentNode, siteArt('digger_' + sprite), { maxSize: 256 });
-        node.setAnchors(0, 0, 0, 0);
-        node.setPivot(0.5, info.pivotY);
-        node.setSizeDelta(info.w, info.h);
-        node.setScale(S0 / DIGGER_ART);
-        return node;
-    };
-    layer('Under', diggerBody, 'under').toBack();
-    const boomRod = bar('BoomRod', diggerArt, 'rod');
-    const boomCylinder = bar('BoomCylinder', diggerArt, 'cyl_dark');
-    const diggerBoom = layer('Boom', diggerArt, 'boom');
-    layer('Body', diggerArt, 'body');
-    const boomFrame = ui.child('BoomFrame', diggerArt);
-    ui.stretch(boomFrame);
-    const stickRod = bar('StickRod', boomFrame, 'rod');
-    const stickCylinder = bar('StickCylinder', boomFrame, 'cyl');
-    const diggerStick = layer('Stick', boomFrame, 'stick');
-    const bucketRod = bar('BucketRod', diggerStick, 'rod');
-    const bucketCylinder = bar('BucketCylinder', diggerStick, 'cyl');
-    const bucketDirt = ui.image('BucketDirt', diggerStick, siteArt('pile'), { maxSize: 512 });
-    bucketDirt.setAnchors(0, 0, 0, 0);
-    bucketDirt.setPivot(0.5, 0);
-    bucketDirt.setSizeDelta(0.15 * S0, 0.15 * S0);
-    bucketDirt.setScale(0);
-    const diggerBucket = layer('Bucket', diggerStick, 'bucket');
-
-    const mound = part('Mound', diggerLane, siteArt('pile'), [0.5, 0], [0.28 * S0, 0.36 * S0], [0.79 * S0, 0.15 * S0]);
-
-    // 推土機：土山 → 鏟刀前面的土 → 車身（鏟刀蓋住土的右緣，看起來像頂著）
-    const dozerLane = createLane('DozerLane', [0.02, 0.03], [0.80, 0.45], onDozerPressed);
-    const hill = part('Hill', dozerLane, siteArt('pile'), [0, 0], [0.70 * S0, 0.70 * S0], [0, 0.15 * S0]);
-    const pile = part('Pile', dozerLane, siteArt('pile'), [1, 0], [0.40 * S0, 0.40 * S0], [2.96 * S0, 0.15 * S0]);
-    const dozerBody = vehicle('DozerBody', dozerLane, 'construction_bulldozer', false).body;
-
-    // 小熊站在右下角看，不能拖（拖到車子的區域上會擋住點擊），點牠會開心跳一下
-    const mascot = createMascot(screen, [0.5, 0.5], [0, 0], 190, { draggable: false });
-    ui.anchor(mascot, [0.84, 0.05], [0.98, 0.30]);
+    // 疊放順序：Room（背景、Field＝機械、土、箱子）→ Pad（整個畫面接手指，蓋在機械上面）→ Front（小熊：點牠是牠自己接，不會變成操作機械）→ 回家鈕
+    const stage = ui.stretch(ui.child('Stage', screen));
+    const room = ui.child('Room', stage);
+    const bg = ui.stretch(ui.image('Bg', room, null, { maxSize: BG_SIZE }));
+    const bgSides = ui.mirroredSides(bg);    // 比 16:9 寬的螢幕（手機）兩邊接鏡像
+    bg.setRaycast(true);                     // 場景蓋住整個螢幕：點擊不要漏到後面那層會動的背景
+    const pad = ui.stretch(ui.child('Pad', stage));
+    const field = ui.child('Field', room);   // 原點＝畫面正中間的地面線；裡面的單位是設計像素（1 S＝UNIT），大小跟著場景縮放
+    const front = ui.child('Front', stage);  // 跟 Room 一樣大、一樣的位置，疊在 Pad 上面
+    const mascot = createMascot(front, [0.5, 0.5], [0, 0], 190, { draggable: false, maxSize: 512 });
     mascot.onTapped(() => mascot.react(Pose.Happy, 0.8));
 
     const { button: home } = ui.homeButton(screen);
-    home.onTriggered(() => app.goHome());   // 回街上的工地那裡（首頁記得是從哪一樣東西進來的）
+    home.onTriggered(() => app.goHome());    // 回首頁出發的那個地方（遠一點的地方那台機械旁邊）
 
-    // ---------- 狀態 ----------
+    let machine = null, rig = null, lastId = null, pendingId = null, bgLoading = null, ready = false;
+    let pointer = null;                      // 現在按著的那根手指：{ p, t, grabbed }
+    const counts = { taps: 0, drags: 0, ignoredTaps: 0 };
+    let lastEngine = null;
 
-    // 非 null＝那台車正在動
-    let dig = null, push = null, lift = null;
-    // 吊車
-    let craneAtB = false, craneX = 0, craneBob = 0, ropeLen = 0, sway = 0, boxTilt = 0, boxSquash = 1, boxX = 0;
-    let ropeOut = false, boxHeld = false;
-    // 推土機
-    let dozerX = 0, dozerBob = 0, pileRight = 0, hillSquash = 1;
-    let pileScale = { x: 1, y: 1 };
-    // 挖土機
-    let heapStep = 0, digAngle = 0, bucketFill = 0, moundSquash = 1, heapSquash = 1;
-    // 手臂三個關節各轉了幾度（逆時針為正，0＝卡片圖上的姿勢）：大臂對車身、小臂對大臂、鏟斗對小臂
-    let boomAngle = 0, stickAngle = 0, curlAngle = 0;
+    function fitRoom() {
+        const k = stage._h / 900;
+        for (const node of [room, front]) {
+            node.anchorMin.x = node.anchorMin.y = node.anchorMax.x = node.anchorMax.y = 0.5;
+            node.pivotUV.x = node.pivotUV.y = 0.5;
+            node.anchoredPosition.x = node.anchoredPosition.y = 0;
+            node.sizeDelta.x = 1600 * k;
+            node.sizeDelta.y = 900 * k;
+        }
+        bgSides.fit(1600 * k, stage._w);
+        if (machine) field.setScale(Math.max(0.0001, 900 * k * machine.scale / UNIT));
+    }
+    stage.layoutFn = fitRoom;
 
-    let clumps = [];
-    const cards = { excavator: null, bulldozer: null, crane: null };
+    /** 那張卡（名字、叫聲；家長在錄音室錄過的也算）。 */
+    function cardOf(id) {
+        for (const deck of DeckLibrary.all) for (const card of deck.cards) if (card && card.id === id) return { card, sound: deck.soundFor(card) };
+        return null;
+    }
 
-    const laneS = lane => Math.max(1, lane.h);
-    /** 區域有幾個 S 寬。 */
-    const laneW = lane => lane.w / Math.max(1, lane.h);
+    // 交給機械用的東西
+    const ctx = {
+        field, owner: screen,
+        /** 畫面的半寬是場景高的幾倍（開出畫面外要開多遠）。 */
+        edge: () => stage._w / 2 / Math.max(1, stage._h),
+        sfx: (name, rate, gain) => VoiceService.playEffect(name, rate, gain),
+        /** 那張卡的叫聲（引擎聲）；小熊正在講話就不搶。 */
+        engine(cardId) {
+            const found = cardOf(cardId);
+            lastEngine = cardId;
+            if (found && found.sound && !VoiceService.isSpeaking) VoiceService.playSequence(VoiceService.sound(found.sound));
+        },
+        /** 小熊的反應：happy 開心一下、wow 嚇一跳、wave 揮手。 */
+        cheer(kind) {
+            if (kind === 'wave') mascot.wave('r', 2);
+            else mascot.react(kind === 'wow' ? Pose.Surprised : Pose.Happy, kind === 'wow' ? 1.2 : 0.9, false);
+        }
+    };
 
-    /** 每台車的叫聲（經過 deck.soundFor：家長在錄音室錄過的也算）。 */
-    const sounds = new Map();
+    function clearMachine() {
+        if (machine) machine.remove();
+        machine = null;
+        pointer = null;
+        ready = false;
+    }
 
-    function findCards() {
-        const ids = { construction_excavator: 'excavator', construction_bulldozer: 'bulldozer', construction_crane: 'crane' };
-        for (const deck of DeckLibrary.all) {
-            for (const card of deck.cards) {
-                if (card && ids[card.id]) {
-                    cards[ids[card.id]] = card;
-                    sounds.set(card, deck.soundFor(card));
-                }
+    function setMachine(id) {
+        if (!MAKERS[id]) id = MACHINE_IDS[0];
+        if (machine && machine.id === id) return;
+        clearMachine();
+        lastId = id;
+        rig = (RoutineRig.site || {})[id] || null;
+        const v = rig && rig.slots && rig.slots[0] ? rig.slots[0].v : GROUND_V;
+        ui.place(field, [0.5, v], [0.5, v], [0, 0], [0, 0]);
+        const box = (rig && rig.bear) || BEAR_BOX;
+        ui.anchor(mascot, [box[0], box[1]], [box[2], box[3]]);
+        bgLoading = rig ? bgSides.set(assets.art('routines', rig.bg), BG_SIZE) : Promise.resolve(null);
+        machine = MAKERS[id](ctx);
+        const mine = machine;
+        machine.ready.then(() => { if (machine === mine) ready = true; });
+        fitRoom();
+        room.setSizeDelta(room.sizeDelta.x, room.sizeDelta.y);   // 叫版面重排一次
+        front.setSizeDelta(front.sizeDelta.x, front.sizeDelta.y);
+    }
+
+    // ---------- 手指 ----------
+
+    const toField = global => { const q = field.fromWorld(global); return { x: q.x / UNIT, y: q.y / UNIT }; };
+
+    function down(global) {
+        if (!machine) return;
+        const at = pad.fromWorld(global), area = pad.rect;
+        // 落在最下面那一條：這根手指整個不認（要放掉，不然它會佔著「第一根手指」的位置，真的手指反而進不來）
+        if (at.y < area.yMin + area.height * EDGE_DEAD) { touch.cancel(); return; }
+        pointer = { p: toField(global), t: rt.time.now, grabbed: false };
+        // 機械正在自己做一趟的時候先不搶：等確定是「拖」或「按住」才接手，單單點一下就不理（讓它做完）
+        if (!machine.auto) { machine.grab(pointer.p); pointer.grabbed = true; }
+    }
+    function drag(global) {
+        if (!machine || !pointer) return;
+        pointer.p = toField(global);
+        if (!pointer.grabbed) { machine.grab(pointer.p); pointer.grabbed = true; }
+        if (!pointer.dragged) { pointer.dragged = true; counts.drags++; }
+        machine.move(pointer.p);
+    }
+    function up(global, wasDrag) {
+        if (!machine || !pointer) return;
+        const was = pointer;
+        pointer = null;
+        const quick = !wasDrag && rt.time.now - was.t < TAP_TIME;
+        if (quick) {
+            // 機械正在自己做一趟：不打斷，但還是出一聲，讓小孩知道有點到
+            if (machine.auto && !was.grabbed) { counts.ignoredTaps++; VoiceService.playEffect('tap', 1.15, 0.45); return; }
+            counts.taps++;
+            machine.tap(global ? toField(global) : was.p);
+        } else if (was.grabbed) machine.drop();
+    }
+    const touch = ui.draggable(pad, {
+        onDown: e => down(e.global),
+        onDrag: e => drag(e.global),
+        onEnd: e => up(e.global, true),
+        onTap: e => up(e.global, false),
+        onCancel: e => up(e.global, true)
+    }, TAP_SLOP);
+
+    // 手指不見了（切到別的 App、視窗失焦）：當成放開，機械自己收尾，不會卡在「還按著」
+    const lost = () => { if (pointer) { touch.cancel(); up(null, true); } };
+    const hidden = () => { if (document.hidden) lost(); };
+
+    screen.onUpdate(dt => {
+        if (!machine) return;
+        // 機械自己在做的時候按住不放：過了「點一下」的時間就當成要接手
+        if (pointer && !pointer.grabbed && rt.time.now - pointer.t >= TAP_TIME) { machine.grab(pointer.p); pointer.grabbed = true; }
+        machine.update(dt);
+    });
+
+    // ---------- 給 ?debug 看的：__babyapp.app.screens.site.site ----------
+
+    const screenPoint = p => { const g = field.toWorld(p.x * UNIT, p.y * UNIT); return { x: g.x, y: g.y }; };
+    screen.site = {
+        get machine() { return machine ? machine.id : null; },
+        machines: MACHINE_IDS,
+        get ready() { return ready; },
+        get room() { return rig ? rig.bg : null; },
+        get phase() { return machine ? machine.phase : null; },
+        get auto() { return machine ? machine.auto : false; },
+        get pointer() { return pointer ? { p: pointer.p, grabbed: pointer.grabbed } : null; },
+        get state() { return machine ? machine.state : null; },
+        get taps() { return counts.taps; },
+        get drags() { return counts.drags; },
+        get ignoredTaps() { return counts.ignoredTaps; },
+        get lastEngine() { return lastEngine; },
+        /** Field 底下現在有幾個節點（離開畫面之後要是 0）。 */
+        get nodes() { return field.children.length; },
+        /** 場地座標（S）的一點在螢幕的哪裡（給測試發事件用）。 */
+        point(x, y) { return screenPoint({ x, y }); },
+        /** 那台機械幾個好按的地方（名字看各自的 spots()）在螢幕的哪裡。 */
+        center(name) { const s = machine && machine.spots()[name]; return s ? screenPoint(s) : null; },
+        get spots() { return machine ? machine.spots() : {}; },
+        bearCenter() { const g = mascot.toWorld(0, 0); return { x: g.x, y: g.y }; },
+        // 走跟手指一樣的路（座標是場地的 S）
+        press(x, y) { down(screenPoint({ x, y })); },
+        drag(x, y) { drag(screenPoint({ x, y })); },
+        release() { up(null, true); },
+        tap(x, y) {
+            const g = screenPoint({ x: x === undefined ? 0 : x, y: y === undefined ? 0.5 : y });
+            down(g);
+            up(g, false);
+        },
+        /** 版面檢查：problems 要是空的。 */
+        layout() {
+            const problems = [], W = app.pixi.screen.width, H = app.pixi.screen.height;
+            if (!machine) problems.push('沒有機械');
+            if (!rig) problems.push('位置表裡沒有這個畫面的背景（python tools/paper-scenes.py site）');
+            const spots = machine ? machine.spots() : {}, out = {};
+            for (const name of Object.keys(spots)) {
+                const g = screenPoint(spots[name]);
+                out[name] = [+(g.x / W).toFixed(3), +(g.y / H).toFixed(3)];
+                if (g.x < 0 || g.x > W || g.y < 0 || g.y > H) problems.push(name + ' 在畫面外面：' + out[name].join(', '));
             }
+            const ground = screenPoint({ x: 0, y: 0 });
+            const bear = mascot.toWorld(0, 0);
+            if (bear.x < 0 || bear.x > W || bear.y < 0 || bear.y > H) problems.push('小熊在畫面外面');
+            return { problems, spots: out, ground: +(ground.y / H).toFixed(3), scale: +field.scaleX.toFixed(4), screen: [W, H] };
         }
-    }
+    };
 
-    function resetState() {
-        craneAtB = false;
-        craneX = craneStop(false);
-        craneBob = 0;
-        ropeLen = 0;
-        sway = 0;
-        boxTilt = 0;
-        boxSquash = 1;
-        boxX = boxRestX(false);
-        ropeOut = false;
-        boxHeld = false;
-
-        dozerX = dozerHome();
-        dozerBob = 0;
-        pileRight = dozerX + BLADE.x + 0.02;
-        pileScale = { x: 1, y: 1 };
-        hillSquash = 1;
-
-        heapStep = 0;
-        digAngle = 0;
-        boomAngle = stickAngle = curlAngle = 0;
-        bucketFill = 0;
-        moundSquash = 1;
-        heapSquash = 1;
-    }
-
-    function layout() {
-        // 車子閒著的時候，停靠位置跟著區域的寬度走（寬度一變，右邊那個停靠點就不一樣）
-        if (!lift) {
-            craneX = craneStop(craneAtB);
-            boxX = boxRestX(craneAtB);
-        }
-        if (!push) {
-            dozerX = dozerHome();
-            pileRight = dozerX + BLADE.x + 0.02;
-        }
-        applyCrane();
-        applyDozer();
-        applyDigger();
-    }
-
-    // ---------- 共用 ----------
-
-    /** 按下去當下：那台車的聲音（最多 2.5 秒）接名稱，小熊「喔！」一下。 */
-    function announce(card) {
-        if (card) VoiceService.playCard(sounds.get(card), card.localizedVoice);
-        mascot.react(Pose.Surprised, 0.6, false);
-    }
-    const cheer = () => mascot.react(Pose.Happy, 0.8);
-
-    // ---------- 推土機 ----------
-
-    /** 推到最左邊時車身的位置：土堆剛好整個進到土山裡。 */
-    const dozerFar = () => HILL_WIDTH - 0.08 - BLADE.x;
-    const dozerHome = () => Math.max(dozerFar() + 0.3, laneW(dozerLane) - 0.97);
-
-    function onDozerPressed() {
-        if (push) return;
-        announce(cards.bulldozer);
-        push = screen.start(pushRoutine());
-    }
-
-    function* pushRoutine() {
-        const homeX = dozerHome(), far = dozerFar();
-        const lead = BLADE.x + 0.02; // 土堆右緣壓住鏟刀尖一點點
-
-        // 發動：左右抖三下
-        yield* run(0.20, p => {
-            dozerX = homeX + Math.sin(p * Math.PI * 6) * 0.008;
-            applyDozer();
-        });
-
-        // 往前推：土堆被擠扁一點，跟著鏟刀走
-        let clock = 0;
-        yield* run(1.60, p => {
-            clock += rt.time.dt;
-            dozerX = rt.lerp(homeX, far, smooth(p));
-            dozerBob = rumble(clock);
-            pileRight = dozerX + lead;
-            const k = rt.clamp01(p * 4);
-            pileScale = { x: rt.lerp(1, 0.92, k), y: rt.lerp(1, 1.08, k) };
-            applyDozer();
-        });
-
-        // 土進了土山：小土堆縮掉、土山鼓一下，車子頂到反彈一點
-        VoiceService.playPage();
-        screen.start(run(0.35, p => { hillSquash = 1 + 0.12 * bump(p); applyDozer(); }));
-        yield* run(0.25, p => {
-            pileScale = { x: rt.lerp(0.92, 0.3, p), y: rt.lerp(1.08, 0, p) };
-            dozerX = far + 0.03 * bump(rt.clamp01(p / 0.6));
-            dozerBob = 0;
-            applyDozer();
-        });
-        pileScale = { x: 0, y: 0 };
-
-        // 倒車回去
-        clock = 0;
-        yield* run(1.10, p => {
-            clock += rt.time.dt;
-            dozerX = rt.lerp(far, homeX, smooth(p));
-            dozerBob = rumble(clock);
-            applyDozer();
-        });
-        dozerX = homeX;
-        dozerBob = 0;
-
-        // 原位冒出一堆新的土，可以再推
-        pileRight = homeX + lead;
-        VoiceService.playDoor();
-        yield* run(0.30, p => {
-            const k = outBack(p);
-            pileScale = { x: k, y: k };
-            applyDozer();
-        });
-        pileScale = { x: 1, y: 1 };
-        applyDozer();
-
-        push = null;
-        cheer();
-    }
-
-    function applyDozer() {
-        const s = laneS(dozerLane);
-        resize(hill, HILL_WIDTH, HILL_WIDTH, s);
-        put(hill, 0, GROUND_Y, s);
-        hill.setScale(1, hillSquash);
-
-        resize(pile, PILE_WIDTH, PILE_WIDTH, s);
-        put(pile, pileRight, GROUND_Y, s);
-        pile.setScale(pileScale.x, pileScale.y);
-
-        resize(dozerBody, 1, 1, s);
-        put(dozerBody, dozerX, dozerBob, s);
-    }
-
-    // ---------- 吊車 ----------
-
-    /** 吊車停在哪：A 在左邊，B 靠右（箱子離區域右緣留一點）。 */
-    function craneStop(atB) {
-        if (!atB) return 0;
-        return Math.max(0.3, laneW(craneLane) - (HOOK_TIP.x + BOX_SIZE * 0.5 + 0.03));
-    }
-    const boxRestX = atB => craneStop(atB) + HOOK_TIP.x;
-    // 鉤子的勾點在鉤圖從上往下 0.75 的地方、箱子的吊環在箱圖從下往上 0.86 的地方
-    const HOOK_REACH = HOOK_SIZE * 0.75, RING_HEIGHT = BOX_SIZE * 0.86;
-    /** 箱子放在地上時，繩子要放多長才勾得到吊環。 */
-    const LOW_ROPE = Math.max(MIN_ROPE, HOOK_TIP.y - GROUND_Y - HOOK_REACH - RING_HEIGHT);
-
-    function onCranePressed() {
-        if (lift) return;
-        announce(cards.crane);
-        lift = screen.start(liftRoutine());
-    }
-
-    function* liftRoutine() {
-        const toB = !craneAtB;
-        const from = craneStop(craneAtB), to = craneStop(toB);
-        const low = LOW_ROPE;
-
-        // 鉤子垂下來
-        ropeOut = true;
-        yield* run(0.50, p => {
-            ropeLen = rt.lerp(0, low, 1 - (1 - p) * (1 - p));
-            applyCrane();
-        });
-
-        // 勾到了：箱子晃一下
-        VoiceService.playTap();
-        boxHeld = true;
-        yield* run(0.20, p => {
-            boxTilt = Math.sin(p * Math.PI * 2) * 5 * (1 - p);
-            applyCrane();
-        });
-        boxTilt = 0;
-
-        // 吊起來
-        yield* run(0.50, p => {
-            ropeLen = rt.lerp(low, MIN_ROPE, smooth(p));
-            applyCrane();
-        });
-
-        // 開到另一邊：箱子落在後面晃
-        const lag = to > from ? -1 : 1;
-        let clock = 0;
-        yield* run(1.60, p => {
-            clock += rt.time.dt;
-            craneX = rt.lerp(from, to, smooth(p));
-            craneBob = rumble(clock);
-            sway = lag * 7 * Math.sin(p * Math.PI);
-            applyCrane();
-        });
-        craneX = to;
-        craneBob = 0;
-
-        // 停下來，箱子多晃兩下才靜止
-        yield* run(0.30, p => {
-            sway = -lag * 3 * Math.sin(p * Math.PI * 2) * (1 - p);
-            applyCrane();
-        });
-        sway = 0;
-
-        // 放下
-        yield* run(0.40, p => {
-            ropeLen = rt.lerp(MIN_ROPE, low, smooth(p));
-            applyCrane();
-        });
-        VoiceService.playTap();
-        boxHeld = false;
-        boxX = to + HOOK_TIP.x;
-        screen.start(run(0.15, p => { boxSquash = rt.lerp(0.9, 1, p); applyCrane(); }));
-
-        // 鉤子收回去
-        yield* run(0.35, p => {
-            ropeLen = rt.lerp(low, 0, smooth(p));
-            applyCrane();
-        });
-        ropeOut = false;
-        ropeLen = 0;
-        craneAtB = toB;
-        applyCrane();
-
-        lift = null;
-        cheer();
-    }
-
-    function applyCrane() {
-        const s = laneS(craneLane);
-        resize(craneBody, 1, 1, s);
-        put(craneBody, craneX, craneBob, s);
-
-        // 繩子從圖上那個鉤子的底端垂下來，整條（繩、鉤、箱子）繞著那一點擺
-        const tipX = craneX + HOOK_TIP.x, tipY = craneBob + HOOK_TIP.y;
-        const rad = sway * rt.DEG2RAD;
-        const dirX = Math.sin(rad), dirY = -Math.cos(rad);
-
-        if (rope.active !== ropeOut) rope.setActive(ropeOut);
-        resize(rope, ROPE_WIDTH, ropeLen, s);
-        put(rope, tipX, tipY, s);
-        rope.setRot(sway);
-
-        if (hook.active !== ropeOut) hook.setActive(ropeOut);
-        resize(hook, HOOK_SIZE, HOOK_SIZE, s);
-        put(hook, tipX + dirX * ropeLen, tipY + dirY * ropeLen, s);
-        hook.setRot(sway);
-
-        resize(box, BOX_SIZE, BOX_SIZE, s);
-        if (boxHeld) {
-            const hang = ropeLen + HOOK_REACH + RING_HEIGHT;
-            put(box, tipX + dirX * hang, tipY + dirY * hang, s);
-            box.setRot(sway + boxTilt);
-        } else {
-            put(box, boxX, GROUND_Y, s);
-            box.setRot(boxTilt);
-        }
-        box.setScale(1, boxSquash);
-    }
-
-    // ---------- 挖土機 ----------
-
-    const heapWidth = () => rt.clamp(laneW(diggerLane) - 1.0, 0.30, 0.50);
-
-    function onDiggerPressed() {
-        if (dig) return;
-        announce(cards.excavator);
-        dig = screen.start(digRoutine());
-    }
-
-    /** 手臂從現在的姿勢擺到指定的姿勢（三個關節的角度＋車身點頭幾度）。 */
-    function* arm(seconds, boom, stick, curl, nod = 0) {
-        const b0 = boomAngle, s0 = stickAngle, c0 = curlAngle, n0 = digAngle;
-        yield* run(seconds, p => {
-            const e = smooth(p);
-            boomAngle = rt.lerp(b0, boom, e);
-            stickAngle = rt.lerp(s0, stick, e);
-            curlAngle = rt.lerp(c0, curl, e);
-            digAngle = rt.lerp(n0, nod, e);
-            applyDigger();
-        });
-    }
-
-    function* digRoutine() {
-        // 手臂伸出去、鏟斗張開
-        yield* arm(0.40, 4, 14, 28);
-
-        // 往下插進前面那一小堆土，車身跟著沉一下
-        yield* arm(0.30, -10, 14, 25, -2);
-
-        // 鏟斗往回勾，把土兜起來：鏟斗裡冒出一團土，小土堆被挖掉一點
-        VoiceService.playPage();
-        screen.start(run(0.30, p => {
-            bucketFill = outBack(p);
-            moundSquash = rt.lerp(1, 0.85, p);
-            applyDigger();
-        }));
-        yield* arm(0.45, -7, 0, -38, -1);
-
-        // 抬起來，停一下（鏟斗口保持朝上，土才不會倒出來）
-        yield* arm(0.45, 12, -6, -36, 1);
-        yield 0.15;
-
-        // 伸到旁邊那堆土的上面
-        yield* arm(0.55, 2, 48, -80);
-
-        // 鏟斗一翻：土塊掉到土堆上
-        screen.start(fling());
-        yield* arm(0.22, 2, 48, 5, -1);
-
-        // 等第一塊土落地：土堆被壓一下、長高一點；前面那一小堆土慢慢補回來
-        yield 0.20;
-        VoiceService.playPage();
-        if (heapStep < HEAP_STEPS) heapStep++;
-        screen.start(run(0.30, p => {
-            heapSquash = 1 - 0.10 * bump(p);
-            moundSquash = rt.lerp(0.85, 1, p);
-            applyDigger();
-        }));
-
-        // 手臂收回來
-        yield* arm(0.60, 0, 0, 0);
-        boomAngle = stickAngle = curlAngle = digAngle = 0;
-        heapSquash = 1;
-        moundSquash = 1;
-        applyDigger();
-
-        dig = null;
-        cheer();
-    }
-
-    /** 鏟斗裡那團土變成四塊，一塊接一塊飛出去。 */
-    function* fling() {
-        yield 0.08;
-        // 起點記成區域裡的 S 單位，飛到一半版面變了也不會歪
-        const from = ui.convert(bucketDirt, 0, 0, diggerLane);
-        const s = laneS(diggerLane);
-        const start = { x: from.x / s, y: from.y / s };
-        bucketFill = 0;
-        applyDigger();
-        for (let i = 0; i < 4; i++) {
-            screen.start(flyClump(start));
-            yield 0.04;
-        }
-    }
-
-    function* flyClump(start) {
-        const clump = ui.image('Clump', diggerLane, siteArt('clump'), { maxSize: 256 });
-        clump.setAnchors(0, 0, 0, 0);
-        clumps.push(clump);
-
-        const size = rt.randomRange(0.06, 0.08);
-        const w = heapWidth();
-        const end = {
-            x: HEAP_LEFT + w * 0.5 + rt.randomRange(-0.3, 0.3) * w,
-            y: GROUND_Y + w * 0.47 * 0.75
-        };
-        yield* run(0.50, p => {
-            const now = laneS(diggerLane);
-            clump.setSizeDelta(size * now, size * now);
-            clump.setPos(rt.lerp(start.x, end.x, p) * now, (rt.lerp(start.y, end.y, p) + 0.10 * 4 * p * (1 - p)) * now);
-            clump.setRot(p * -200);
-        });
-        clumps = clumps.filter(c => c !== clump);
-        clump.remove();
-    }
-
-    function clearClumps() {
-        for (const clump of clumps) clump.remove();
-        clumps = [];
-    }
-
-    function applyDigger() {
-        const s = laneS(diggerLane);
-
-        const w = heapWidth();
-        resize(heap, w, w, s);
-        put(heap, HEAP_LEFT + w * 0.5, GROUND_Y, s);
-        heap.setScale(1 + 0.05 * heapStep, (1 + 0.15 * heapStep) * heapSquash);
-
-        resize(diggerBody, 1, 1, s);
-        put(diggerBody, DIGGER_X, 0, s);
-        hinge(diggerArt, NOD_PIVOT, digAngle);
-
-        // 手臂：大臂 → 小臂 → 鏟斗，一節掛在一節底下，各自繞自己的關節轉。
-        // 每一層的圖都跟車子的正方形一樣大，所以關節在圖上的位置（0～1）直接當軸心用。
-        hinge(diggerBoom, BOOM_JOINT, boomAngle);
-        hinge(boomFrame, BOOM_JOINT, boomAngle);
-        hinge(diggerStick, STICK_JOINT, stickAngle);
-        hinge(diggerBucket, BUCKET_JOINT, curlAngle);
-
-        // 油壓缸：缸筒釘在裡面那一節，活塞桿那一頭的插銷跟著外面那一節繞關節走
-        strut(boomCylinder, boomRod, BOOM_CYL_FROM, swing(BOOM_CYL_TO, BOOM_JOINT, boomAngle), s);
-        strut(stickCylinder, stickRod, STICK_CYL_FROM, swing(STICK_CYL_TO, STICK_JOINT, stickAngle), s);
-        strut(bucketCylinder, bucketRod, BUCKET_CYL_FROM, swing(BUCKET_CYL_TO, BUCKET_JOINT, curlAngle), s);
-
-        // 鏟斗裡的土：畫在鏟斗後面、底貼著鏟斗口，跟著鏟斗轉，只有高出鏟斗口的那一截看得到
-        resize(bucketDirt, 0.15, 0.15, s);
-        const mouth = swing(BUCKET_MOUTH, BUCKET_JOINT, curlAngle);
-        bucketDirt.setPos(mouth.x * s, mouth.y * s);
-        bucketDirt.setRot(curlAngle + BUCKET_MOUTH_TILT);
-        bucketDirt.setScale(Math.max(0, bucketFill));
-
-        resize(mound, 0.28, 0.36, s);
-        put(mound, MOUND_X, GROUND_Y, s);
-        mound.setScale(1, moundSquash);
-    }
-
-    // ---------- 開關 ----------
+    /** app.show('site', 'digger')：main.js 在畫面打開之後叫這個。 */
+    screen.open = id => {
+        pendingId = id;
+        setMachine(id);
+    };
 
     screen.onEnable(() => {
-        findCards();
-        resetState();
-        layout();
-        VoiceService.preload(Prompts.comeOn,
-            ...Object.values(cards).flatMap(card => (card ? [sounds.get(card), card.localizedVoice] : [])));
+        window.addEventListener('blur', lost);
+        document.addEventListener('visibilitychange', hidden);
+        // open(id) 是在這之後才被叫的；沒有人叫（直接 app.show('site')）就開上一次的那一台
+        pendingId = lastId || MACHINE_IDS[0];
         screen.start(function* () {
-            // 第一幀版面還沒算好大小，等一幀再排一次
-            yield;
-            layout();
-            yield 0.3;
-            VoiceService.playSequence(Prompts.comeOn);
+            yield null;
+            setMachine(pendingId);
+            if (app.veil && app.veil.alpha > 0) {
+                // 從首頁那台機械拉近進來：幕蓋著天空的顏色，等背景和機械的圖載好才掀
+                yield Promise.race([Promise.all([bgLoading, machine.ready]), new Promise(done => setTimeout(done, VEIL_WAIT * 1000))]);
+                app.veil.release();
+            }
+            // 進來的時候念一次這台車：叫聲＋名字
+            const found = cardOf(machine.card);
+            if (found) VoiceService.playCard(found.sound, found.card.localizedVoice);
+            mascot.react(Pose.Happy, 1.0, false);
         });
     });
+    screen.mascot = mascot;
+    screen.holdsVeil = true;                 // main.js：切到這個畫面的時候幕先不要自己掀，等上面那一段
+    screen.veilColor = () => SKY;
     screen.onDisable(() => {
+        window.removeEventListener('blur', lost);
+        document.removeEventListener('visibilitychange', hidden);
         screen.stopAll();
-        dig = push = lift = null;
-        clearClumps();
-        resetState();
-        layout();
+        clearMachine();
+        bgSides.set(null, BG_SIZE);          // 背景那張大圖放掉
         VoiceService.stopVoice();
-    });
-
-    // 螢幕轉向、視窗大小變了：照新的大小重排（正在動的車也一樣，位置都是從狀態算的）
-    let lastKey = '';
-    screen.onUpdate(() => {
-        const key = craneLane.w + 'x' + craneLane.h + 'x' + dozerLane.w + 'x' + diggerLane.w;
-        if (key !== lastKey) {
-            lastKey = key;
-            layout();
-        }
     });
 
     return screen;

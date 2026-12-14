@@ -1,6 +1,7 @@
 // 首頁「街上」的建築和招牌（2026-12-14 場景式首頁第二階段）：出了家門之後選要去哪裡。
 // 每一棟的主色用「進去之後第一眼看到的顏色」：博物館是入口大廳的米白石牆、三間小店是照顧小熊那三個房間的櫃子色、
-// 公園是管狀溜滑梯的綠、工地是挖土機卡片的黃。房子、幼稚園、滑步車、小汽車、貓是別的檔已經有的，這裡不重畫。
+// 公園是管狀溜滑梯的綠。房子、幼稚園、滑步車、小汽車、貓是別的檔已經有的，這裡不重畫；工地的三台機械在 props-site.js（跟 App 裡操作的是同一份畫法）。
+// 每一種都可以給 s（縮放）：家門口的街用原本的大小，「遠一點的地方」只有兩棟，放大一點。
 // 畫法的規則跟 props.js 開頭寫的一樣：只描最外面一圈、每一塊都要碰到、同色不重疊的用 many()。
 import { C, D, many, piece } from './props.js';
 
@@ -12,8 +13,9 @@ const stroke = (g, col, w, draw) => { g.save(); g.strokeStyle = col; g.lineWidth
 const STONE = '#f5eddd', STONE_DARK = '#e6d8bd', CORNICE = '#ead9b8', ARCH = '#e9d7b4', FOSSIL = '#b8946a', CARPET = '#e58f7c';
 
 /** 博物館的正面：米白的石牆、四根壁柱、三角山牆上一塊圓牌，正中間一道高拱門，裡面看得到一隻長脖子恐龍的骨架影子。 */
-export const museum = () => piece((g, ink) => {
+export const museum = (s = 1) => piece((g, ink) => {
   const W = 5.6;
+  g.scale(s, s);
   g.fillStyle = ink(STONE_DARK); D.rect(g, -W / 2 - 0.3, 0, W + 0.6, 0.42, 0.1);                                     // 石階
   g.fillStyle = ink(STONE); D.rect(g, -W / 2, 0.3, W, 4.3, 0.1);                                                      // 牆
   g.fillStyle = ink(CORNICE); D.rect(g, -W / 2 - 0.25, 4.45, W + 0.5, 0.5, 0.12);                                     // 簷口
@@ -29,7 +31,7 @@ export const museum = () => piece((g, ink) => {
   D.poly(g, [[0.2, 1.6], [0.48, 1.62], [0.66, 2.9], [0.44, 2.94]]);
   D.ell(g, 0.68, 3.0, 0.27, 0.17, 0.2);
   g.fillStyle = ink(CARPET, 'print'); D.rect(g, -0.62, 0, 1.24, 0.42);                                                // 紅地毯
-}, 6.4, 6.4, '博物館', R);
+}, 6.4 * s, 6.4 * s, '博物館', R);
 
 // ---- 三間小店（看醫生、看牙醫、剪頭髮）------------------------------------------------------------------------------
 // 顏色跟 props-care.js 的 ROOMS 同一組（牆、櫃子色、櫃子的深色、下半截），進去之後的房間就是這個顏色
@@ -59,11 +61,12 @@ const SIGNS = {
 };
 
 /** 一間小店：牆、遮雨棚、正中間一扇門、兩邊各一扇小窗，屋頂上立著一塊圓招牌。kind: 'doctor'｜'dentist'｜'hair'。 */
-export const shop = (kind) => {
+export const shop = (kind, s = 1) => {
   const k = SHOPS[kind];
   if (!k) throw new Error('props-town.js 沒有這種店：' + kind);
   return piece((g, ink) => {
     const W = 3.0;
+    g.scale(s, s);
     g.fillStyle = ink(k.wall); D.rect(g, -W / 2, 0, W, 3.4, 0.14);
     g.fillStyle = ink(k.band, 'print'); D.rect(g, -W / 2, 0, W, 0.42);
     g.fillStyle = ink(k.main); D.rect(g, -W / 2 - 0.14, 3.2, W + 0.28, 0.5, 0.16);                                    // 屋頂的邊
@@ -87,7 +90,7 @@ export const shop = (kind) => {
     } else {
       g.fillStyle = ink(GLASS, 'print'); D.rect(g, -1.28, 0.85, 0.56, 1.2, 0.1);
     }
-  }, 3.4, 5.1, k.name, R);
+  }, 3.4 * s, 5.1 * s, k.name, R);
 };
 
 // ---- 公園的入口 ----------------------------------------------------------------------------------------------------
@@ -95,7 +98,8 @@ const HEDGE = '#a9d79c', HEDGE_DARK = '#8fc986', TUBE_GREEN = '#7fd36c', TUBE_DA
 const PARK_WOOD = '#c98f58';
 
 /** 公園：一排矮樹籬、一道木頭拱門（招牌上一棵小樹），左邊一棵開花的樹，右邊是那座綠色管狀溜滑梯的出口。 */
-export const park = () => piece((g, ink) => {
+export const park = (s = 1) => piece((g, ink) => {
+  g.scale(s, s);
   g.fillStyle = ink('#d5ecc0'); D.rect(g, -2.7, 0, 5.2, 3.0, 0.3);                                                     // 後面墊一塊草地色的紙：不然樹、柱子、管子中間圍出來的洞會變成白的
   g.fillStyle = ink(C.trunk); D.rect(g, -2.55, 0.6, 0.34, 1.9, 0.1);                                                   // 開花的樹
   g.fillStyle = ink('#f7b9c4'); many(g, () => { D.ell(g, -2.4, 3.1, 1.15, 1.05); });
@@ -112,30 +116,4 @@ export const park = () => piece((g, ink) => {
   g.fillStyle = ink(TUBE_GREEN); D.ell(g, 1.95, 1.05, 0.86, 0.76, 0.3);                                                // 管子的出口那一圈
   g.fillStyle = ink(TUBE_DARK, 'print'); D.ell(g, 1.92, 1.03, 0.68, 0.58, 0.3);
   g.fillStyle = ink(TUBE_IN, 'print'); D.ell(g, 1.94, 1.04, 0.54, 0.45, 0.3);
-}, 7.0, 4.5, '公園', R);
-
-// ---- 工地 ----------------------------------------------------------------------------------------------------------
-const DIG = { body: '#ffd24a', dark: '#f2bf3d', arm: '#7a6a60', track: '#6b5a52', wheel: '#a8978c', dirt: '#c99a6b', dirtLight: '#ddb588', dirtDark: '#b5845a' };
-
-/** 工地：一堆土、一台黃色的挖土機（手臂舉高、鏟斗裡有土）、一段橘白相間的圍欄。 */
-export const site = () => piece((g, ink) => {
-  g.fillStyle = ink(DIG.dirt); D.ell(g, -2.3, 0.05, 1.7, 1.5);                                                         // 土堆
-  g.fillStyle = ink(DIG.dirtLight, 'print'); D.ell(g, -2.6, 0.85, 0.7, 0.38);
-  g.fillStyle = ink(DIG.dirtDark, 'print'); many(g, () => { for (const [x, y] of [[-1.6, 0.4], [-3.1, 0.35], [-2.2, 0.3], [-1.9, 0.9]]) D.ell(g, x, y, 0.09, 0.07); });
-  stroke(g, ink(DIG.arm), 0.42, () => { g.moveTo(-0.3, 1.9); g.lineTo(-1.5, 4.15); g.lineTo(-2.75, 3.1); });           // 大臂、小臂
-  g.fillStyle = ink(DIG.body); D.poly(g, [[-3.25, 3.25], [-2.4, 3.3], [-2.35, 2.5], [-3.0, 2.3]]);                     // 鏟斗
-  g.fillStyle = ink(DIG.dirt); D.ell(g, -2.85, 3.32, 0.42, 0.24);                                                      // 鏟斗裡的土
-  g.fillStyle = ink(DIG.dark, 'print'); many(g, () => { D.ell(g, -0.3, 1.9, 0.2, 0.2); D.ell(g, -1.5, 4.15, 0.2, 0.2); D.ell(g, -2.75, 3.1, 0.16, 0.16); });   // 關節
-  g.fillStyle = ink(DIG.track); D.rect(g, -1.2, 0, 3.0, 0.8, 0.4);                                                     // 履帶
-  g.fillStyle = ink(DIG.wheel, 'print'); many(g, () => { for (const x of [-0.75, 0.3, 1.35]) D.ell(g, x, 0.4, 0.22, 0.22); });
-  g.fillStyle = ink(DIG.body); D.rect(g, -0.9, 0.72, 2.5, 1.2, 0.24);                                                  // 車身
-  g.fillStyle = ink(DIG.dark, 'print'); D.rect(g, -0.9, 0.72, 2.5, 0.2);
-  g.fillStyle = ink(DIG.body); D.rect(g, 0.2, 1.8, 1.25, 1.3, 0.22);                                                   // 駕駛室
-  g.fillStyle = ink(GLASS, 'print'); D.rect(g, 0.38, 2.1, 0.9, 0.78, 0.14);
-  g.fillStyle = ink(WHITE); many(g, () => { D.rect(g, 1.7, 0, 0.2, 1.25, 0.06); D.rect(g, 3.4, 0, 0.2, 1.25, 0.06); D.rect(g, 1.6, 0.6, 2.1, 0.5, 0.1); });   // 圍欄
-  g.save(); g.beginPath(); g.roundRect(1.6, 0.6, 2.1, 0.5, 0.1); g.clip();
-  g.fillStyle = ink('#ff9a4a', 'print'); many(g, () => { for (let i = 0; i < 5; i++) D.poly(g, [[1.5 + i * 0.56, 0.6], [1.78 + i * 0.56, 0.6], [2.06 + i * 0.56, 1.1], [1.78 + i * 0.56, 1.1]]); });
-  g.restore();
-  g.fillStyle = ink('#ff9a4a'); D.poly(g, [[2.25, 1.05], [3.05, 1.05], [2.65, 1.75]]);                                 // 圍欄上的三角警示牌
-  g.fillStyle = ink(WHITE, 'print'); D.poly(g, [[2.45, 1.15], [2.85, 1.15], [2.65, 1.5]]);
-}, 8.0, 4.6, '工地', R);
+}, 7.0 * s, 4.5 * s, '公園', R);
