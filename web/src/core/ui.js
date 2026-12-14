@@ -994,7 +994,7 @@ function activeNodes(node) {
 /**
  * ResponsiveGrid：格子永遠是正方形、剛好塞滿可用空間。
  * 1～3 顆一排、4 顆 2×2、5～6 顆 3×2、7 顆以上 4 欄；最後一排靠左（跟 GridLayoutGroup 一樣），整塊置中。
- * fit＝true 時七顆以上不固定 4 欄，自己挑格子最大的欄數（首頁九格：寬螢幕上五下四、4:3 三排三個）。
+ * fit＝true 時七顆以上不固定 4 欄，自己挑格子最大的欄數（2026-12-14 以前的首頁九格用的：寬螢幕上五下四、4:3 三排三個；現在沒有畫面傳 true）。
  */
 export function responsiveGrid(node, spacing = 36, maxCell = 520, fit = false) {
     node.layoutFn = n => {

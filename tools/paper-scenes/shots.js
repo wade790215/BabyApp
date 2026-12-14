@@ -341,17 +341,17 @@ export const Shots = {
       things: [{ id: 'tub', make: () => care.tubFront(), x: -1.9, z: 3.95, still: true }],
     },
   },
-  // 小熊的家（首頁的場景，2026-12-14 草圖，還沒接到 App）：客廳。每一樣可以點的家具是一個玩法的入口。
-  // 只用 ?look 看（python tools/paper-scenes.py --serve，開 shoot.html?routine=home&places=living&look）；
-  // 還沒有對應的畫面和資料，所以不要不帶 look 跑（會寫出 App 沒在用的圖和位置表）。
+  // 小熊的家（首頁的場景，2026-12-14）：客廳。每一樣可以點的家具是一個玩法的入口；點了怎樣寫在 web/src/core/homerooms.js，
+  // 畫面是 web/src/screens/home.js。bear 是 App 那隻會動的小熊站的框（跟照顧小熊的房間一樣，原樣寫進位置表）：
+  // 正方形（寬＝高×900/1600），小熊的腳在框底往上 9.6% 的地方、身體大約佔框中間 46% 寬。
   home: {
     style: 'flat', look: { printQ: 150, groundQ: 100 },
     living: {
       // 兩排：靠牆一排（門、衣櫃、窗、書櫃）、地板一排（玩具箱、鐵琴、畫架），中間是小熊。前排的東西都矮，不擋後排。
       // 六個入口之外還有五樣「點了會變」的小東西（不通到別的畫面）：咕咕鐘、畫框、窗、盆栽、球。
       world: 'home', at: [0, 0.0], view: { across: 20 }, rug: [0.5, 4.5, 8.4, 3.6],
+      bear: [0.396, 0.258, 0.655, 0.718],
       extra: [
-        { make: () => props.bear({ s: 1.35 }), x: 0.5, z: 3.3 },          // 草圖用：實際上這裡站的是 App 那隻會動的小熊
         { make: () => home.lamp(), x: -8.5, z: 1.3 },                     // 最左、最右：只有寬螢幕看得到的佈景
         { make: () => home.armchair(), x: 8.5, z: 1.6 },
       ],

@@ -72,7 +72,8 @@ web/
       measures.js       數數用的量詞：哪張卡是「隻」哪張是「顆」（聲音檔 num_{數字}_{代號}，沒有檔就只念數字）
       sortsets.js       「分類」用哪幾組卡當類別、哪幾張不出（現在只有動物／水果，番茄不出）
       listendata.js     「聽小熊說」的題目：用哪幾組卡、台詞怎麼接、幾步（現在只有「給」、水果、一步／兩步）
-      folders.js        首頁的三個資料夾（動動腦、小熊的家、出去玩）：裡面有什麼、選單頁怎麼蓋、首頁那一格上的小預覽
+      homerooms.js      首頁（小熊的客廳）的資料：每件家具點了怎樣（哪幾件是入口、通到哪個畫面）、回客廳的小事件
+      folders.js        資料夾（動動腦、小熊的家、出去玩、客廳的門後面那一頁）：裡面有什麼、選單頁怎麼蓋、格子上的小預覽
       routinerig.js     剪紙場景每一片的圖在哪、多大、影子、其他狀態（tools/paper-scenes.py 產生的，不要手改）
       songbook.js       兒歌的音符表（對拍子用；要跟 assets/audio/songs/ 的旋律檔對得上）
       ambient.js        會動的背景（AmbientBackground ＋ 各畫面飄浮物的範圍）
@@ -87,7 +88,7 @@ web/
     screens/            一個畫面一個檔，檔名就是畫面的名字；每個檔 export create(parent, app)
 ```
 
-`main.js` 用動態 import 載 `screens/*.js`：檔案不在就當成「還沒做」，首頁那一格點了只會彈一下。
+`main.js` 用動態 import 載 `screens/*.js`：檔案不在就當成「還沒做」，首頁（小熊的客廳）那件家具點了只會彈一下、資料夾裡那一格不出現。
 
 ## 版面系統對照表（uGUI → `core/ui.js`）
 
@@ -262,6 +263,7 @@ web/
 | `screens/sort.js` 最上面的 `BASKET`（籃口在哪、收進去的卡站哪、圓章貼哪；都是籃子圖的比例） | `tools/draw-sort.py` 開頭那幾個常數（`MOUTH_Y`、`MOUTH_RX`…），與它畫的 `assets/ui/sort_basket_{back,front}.png` | 卡飛不進籃口、收進去的卡整張露在外面或整張被蓋住、圓章跑出籃身 |
 | `core/sortsets.js` 的 `SORT_SETS` 裡每一組卡的代號 | `tools/prompts.csv` 的 `sort_is_{deckId}` 與 `assets/audio/prompts/sort_is_{deckId}{,_en}.wav` | 放進籃子只念卡名，沒有「是水果！」那一句 |
 | `core/listendata.js` 的 `ListenActs` 每個動作 `say` 裡的台詞代號（`listen_give`／`listen_first`／`listen_then`）、`ListenSets` 的 `taskLine`／`roundLine` | `tools/prompts.csv` 與 `assets/audio/prompts/{代號}{,_en}.wav` | 小熊只念東西的名字，沒有「給我」「先給我」「再給我」（沒有檔的那一段會自己跳過，不會出錯） |
+| `core/homerooms.js` 的 `HomeRooms`（客廳的哪件家具通到哪個畫面） | `core/routinerig.js` 的 `home`（那件家具的圖和位置，`python tools/paper-scenes.py home living` 產生）、`tools/paper-scenes/shots.js` 的 `home` | 家具站在場景上但點了只彈一下，或資料寫了但場景上沒有那件家具（`app.screens.home.room.missing` 會列出來） |
 | `core/folders.js` 的 `Folders`（哪個畫面在哪個資料夾裡） | 那個畫面自己的回家鈕（`app.show(app.has('brain') ? 'brain' : 'home')` 這種）、`main.js` 的 `SCREEN_NAMES`（資料夾要排在它裡面的畫面後面） | 長按家回錯地方（直接回首頁或回到別的資料夾）；資料夾裡少一格 |
 | `core/ambient.js` 的 `ZONES` | 各畫面的版面（格子、小熊在哪） | 雲和星星跑到格子後面點不到 |
 | `core/routinerig.js` 的 `care`（小熊的框 `bear`、櫃子四格 `slots`） | `tools/paper-scenes/shots.js` 的 `care`、`props-care.js` 的櫃子 | 工具沒有落在櫃子的格子裡、小熊沒站在墊子上。改了房間要重跑 `python tools/paper-scenes.py care` |
@@ -300,7 +302,7 @@ web/
 `puppet.fidget.count` 做了幾次小動作、`puppet.mouth.frame` 嘴在哪一格（0 閉、1 小開、2 大開）、`puppet.parts` 每一片的 Node、
 `puppet.joints` 每一節現在在哪（`armL`／`armR` 手轉幾度——逆時針為正，所以畫面左邊那隻往外抬是負的；`rot` 頭、`drop` 整隻往下移多少、`ear`）、
 `puppet.wave.count` 揮了幾次手、`puppet.ear.count` 抖了幾次耳朵、`puppet.rigVersion`（要是 2）。`puppet.sitting` 是不是坐著。試動作：`小熊.wave('r', 3)`、`小熊.react('think', 3)`、`小熊.sit()`／`小熊.sit(false)`。
-小熊的節點名字叫 `Mascot`（`app.screens.home.nodes.find(n => n.label === 'Mascot')`；注意 `nodes` 只列直接的子物件，要找格子那種包在裡面的得一層一層往下找）。
+小熊的節點名字叫 `Mascot`，每個有小熊的畫面都掛在 `畫面.mascot`（例如 `app.screens.home.mascot`；首頁的小熊在場景裡面，不是畫面直接的子物件。注意 `nodes` 只列直接的子物件，要找包在裡面的得一層一層往下找）。
 要測動嘴，聲音得先解鎖（用工具真的點一下），然後看 `VoiceService.mouthLevel`（0～1；叫聲、音效、兒歌旋律播的時候是 0）。
 眨眼和小動作隔好幾秒才一次，不想等就自己推時鐘推快一點（每次 `ticker.update(t)` 把 t 加 1/60 秒的毫秒數，連推幾千次）。
 每一片對不對不用在 App 裡看：`python tools/bear-rig.py` 自己會把每個表情疊回去跟整隻直接畫的比，對照圖在 `Builds/mascot-check/`（`wear.png` 是每樣配件戴起來的樣子）。小熊身上有名字的點問 `小熊節點.point('mouth')`（`mascotrig.js` 的 `spots`）。

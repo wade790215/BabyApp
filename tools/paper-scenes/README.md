@@ -133,6 +133,20 @@ python tools/web-manifest.py                                 # 畫完一定要�
 試別的畫法不用改檔：開 `python tools/paper-scenes.py --serve`，瀏覽器開
 `http://localhost:8139/shoot.html?routine=kindergarten&places=class&look&style=sticker`（`look`＝只看不存）。
 
+## 首頁的客廳（routine＝home）
+
+`python tools/paper-scenes.py home living`。這張是 App 的首頁（`web/src/screens/home.js`）：App 那隻會動的小熊站在客廳中間，
+六件家具是玩法的入口，另外五樣小東西點了會變。點了怎樣寫在 `web/src/core/homerooms.js`，這裡只管畫和擺。
+
+- **世界是 `world-home.js`**（木地板＋一塊橢圓的地毯＋一面牆），家具和牆上的東西都在 **`props-home.js`**。
+- **`bear`**：跟照顧小熊的房間一樣，是 App 的小熊站的框（正方形；牠的腳在框底往上 9.6% 的地方），原樣寫進位置表。
+  畫面拿「底邊比小熊的腳高不高」決定每一片疊在牠後面還是前面，所以靠牆的那一排 z 要比小熊小、地板上那一排要比牠大。
+- **`things` 是可以點的**（入口和小東西都是），照一般的規則檢查：夠不夠大、在不在安全區、有沒有壓到三個角、點擊範圍重疊多少。
+  右上角是齒輪；左下、右下現在空著，留給之後換房間的箭頭。
+- **`extra`**（立燈、單人沙發）畫進背景、不能點、不檢查；它們在安全區外面，4:3 的平板上看不到，比 16:9 寬的手機上會跟鏡像一起各出現兩個。
+- 牆上掛的東西（門、窗、鐘、畫框）用 `float: true`，圖裡自己畫在該有的高度。
+- 之後加房間：`shots.js` 的 `home` 底下再加一筆、`homerooms.js` 的 `HomeRooms` 加一筆。
+
 ## 照顧小熊的房間（routine＝care）
 
 `python tools/paper-scenes.py care [doctor dentist hair bath]`。這四張不是「一天的流程」，是 `web/src/screens/care.js` 的背景：

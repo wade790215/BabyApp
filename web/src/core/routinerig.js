@@ -3064,5 +3064,210 @@ export const RoutineRig = {
         }
       ]
     }
+  },
+  "home": {
+    "living": {
+      "bg": "routine_home_living_bg",
+      "tilt": 0.766,
+      "pieces": [
+        {
+          "id": "window",
+          "art": "routine_home_living_window",
+          "u": 0.5757,
+          "v": 0.6519,
+          "w": 0.2617,
+          "h": 0.2344,
+          "order": 0,
+          "alts": {
+            "night": {
+              "art": "routine_home_living_window_night",
+              "u": 0.5757,
+              "v": 0.6519,
+              "w": 0.2617,
+              "h": 0.2344
+            }
+          }
+        },
+        {
+          "id": "clock",
+          "art": "routine_home_living_clock",
+          "u": 0.2334,
+          "v": 0.8368,
+          "w": 0.0996,
+          "h": 0.1441,
+          "order": 1,
+          "alts": {
+            "out": {
+              "art": "routine_home_living_clock_out",
+              "u": 0.2395,
+              "v": 0.8368,
+              "w": 0.1118,
+              "h": 0.1441
+            }
+          }
+        },
+        {
+          "id": "frame",
+          "art": "routine_home_living_frame",
+          "u": 0.3792,
+          "v": 0.8403,
+          "w": 0.106,
+          "h": 0.1372,
+          "order": 2,
+          "alts": {
+            "star": {
+              "art": "routine_home_living_frame_star",
+              "u": 0.3792,
+              "v": 0.8403,
+              "w": 0.106,
+              "h": 0.1372
+            },
+            "fish": {
+              "art": "routine_home_living_frame_fish",
+              "u": 0.3792,
+              "v": 0.8403,
+              "w": 0.106,
+              "h": 0.1372
+            }
+          }
+        },
+        {
+          "id": "door",
+          "art": "routine_home_living_door",
+          "u": 0.2332,
+          "v": 0.4644,
+          "w": 0.146,
+          "h": 0.3498,
+          "order": 3
+        },
+        {
+          "id": "wardrobe",
+          "art": "routine_home_living_wardrobe",
+          "u": 0.3782,
+          "v": 0.4245,
+          "w": 0.1274,
+          "h": 0.3663,
+          "order": 4,
+          "shadow": {
+            "art": "routine_home_living_wardrobe_shadow",
+            "u": 0.385,
+            "v": 0.4019,
+            "w": 0.1274,
+            "h": 0.0451
+          }
+        },
+        {
+          "id": "bookshelf",
+          "art": "routine_home_living_bookshelf",
+          "u": 0.7742,
+          "v": 0.4245,
+          "w": 0.1372,
+          "h": 0.322,
+          "order": 5,
+          "shadow": {
+            "art": "routine_home_living_bookshelf_shadow",
+            "u": 0.781,
+            "v": 0.4019,
+            "w": 0.1372,
+            "h": 0.0451
+          }
+        },
+        {
+          "id": "toybox",
+          "art": "routine_home_living_toybox",
+          "u": 0.2324,
+          "v": 0.2413,
+          "w": 0.1582,
+          "h": 0.1962,
+          "order": 6,
+          "shadow": {
+            "art": "routine_home_living_toybox_shadow",
+            "u": 0.2407,
+            "v": 0.2188,
+            "w": 0.1582,
+            "h": 0.0469
+          }
+        },
+        {
+          "id": "plant",
+          "art": "routine_home_living_plant",
+          "u": 0.802,
+          "v": 0.2413,
+          "w": 0.0825,
+          "h": 0.1797,
+          "order": 7,
+          "shadow": {
+            "art": "routine_home_living_plant_shadow",
+            "u": 0.8062,
+            "v": 0.2188,
+            "w": 0.082,
+            "h": 0.0469
+          },
+          "alts": {
+            "bloom": {
+              "art": "routine_home_living_plant_bloom",
+              "u": 0.802,
+              "v": 0.2413,
+              "w": 0.0825,
+              "h": 0.2118
+            }
+          }
+        },
+        {
+          "id": "easel",
+          "art": "routine_home_living_easel",
+          "u": 0.6814,
+          "v": 0.1519,
+          "w": 0.1206,
+          "h": 0.2752,
+          "order": 8,
+          "shadow": {
+            "art": "routine_home_living_easel_shadow",
+            "u": 0.6875,
+            "v": 0.1293,
+            "w": 0.1201,
+            "h": 0.0469
+          }
+        },
+        {
+          "id": "ball",
+          "art": "routine_home_living_ball",
+          "u": 0.551,
+          "v": 0.1198,
+          "w": 0.0981,
+          "h": 0.1337,
+          "order": 9,
+          "shadow": {
+            "art": "routine_home_living_ball_shadow",
+            "u": 0.5559,
+            "v": 0.0964,
+            "w": 0.0981,
+            "h": 0.0477
+          }
+        },
+        {
+          "id": "xylophone",
+          "art": "routine_home_living_xylophone",
+          "u": 0.3765,
+          "v": 0.1128,
+          "w": 0.1875,
+          "h": 0.2049,
+          "order": 10,
+          "shadow": {
+            "art": "routine_home_living_xylophone_shadow",
+            "u": 0.3862,
+            "v": 0.0894,
+            "w": 0.1875,
+            "h": 0.0477
+          }
+        }
+      ],
+      "bear": [
+        0.396,
+        0.258,
+        0.655,
+        0.718
+      ]
+    }
   }
 };

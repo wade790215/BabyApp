@@ -139,6 +139,7 @@ const Table = {
     find: ['找一找', 'Find It'],
     count: ['數數', 'Count'],
     cards: ['卡片', 'Cards'],
+    home_door: ['更多', 'More'],            // 客廳的門（門後面是動動腦、小熊的家、出去玩、工地）；「顯示文字」開著才看得到
     touch: ['摸一摸', 'Touch'],
     match: ['配對', 'Match'],
     puzzle: ['拼圖', 'Puzzle'],
@@ -182,8 +183,8 @@ const Table = {
     help_family: ['設定頁右下的「家人卡」：放家人的照片、錄下稱呼，會出現在「卡片」選主題的最後一格和拼圖的主題裡。左下的「錄音室」：每一段聲音都能換成自己錄的，橡皮擦可以還原。',
         'Settings → Family cards: add family photos and record what your child calls them; they appear as the last theme in Cards and in Puzzle. Settings → Recording studio: replace any name, sound or bear line with your own voice; the eraser restores it.'],
     help_settings_title: ['設定頁的開關', 'Switches in Settings'],
-    help_settings: ['「顯示文字」在格子上加名稱（預設關）；語言可以切中文／English；「會動的背景」關掉畫面比較安靜；背景有六種顏色，深藍色適合睡前。',
-        '"Show labels" adds names to the tiles (off by default). Switch between Chinese and English, turn off "Motion" for a calmer screen, and pick a background colour (dark blue for bedtime).'],
+    help_settings: ['「顯示文字」在格子和客廳的家具上加名稱（預設關）；語言可以切中文／English；「會動的背景」關掉畫面比較安靜；背景有六種顏色，深藍色適合睡前。',
+        '"Show labels" adds names to the tiles and the living-room furniture (off by default). Switch between Chinese and English, turn off "Motion" for a calmer screen, and pick a background colour (dark blue for bedtime).'],
     help_backup_title: ['備份與雲端同步', 'Backup & cloud sync'],
     help_backup: ['照片和錄音存在這台平板。設定頁的「雲端同步」可以用一組家庭代碼讓別台平板拿到同一份；代碼弄丟沒人救得回來，要抄好。備份條變黃、齒輪多一個小黃點＝有新的還沒備份：按一下交出 zip，再到「檔案」確認。還原在錄音室。',
         'Photos and recordings live on this tablet. "Cloud sync" in Settings shares them with other tablets through a family code; nobody can recover a lost code, so write it down. A yellow Backup bar (and a dot on the home gear) means something new: tap to hand off a zip, then check it in Files. Restore is in the Recording studio.'],
