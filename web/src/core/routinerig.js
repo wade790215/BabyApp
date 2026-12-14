@@ -3268,6 +3268,369 @@ export const RoutineRig = {
         0.655,
         0.718
       ]
+    },
+    "playroom": {
+      "bg": "routine_home_playroom_bg",
+      "tilt": 0.766,
+      "pieces": [
+        {
+          "id": "cards",
+          "art": "routine_home_playroom_cards",
+          "u": 0.636,
+          "v": 0.6927,
+          "w": 0.1665,
+          "h": 0.158,
+          "order": 0
+        },
+        {
+          "id": "bathdoor",
+          "art": "routine_home_playroom_bathdoor",
+          "u": 0.2332,
+          "v": 0.4644,
+          "w": 0.1509,
+          "h": 0.3498,
+          "order": 1
+        },
+        {
+          "id": "abacus",
+          "art": "routine_home_playroom_abacus",
+          "u": 0.3782,
+          "v": 0.4245,
+          "w": 0.1528,
+          "h": 0.2283,
+          "order": 2,
+          "shadow": {
+            "art": "routine_home_playroom_abacus_shadow",
+            "u": 0.3862,
+            "v": 0.4019,
+            "w": 0.1533,
+            "h": 0.0451
+          }
+        },
+        {
+          "id": "table",
+          "art": "routine_home_playroom_table",
+          "u": 0.759,
+          "v": 0.4184,
+          "w": 0.1646,
+          "h": 0.2743,
+          "order": 3,
+          "shadow": {
+            "art": "routine_home_playroom_table_shadow",
+            "u": 0.7673,
+            "v": 0.3967,
+            "w": 0.1646,
+            "h": 0.0443
+          }
+        },
+        {
+          "id": "lens",
+          "art": "routine_home_playroom_lens",
+          "u": 0.2234,
+          "v": 0.2422,
+          "w": 0.1235,
+          "h": 0.2214,
+          "order": 4,
+          "shadow": {
+            "art": "routine_home_playroom_lens_shadow",
+            "u": 0.2295,
+            "v": 0.2188,
+            "w": 0.124,
+            "h": 0.0469
+          }
+        },
+        {
+          "id": "picnic",
+          "art": "routine_home_playroom_picnic",
+          "u": 0.7783,
+          "v": 0.1849,
+          "w": 0.1387,
+          "h": 0.224,
+          "order": 5,
+          "shadow": {
+            "art": "routine_home_playroom_picnic_shadow",
+            "u": 0.7856,
+            "v": 0.1615,
+            "w": 0.1387,
+            "h": 0.0469
+          }
+        },
+        {
+          "id": "jigsaw",
+          "art": "routine_home_playroom_jigsaw",
+          "u": 0.3857,
+          "v": 0.1128,
+          "w": 0.1826,
+          "h": 0.1892,
+          "order": 6,
+          "shadow": {
+            "art": "routine_home_playroom_jigsaw_shadow",
+            "u": 0.3953,
+            "v": 0.0894,
+            "w": 0.1831,
+            "h": 0.0477
+          }
+        },
+        {
+          "id": "baskets",
+          "art": "routine_home_playroom_baskets",
+          "u": 0.645,
+          "v": 0.1128,
+          "w": 0.208,
+          "h": 0.1632,
+          "order": 7,
+          "shadow": {
+            "art": "routine_home_playroom_baskets_shadow",
+            "u": 0.6558,
+            "v": 0.0894,
+            "w": 0.209,
+            "h": 0.0477
+          }
+        }
+      ],
+      "bear": [
+        0.396,
+        0.258,
+        0.655,
+        0.718
+      ]
+    },
+    "street": {
+      "bg": "routine_home_street_bg",
+      "tilt": 0.866,
+      "pieces": [
+        {
+          "id": "house",
+          "art": "routine_home_street_house",
+          "u": 0.2258,
+          "v": 0.5208,
+          "w": 0.147,
+          "h": 0.1806,
+          "order": 0,
+          "shadow": {
+            "art": "routine_home_street_house_shadow",
+            "u": 0.2336,
+            "v": 0.5139,
+            "w": 0.147,
+            "h": 0.0165
+          }
+        },
+        {
+          "id": "kinder",
+          "art": "routine_home_street_kinder",
+          "u": 0.3716,
+          "v": 0.5217,
+          "w": 0.1406,
+          "h": 0.1432,
+          "order": 1,
+          "shadow": {
+            "art": "routine_home_street_kinder_shadow",
+            "u": 0.3789,
+            "v": 0.5139,
+            "w": 0.1406,
+            "h": 0.0165
+          }
+        },
+        {
+          "id": "museum",
+          "art": "routine_home_street_museum",
+          "u": 0.521,
+          "v": 0.5217,
+          "w": 0.1533,
+          "h": 0.2378,
+          "order": 2,
+          "shadow": {
+            "art": "routine_home_street_museum_shadow",
+            "u": 0.5288,
+            "v": 0.5139,
+            "w": 0.1533,
+            "h": 0.0165
+          }
+        },
+        {
+          "id": "clinic",
+          "art": "routine_home_street_clinic",
+          "u": 0.6409,
+          "v": 0.5217,
+          "w": 0.0806,
+          "h": 0.1901,
+          "order": 3,
+          "shadow": {
+            "art": "routine_home_street_clinic_shadow",
+            "u": 0.6448,
+            "v": 0.5139,
+            "w": 0.0806,
+            "h": 0.0165
+          }
+        },
+        {
+          "id": "dentist",
+          "art": "routine_home_street_dentist",
+          "u": 0.7224,
+          "v": 0.5217,
+          "w": 0.0806,
+          "h": 0.1901,
+          "order": 4,
+          "shadow": {
+            "art": "routine_home_street_dentist_shadow",
+            "u": 0.7263,
+            "v": 0.5139,
+            "w": 0.0806,
+            "h": 0.0165
+          }
+        },
+        {
+          "id": "barber",
+          "art": "routine_home_street_barber",
+          "u": 0.8037,
+          "v": 0.5217,
+          "w": 0.0811,
+          "h": 0.1901,
+          "order": 5,
+          "shadow": {
+            "art": "routine_home_street_barber_shadow",
+            "u": 0.8079,
+            "v": 0.5139,
+            "w": 0.0806,
+            "h": 0.0165
+          }
+        },
+        {
+          "id": "housedoor",
+          "art": "routine_home_street_housedoor",
+          "u": 0.2568,
+          "v": 0.5191,
+          "w": 0.0352,
+          "h": 0.0781,
+          "order": 6,
+          "alts": {
+            "on": {
+              "art": "routine_home_street_housedoor_on",
+              "u": 0.2568,
+              "v": 0.5191,
+              "w": 0.0352,
+              "h": 0.0781
+            }
+          }
+        },
+        {
+          "id": "bike",
+          "art": "routine_home_street_bike",
+          "u": 0.2986,
+          "v": 0.3906,
+          "w": 0.1235,
+          "h": 0.1319,
+          "order": 7,
+          "shadow": {
+            "art": "routine_home_street_bike_shadow",
+            "u": 0.3049,
+            "v": 0.3828,
+            "w": 0.1235,
+            "h": 0.0182
+          }
+        },
+        {
+          "id": "car",
+          "art": "routine_home_street_car",
+          "u": 0.2651,
+          "v": 0.237,
+          "w": 0.1582,
+          "h": 0.1311,
+          "order": 8,
+          "shadow": {
+            "art": "routine_home_street_car_shadow",
+            "u": 0.2732,
+            "v": 0.2274,
+            "w": 0.1587,
+            "h": 0.02
+          }
+        },
+        {
+          "id": "cat",
+          "art": "routine_home_street_cat",
+          "u": 0.5671,
+          "v": 0.0764,
+          "w": 0.0767,
+          "h": 0.1849,
+          "order": 9,
+          "shadow": {
+            "art": "routine_home_street_cat_shadow",
+            "u": 0.571,
+            "v": 0.0668,
+            "w": 0.0767,
+            "h": 0.0208
+          }
+        },
+        {
+          "id": "park",
+          "art": "routine_home_street_park",
+          "u": 0.2949,
+          "v": 0.066,
+          "w": 0.2188,
+          "h": 0.2066,
+          "order": 10,
+          "shadow": {
+            "art": "routine_home_street_park_shadow",
+            "u": 0.3062,
+            "v": 0.0564,
+            "w": 0.2188,
+            "h": 0.0208
+          }
+        },
+        {
+          "id": "site",
+          "art": "routine_home_street_site",
+          "u": 0.7219,
+          "v": 0.0668,
+          "w": 0.2388,
+          "h": 0.2083,
+          "order": 11,
+          "shadow": {
+            "art": "routine_home_street_site_shadow",
+            "u": 0.7341,
+            "v": 0.0564,
+            "w": 0.2397,
+            "h": 0.0208
+          }
+        }
+      ],
+      "bear": [
+        0.4297,
+        0.345,
+        0.5703,
+        0.595
+      ]
+    },
+    "library": {
+      "bg": "routine_home_library_bg",
+      "tilt": 0.766,
+      "pieces": [],
+      "slots": [
+        {
+          "u": 0.4438,
+          "v": 0.6927,
+          "w": 0.5525,
+          "h": 0.2311
+        },
+        {
+          "u": 0.4438,
+          "v": 0.4309,
+          "w": 0.5525,
+          "h": 0.2311
+        },
+        {
+          "u": 0.4438,
+          "v": 0.1692,
+          "w": 0.5525,
+          "h": 0.2311
+        }
+      ],
+      "bear": [
+        0.7,
+        0.075,
+        0.86,
+        0.36
+      ]
     }
   }
 };

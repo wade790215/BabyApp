@@ -37,7 +37,8 @@ export const piece = (draw, w, h, name, res = 60) => P2.drawnPiece((g, ink) => {
   draw(g, ink); g.restore();
 }, { w, h, res, name, finish: STYLE.finish, layer: STYLE.layer });
 
-export const school = () => piece((g, ink) => {
+export const school = (s = 1) => piece((g, ink) => {                                                           // s：縮放（首頁的街上用小一點的）
+  g.scale(s, s);
   g.fillStyle = ink(C.wall); D.rect(g, -6.5, 0, 13, 5.5, 0.25);
   g.fillStyle = ink(C.plinth); D.rect(g, -6.5, 0, 13, 0.75, 0.2);
   g.fillStyle = ink(C.roof); D.poly(g, [[-7.1, 5.2], [7.1, 5.2], [5.6, 8.1], [-5.6, 8.1]]);
@@ -61,7 +62,7 @@ export const school = () => piece((g, ink) => {
   g.fillStyle = ink(C.sun, 'print'); many(g, () => { D.ell(g, -0.28, 1.5, 0.11, 0.11); D.ell(g, 0.28, 1.5, 0.11, 0.11); }); // 門把
   g.fillStyle = ink(C.trunk); D.rect(g, 4.25, 7.9, 0.16, 1.5);                                                    // 旗桿和旗子
   g.fillStyle = ink(C.sun); D.poly(g, [[4.41, 9.4], [5.7, 9.0], [4.41, 8.6]]);
-}, 14.6, 9.6, '幼稚園', 40);
+}, 14.6 * s, 9.6 * s, '幼稚園', 40 / Math.min(1, s));
 
 export const gate = () => piece((g, ink) => {
   const arc = (r, ry, n = 22) => Array.from({ length: n + 1 }, (_, i) => { const a = Math.PI * i / n; return [Math.cos(a) * r, 4.2 + Math.sin(a) * ry]; });
@@ -227,14 +228,14 @@ const FRIEND_NAMES = { rabbit: '兔子', cat: '貓', elephant: '大象老師', .
  * pose：stand／wave／seat（PAPER_POSES 的名字）；seat：坐在小椅子上（給椅背的顏色，或 true 用預設的；椅子畫在同一張卡裡）。
  * 幼稚園「每次進來換人站」的位置（shots.js 的 cast）就是叫這個：make: (k) => props.friend(k)。
  */
-export const friend = (kind, { seat = null, pose = null, chairColor = C.pink } = {}) => {
+export const friend = (kind, { seat = null, pose = null, chairColor = C.pink, k = 1 } = {}) => {   // k：再放大幾倍（首頁街上的貓）
   const F = FRIENDS[kind], name = FRIEND_NAMES[kind] || kind;
   if (!F) throw new Error('props.friend：沒有這個朋友 ' + kind);
   return piece((g, ink) => {
-    g.scale(F.s, F.s);
+    g.scale(F.s * k, F.s * k);
     if (seat) { chair(g, ink, seat === true ? chairColor : seat); g.translate(0, SEAT_UP + 0.16); }
     inBearSpace(g, () => drawFriend(g, kind, { pose: seat ? 'seat' : pose || 'stand', ...friendInkSet(kind, ink) }));
-  }, F.w, seat ? F.h + 0.6 : F.h, seat ? '坐著的' + name : name);
+  }, F.w * k, (seat ? F.h + 0.6 : F.h) * k, seat ? '坐著的' + name : name);
 };
 export const rabbit = (o = {}) => friend('rabbit', o);
 export const cat = (o = {}) => friend('cat', o);

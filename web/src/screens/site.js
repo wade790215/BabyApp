@@ -15,7 +15,6 @@ import * as assets from '../core/assets.js';
 import { VoiceService } from '../core/audio.js';
 import { DeckLibrary, Prompts } from '../core/data.js';
 import { createMascot, Pose } from '../core/mascot.js';
-import { parentScreen } from '../core/folders.js';
 
 const C = ui.Colors;
 const ART_SIZE = 768; // 車圖載多大（最長邊）。車子在畫面上大約是螢幕高的四成，768 夠清楚
@@ -224,7 +223,7 @@ export function create(parent, app) {
     mascot.onTapped(() => mascot.react(Pose.Happy, 0.8));
 
     const { button: home } = ui.homeButton(screen);
-    home.onTriggered(() => app.show(parentScreen('site', app)));   // 從門後面那一頁進來的，回那一頁
+    home.onTriggered(() => app.goHome());   // 回街上的工地那裡（首頁記得是從哪一樣東西進來的）
 
     // ---------- 狀態 ----------
 

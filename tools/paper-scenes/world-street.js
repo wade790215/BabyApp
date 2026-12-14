@@ -11,7 +11,7 @@ import * as props from './props.js';
 import { FLAT, backdrop } from './outdoor.js';
 import * as street from './props-street.js';
 
-const PAVE = '#f8eedb', SEAM = '#eadfc6', CURB = '#eadbbd', ROAD = '#d5dce2', MARK = '#fcf9ef';
+export const PAVE = '#f8eedb', SEAM = '#eadfc6', CURB = '#eadbbd', ROAD = '#d5dce2', MARK = '#fcf9ef';   // 首頁的街上（world-town.js）也用這一組
 export const harness = { ground: PAVE, shadow: C.shadow, kraft: C.kraft, grade: 'saturate(1.14) contrast(1.05)', light: [-0.7, 1.1, 0.4] };
 
 export const WALK = { far: -3.4, near: 3.5 };                       // home／walk：人行道從哪裡到哪裡（再往前是路緣和馬路）

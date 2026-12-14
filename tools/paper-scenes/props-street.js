@@ -18,7 +18,8 @@ const stroke = (g, col, w, draw) => { g.save(); g.strokeStyle = col; g.lineWidth
 export const DOORWAY = { x: 2.3, w: 2.3, h: 3.7 };     // 門洞在房子這張卡的哪裡（門是另一張卡，擺在同一個 x、往前一點點）
 
 /** 房子的正面（不能點）：牆、屋頂、一扇窗和窗台的花、門洞（裡面是暖色的光）、門牌。 */
-export const house = () => piece((g, ink) => {
+export const house = (s = 1) => piece((g, ink) => {                                                               // s：縮放（首頁的街上用小一點的）
+  g.scale(s, s);
   g.fillStyle = ink(WALL); D.rect(g, -4.8, 0, 9.6, 5.3, 0.2);
   g.fillStyle = ink(WALL_FOOT, 'print'); D.rect(g, -4.8, 0, 9.6, 0.6);
   g.fillStyle = ink(ROOF); D.poly(g, [[-5.4, 5.0], [5.4, 5.0], [3.9, 7.6], [-3.9, 7.6]]);
@@ -36,12 +37,21 @@ export const house = () => piece((g, ink) => {
   g.fillStyle = ink(INSIDE, 'print'); D.rect(g, DOORWAY.x - DOORWAY.w / 2, 0, DOORWAY.w, DOORWAY.h, 0.15);           // 門洞裡面
   g.fillStyle = ink(ROOF); D.rect(g, DOORWAY.x - 1.75, DOORWAY.h + 0.25, 3.5, 0.42, 0.14);                           // 門上的小雨遮
   g.fillStyle = ink(C.sun); D.ell(g, 4.1, 3.3, 0.34, 0.34);                                                          // 門燈
-}, 11, 8.8, '房子', 40);
+}, 11 * s, 8.8 * s, '房子', 40 / Math.min(1, s));
 
 /** 門：關著（一片門、小窗、門把）；open＝開著（門板轉到旁邊只剩窄窄一條，看得到裡面的鞋櫃和一雙小鞋）。門前一塊踏墊。 */
-export const door = ({ open = false } = {}) => piece((g, ink) => {
+// s：縮放；inside：開著的時候門裡面的 [牆色, 地上那一塊的顏色]（首頁的街上：門裡面是客廳的顏色），沒給就是鞋櫃和小鞋
+export const door = ({ open = false, s = 1, inside = null } = {}) => piece((g, ink) => {
   const w = DOORWAY.w, h = DOORWAY.h;
+  g.scale(s, s);
   g.fillStyle = ink('#9fd0c9'); D.rect(g, -w / 2 - 0.15, 0, w + 0.3, 0.16, 0.06);                                    // 踏墊
+  if (open && inside) {
+    g.fillStyle = ink(inside[0]); D.rect(g, -w / 2, 0.1, w, h - 0.1, 0.15);
+    g.fillStyle = ink(inside[1], 'print'); D.ell(g, 0.35, 0.16, 0.9, 0.32);                                         // 地毯的一角
+    g.fillStyle = ink(DOOR); D.rect(g, -w / 2, 0.1, 0.46, h - 0.1, 0.12);
+    g.fillStyle = ink(DOOR_DARK, 'print'); D.rect(g, -w / 2 + 0.34, 0.1, 0.12, h - 0.1);
+    return;
+  }
   if (open) {
     g.fillStyle = ink(INSIDE); D.rect(g, -w / 2, 0.1, w, h - 0.1, 0.15);
     g.fillStyle = ink(WOOD, 'print'); D.rect(g, -0.2, 0.16, 1.25, 1.1, 0.1);                                         // 鞋櫃
@@ -56,7 +66,7 @@ export const door = ({ open = false } = {}) => piece((g, ink) => {
   g.fillStyle = ink('#ffe9a8'); D.ell(g, 0, 2.75, 0.52, 0.52);                                                       // 門上的圓窗
   g.fillStyle = ink(C.cream, 'print'); many(g, () => { D.rect(g, -0.05, 2.23, 0.1, 1.04); D.rect(g, -0.52, 2.7, 1.04, 0.1); });
   g.fillStyle = ink(C.sun); D.ell(g, w / 2 - 0.42, 1.75, 0.16, 0.16);                                                // 門把
-}, DOORWAY.w + 0.5, DOORWAY.h + 0.2, '門');
+}, (DOORWAY.w + 0.5) * s, (DOORWAY.h + 0.2) * s, '門', 60 / Math.min(1, s));
 
 /** 安全帽（從側面看）：圓殼、前面一小片帽舌、三道通風孔。畫在 (x, y)，y 是帽子的下緣。 */
 function helmetShape(g, ink, x, y, s = 1) {
@@ -124,7 +134,8 @@ export const signal = ({ green = false } = {}) => piece((g, ink) => {
 }, 2.4, 5.5, '紅綠燈');
 
 /** 小汽車（從側面看，車頭朝右）：停在停止線後面等。 */
-export const car = () => piece((g, ink) => {
+export const car = (s = 1) => piece((g, ink) => {
+  g.scale(s, s);
   g.fillStyle = ink(BIKE.tire); many(g, () => { D.ell(g, -1.3, 0.48, 0.48, 0.48); D.ell(g, 1.3, 0.48, 0.48, 0.48); });
   g.fillStyle = ink(CAR); D.rect(g, -1.45, 1.3, 2.7, 1.15, 0.5);                                                     // 車頂
   g.fillStyle = ink(CAR); D.rect(g, -2.3, 0.42, 4.6, 1.2, 0.46);                                                     // 車身
@@ -132,7 +143,7 @@ export const car = () => piece((g, ink) => {
   g.fillStyle = ink(CAR_DARK, 'print'); many(g, () => { D.rect(g, -2.3, 0.62, 4.6, 0.14); D.rect(g, -0.04, 0.8, 0.08, 0.7); });
   g.fillStyle = ink('#fff3dc', 'print'); D.ell(g, 2.08, 1.16, 0.16, 0.2);                                            // 車燈
   g.fillStyle = ink('#fff3dc', 'print'); many(g, () => { D.ell(g, -1.3, 0.48, 0.2, 0.2); D.ell(g, 1.3, 0.48, 0.2, 0.2); });
-}, 4.9, 2.7, '小汽車');
+}, 4.9 * s, 2.7 * s, '小汽車');
 
 // ---- 公園 ------------------------------------------------------------------------------------------------------
 

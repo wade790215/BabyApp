@@ -15,20 +15,33 @@
 //   sfx    [[音效名, 音高, 延遲秒], …]（VoiceService.playEffect）；card＝放那張卡的叫聲（小熊正在講話就改成一聲木頭聲）
 //   stars  冒幾顆星星（from [u, v]＝從圖的哪裡冒，預設頭頂）
 //   still  true＝佈景：站在場景上、不接點擊（能點的東西太多的時候，照這個順序降：畫框 → 咕咕鐘 → 盆栽）
+//   room   通到另一間（跟 go 二選一）：小熊走過去、畫面往它拉近，在幕後面換成那一間；arrive＝到了那一間從哪一樣東西拉遠出來、
+//          小熊站在它旁邊（例如客廳的門 → 街上小熊家的門口）。那一間還沒畫的話只會彈一下
+//   zoom   拉近到幾倍（預設 1.8）。門、建築要拉到整個門口塞滿畫面，給 2～2.6
+//   veil   拉近的最後蓋上的顏色（'#rrggbb'）＝目的地第一眼看到的主色（天空、牆）。沒寫：go 的用 App 的背景色，room 的用那一間的 tint
+//   opens  { id, alt }：小熊要從這裡進出的時候，另一樣東西（一扇門）換成 alt 那張圖；從這裡出來之後過一下自己關上
+//
+// 一間房：
+//   tint    這一間的主色（牆或天空）：換進這一間、回到這一間的時候，幕用這個顏色
+//   arrows  { left: 房間, right: 房間 }：左下、右下的箭頭走到哪一間（沒寫就沒有那顆；那一間還沒畫也不出現）
+//   events  回到這一間的時候可能發生的小事件（下面 HomeEvents 的鍵）
 //
 // 這些東西的狀態（晚上、花開了、換了哪張畫）只放在記憶體：App 開著的時候回客廳還是原樣，重開就回到原本的樣子。什麼都不存、不計數。
 //
-// 加一個入口：工具那邊 tools/paper-scenes/shots.js 的 home 畫出那件家具，這裡加一筆 go。
-// 第二階段會有別的房間：在 HomeRooms 再加一筆（位置表是 RoutineRig.home[房間的 id]）。
+// 加一個入口：工具那邊 tools/paper-scenes/shots.js 的 home 在某一間畫出那樣東西，這裡那一間加一筆 go。
+// 加一間房：HomeRooms 再加一筆（位置表是 RoutineRig.home[房間的 id]），再從別間用 room 或 arrows 通過去。第一筆是開機的那一間。
+// 每個玩法的回家鈕都是 app.goHome()：首頁記得是從哪一間的哪一樣出去的；沒記到的（?show= 直接跳）用下面的 findEntrance 照這張表找。
 export const HomeRooms = [
     {
         id: 'living',
+        tint: '#fdeed8',
+        arrows: { right: 'playroom' },
         things: {
             // 入口。stand 是對著畫面調的：小熊站在那裡的時候，身體不要蓋住隔壁那件家具的正中間
             // （牠站在家具旁邊的那一兩秒，點牠是牠自己接，後面的家具點不到）
-            door:      { go: 'more',     stand: 0.46,  label: 'home_door', sfx: [['door', 1]] },
+            door:      { room: 'street', arrive: 'house', stand: 0.46, label: 'home_door', zoom: 2.6, sfx: [['door', 1]] },   // 出門：到街上
             wardrobe:  { go: 'dress',    stand: 0.75,  label: 'dress',     sfx: [['door', 1.2]] },
-            bookshelf: { go: 'deckpick', stand: -1.15, label: 'cards',     sfx: [['page', 1]] },   // 站遠一點：正前面是畫架，會擋住牠大半
+            bookshelf: { go: 'deckpick', stand: -1.15, label: 'cards',     zoom: 2.2, veil: '#fbefe0', sfx: [['page', 1]] },   // 站遠一點：正前面是畫架，會擋住牠大半
             toybox:    { go: 'touch',    stand: 0.5,   label: 'touch',     sfx: [['bloop', 1]] },
             xylophone: { go: 'song',     stand: 0.4,   label: 'songs',     sfx: [['tap', 1], ['tap', 1.26, 0.12], ['tap', 1.5, 0.24]] },
             easel:     { go: 'paint',    stand: -0.75, label: 'paint',     sfx: [['tap', 1.3]] },
@@ -40,6 +53,47 @@ export const HomeRooms = [
             ball:      { act: 'roll', pivot: 'center', sfx: [['bloop', 0.8]] }
         },
         events: ['clock', 'ball', 'wave', 'sparkle']   // 回到這間的時候可能發生的小事件（下面 HomeEvents 的鍵）
+    },
+    {
+        // 遊戲間：從客廳右下的箭頭走過來。八樣東西都是入口，沒有小東西（已經九樣能點的了）。
+        // veil 是那個畫面第一眼的主色：洗澡是浴室的牆；其他幾個玩法的底就是 App 的背景色，不用寫
+        id: 'playroom',
+        tint: '#e3f3ea',
+        arrows: { left: 'living' },
+        things: {
+            bathdoor: { go: 'care', arg: 'bath', stand: 0.4,  label: 'care_bath', zoom: 2.2, veil: '#fff6dc', sfx: [['bloop', 1.2]] },
+            abacus:   { go: 'count',  stand: 0.7,   label: 'count',  sfx: [['tap', 1], ['tap', 1.12, 0.1], ['tap', 1.26, 0.2]] },
+            cards:    { go: 'match',  stand: -0.3,  label: 'match',  labelAt: [0.5, -0.12], sfx: [['page', 1.1]] },
+            table:    { go: 'feed',   stand: -0.75, label: 'feed',   sfx: [['chew', 1]] },
+            lens:     { go: 'find',   stand: 0.66,  label: 'find',   sfx: [['tap', 1.4]] },
+            jigsaw:   { go: 'puzzle', stand: 0.6,   label: 'puzzle', sfx: [['tap', 0.9]] },
+            baskets:  { go: 'sort',   stand: -0.6,  label: 'sort',   sfx: [['bloop', 1]] },
+            picnic:   { go: 'listen', stand: -0.9,  label: 'listen', sfx: [['page', 0.9]] }
+        },
+        events: ['wave', 'beads']
+    },
+    {
+        // 街上：從客廳的門走出來（不是用箭頭）。後面一排建築、前面的草地上兩個去處，每一樣是一個地方；回家＝點小熊的家。
+        // veil＝進去之後第一眼的主色（博物館的石牆、三個房間的牆、幼稚園的院子、公園的草地、家門口的人行道），拉近到底蓋上它，換畫面才不會跳。
+        // stand 是對著畫面調的：建築的正中間都比小熊的頭高，蓋不到；會被蓋到的只有滑步車，所以落點都避開它。
+        id: 'street',
+        tint: '#cdeafa',
+        things: {
+            house:     { room: 'living', arrive: 'door', opens: { id: 'housedoor', alt: 'on' }, stand: -0.11, label: 'home_house', zoom: 2.6, sfx: [['door', 1]] },
+            housedoor: { still: true },                       // 家的門：一片單獨的圖，小熊進出的時候換成開著的那張
+            bike:      { go: 'routine', arg: 'bike',         stand: 1.15,  label: 'routine_bike',         veil: '#f8eedb', sfx: [['tap', 1.5], ['tap', 1.5, 0.14]] },
+            kinder:    { go: 'routine', arg: 'kindergarten', stand: 0.13,  label: 'routine_kindergarten', zoom: 2.4, veil: '#fbeccb', sfx: [['tap', 1], ['tap', 1.26, 0.12]] },
+            museum:    { go: 'routine', arg: 'museum',       stand: 0.12,  label: 'routine_museum',       zoom: 2.4, veil: '#f5eddd', sfx: [['door', 0.8]] },
+            clinic:    { go: 'care',    arg: 'doctor',       stand: 0,     label: 'care_doctor',          zoom: 2.4, veil: '#eef6e6', sfx: [['door', 1.2]] },
+            dentist:   { go: 'care',    arg: 'dentist',      stand: 0,     label: 'care_dentist',         zoom: 2.4, veil: '#eaf4fb', sfx: [['door', 1.2]] },
+            barber:    { go: 'care',    arg: 'hair',         stand: -0.12,   label: 'care_hair',            zoom: 2.4, veil: '#f6ecf8', sfx: [['door', 1.2]] },
+            park:      { go: 'routine', arg: 'park',         stand: 0.39,  label: 'routine_park',         veil: '#d5ecc0', sfx: [['bloop', 1.2]] },
+            site:      { go: 'site',                         stand: -0.09, label: 'site',                 sfx: [['tap', 0.7], ['tap', 0.7, 0.16]] },
+            // 點了只是好玩的
+            car:       { card: 'vehicle_car' },
+            cat:       { card: 'animal_cat' }
+        },
+        events: ['wave', 'car', 'cat']
     }
 ];
 
@@ -51,5 +105,26 @@ export const HomeEvents = {
     clock:   { thing: 'clock' },                                                  // 咕咕鐘的小鳥自己跑出來叫一聲
     ball:    { thing: 'ball', reach: 0.35, quiet: true },                         // 球自己滾一小段再滾回來
     wave:    { bear: 'wave' },                                                    // 小熊揮揮手
-    sparkle: { thing: 'toybox', only: true, act: 'bounce', stars: 3, from: [0.5, 0.85], sfx: [['bloop', 1.5]] }   // 玩具箱冒星星
+    sparkle: { thing: 'toybox', only: true, act: 'bounce', stars: 3, from: [0.5, 0.85], sfx: [['bloop', 1.5]] },  // 玩具箱冒星星
+    beads:   { thing: 'abacus', only: true, act: 'bounce', sfx: [['tap', 1], ['tap', 1.26, 0.12]] },              // 算盤自己響兩聲
+    car:     { thing: 'car', only: true, act: 'bounce', sfx: [['bloop', 0.7]] },                                  // 小汽車自己晃一下
+    cat:     { thing: 'cat', only: true, act: 'wiggle', sfx: [['bloop', 1.6]] }                                   // 貓自己扭一下
 };
+
+/** 這個畫面（＋參數）是從哪一間的哪一樣東西進去的：{ room, id }；找不到回 null。 */
+export function findEntrance(screen, arg) {
+    if (!screen) return null;
+    for (const room of HomeRooms) {
+        for (const id of Object.keys(room.things)) {
+            const data = room.things[id];
+            if (data.go === screen && (data.arg === undefined || data.arg === arg)) return { room: room.id, id };
+        }
+    }
+    // 沒有指定是哪一個（?show=routine 這種）：至少回到對的那一間，不從哪樣東西拉遠
+    if (arg === undefined) {
+        for (const room of HomeRooms) {
+            for (const id of Object.keys(room.things)) if (room.things[id].go === screen) return { room: room.id, id: null };
+        }
+    }
+    return null;
+}

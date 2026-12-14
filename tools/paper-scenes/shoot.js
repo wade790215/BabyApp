@@ -15,7 +15,8 @@ import { setStyle } from './props.js';
 const q = new URLSearchParams(location.search), routine = q.get('routine'), places = (q.get('places') || '').split(',').filter(Boolean), index = Number(q.get('i')) || 0;
 const LOOK = q.has('look'), W = 2048, HH = 1152, UNIT = W / 1600;          // 輸出的大小；UNIT＝App 的一個畫布單位是幾個像素
 const MIN_ART = 110, MIN_HIT = 160, SAFE = [0.15, 0.85];                   // 畫布單位；安全區是 4:3 的平板裁掉兩邊之後還看得到的範圍
-const CORNERS = [['右上（回家鈕）', (u, v) => u > 0.75 && v > 0.78], ['右下（下一個）', (u, v) => u > 0.75 && v < 0.22], ['左下（上一個）', (u, v) => u < 0.25 && v < 0.22]];
+// 三個角的鈕。地點可以寫 corners: ['top-right', …]＝只有這幾個角有鈕（首頁的房間：不是每一間都有左右箭頭）；沒寫就是三個都檢查
+const CORNERS = [['右上（回家鈕）', (u, v) => u > 0.75 && v > 0.78, 'top-right'], ['右下（下一個）', (u, v) => u > 0.75 && v < 0.22, 'bottom-right'], ['左下（上一個）', (u, v) => u < 0.25 && v < 0.22, 'bottom-left']];
 // 畫法：paper＝原本的剪紙（牛皮紙的顆粒、紙的厚度、前後景模糊）；soft＝往 App 靠（平塗、淡色、沒有顆粒和模糊、影子很輕；照顧小熊的房間在用）；
 // sticker＝soft 再加一圈白邊；flat＝更乾淨的平塗（出去玩在用，見下面）。
 // 網址 ?style= 可以臨時換（試看用）；沒寫就用 shots.js 那個情境的 style，再沒有就是 paper。
@@ -139,7 +140,7 @@ async function shoot(placeId) {
       if (Math.min(rw, rh) < MIN_ART) problems.push(`${who}：畫出來只有 ${Math.round(rw)}×${Math.round(rh)} 單位，最短邊要 ${MIN_ART} 以上`);
       if (r.x0 / W < SAFE[0] || r.x1 / W > SAFE[1]) problems.push(`${who}：超出安全區（左右要在 ${SAFE[0]}～${SAFE[1]}，現在 ${(r.x0 / W).toFixed(3)}～${(r.x1 / W).toFixed(3)}），4:3 的平板上會被裁到`);
       if (r.y0 < 0 || r.y1 > HH - 2) problems.push(`${who}：碰到畫面上下邊`);
-      for (const [name, inside] of CORNERS) for (const [x, y] of [[r.x0, r.y0], [r.x1, r.y0], [r.x0, r.y1], [r.x1, r.y1]]) if (inside(x / W, 1 - y / HH)) { problems.push(`${who}：進到${name}那個角了`); break; }
+      for (const [name, inside, key] of CORNERS) if (!shot.corners || shot.corners.includes(key)) for (const [x, y] of [[r.x0, r.y0], [r.x1, r.y0], [r.x0, r.y1], [r.x1, r.y1]]) if (inside(x / W, 1 - y / HH)) { problems.push(`${who}：進到${name}那個角了`); break; }
     }
     for (const [alt, r] of Object.entries(o.alts)) if (Math.abs(r.u - m.u) > 0.03 || Math.abs(r.v - m.v) > 0.03) notes.push(`  （${o.id} 的 ${alt} 位置跟原本差比較多：u=${r.u} v=${r.v}）`);
   }
@@ -155,7 +156,8 @@ async function shoot(placeId) {
   cg.lineWidth = 3; cg.font = '28px sans-serif';
   for (const o of out) { if (o.still) continue; cg.strokeStyle = 'rgba(255,40,40,0.9)'; cg.strokeRect(o.hit.x0 * UNIT, o.hit.y0 * UNIT, (o.hit.x1 - o.hit.x0) * UNIT, (o.hit.y1 - o.hit.y0) * UNIT); cg.fillStyle = '#b00'; cg.fillText(o.id, o.hit.x0 * UNIT + 6, o.hit.y0 * UNIT + 30); }
   cg.strokeStyle = 'rgba(40,90,255,0.8)'; cg.setLineDash([14, 10]); cg.strokeRect(SAFE[0] * W, 0, (SAFE[1] - SAFE[0]) * W, HH);   // 4:3 看得到的範圍
-  cg.strokeRect(0.75 * W, 0, 0.25 * W, 0.22 * HH); cg.strokeRect(0.75 * W, 0.78 * HH, 0.25 * W, 0.22 * HH); cg.strokeRect(0, 0.78 * HH, 0.25 * W, 0.22 * HH);
+  const cornerOn = (key) => !shot.corners || shot.corners.includes(key);
+  if (cornerOn('top-right')) cg.strokeRect(0.75 * W, 0, 0.25 * W, 0.22 * HH); if (cornerOn('bottom-right')) cg.strokeRect(0.75 * W, 0.78 * HH, 0.25 * W, 0.22 * HH); if (cornerOn('bottom-left')) cg.strokeRect(0, 0.78 * HH, 0.25 * W, 0.22 * HH);
   cg.setLineDash([]); cg.strokeStyle = 'rgba(20,150,60,0.9)';                                                             // 綠框：放工具的每一格、App 的小熊站的框
   for (const s of slots) cg.strokeRect((s.u - s.w / 2) * W, (1 - s.v - s.h) * HH, s.w * W, s.h * HH);
   if (shot.bear) { const [u0, v0, u1, v1] = shot.bear; cg.strokeRect(u0 * W, (1 - v1) * HH, (u1 - u0) * W, (v1 - v0) * HH); cg.strokeStyle = 'rgba(20,150,60,0.5)'; cg.strokeRect((u0 + (u1 - u0) * 0.27) * W, (1 - v0 - (v1 - v0) * 0.9) * HH, (u1 - u0) * 0.46 * W, (v1 - v0) * 0.8 * HH); }

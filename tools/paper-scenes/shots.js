@@ -26,10 +26,12 @@ import * as park from './props-park.js';
 import * as mus from './props-museum.js';
 import * as st from './props-street.js';
 import * as home from './props-home.js';
+import * as town from './props-town.js';
 import { FLAT, OUTDOOR_VIEW } from './outdoor.js';
 
 const C = props.C;
 const kid = (o) => props.bear({ hat: true, ...o });
+const TOWN = { house: 0.55, school: 0.4 };                                     // 首頁的街上：現成的房子、幼稚園縮到多小
 const rider = (o) => props.bear({ bikeHelmet: true, ride: true, ...o });   // 戴安全帽、騎在滑步車上的小熊
 // 幼稚園的同學站的位置：id 是 pal1、pal2…（routines.js 裡用同一個名字），cast 是會輪流站進來的那幾個人
 const pal = (id, cast, x, z, o = {}) => ({ id, cast, make: (k) => props.friend(k), x, z, ...o });
@@ -349,6 +351,7 @@ export const Shots = {
     living: {
       // 兩排：靠牆一排（門、衣櫃、窗、書櫃）、地板一排（玩具箱、鐵琴、畫架），中間是小熊。前排的東西都矮，不擋後排。
       // 六個入口之外還有五樣「點了會變」的小東西（不通到別的畫面）：咕咕鐘、畫框、窗、盆栽、球。
+      // 右下角是去遊戲間的箭頭；左下角第一階段就留空了，照舊不放東西。
       world: 'home', at: [0, 0.0], view: { across: 20 }, rug: [0.5, 4.5, 8.4, 3.6],
       bear: [0.396, 0.258, 0.655, 0.718],
       extra: [
@@ -369,6 +372,63 @@ export const Shots = {
         { id: 'frame', make: () => home.frame(), alts: { star: () => home.frame({ pic: 'star' }), fish: () => home.frame({ pic: 'fish' }) }, x: -2.4, z: 0.58, float: true },
         { id: 'plant', make: () => home.flowerpot(), alts: { bloom: () => home.flowerpot({ bloom: true }) }, x: 5.75, z: 4.3 },
         { id: 'ball', make: () => home.ball(), x: 0.95, z: 6.2 },
+      ],
+    },
+    playroom: {
+      // 遊戲間（2026-12-14 第二階段）：從客廳右下的箭頭走過來。八樣東西各是一個玩法的入口，擺法跟客廳一樣分兩排，中間是小熊。
+      // 靠牆：浴室的門口（洗澡）、算盤（數數）、牆上的配對板（配對）、餐櫃（餵小熊）；地板：放大鏡（找一找）、拼圖、兩個籃子（分類）、小矮桌（聽小熊說）。
+      // 左下角是回客廳的箭頭、右上角是齒輪，東西不要放到那兩個角。
+      world: 'home', palette: 'playroom', at: [0, 0.0], view: { across: 20 }, rug: [0.5, 4.5, 8.0, 3.4],
+      bear: [0.396, 0.258, 0.655, 0.718], corners: ['top-right', 'bottom-left'],
+      extra: [
+        { make: () => home.lamp(), x: -8.5, z: 1.3 },                     // 最左、最右：只有寬螢幕看得到的佈景
+        { make: () => props.plant(), x: 8.6, z: 1.6 },
+        { make: () => home.bunting(6.4), x: -1.3, z: 0.56, float: true }, // 牆上的三角旗
+      ],
+      things: [
+        { id: 'bathdoor', make: () => home.bathDoor(), x: -5.3, z: 0.62, float: true },   // 洗澡
+        { id: 'abacus', make: () => home.abacus(), x: -2.4, z: 1.3 },                     // 數數
+        { id: 'cards', make: () => home.matchBoard({ y0: 3.3 }), x: 2.7, z: 0.58, float: true },     // 配對
+        { id: 'table', make: () => home.sideboard(), x: 5.1, z: 1.4 },                    // 餵小熊
+        { id: 'lens', make: () => home.magnifier(), x: -5.1, z: 4.3 },                    // 找一找
+        { id: 'jigsaw', make: () => home.jigsaw(), x: -2.2, z: 6.3 },                     // 拼圖
+        { id: 'baskets', make: () => home.baskets(), x: 2.7, z: 6.3 },                    // 分類
+        { id: 'picnic', make: () => home.listenTable(), x: 5.25, z: 5.2 },                // 聽小熊說
+      ],
+    },
+    library: {
+      // 書房（2026-12-14 第二階段）：選主題那一頁（screens/deckpick.js）的背景。一整面大書櫃佔掉畫面的左邊大半，
+      // 架子是空的——書是 App 照卡片組排上去的；右邊是小熊站的地方，右上角是回家鈕（書櫃不要伸到那裡）。
+      // 鏡頭拉得很近（across 14）、往牆的後面看，書櫃才能從地板一路到畫面頂端。沒有可以點的片。
+      world: 'home', palette: 'library', at: [0, -3.6], view: { across: 14 }, rug: [3.95, 1.4, 3.3, 1.0],
+      bear: [0.7, 0.075, 0.86, 0.36], corners: [],
+      marks: [{ id: 'shelf', make: () => home.bigShelf(), x: -0.75, z: 0.9, cells: home.bigShelfCells }],
+      things: [],
+    },
+    street: {
+      // 街上（2026-12-14 第二階段）：從客廳的門走出來。後面一排建築——家（回客廳）、幼稚園、博物館、診所、牙醫、理髮店；
+      // 小熊站在中間的人行道上；馬路上一台等著的小汽車；最前面的草地上是公園的入口、工地，還有一隻貓。
+      // 鏡頭拉得比出去玩的地點遠（across 40），九個去處才排得下。這裡沒有左右箭頭，所以只檢查右上角（齒輪）。
+      world: 'town', at: [0, 0], view: { ...OUTDOOR_VIEW, across: 40, focus: 0.5 }, corners: ['top-right'],
+      bear: [0.4297, 0.345, 0.5703, 0.595],
+      extra: [
+        { make: () => props.fence(1), x: -18.6, z: -0.6 },
+        { make: () => props.fence(3), x: 17.6, z: -0.6 },
+        { make: () => props.mailbox(), x: -14.6, z: 0.6 },
+      ],
+      things: [
+        { id: 'house', make: () => st.house(TOWN.house), x: -11.1, z: -1 },                                          // 回客廳
+        { id: 'housedoor', make: () => st.door({ s: TOWN.house }), alts: { on: () => st.door({ s: TOWN.house, open: true, inside: [home.HOME.wall, home.HOME.rug] }) }, x: -11.1 + st.DOORWAY.x * TOWN.house, z: -0.9, float: true, still: true },
+        { id: 'kinder', make: () => props.school(TOWN.school), x: -5.2, z: -1 },                                     // 上幼稚園
+        { id: 'museum', make: () => town.museum(), x: 0.85, z: -1 },                                                  // 去博物館
+        { id: 'clinic', make: () => town.shop('doctor'), x: 5.7, z: -1 },                                            // 看醫生
+        { id: 'dentist', make: () => town.shop('dentist'), x: 9.0, z: -1 },                                          // 看牙醫
+        { id: 'barber', make: () => town.shop('hair'), x: 12.3, z: -1 },                                             // 剪頭髮
+        { id: 'bike', make: () => st.balanceBike({ s: 1.5 }), x: -7.6, z: 4.6 },                                     // 玩滑步車
+        { id: 'car', make: () => st.car(1.2), x: -8.2, z: 10.3 },                                                     // 小東西：叭叭
+        { id: 'park', make: () => town.park(), x: -6.6, z: 15.7 },                                                   // 去公園
+        { id: 'cat', make: () => props.cat({ k: 1.35 }), x: 2.1, z: 15.4 },                                          // 小東西：喵
+        { id: 'site', make: () => town.site(), x: 7.3, z: 15.7 },                                                    // 工地
       ],
     },
   },

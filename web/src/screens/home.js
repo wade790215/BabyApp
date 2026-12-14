@@ -1,15 +1,27 @@
-// 首頁：小熊的客廳（2026-12-14 場景式首頁，第一階段）。整個畫面是一張場景，App 那隻會動的小熊站在裡面。
-// 六件家具是六個玩法的入口：點下去家具馬上彈一下、出一聲 → 小熊走過去 → 家具晃一下 → 畫面往它拉近 → 進那個畫面；
-// 從那個畫面回首頁，會從同一件家具拉遠出來，小熊就站在它旁邊。門後面是一頁選單（screens/more.js：動動腦、小熊的家、出去玩、工地）。
-// 另外幾樣小東西點了只是好玩（窗外變晚上、花開、換一張畫、咕咕鐘、球），不通到別的畫面。
-// 每次回到客廳過一下子有一個小事件（小鳥自己跑出來叫、球自己滾一下…），跟小孩做了什麼無關。
+// 首頁：小熊的家（2026-12-14 場景式首頁；第二階段起是好幾間「房間」）。整個畫面是一張場景，App 那隻會動的小熊站在裡面。
+// 房間有哪幾間、每一間有什麼寫在 core/homerooms.js（客廳、遊戲間、門外面的街上…）；一次只看得到一間。
 //
-// 這支裡沒有任何一件家具的名字：東西在哪、多大、誰在前面是工具算的（core/routinerig.js 的 home；python tools/paper-scenes.py home living），
-// 點了怎樣寫在 core/homerooms.js。畫面的骨架跟照顧小熊（care.js）一樣：場景照螢幕的高放滿、比 16:9 寬的螢幕兩邊接鏡像、
+// 場景裡的東西有三種：
+//   入口（資料有 go）：點下去馬上彈一下、出一聲 → 小熊走過去 → 那樣東西晃一下 → 畫面往它拉近、蓋上目的地的顏色 → 進那個畫面；
+//       從那個畫面回首頁，會回到同一間、從同一樣東西拉遠出來，小熊就站在它旁邊。
+//   通到另一間的（資料有 room，例如門）：一樣走過去、拉近，但不換畫面——在幕後面換成另一間，再從那一間的 arrive 那一樣拉遠出來
+//       （從客廳的門拉近進去、從街上小熊家的門口拉遠出來＝走出門）。左下、右下的箭頭（房間的 arrows）是走到隔壁那一間：
+//       小熊先走出畫面那一邊，房間往旁邊滑走，新的一間從另一邊滑進來、小熊跟著走進來。
+//   小東西：點了只是好玩（窗外變晚上、花開、咕咕鐘…），不通到別的地方。
+// 每次回到一間房過一下子有一個小事件（小鳥自己跑出來叫、球自己滾一下…），跟小孩做了什麼無關。
+//
+// 這支裡沒有任何一間房、一樣東西的名字：東西在哪、多大、誰在前面是工具算的（core/routinerig.js 的 home；python tools/paper-scenes.py home <房間>），
+// 點了怎樣、通到哪裡寫在 core/homerooms.js。畫面的骨架跟照顧小熊（care.js）一樣：場景照螢幕的高放滿、比 16:9 寬的螢幕兩邊接鏡像、
 // 小熊站在位置表的 bear 框裡；每一片的擺法和小動作是照「一天的流程」（routine.js）寫的（那邊的動作綁著它自己的狀態，沒辦法直接拿來用）。
 //
-// 什麼都不存、不計數：小東西的狀態、上一次是從哪件家具出去的、上一個小事件，都只在記憶體裡。
-// 右上角一顆要長按的齒輪給家長進設定（跟以前一樣）。舊的九格首頁在 git 裡（2026-12-14 之前的這支檔）。
+// 小熊只有一隻：換房間的時候把牠搬到那一間的 BearSlot（夾在後排和前排中間的一層）。
+// 蓋住畫面的那一層是全 App 共用的幕（core/veil.js）：換了畫面還蓋著，由下一個畫面掀開。
+//
+// 圖的記憶體：第一間（客廳）的圖一直留著；現在這一間、還有「出去玩的那一間」（launched）也留著；其他房間的放掉，
+// 之後記憶體不夠就跟別的圖一樣被丟（再進去的時候重新載，幕會等它，最多 ROOM_WAIT 秒）。
+//
+// 什麼都不存、不計數：現在在哪一間、小東西的狀態、上一次是從哪裡出去的、上一個小事件，都只在記憶體裡——重開 App 一律從第一間開始。
+// 右上角一顆要長按的齒輪給家長進設定。舊的九格首頁、第一階段只有客廳的版本都在 git 裡。
 import * as ui from '../core/ui.js';
 import * as rt from '../core/runtime.js';
 import * as assets from '../core/assets.js';
@@ -20,7 +32,8 @@ import { createMascot, Pose } from '../core/mascot.js';
 import { Store } from '../core/store.js';
 import { Backup } from '../core/backup.js';
 import { RoutineRig } from '../core/routinerig.js';
-import { HomeRooms, HomeEvents } from '../core/homerooms.js';
+import { HomeRooms, HomeEvents, findEntrance } from '../core/homerooms.js';
+import { colorOf } from '../core/veil.js';
 
 const C = ui.Colors;
 
@@ -36,14 +49,21 @@ const WALK_BOB = 0.035;       // 走路時每一步抬多高（小熊的邊長�
 const HOP = 0.045;            // 小熊開心跳一下跳多高（小熊的邊長為單位）、多久
 const HOP_SECONDS = 0.5;
 const AT_SPOT = 0.004;        // 離那個位置不到這麼遠（場景寬的比例）就算站在那裡了
-const KNOCK_WAIT = 0.22;      // 走到之後、家具晃起來，過多久開始拉近
-const HOME_WAIT = 0.6;        // 回到客廳、拉遠完，小熊在家具旁邊站多久才走回中間
-const ZOOM_SCALE = 1.8;       // 拉近到幾倍
+const KNOCK_WAIT = 0.22;      // 走到之後、那樣東西晃起來，過多久開始拉近
+const HOME_WAIT = 0.6;        // 回到房間、拉遠完，小熊在那樣東西旁邊站多久才走回中間
+const ZOOM_SCALE = 1.8;       // 拉近到幾倍（那樣東西的資料有 zoom 就用它的）
 const ZOOM_IN = 0.4, ZOOM_OUT = 0.45;     // 拉近、拉遠各幾秒
-const COVER_FROM = 0.4;       // 拉近到這個比例之後才開始蓋上背景色（拉遠是反過來：前面這一段淡掉）
-const OPEN_WAIT = 3, RETURN_WAIT = 1;     // 圖還沒載好最多等幾秒（開機、回來）
+const ZOOM_IN_DOOR = 0.5;     // 通到另一間的（門）拉近幾秒：比進玩法慢一點，像走過去
+const COVER_FROM = 0.4;       // 拉近到這個比例之後才開始蓋上幕（拉遠是反過來：前面這一段掀開）
+const DOOR_SHUT = 0.3;        // 從門口出來、拉遠完，過多久門自己關上
+const OPEN_WAIT = 3, RETURN_WAIT = 1, ROOM_WAIT = 1;   // 圖還沒載好最多等幾秒（開機、回來、換房間）
 const OPEN_FADE = 0.25;
-const EVENT_DELAY = [0.8, 1.6];           // 回到客廳之後過多久放小事件
+const EXIT_U = 1.05;          // 按箭頭換房間：小熊走到場景的哪裡算走出去了（往左是 1 - 這個數）
+const SLIDE_AT = 0.72;        // 小熊走過這裡，房間開始往旁邊滑
+const SLIDE = 0.35;           // 滑出去、滑進來各幾秒
+const SLIDE_DIST = 0.3;       // 滑多遠（畫面寬的比例）
+const ARROW_SIZE = 150, ARROW_AT = 105;   // 換房間的箭頭多大、離角落多遠
+const EVENT_DELAY = [0.8, 1.6];           // 回到房間之後過多久放小事件
 const WIGGLE_DEG = 7;
 const ROLL_SPEED = 0.5;       // 球滾：每秒滾場景寬的幾分之幾
 const LABEL_SIZE = [170, 50];
@@ -66,33 +86,28 @@ function* over(seconds, fn) {
 const sleep = seconds => new Promise(resolve => setTimeout(resolve, seconds * 1000));
 const artPath = name => assets.art('routines', name);
 const span = r => [r.u - r.w / 2, r.v, r.u + r.w / 2, r.v + r.h];   // 位置表的一筆 → [左, 下, 右, 上]（場景的比例）
+const isEntrance = t => !!(t.data.go || t.data.room);               // 小熊會走過去的：進玩法的、通到另一間的
+const zoomOf = t => t.data.zoom || ZOOM_SCALE;
 
 export function create(parent, app) {
     const screen = ui.screen('HomeScreen', parent);
+    const rigs = RoutineRig.home || {};
+    const roomData = id => HomeRooms.find(r => r.id === id) || null;
+    /** 這一間做好了沒（資料有、位置表也有）。還沒畫的房間，通到它的門和箭頭只會彈一下／不出現。 */
+    const roomReady = id => !!(roomData(id) && rigs[id] && rigs[id].bear);
+    const tintOf = data => colorOf(data && data.tint, AppSettings.backgroundColor);
 
-    // 第一階段只有一間；之後多了房間，這裡換成「現在在哪一間」
-    const roomData = HomeRooms[0];
-    const roomId = roomData.id;
-    const rig = (RoutineRig.home || {})[roomId] || null;
-
-    // 建立順序就是疊放順序。Camera 那一層只給拉近、拉遠用（改它的縮放和位置）；Room 是 16:9 的場景，裡面的東西都用場景的比例擺
+    // 建立順序就是疊放順序：Stage（每一間房一個 View，一次只開一間）→ 換房間的箭頭 → 齒輪
     const stage = ui.stretch(ui.child('Stage', screen));
-    const camera = ui.stretch(ui.child('Camera', stage));
-    const room = ui.child('Room', camera);
-    const bg = ui.stretch(ui.image('Bg', room, null, { maxSize: BG_SIZE }));
-    const bgSides = ui.mirroredSides(bg);    // 比 16:9 寬的螢幕（手機）兩邊接鏡像
-    const shadows = ui.stretch(ui.child('Shadows', room));
-    const bearShadow = ui.circle('BearShadow', shadows, BEAR_SHADOW[0], BEAR_SHADOW[1]);   // 小熊腳下的一小團影子（跟著牠左右走，跳起來的時候留在地上）
-    const back = ui.stretch(ui.child('Back', room));       // 在小熊後面的（靠牆的、牆上的）
-    // 小熊自己走到家具旁邊，所以這一頁的不能拖（拖走了起點和落點都會亂），位置也不記
-    const mascot = createMascot(room, [0.5, 0.5], [0, 0], 190, { draggable: false, maxSize: 1024 });
-    screen.mascot = mascot;
-    // 小熊的框是整個正方形，頭上留給帽子的空位會蓋住後面的窗和櫃子；所以牠自己不接點擊，另外放一個只有身體那麼大的框
-    mascot.setInteractable(false);
-    const bearHit = ui.child('BearHit', room);
-    const front = ui.stretch(ui.child('Front', room));     // 在小熊前面的（地板上靠近鏡頭的那一排）
-    const labels = ui.stretch(ui.child('Labels', room));   // 入口的名稱（「顯示文字」開著才有）
-    const fx = ui.stretch(ui.child('Fx', room));
+    const arrows = {};
+    for (const side of ['left', 'right']) {
+        const { button } = ui.arrowButton('Arrow_' + side, screen, side === 'left');
+        const x = side === 'left' ? 0 : 1;
+        ui.place(button, [x, 0], [x, 0], [side === 'left' ? ARROW_AT : -ARROW_AT, ARROW_AT], [ARROW_SIZE, ARROW_SIZE]);
+        button.setActive(false);
+        button.onTap(() => arrowTap(side));
+        arrows[side] = button;
+    }
 
     const { button: settingsButton } = ui.holdButton('SettingsButton', screen, 'gear', C.Mint, [1, 1], [-90, -90], 130);
     // 齒輪右上角的小黃點（2026-12-13）：這台上有照片或錄音還沒備份（跟設定頁那一條變黃是同一個判斷，Backup.status.needed）。
@@ -113,52 +128,57 @@ export function create(parent, app) {
     showBackupDot();
     screen.backupDot = { get shown() { return backupDot.active; }, refresh: showBackupDot };   // 除錯用
 
-    // 蓋在最上面的一層背景色：拉近的後半段蓋上來、拉遠的前半段淡掉（別的畫面底下就是這個顏色，看起來像從同一個顏色裡出來）；
-    // 看得見的時候也擋住所有點擊
-    const cover = ui.stretch(ui.solid('Cover', screen, AppSettings.backgroundColor, 0));
-    ui.bindSettings(cover, () => cover.setColor(AppSettings.backgroundColor));
-    function setCover(alpha, block) {
-        cover.setGAlpha(alpha);
-        cover.setRaycast(!!block);
-    }
+    // 全 App 共用的那一層幕（core/veil.js）：拉近的後半段蓋上目的地的顏色、換了畫面由目的地掀開；
+    // 回來的時候幕是蓋著的，首頁從出發的那樣東西拉遠、同時掀開。看得見的時候擋住所有點擊。
+    const veil = app.veil;
+    screen.holdsVeil = roomReady(HomeRooms[0].id);            // 位置表不見（只剩保底的圓鈕）就沒有人會掀幕：交給 main.js 自己淡掉
 
     // ---------- 狀態（都只在記憶體） ----------
 
-    const things = new Map();
-    const missing = [];
+    const rooms = new Map();     // 蓋好的房間：id → R（用到才蓋，蓋好就留著）
+    let cur = null;              // 現在這一間
+    let mascot = null;
     let sceneW = 0, sceneH = 0;
-    let phase = 'idle';          // 'idle' | 'opening'（開機等圖）| 'walking' | 'zooming' | 'returning'
+    let phase = 'idle';          // 'idle' | 'opening'（開機等圖）| 'walking' | 'zooming' | 'leaving'（換房間中）| 'returning'
     let target = null;           // 小熊正要去的那個入口
-    let launched = null;         // { room, id }：上一次是從哪個入口出去的（回來時從那裡拉遠）；從齒輪出去不算
-    let trip = null;             // 現在這一趟（走過去、拉近）或回來（拉遠）的協程
-    let loaded = false;          // 場景的圖載好了沒
-    let ready = Promise.resolve();
-    let zoom = 1;
-    let focus = null;            // 鏡頭現在對著哪一樣（拉近、拉遠的時候）
-    let touched = false;         // 回到客廳之後小孩點過東西了沒（點過就不放這一次的小事件）
-    let lastEvent = null, eventCount = 0;
+    let launched = null;         // { room, id }：上一次是從哪個入口出去的（回來時回那一間、從那裡拉遠）；從齒輪出去不算
+    let trip = null;             // 現在這一趟（走過去、拉近、換房間）或回來（拉遠）的協程
+    let stroll = null;           // 按箭頭換房間時，小熊自己走出去的那一段
+    let touched = false;         // 回到房間之後小孩點過東西了沒（點過就不放這一次的小事件）
+    let eventCount = 0;
     let taps = 0, plays = 0;
-    const bear = { u: 0.5, homeU: 0.5, footV: 0, lift: 0, hop: 0, side: 0 };
+    const bear = { u: 0.5, lift: 0, hop: 0 };
     let hopping = null;          // 小熊正在跳的那一小下
+
+    const locked = () => phase !== 'idle' && phase !== 'walking';   // 拉近、拉遠、換房間、等圖的時候什麼都不接
+
+    /** 要回首頁的時候，幕該蓋什麼顏色（main.js 的 back 問的）：要回去的那一間的主色。 */
+    screen.veilColor = () => {
+        const back = launched || findEntrance(app.current, app.currentArg);
+        return tintOf(back && roomReady(back.room) ? roomData(back.room) : (cur ? cur.data : HomeRooms[0]));
+    };
 
     // ---------- 版面：照螢幕的高放滿。比 16:9 窄的（平板）左右裁掉一點，比 16:9 寬的（手機）兩邊接鏡像 ----------
 
-    camera.layoutFn = n => {
+    function fitRoom(R, n) {
         const k = n._h / 900;
         sceneW = 1600 * k;
         sceneH = 900 * k;
+        const room = R.room;
         room.anchorMin.x = room.anchorMin.y = room.anchorMax.x = room.anchorMax.y = 0.5;
         room.pivotUV.x = room.pivotUV.y = 0.5;
         room.anchoredPosition.x = room.anchoredPosition.y = 0;
-        room.sizeDelta.x = rig ? sceneW : n._w;
-        room.sizeDelta.y = rig ? sceneH : n._h;
-        bgSides.fit(sceneW, n._w);
-        for (const t of things.values()) fit(t);
+        room.sizeDelta.x = sceneW;
+        room.sizeDelta.y = sceneH;
+        R.bgSides.fit(sceneW, n._w);
+        R.viewW = n._w;
+        for (const t of R.things.values()) fit(t);
         // 小熊走到哪是用場景的比例記的；畫面大小變了，位移要重算（正在走的那一趟每一幀自己會放）
-        bear.side = rig && rig.bear ? (rig.bear[3] - rig.bear[1]) * sceneH : 0;
-        placeBear();
-        if (zoom !== 1 && focus) aim(focus, zoom);
-    };
+        R.side = (R.rig.bear[3] - R.rig.bear[1]) * sceneH;
+        if (R === cur) placeBear();
+        if (R.focus) aim(R, R.focus, R.zoom);
+        else applyView(R);
+    }
 
     /** 這一樣東西的點擊範圍（圖太小就往外補）和它的圖現在該在哪（換了圖大小會變）。 */
     function fit(t) {
@@ -212,11 +232,11 @@ export function create(parent, app) {
         return true;
     }
 
-    function makeThing(piece, data, layer) {
-        const t = { id: piece.id, piece, data, busy: false, alt: null, timer: null, act: null, dx: 0, dy: 0, home: { x: 0, y: 0 }, shadow: null };
+    function makeThing(R, piece, data, layer) {
+        const t = { id: piece.id, R, piece, data, busy: false, alt: null, timer: null, act: null, dx: 0, dy: 0, home: { x: 0, y: 0 }, shadow: null };
         const paths = [];
         if (piece.shadow) {
-            t.shadow = ui.image('Shadow_' + piece.id, shadows, null, { maxSize: SHADOW_SIZE });
+            t.shadow = ui.image('Shadow_' + piece.id, R.shadows, null, { maxSize: SHADOW_SIZE });
             const s = span(piece.shadow);
             ui.anchor(t.shadow, [s[0], s[1]], [s[2], s[3]]);
             t.shadow.setImage(artPath(piece.shadow.art), SHADOW_SIZE);
@@ -264,8 +284,8 @@ export function create(parent, app) {
     // ---------- 飛出來的小東西 ----------
 
     function particle(path, at, o) {
-        if (!path) return;
-        const node = ui.image('Bit', fx, path, { preserveAspect: true, maxSize: 256 });
+        if (!path || !cur) return;
+        const node = ui.image('Bit', cur.fx, path, { preserveAspect: true, maxSize: 256 });
         ui.place(node, [0.5, 0.5], [0.5, 0.5], [at.x, at.y], [o.size, o.size]);
         node.alpha = 0;
         node.start(function* () {
@@ -289,7 +309,7 @@ export function create(parent, app) {
     function floatStars(t, o) {
         const from = o.from || [0.5, 1], star = assets.art('ambient', 'ambient_star');
         for (let i = 0; i < o.stars; i++) {
-            const at = pointOf(t, from[0] + (i - (o.stars - 1) / 2) * 0.2, from[1], fx);
+            const at = pointOf(t, from[0] + (i - (o.stars - 1) / 2) * 0.2, from[1], t.R.fx);
             particle(star, at, { size: 44, vx: rt.randomRange(-12, 12), vy: 90, life: 1.1, delay: i * 0.2, spin: 40 });
         }
     }
@@ -329,7 +349,7 @@ export function create(parent, app) {
             const p0 = t.piece, reach = o.reach == null ? 1 : o.reach;
             const side = p0.u >= bear.u ? 1 : -1;
             const dx = (bear.u + side * (p0.w * 0.5 + 0.02) - p0.u) * sceneW * reach;
-            const dy = (bear.footV - 0.045 - p0.v) * sceneH * reach;
+            const dy = (t.R.footV - 0.045 - p0.v) * sceneH * reach;
             const dist = Math.sqrt(dx * dx + dy * dy);
             if (dist < 4) { yield* ACTS.bounce(t, o); return; }
             const seconds = rt.clamp(dist / (ROLL_SPEED * sceneW), 0.3, 0.8);
@@ -391,11 +411,12 @@ export function create(parent, app) {
         });
     }
 
+
     // ---------- 小熊：站在哪、走過去 ----------
 
     function placeBear() {
-        if (!rig || !rig.bear) return;
-        mascot.setPos((bear.u - bear.homeU) * sceneW, (bear.lift + bear.hop) * bear.side);
+        if (!cur || !mascot) return;
+        mascot.setPos((bear.u - cur.homeU) * sceneW, (bear.lift + bear.hop) * cur.side);
     }
 
     /**
@@ -414,7 +435,7 @@ export function create(parent, app) {
         });
     }
 
-    /** 小熊走到這件家具旁邊站的地方（場景的比例）。 */
+    /** 小熊走到這樣東西旁邊站的地方（場景的比例）。 */
     function standAt(t) {
         return t.piece.u + (t.data.stand || 0) * t.piece.w;
     }
@@ -437,35 +458,207 @@ export function create(parent, app) {
         return true;
     }
 
-    // ---------- 鏡頭：往一件家具拉近、拉遠 ----------
+    // ---------- 鏡頭：往一樣東西拉近、拉遠；整間往旁邊滑 ----------
 
-    /** 鏡頭對著 t 放大 s 倍（t 的中心留在原地不動）。 */
-    function aim(t, s) {
-        focus = t;
-        zoom = s;
-        const x = (t.piece.u - 0.5) * sceneW, y = (t.piece.v + t.piece.h / 2 - 0.5) * sceneH;
-        camera.setScale(s);
-        camera.setPos(-x * (s - 1), -y * (s - 1));
+    /** 照 R 現在的 zoom、focus、slide 擺它的 View。 */
+    function applyView(R) {
+        const t = R.focus, s = R.zoom;
+        const x = t ? (t.piece.u - 0.5) * sceneW : 0, y = t ? (t.piece.v + t.piece.h / 2 - 0.5) * sceneH : 0;
+        R.view.setScale(s);
+        R.view.setPos(-x * (s - 1) + R.slide * (R.viewW || 0), -y * (s - 1));
     }
 
-    function resetCamera() {
-        focus = null;
-        zoom = 1;
-        camera.setScale(1);
-        camera.setPos(0, 0);
+    /** 鏡頭對著 t 放大 s 倍（t 的中心留在原地不動）。 */
+    function aim(R, t, s) {
+        R.focus = t;
+        R.zoom = s;
+        applyView(R);
+    }
+
+    function resetCamera(R) {
+        R.focus = null;
+        R.zoom = 1;
+        R.slide = 0;
+        applyView(R);
+    }
+
+    // ---------- 房間：蓋、換 ----------
+
+    /** 這一間的圖留著不丟（進這一間的時候叫）。已經留著就不重做。 */
+    function pin(R) {
+        if (R.pinned) return;
+        R.pinned = true;
+        R.loaded = false;
+        R.ready = assets.preload(R.paths).then(() => { if (R.pinned) R.loaded = true; });
+    }
+
+    function unpin(R) {
+        if (!R.pinned) return;
+        R.pinned = false;
+        R.loaded = false;
+        for (const [path, size] of R.paths) assets.unpin(path, size);
+    }
+
+    /** 入口的名稱：一條白底的字，放在那樣東西的圖上（預設底部中間）。 */
+    function sceneLabel(R, t) {
+        const at = t.data.labelAt || [0.5, 0.08], p = t.piece;
+        const u = p.u + (at[0] - 0.5) * p.w, v = p.v + at[1] * p.h;
+        const strip = ui.rounded('Label_' + t.id, R.labels, C.Frame, 0.88, 22);
+        ui.place(strip, [u, v], [u, v], [0, 0], LABEL_SIZE);
+        const text = ui.text('Text', strip, '', 30, C.Ink, { bestFit: [14, 30] });
+        ui.inset(text, 8);
+        ui.localize(text, t.data.label);
+    }
+
+    /** 蓋一間房（只蓋節點；圖要 pin 了才保證留著）。位置表裡沒有這一間就回 null。 */
+    function buildRoom(data) {
+        const rig = rigs[data.id];
+        if (!rig || !rig.bear) return null;
+        // View 那一層只給拉近、拉遠、往旁邊滑用（改它的縮放和位置）；Room 是 16:9 的場景，裡面的東西都用場景的比例擺
+        const view = ui.stretch(ui.child('View_' + data.id, stage));
+        const room = ui.child('Room', view);
+        const bg = ui.stretch(ui.image('Bg', room, null, { maxSize: BG_SIZE }));
+        const R = {
+            id: data.id, data, rig, view, room, bg,
+            bgSides: ui.mirroredSides(bg),                       // 比 16:9 寬的螢幕（手機）兩邊接鏡像
+            shadows: ui.stretch(ui.child('Shadows', room)),
+            bearShadow: null,
+            back: ui.stretch(ui.child('Back', room)),            // 在小熊後面的（靠牆的、牆上的）
+            slot: ui.stretch(ui.child('BearSlot', room)),        // 小熊站在這一層（換房間時把牠搬進來）
+            // 小熊的框是整個正方形，頭上留給帽子的空位會蓋住後面的窗和櫃子；所以牠自己不接點擊，另外放一個只有身體那麼大的框
+            bearHit: ui.child('BearHit', room),
+            front: ui.stretch(ui.child('Front', room)),          // 在小熊前面的（地板上靠近鏡頭的那一排）
+            labels: ui.stretch(ui.child('Labels', room)),        // 入口的名稱（「顯示文字」開著才有）
+            fx: ui.stretch(ui.child('Fx', room)),
+            things: new Map(), missing: [], paths: [],
+            homeU: 0.5, footV: 0, side: 0, viewW: 0,
+            zoom: 1, focus: null, slide: 0,
+            pinned: false, loaded: false, ready: Promise.resolve(),
+            opened: null,                                        // 現在開著的那扇門（資料的 opens）
+            lastEvent: null
+        };
+        // 小熊腳下的一小團影子（跟著牠左右走，跳起來的時候留在地上）
+        R.bearShadow = ui.circle('BearShadow', R.shadows, BEAR_SHADOW[0], BEAR_SHADOW[1]);
+        view.layoutFn = n => fitRoom(R, n);
+
+        const b = rig.bear, bw = b[2] - b[0], bh = b[3] - b[1];
+        ui.anchor(R.bearHit, [b[0] + bw * (1 - BEAR_BODY[0]) / 2, b[1] + bh * (1 - BEAR_BODY[1]) / 2],
+            [b[2] - bw * (1 - BEAR_BODY[0]) / 2, b[3] - bh * (1 - BEAR_BODY[1]) / 2]);
+        R.homeU = (b[0] + b[2]) / 2;
+        R.footV = b[1] + bh * BEAR_FEET;
+        ui.anchor(R.bearShadow, [R.homeU - bw * 0.2, R.footV - bh * 0.028], [R.homeU + bw * 0.2, R.footV + bh * 0.028]);
+        R.bearHit.onDown(tapBear);
+
+        R.paths.push([artPath(rig.bg), BG_SIZE]);
+        R.bgSides.set(artPath(rig.bg), BG_SIZE);
+        // 場景蓋住整個螢幕：後面那層會動的背景看不到了，點擊也不要漏下去
+        bg.setRaycast(true);
+
+        const pieces = rig.pieces.slice().sort((a, b2) => a.order - b2.order);
+        for (const id of Object.keys(data.things)) {
+            if (!pieces.some(p => p.id === id)) R.missing.push(id + '（位置表裡沒有）');
+        }
+        for (const piece of pieces) {
+            if (!data.things[piece.id]) R.missing.push(piece.id + '（沒寫點了怎樣）');
+            // 底邊比小熊的腳高的＝在牠後面（靠牆的、牆上的），其餘在牠前面
+            const made = makeThing(R, piece, data.things[piece.id] || {}, piece.v >= R.footV ? R.back : R.front);
+            R.things.set(piece.id, made.t);
+            R.paths.push(...made.paths);
+            if (isEntrance(made.t) && made.t.data.label) sceneLabel(R, made.t);
+        }
+        if (R.missing.length) console.warn('[BabyApp] 首頁「' + data.id + '」的資料和位置表對不上：' + R.missing.join('、'));
+        ui.bindSettings(room, () => R.labels.setActive(AppSettings.showLabels));
+        view.setActive(false);
+        rooms.set(data.id, R);
+        return R;
+    }
+
+    /** 拿到那一間（第一次要去才蓋），順便開始載它的圖。 */
+    function ensureRoom(id) {
+        let R = rooms.get(id);
+        if (!R && roomReady(id)) R = buildRoom(roomData(id));
+        if (R) pin(R);
+        return R || null;
+    }
+
+    /** 一間房收起來之前：做到一半的東西歸位、開著的門關上、鏡頭歸位。 */
+    function quiet(R) {
+        // 「過一下自己換回來」的（咕咕鐘的小鳥）直接換回來——計時跟著節點一起停了
+        for (const t of R.things.values()) {
+            if (t.act) t.node.stop(t.act);
+            t.act = null;
+            const pending = t.timer;
+            rest(t);
+            if (pending) showAlt(t, null);
+        }
+        if (R.opened) { showAlt(R.opened, null); R.opened = null; }
+        for (const node of R.fx.nodes) node.remove();
+        resetCamera(R);
+    }
+
+    /** 這樣東西的資料寫了 opens：把那扇門換成開著的（on = false 換回來）。 */
+    function swing(R, t, on) {
+        const o = t && t.data.opens, doorThing = o ? R.things.get(o.id) : null;
+        if (!doorThing) return;
+        showAlt(doorThing, on ? o.alt : null);
+        R.opened = on ? doorThing : null;
+    }
+
+    /** 直接換到 R 這一間（不演；演的是呼叫的人）。小熊搬進去，站在牠原本的 bear.u。 */
+    function switchTo(R) {
+        const old = cur;
+        if (old && old !== R) quiet(old);
+        cur = R;
+        pin(R);
+        R.view.setActive(true);
+        // 留著的只有：第一間、現在這一間、出去玩的那一間；其他的放掉
+        for (const other of rooms.values()) {
+            const keep = other === R || other.id === HomeRooms[0].id || (launched && launched.room === other.id);
+            if (!keep) unpin(other);
+        }
+        if (mascot) {
+            const b = R.rig.bear;
+            mascot.setParent(R.slot);
+            ui.anchor(mascot, [b[0], b[1]], [b[2], b[3]]);
+        }
+        // 小熊搬過去了才把舊的那一間關掉：牠中間沒有被關過，眨眼、表情的計時不會斷
+        if (old && old !== R) old.view.setActive(false);
+        showArrows();
+        ui.flushLayout();
+        bear.lift = bear.hop = 0;
+        placeBear();
+    }
+
+    function showArrows() {
+        for (const side of ['left', 'right']) {
+            const to = cur && cur.data.arrows ? cur.data.arrows[side] : null;
+            arrows[side].setActive(!!to && roomReady(to));
+        }
+    }
+
+    /** 站在這一間的時候，順手把隔壁幾間的背景先載進來（不留著；換過去的時候比較不用等）。 */
+    function warmNeighbours() {
+        const ids = [];
+        for (const side of ['left', 'right']) if (cur.data.arrows && cur.data.arrows[side]) ids.push(cur.data.arrows[side]);
+        for (const t of cur.things.values()) if (t.data.room) ids.push(t.data.room);
+        for (const id of ids) {
+            if (roomReady(id) && !(rooms.get(id) && rooms.get(id).pinned)) assets.texture(artPath(rigs[id].bg), BG_SIZE).catch(() => {});
+        }
     }
 
     // ---------- 入口：進去、回來 ----------
 
     function enter(t) {
-        if (phase !== 'idle' && phase !== 'walking') return;     // 已經在拉近、拉遠、還在等圖：不理
+        if (locked()) return;                                    // 已經在拉近、拉遠、換房間、還在等圖：不理
         if (target === t) return;                                // 同一個入口連點
         VoiceService.playTap();
         play(t, 'bounce');
-        // 那個畫面還沒做好：家具彈一下就好，不要讓小孩覺得按了沒反應
-        if (!app.has(t.data.go)) return;
+        // 那個畫面（那一間）還沒做好：彈一下就好，不要讓小孩覺得按了沒反應
+        if (t.data.room ? !roomReady(t.data.room) : !app.has(t.data.go)) return;
         // 走到一半點了別的入口：換目標，從現在站的地方走過去（最後點的算數）
         if (trip) screen.stop(trip);
+        if (cur.opened) swing(cur, target, false);               // 上一個目標已經把門打開了（街上的家）：關回去
+        if (t.data.room) ensureRoom(t.data.room);                // 走過去的這段時間先載那一間的圖
         target = t;
         phase = 'walking';
         trip = screen.start(function* () {
@@ -474,73 +667,175 @@ export function create(parent, app) {
             sounds(t.data.sfx);
             play(t, 'wiggle');
             cheer(0.8, false);
+            swing(cur, t, true);
             yield KNOCK_WAIT;
-            phase = 'zooming';
-            setCover(0, true);                                   // 從這裡開始什麼都點不到
-            yield* over(ZOOM_IN, p => {
-                aim(t, mix(1, ZOOM_SCALE, ease(p)));
-                cover.setGAlpha(rt.clamp01((p - COVER_FROM) / (1 - COVER_FROM)));
-            });
-            launched = { room: roomId, id: t.id };
-            target = null;
-            // 一定要是最後一行：切畫面會把首頁關掉（onDisable 把鏡頭歸位），後面不能再碰畫面
-            app.show(t.data.go, t.data.arg);
+            if (t.data.room) yield* passThrough(t);
+            else yield* zoomInto(t);
         });
     }
 
-    /** 回到客廳：圖載好了（最多等 wait 秒）才把蓋著的那一層拿掉；from 有給就從那件家具拉遠。 */
+    /** 進玩法：往那樣東西拉近、蓋上目的地的顏色、換畫面。 */
+    function* zoomInto(t) {
+        phase = 'zooming';
+        veil.block(true);                                        // 從這裡開始什麼都點不到
+        const tint = colorOf(t.data.veil, AppSettings.backgroundColor), z = zoomOf(t);
+        yield* over(ZOOM_IN, p => {
+            aim(cur, t, mix(1, z, ease(p)));
+            veil.set(rt.clamp01((p - COVER_FROM) / (1 - COVER_FROM)), tint);
+        });
+        launched = { room: cur.id, id: t.id };
+        target = null;
+        // 一定要是最後一行：切畫面會把首頁關掉（onDisable 把鏡頭歸位），後面不能再碰畫面
+        app.show(t.data.go, t.data.arg);
+    }
+
+    /** 通到另一間（門）：往它拉近、蓋上那一間的顏色，在幕後面換房間，再從那一間的 arrive 那一樣拉遠出來。 */
+    function* passThrough(t) {
+        phase = 'leaving';
+        veil.block(true);
+        const data = roomData(t.data.room);
+        const tint = colorOf(t.data.veil, tintOf(data)), z = zoomOf(t);
+        yield* over(ZOOM_IN_DOOR, p => {
+            aim(cur, t, mix(1, z, ease(p)));
+            veil.set(rt.clamp01((p - COVER_FROM) / (1 - COVER_FROM)), tint);
+        });
+        const dest = ensureRoom(t.data.room);
+        if (!dest.loaded) yield Promise.race([dest.ready, sleep(ROOM_WAIT)]);
+        target = null;
+        switchTo(dest);
+        const from = dest.things.get(t.data.arrive) || null;
+        yield* emerge(dest, from);
+    }
+
+    /** 從 from 那樣東西拉遠出來（幕同時掀開）；沒有 from 就只是淡出來。做完就站定。 */
+    function* emerge(R, from) {
+        if (from) {
+            const z = zoomOf(from);
+            bear.u = standU(from);
+            bear.lift = 0;
+            placeBear();
+            swing(R, from, true);                                // 剛從這扇門出來：門還開著
+            aim(R, from, z);
+            yield* over(ZOOM_OUT, p => {
+                aim(R, from, mix(z, 1, ease(p)));
+                veil.set(1 - rt.clamp01(p / (1 - COVER_FROM)));
+            });
+        } else {
+            yield* over(OPEN_FADE, p => veil.set(1 - p));
+        }
+        settle();
+    }
+
+    /** 回到首頁（或開機）：圖載好了（最多等 wait 秒）才把蓋著的幕掀開；from 有給就從那樣東西拉遠。 */
     function arrive(from, wait) {
         phase = from ? 'returning' : 'opening';
-        setCover(1, true);
+        veil.set(1, tintOf(cur.data));
+        veil.block(true);
         if (from) {
             bear.u = standU(from);
             bear.lift = 0;
             placeBear();
-            aim(from, ZOOM_SCALE);
+            aim(cur, from, zoomOf(from));
         }
         trip = screen.start(function* () {
-            if (!loaded) yield Promise.race([ready, sleep(wait)]);
-            if (from) {
-                yield* over(ZOOM_OUT, p => {
-                    aim(from, mix(ZOOM_SCALE, 1, ease(p)));
-                    cover.setGAlpha(1 - rt.clamp01(p / (1 - COVER_FROM)));
-                });
-            } else {
-                yield* over(OPEN_FADE, p => cover.setGAlpha(1 - p));
-            }
-            settle();
+            if (!cur.loaded) yield Promise.race([cur.ready, sleep(wait)]);
+            yield* emerge(cur, from);
         });
     }
 
-    /** 站定了：鏡頭歸位、可以點了，過一下子放一個小事件。 */
-    function settle() {
-        resetCamera();
-        setCover(0, false);
+    /** 站定了：鏡頭歸位、可以點了，過一下子放一個小事件。walking＝小熊已經在走回中間的那一趟（從隔壁走進來）。 */
+    function settle(walking) {
+        resetCamera(cur);
+        veil.release(0);
         phase = 'idle';
         target = null;
         launched = null;
         touched = false;
-        // 小熊站在家具旁邊會擋到後面的東西（站在門邊就蓋住衣櫃），所以過一下自己走回中間；這時候點了入口，牠就從半路改走過去
-        trip = screen.start(function* () {
-            if (Math.abs(bear.u - bear.homeU) >= AT_SPOT) yield HOME_WAIT;
-            yield* walkTo(bear.homeU);      // 已經在旁邊的話只是對齊，不走
+        const R = cur;
+        // 小熊站在入口旁邊會擋到後面的東西（站在門邊就蓋住衣櫃），所以過一下自己走回中間；這時候點了入口，牠就從半路改走過去
+        trip = walking || screen.start(function* () {
+            if (Math.abs(bear.u - R.homeU) >= AT_SPOT) yield HOME_WAIT;
+            yield* walkTo(R.homeU);      // 已經在旁邊的話只是對齊，不走
             trip = null;
         });
-        screen.start(function* () {
+        // 剛從一扇門出來：過一下門自己關上
+        if (R.opened) {
+            const doorThing = R.opened;
+            R.view.start(function* () {
+                yield DOOR_SHUT;
+                if (R.opened !== doorThing || doorThing.busy) return;
+                showAlt(doorThing, null);
+                R.opened = null;
+                VoiceService.playEffect('door', 1.15);
+                play(doorThing, 'bounce');
+            });
+        }
+        R.view.start(function* () {
             yield rt.randomRange(EVENT_DELAY[0], EVENT_DELAY[1]);
-            if (touched || phase !== 'idle') return;
-            const usable = (roomData.events || []).filter(key => key !== lastEvent && canPlayEvent(key));
+            if (touched || phase !== 'idle' || cur !== R) return;
+            const usable = (R.data.events || []).filter(key => key !== R.lastEvent && canPlayEvent(key));
             if (usable.length) playEvent(usable[rt.randomInt(0, usable.length)]);
         });
+        warmNeighbours();
     }
 
-    // ---------- 回到客廳的小事件 ----------
+    // ---------- 走到隔壁那一間（左下、右下的箭頭） ----------
+
+    /**
+     * 小熊往 side 那一邊走出畫面，這一間跟著往反方向滑走、蓋上隔壁的顏色；在幕後面換房間；
+     * 隔壁那一間從 side 那一邊滑進來，小熊從另一邊走進來、走到中間。
+     */
+    function walkToRoom(id, side) {
+        if (locked() || !cur || !roomReady(id) || id === cur.id) return false;
+        if (trip) screen.stop(trip);                             // 正要去某個入口：不去了（最後按的算數）
+        target = null;
+        phase = 'leaving';
+        const dir = side === 'left' ? -1 : 1;
+        const from = cur, dest = ensureRoom(id), tint = tintOf(dest.data);
+        const outU = dir > 0 ? EXIT_U : 1 - EXIT_U, gate = dir > 0 ? SLIDE_AT : 1 - SLIDE_AT;
+        stroll = screen.start(function* () { yield* walkTo(outU); });
+        trip = screen.start(function* () {
+            while ((bear.u - gate) * dir < 0 && rt.isRunning(stroll)) yield;
+            veil.block(true);
+            yield* over(SLIDE, p => {
+                from.slide = -dir * SLIDE_DIST * ease(p);
+                applyView(from);
+                veil.set(p, tint);
+            });
+            screen.stop(stroll);
+            if (!dest.loaded) yield Promise.race([dest.ready, sleep(ROOM_WAIT)]);
+            switchTo(dest);
+            bear.u = 1 - outU;                                   // 從另一邊走進來
+            placeBear();
+            dest.slide = dir * SLIDE_DIST;
+            applyView(dest);
+            stroll = screen.start(function* () { yield* walkTo(dest.homeU); stroll = null; });
+            yield* over(SLIDE, p => {
+                dest.slide = dir * SLIDE_DIST * (1 - ease(p));
+                applyView(dest);
+                veil.set(1 - p);
+            });
+            settle(stroll);
+        });
+        return true;
+    }
+
+    function arrowTap(side) {
+        const to = cur && cur.data.arrows ? cur.data.arrows[side] : null;
+        if (!to) return;
+        touched = true;
+        if (locked()) return;
+        VoiceService.playTap();
+        if (walkToRoom(to, side)) VoiceService.playEffect('page', 1);
+    }
+
+    // ---------- 回到房間的小事件 ----------
 
     function canPlayEvent(key) {
         const e = HomeEvents[key];
-        if (!e) return false;
+        if (!e || !cur) return false;
         if (e.bear) return true;
-        const t = things.get(e.thing);
+        const t = cur.things.get(e.thing);
         return !!t && !t.busy && !t.data.still;
     }
 
@@ -551,10 +846,10 @@ export function create(parent, app) {
             mascot.wave('r', 2);
             mascot.react(Pose.Happy, 1, false);
         } else {
-            const t = things.get(e.thing);
+            const t = cur.things.get(e.thing);
             perform(t, e.only ? e : Object.assign({}, t.data, e));
         }
-        lastEvent = key;
+        cur.lastEvent = key;
         eventCount++;
         return true;
     }
@@ -562,209 +857,236 @@ export function create(parent, app) {
     // ---------- 點 ----------
 
     function tap(id) {
-        const t = things.get(id);
+        const t = cur ? cur.things.get(id) : null;
         if (!t) return;
         taps++;
         touched = true;
         if (t.data.still) return;        // 佈景（節點本來就沒有人聽；這裡擋的是驗收用的 tap(id)）
-        if (t.data.go) { enter(t); return; }
-        if (phase === 'zooming' || phase === 'returning' || phase === 'opening') return;
+        if (isEntrance(t)) { enter(t); return; }
+        if (locked()) return;
         perform(t, t.data);
     }
 
-    const bearAtHome = () => phase === 'idle' && Math.abs(bear.u - bear.homeU) < AT_SPOT;
+    const bearAtHome = () => !!cur && phase === 'idle' && Math.abs(bear.u - cur.homeU) < AT_SPOT;
     // 點小熊：開心一下；站在中間的時候還會跳一小下。牠不管站在哪都自己接這一下——
-    // 站在家具旁邊、正在走的時候，點牠不能變成點到牠後面的家具（小孩伸手摸會動的小熊，結果跑進別的畫面）
-    bearHit.onDown(() => {
+    // 站在入口旁邊、正在走的時候，點牠不能變成點到牠後面的東西（小孩伸手摸會動的小熊，結果跑進別的畫面）
+    function tapBear() {
         touched = true;
-        if (phase === 'zooming' || phase === 'returning' || phase === 'opening') return;
+        if (locked()) return;
         VoiceService.playTap();
         cheer(0.8, bearAtHome());
-    });
+    }
     screen.onUpdate(() => {
-        bearHit.setPos(mascot.posX, mascot.posY);
-        bearShadow.setPos(mascot.posX, 0);
+        if (!cur || !mascot) return;
+        cur.bearHit.setPos(mascot.posX, mascot.posY);
+        cur.bearShadow.setPos(mascot.posX, 0);
     });
 
-    // ---------- 蓋房間 ----------
+    // ---------- 開始：蓋第一間 ----------
 
-    /** 入口的名稱：一條白底的字，放在家具圖上（預設底部中間）。 */
-    function sceneLabel(t) {
-        const at = t.data.labelAt || [0.5, 0.08], p = t.piece;
-        const u = p.u + (at[0] - 0.5) * p.w, v = p.v + at[1] * p.h;
-        const strip = ui.rounded('Label_' + t.id, labels, C.Frame, 0.88, 22);
-        ui.place(strip, [u, v], [u, v], [0, 0], LABEL_SIZE);
-        const text = ui.text('Text', strip, '', 30, C.Ink, { bestFit: [14, 30] });
-        ui.inset(text, 8);
-        ui.localize(text, t.data.label);
-    }
-
-    function buildRoom() {
-        const b = rig.bear;
-        ui.anchor(mascot, [b[0], b[1]], [b[2], b[3]]);
-        const bw = b[2] - b[0], bh = b[3] - b[1];
-        ui.anchor(bearHit, [b[0] + bw * (1 - BEAR_BODY[0]) / 2, b[1] + bh * (1 - BEAR_BODY[1]) / 2],
-            [b[2] - bw * (1 - BEAR_BODY[0]) / 2, b[3] - bh * (1 - BEAR_BODY[1]) / 2]);
-        bear.homeU = bear.u = (b[0] + b[2]) / 2;
-        bear.footV = b[1] + bh * BEAR_FEET;
-        ui.anchor(bearShadow, [bear.homeU - bw * 0.2, bear.footV - bh * 0.028], [bear.homeU + bw * 0.2, bear.footV + bh * 0.028]);
-
-        const paths = [[artPath(rig.bg), BG_SIZE]];
-        bgSides.set(artPath(rig.bg), BG_SIZE);
-        // 場景蓋住整個螢幕：後面那層會動的背景看不到了，點擊也不要漏下去
-        bg.setRaycast(true);
-
-        const pieces = rig.pieces.slice().sort((a, b2) => a.order - b2.order);
-        for (const id of Object.keys(roomData.things)) {
-            if (!pieces.some(p => p.id === id)) missing.push(id + '（位置表裡沒有）');
-        }
-        for (const piece of pieces) {
-            if (!roomData.things[piece.id]) missing.push(piece.id + '（沒寫點了怎樣）');
-            // 底邊比小熊的腳高的＝在牠後面（靠牆的、牆上的），其餘在牠前面
-            const made = makeThing(piece, roomData.things[piece.id] || {}, piece.v >= bear.footV ? back : front);
-            things.set(piece.id, made.t);
-            paths.push(...made.paths);
-            if (made.t.data.go && made.t.data.label) sceneLabel(made.t);
-        }
-        if (missing.length) console.warn('[BabyApp] 首頁場景的資料和位置表對不上：' + missing.join('、'));
-        // 客廳的圖一直留著（不跟別的圖一起被丟掉）：每次回首頁都要馬上有圖才能拉遠。背景一張 2048，其他都很小
-        ready = assets.preload(paths).then(() => { loaded = true; });
-    }
-
-    /** 位置表不見了（不該發生：圖和位置表是跟程式一起的）：不要整頁壞掉，留小熊、齒輪和一顆通到選單的鈕。 */
+    /**
+     * 位置表不見了（不該發生：圖和位置表是跟程式一起的）：不要整個 App 進不去——留小熊、齒輪，每個入口一顆圓鈕。
+     * 只是保底，不是第二套首頁。
+     */
     function buildFallback() {
-        console.warn('[BabyApp] 首頁的場景不見了（core/routinerig.js 沒有 home），先用一顆按鈕頂著');
-        ui.place(mascot, [0.5, 0.5], [0.5, 0.5], [-220, 0], [360, 360]);
-        ui.place(bearHit, [0.5, 0.5], [0.5, 0.5], [-220, 0], [0, 0]);
-        bearShadow.setActive(false);
-        const door = ui.roundButton('MoreButton', screen, 'arrow', C.Mint, [0.5, 0.5], [220, 0], 260);
-        door.onTap(() => { VoiceService.playTap(); app.show('more'); });
-        loaded = true;
+        console.warn('[BabyApp] 首頁的場景不見了（core/routinerig.js 沒有 home），先用一排按鈕頂著');
+        mascot = createMascot(screen, [0.5, 0.5], [0, 0], 190, { draggable: false, maxSize: 1024 });
+        ui.place(mascot, [0, 0], [0, 0], [200, 200], [300, 300]);
+        const entries = [];
+        for (const data of HomeRooms) {
+            for (const id of Object.keys(data.things)) if (data.things[id].go) entries.push(data.things[id]);
+        }
+        const perRow = 7, rows = Math.ceil(entries.length / perRow);
+        entries.forEach((e, i) => {
+            const row = Math.floor(i / perRow), inRow = Math.min(perRow, entries.length - row * perRow);
+            const x = (i % perRow - (inRow - 1) / 2) * 180, y = ((rows - 1) / 2 - row) * 180 + 60;
+            const button = ui.roundButton('Go_' + i, screen, 'arrow', C.Mint, [0.5, 0.5], [x, y], 150);
+            button.onTap(() => { VoiceService.playTap(); if (app.has(e.go)) app.show(e.go, e.arg); });
+        });
     }
 
-    if (rig && rig.bear) buildRoom();
-    else buildFallback();
-    ui.bindSettings(room, () => labels.setActive(AppSettings.showLabels));
+    const first = ensureRoom(HomeRooms[0].id);
+    if (first) {
+        // 小熊自己走到入口旁邊，所以這一頁的不能拖（拖走了起點和落點都會亂），位置也不記
+        mascot = createMascot(first.slot, [0.5, 0.5], [0, 0], 190, { draggable: false, maxSize: 1024 });
+        mascot.setInteractable(false);
+        cur = first;
+        const b = first.rig.bear;
+        ui.anchor(mascot, [b[0], b[1]], [b[2], b[3]]);
+        bear.u = first.homeU;
+        first.view.setActive(true);
+        showArrows();
+    } else {
+        buildFallback();
+    }
+    screen.mascot = mascot;
 
     // ---------- 進出這個畫面 ----------
 
     screen.onEnable(() => {
-        if (!rig) return;
+        if (!cur) return;
+        // 回到哪一間、從哪樣東西出來：記著的那個入口；沒記（?show= 直接跳進玩法再回來）就照上一個畫面去找
+        let back = launched;
+        if (!back && veil.alpha > 0 && app.previous) back = findEntrance(app.previous, app.previousArg);
+        const R = (back && ensureRoom(back.room)) || cur;
+        if (R !== cur) {
+            bear.u = R.homeU;
+            switchTo(R);
+        }
         // 版面要先排好：下面要用場景的大小擺小熊和鏡頭
         ui.flushLayout();
-        const from = launched && launched.room === roomId ? things.get(launched.id) : null;
+        showArrows();
+        const from = back ? cur.things.get(back.id) || null : null;
         if (from) arrive(from, RETURN_WAIT);
-        else if (!loaded) arrive(null, OPEN_WAIT);
+        else if (!cur.loaded) arrive(null, OPEN_WAIT);
         else {
-            // 從設定回來、?show= 跳走再回來：小熊站回原位，不拉遠
-            bear.u = bear.homeU;
+            // 從設定回來：小熊站回原位，不拉遠
+            bear.u = cur.homeU;
             bear.lift = 0;
             placeBear();
-            settle();
+            // 幕蓋著（長按家回來的）就淡出來；沒蓋著（直接切過來的）就直接站好
+            if (veil.alpha > 0) arrive(null, 0);
+            else settle();
         }
     });
 
     screen.onDisable(() => {
         screen.stopAll();
         trip = null;
+        stroll = null;
         hopping = null;
         bear.lift = bear.hop = 0;
         target = null;
         phase = 'idle';
-        resetCamera();
-        setCover(0, false);
-        // 做到一半的東西歸位；「過一下自己換回來」的（咕咕鐘的小鳥）直接換回來——計時跟著畫面一起停了
-        for (const t of things.values()) {
-            if (t.act) t.node.stop(t.act);
-            t.act = null;
-            const pending = t.timer;
-            rest(t);
-            if (pending) showAlt(t, null);
+        // 幕不在這裡動：離開的時候它是蓋著的，要交給下一個畫面掀
+        for (const R of rooms.values()) {
+            R.view.stopAll();
+            quiet(R);
         }
-        for (const node of fx.nodes) node.remove();
-        // launched 不清：回來的時候要知道從哪件家具拉遠
+        // launched 不清：回來的時候要知道回哪一間、從哪樣東西拉遠
     });
 
     // 第一次進設定先看一次給大人的說明（看過就記在這台裝置，之後從設定頁右上的「？」再看）。
     // 在這裡決定、不在設定頁的 onEnable 裡切：畫面打開到一半再切畫面，剩下的 onEnable 會掛在已經關掉的畫面上
     settingsButton.onTriggered(() => {
-        launched = null;     // 從齒輪出去的，回來不拉遠
+        launched = null;     // 從齒輪出去的，回來不拉遠（留在現在這一間）
         app.show(app.has('help') && !AppSettings.helpSeen ? 'help' : 'settings');
     });
 
-    // ---------- 給 ?debug 看的：__babyapp.app.screens.home.room ----------
+    // ---------- 給 ?debug 看的：__babyapp.app.screens.home.room（都是現在這一間的） ----------
 
     const frameOf = (node, r) => {
         const a = node.toWorld(r.xMin, r.yMin), b = node.toWorld(r.xMax, r.yMax);
         return { x0: Math.min(a.x, b.x), y0: Math.min(a.y, b.y), x1: Math.max(a.x, b.x), y1: Math.max(a.y, b.y) };
     };
-    const tappable = () => [...things.values()].filter(t => !t.data.still);
+    const thingList = () => (cur ? [...cur.things.values()] : []);
+    const tappable = () => thingList().filter(t => !t.data.still);
 
     screen.room = {
-        roomId,
-        get things() { return [...things.keys()]; },
+        get roomId() { return cur ? cur.id : null; },
+        get rooms() { return [...rooms.keys()]; },
+        roomReady(id) { return roomReady(id); },
+        get things() { return thingList().map(t => t.id); },
         get entrances() {
             const out = {};
-            for (const t of things.values()) if (t.data.go) out[t.id] = t.data.go;
+            for (const t of thingList()) if (isEntrance(t)) out[t.id] = t.data.go || ('room:' + t.data.room);
             return out;
         },
-        get toys() { return tappable().filter(t => !t.data.go).map(t => t.id); },
-        get still() { return [...things.values()].filter(t => t.data.still).map(t => t.id); },
-        get missing() { return missing.slice(); },
+        get toys() { return tappable().filter(t => !isEntrance(t)).map(t => t.id); },
+        get still() { return thingList().filter(t => t.data.still).map(t => t.id); },
+        get missing() { return cur ? cur.missing.slice() : []; },
         get alts() {
             const out = {};
-            for (const t of things.values()) if (t.alt) out[t.id] = t.alt;
+            for (const t of thingList()) if (t.alt) out[t.id] = t.alt;
             return out;
         },
-        get busy() { return [...things.values()].filter(t => t.busy).map(t => t.id); },
+        get busy() { return thingList().filter(t => t.busy).map(t => t.id); },
         get phase() { return phase; },
         get target() { return target ? target.id : null; },
         get launched() { return launched ? launched.id : null; },
-        get loaded() { return loaded; },
+        get launchedRoom() { return launched ? launched.room : null; },
+        get loaded() { return !!cur && cur.loaded; },
+        get pinned() { return [...rooms.values()].filter(R => R.pinned).map(R => R.id); },
         get bear() {
             const stops = {};
-            for (const t of things.values()) if (t.data.go) stops[t.id] = +standU(t).toFixed(4);
-            return { u: +bear.u.toFixed(4), homeU: +bear.homeU.toFixed(4), footV: +bear.footV.toFixed(4), atHome: bearAtHome(), stops };
+            for (const t of thingList()) if (isEntrance(t)) stops[t.id] = +standU(t).toFixed(4);
+            return { u: +bear.u.toFixed(4), homeU: cur ? +cur.homeU.toFixed(4) : null, footV: cur ? +cur.footV.toFixed(4) : null,
+                atHome: bearAtHome(), stops, room: mascot && mascot.parent && mascot.parent.parent ? mascot.parent.parent.parent.name : null };
         },
-        get camera() { return { scale: zoom, cover: cover.gAlpha, blocking: cover.raycast }; },
-        get event() { return lastEvent; },
+        get camera() { return { scale: cur ? cur.zoom : 1, slide: cur ? cur.slide : 0, cover: veil.alpha, blocking: veil.info.blocking }; },
+        get event() { return cur ? cur.lastEvent : null; },
         get events() { return eventCount; },
-        get labels() { return labels.active ? labels.nodes.length : 0; },
+        get labels() { return cur && cur.labels.active ? cur.labels.nodes.length : 0; },
         get taps() { return taps; },
         get plays() { return plays; },
+        get arrows() {
+            const out = {};
+            for (const side of ['left', 'right']) out[side] = arrows[side].active ? cur.data.arrows[side] : null;
+            return out;
+        },
+        arrowCenter(side) { const r = arrows[side].rect; return arrows[side].toWorld(r.centerX, r.centerY); },
+        /** 走到隔壁那一間（跟按箭頭同一條路）；不是隔壁的就直接換過去（驗收用，不演）。 */
+        goRoom(id) {
+            const a = cur && cur.data.arrows ? cur.data.arrows : {};
+            for (const side of ['left', 'right']) if (a[side] === id) return walkToRoom(id, side);
+            const R = !locked() && id !== (cur && cur.id) ? ensureRoom(id) : null;
+            if (!R) return false;
+            if (trip) screen.stop(trip);
+            bear.u = R.homeU;
+            switchTo(R);
+            settle();
+            return true;
+        },
         /** 那一樣東西現在在畫面上的中心（給測試發 PointerEvent 用）。 */
         center(id) {
-            const t = things.get(id);
+            const t = cur ? cur.things.get(id) : null;
             if (!t) return null;
             const r = t.node.rect;
             return t.node.toWorld(r.centerX, r.centerY);
         },
-        bearCenter() { const r = bearHit.rect; return bearHit.toWorld(r.centerX, r.centerY); },
+        bearCenter() { const r = cur.bearHit.rect; return cur.bearHit.toWorld(r.centerX, r.centerY); },
         /** 照資料點一下，走跟手指同一條路。 */
         tap(id) { tap(id); },
         /** 直接放一個小事件（驗收用）。 */
         playEvent(key) { return playEvent(key); },
-        /** 版面檢查：每樣能點的東西的點擊框、小熊的身體、齒輪在螢幕上的框（像素）；problems 是空的才對。 */
+        /** 版面檢查：每樣能點的東西的點擊框、小熊的身體、齒輪、箭頭在螢幕上的框（像素）；problems 是空的才對。 */
         layout() {
+            if (!cur) return { problems: ['沒有場景'] };
             const W = app.pixi.screen.width, H = app.pixi.screen.height;
             const boxes = {}, problems = [];
             const list = tappable();
             for (const t of list) boxes[t.id] = frameOf(t.node, t.node.rect);
-            const bearBox = frameOf(bearHit, bearHit.rect), gear = frameOf(settingsButton, settingsButton.rect);
+            const bearBox = frameOf(cur.bearHit, cur.bearHit.rect), gear = frameOf(settingsButton, settingsButton.rect);
+            const fixed = { '齒輪': gear };
+            for (const side of ['left', 'right']) if (arrows[side].active) fixed[side === 'left' ? '左箭頭' : '右箭頭'] = frameOf(arrows[side], arrows[side].rect);
             const hit = (a, b) => Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
             const area = a => (a.x1 - a.x0) * (a.y1 - a.y0);
+            const inside = (p, a) => p.x > a.x0 && p.x < a.x1 && p.y > a.y0 && p.y < a.y1;
+            const mid = a => ({ x: (a.x0 + a.x1) / 2, y: (a.y0 + a.y1) / 2 });
+            const k = sceneW > 0 ? (bearBox.x1 - bearBox.x0) / ((cur.rig.bear[2] - cur.rig.bear[0]) * BEAR_BODY[0] * sceneW) : 1;   // 版面單位 → 螢幕像素
             list.forEach((t, i) => {
                 const box = boxes[t.id];
-                if (hit(box, gear) > 0) problems.push(t.id + ' 撞到齒輪');
+                for (const name of Object.keys(fixed)) {
+                    // 齒輪不能碰到；箭頭是不能蓋住那樣東西的正中間（箭頭在上面，會先接到）
+                    if (name === '齒輪' ? hit(box, fixed[name]) > 0 : inside(mid(box), fixed[name])) problems.push(t.id + ' 撞到' + name);
+                }
                 if (box.x0 < -1 || box.y0 < -1 || box.x1 > W + 1 || box.y1 > H + 1) problems.push(t.id + ' 超出螢幕');
                 for (let j = i + 1; j < list.length; j++) {
                     const other = boxes[list[j].id], shared = hit(box, other);
                     if (shared / Math.min(area(box), area(other)) > 0.25) problems.push(t.id + ' 和 ' + list[j].id + ' 的點擊範圍重疊太多');
                 }
-                if (t.data.go && (standAt(t) < STAND_MIN || standAt(t) > STAND_MAX)) problems.push(t.id + ' 的 stand 落在可以走的範圍外面');
+                if (!isEntrance(t)) return;
+                if (standAt(t) < STAND_MIN || standAt(t) > STAND_MAX) problems.push(t.id + ' 的 stand 落在可以走的範圍外面');
+                // 小熊站在這個入口旁邊的時候，身體不能蓋住別的入口的正中間（牠後面的才會被擋；前排的東西在牠前面）
+                const shift = (standU(t) - bear.u) * sceneW * k;
+                const there = { x0: bearBox.x0 + shift, x1: bearBox.x1 + shift, y0: bearBox.y0, y1: bearBox.y1 };
+                for (const other of list) {
+                    if (other === t || !isEntrance(other) || other.node.parent !== cur.back) continue;
+                    if (inside(mid(boxes[other.id]), there)) problems.push('小熊站在 ' + t.id + ' 旁邊會擋住 ' + other.id);
+                }
             });
-            if (hit(bearBox, gear) > 0) problems.push('小熊撞到齒輪');
-            return { screen: { w: W, h: H }, things: boxes, bear: bearBox, gear, problems };
+            for (const name of Object.keys(fixed)) if (hit(bearBox, fixed[name]) > 0) problems.push('小熊撞到' + name);
+            return { screen: { w: W, h: H }, things: boxes, bear: bearBox, gear, fixed, problems };
         }
     };
 

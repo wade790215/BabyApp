@@ -10,7 +10,7 @@ export const view = { maxBlur: 4 };
 const WALL_Z = 0.5;
 
 export function build(H, shot, put) {
-  const [ox, oz] = shot.at, k = home.HOME;
+  const [ox, oz] = shot.at, k = home.PALETTES[shot.palette] || home.HOME;      // 哪一間的顏色（shots.js 的 palette）
   H.printGround((t) => {
     const { x, GQ } = t, X = (wx) => t.X(wx - ox), Z = (wz) => t.Z(wz - oz);
     x.fillStyle = k.floor; x.fillRect(0, 0, t.W, t.H);
@@ -22,5 +22,5 @@ export function build(H, shot, put) {
     oval(rw, rd, k.rugRim); oval(rw - 0.5, rd - 0.5, k.rug);
     x.fillStyle = P2.rgba('#6a4a26', 0.07); x.fillRect(0, Z(WALL_Z), t.W, 0.45 * GQ);      // 牆腳的影子
   });
-  put('wall', () => home.wall(), 0, WALL_Z, {});
+  put('wall', () => home.wall(shot.palette), 0, WALL_Z, {});
 }

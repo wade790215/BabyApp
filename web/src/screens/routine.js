@@ -83,7 +83,7 @@ export function create(parent, app) {
     ui.addIcon(next.button, 'arrow', 0.45);
     // 家＝回「出去玩」那一頁；再長按一次才是首頁
     const { button: home } = ui.homeButton(screen);
-    home.onTriggered(() => app.show(app.has('outing') ? 'outing' : 'home'));
+    home.onTriggered(() => app.goHome());   // 回到家裡（或街上）出發的那個地方：首頁記得是從哪一樣東西進來的
 
     let routine = null, places = [], skipped = [], missing = [];
     let place = null, rig = null, placeIndex = 0;
@@ -801,8 +801,10 @@ export function create(parent, app) {
                 fx.alpha = 1 - p;
             });
         }
-        yield Promise.race([loading, sleep(4)]);
-        yield* over(SWAP_FADE * slow, p => { nextBg.alpha = p; dim.setGAlpha(dimFrom * (1 - p)); });
+        const arriving = !old.length && !!app.veil && app.veil.alpha > 0;   // 從首頁的街上拉近進來：幕還蓋著，第一個地點不用淡入，圖好了就掀幕
+        yield Promise.race([loading, sleep(arriving ? 3 : 4)]);   // 從首頁進來的少等一點：幕自己的保底是 4.5 秒，不要讓它先掀
+        if (arriving) { nextBg.alpha = 1; dim.setGAlpha(0); app.veil.release(); }
+        else yield* over(SWAP_FADE * slow, p => { nextBg.alpha = p; dim.setGAlpha(dimFrom * (1 - p)); });
         dimOn = false;
         clearPlace();
         yield bgSides.set(path, BG_SIZE);
@@ -876,11 +878,12 @@ export function create(parent, app) {
         if (skipped.length) console.warn('[BabyApp] 這幾個地點還沒有位置表，先跳過：' + skipped.join('、'));
         next.button.setActive(places.length > 1);
         previous.button.setActive(false);
-        go(0);
+        if (!go(0) && app.veil && app.veil.alpha > 0) app.veil.release();   // 一個地點都沒有（位置表不見）：至少把幕掀開
     }
 
     /** app.show('routine', 情境的 id)：main.js 在畫面打開之後叫這個。 */
     screen.open = id => { pendingId = id; };
+    screen.holdsVeil = true;   // 從首頁進來的幕先不要自己掀：等第一個地點的背景載好（goPlace 裡面掀）
 
     screen.onEnable(() => {
         // open(id) 是在這之後才被叫的，所以晚一點才開；沒有人叫 open 就開上一次的

@@ -72,8 +72,8 @@ web/
       measures.js       數數用的量詞：哪張卡是「隻」哪張是「顆」（聲音檔 num_{數字}_{代號}，沒有檔就只念數字）
       sortsets.js       「分類」用哪幾組卡當類別、哪幾張不出（現在只有動物／水果，番茄不出）
       listendata.js     「聽小熊說」的題目：用哪幾組卡、台詞怎麼接、幾步（現在只有「給」、水果、一步／兩步）
-      homerooms.js      首頁（小熊的客廳）的資料：每件家具點了怎樣（哪幾件是入口、通到哪個畫面）、回客廳的小事件
-      folders.js        資料夾（動動腦、小熊的家、出去玩、客廳的門後面那一頁）：裡面有什麼、選單頁怎麼蓋、格子上的小預覽
+      homerooms.js      首頁三個房間（客廳、遊戲間、街上）的資料：每一間有哪些東西、點了怎樣（通到哪個畫面或哪一間）、回來時的小事件
+      veil.js           幕：換畫面時蓋在最上面的一片顏色（app.veil；首頁拉近的後半段蓋上、新畫面的圖好了才掀開）
       routinerig.js     剪紙場景每一片的圖在哪、多大、影子、其他狀態（tools/paper-scenes.py 產生的，不要手改）
       songbook.js       兒歌的音符表（對拍子用；要跟 assets/audio/songs/ 的旋律檔對得上）
       ambient.js        會動的背景（AmbientBackground ＋ 各畫面飄浮物的範圍）
@@ -88,7 +88,7 @@ web/
     screens/            一個畫面一個檔，檔名就是畫面的名字；每個檔 export create(parent, app)
 ```
 
-`main.js` 用動態 import 載 `screens/*.js`：檔案不在就當成「還沒做」，首頁（小熊的客廳）那件家具點了只會彈一下、資料夾裡那一格不出現。
+`main.js` 用動態 import 載 `screens/*.js`：檔案不在就當成「還沒做」，首頁場景裡那樣東西點了只會彈一下。
 
 ## 版面系統對照表（uGUI → `core/ui.js`）
 
@@ -265,8 +265,8 @@ web/
 | `screens/sort.js` 最上面的 `BASKET`（籃口在哪、收進去的卡站哪、圓章貼哪；都是籃子圖的比例） | `tools/draw-sort.py` 開頭那幾個常數（`MOUTH_Y`、`MOUTH_RX`…），與它畫的 `assets/ui/sort_basket_{back,front}.png` | 卡飛不進籃口、收進去的卡整張露在外面或整張被蓋住、圓章跑出籃身 |
 | `core/sortsets.js` 的 `SORT_SETS` 裡每一組卡的代號 | `tools/prompts.csv` 的 `sort_is_{deckId}` 與 `assets/audio/prompts/sort_is_{deckId}{,_en}.wav` | 放進籃子只念卡名，沒有「是水果！」那一句 |
 | `core/listendata.js` 的 `ListenActs` 每個動作 `say` 裡的台詞代號（`listen_give`／`listen_first`／`listen_then`）、`ListenSets` 的 `taskLine`／`roundLine` | `tools/prompts.csv` 與 `assets/audio/prompts/{代號}{,_en}.wav` | 小熊只念東西的名字，沒有「給我」「先給我」「再給我」（沒有檔的那一段會自己跳過，不會出錯） |
-| `core/homerooms.js` 的 `HomeRooms`（客廳的哪件家具通到哪個畫面） | `core/routinerig.js` 的 `home`（那件家具的圖和位置，`python tools/paper-scenes.py home living` 產生）、`tools/paper-scenes/shots.js` 的 `home` | 家具站在場景上但點了只彈一下，或資料寫了但場景上沒有那件家具（`app.screens.home.room.missing` 會列出來） |
-| `core/folders.js` 的 `Folders`（哪個畫面在哪個資料夾裡） | 那個畫面自己的回家鈕（`app.show(app.has('brain') ? 'brain' : 'home')` 這種）、`main.js` 的 `SCREEN_NAMES`（資料夾要排在它裡面的畫面後面） | 長按家回錯地方（直接回首頁或回到別的資料夾）；資料夾裡少一格 |
+| `core/homerooms.js` 的 `HomeRooms`（每個房間的哪樣東西通到哪個畫面、哪一間） | `core/routinerig.js` 的 `home.{房間}`（那樣東西的圖和位置，`python tools/paper-scenes.py home 房間` 產生）、`tools/paper-scenes/shots.js` 的 `home`、`main.js` 的 `SCREEN_NAMES`（`go` 寫的畫面要在裡面）、`CareScenes`／`Routines`（`arg` 寫的情境要存在） | 東西站在場景上但點了只彈一下，或資料寫了但場景上沒有（`app.screens.home.room.missing` 會列出來）；回家鈕回到客廳而不是出發的那一間（`findEntrance` 找不到） |
+| `screens/deckpick.js` 的書櫃（每層幾本、書多大） | `core/routinerig.js` 的 `home.library`（三層架子空著的那一塊 `slots`、小熊的框；`python tools/paper-scenes.py home library`）、`tools/CardManifest.csv` 有幾組卡 | 書排到架子外面、撞到小熊或回家鈕（`app.screens.deckpick.shelf.layout().problems`）；卡片組多到一本小於 150 單位就要換四層的書櫃 |
 | `core/ambient.js` 的 `ZONES` | 各畫面的版面（格子、小熊在哪） | 雲和星星跑到格子後面點不到 |
 | `core/routinerig.js` 的 `care`（小熊的框 `bear`、櫃子四格 `slots`） | `tools/paper-scenes/shots.js` 的 `care`、`props-care.js` 的櫃子 | 工具沒有落在櫃子的格子裡、小熊沒站在墊子上。改了房間要重跑 `python tools/paper-scenes.py care` |
 | `screens/site.js` 裡挖土機的關節、插銷（1024 圖上的像素） | `tools/site-digger-layers.py` 開頭同一組數字，與挖土機的卡片圖 | 換了挖土機的圖手臂會脫臼、露縫 |

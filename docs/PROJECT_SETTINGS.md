@@ -28,7 +28,7 @@
 - **只有人能驗的**（永遠 NOT_RUN，要寫成「在哪一頁、按什麼、應該看到／聽到什麼」）：畫面長這樣、聲音聽起來對、動起來順不順；實機（iPad、Android）上的行為沒有實機就是 NOT_RUN。
 - **Evaluator 可以跑的命令**：`git`、`grep`、`node --check`、唯讀的 `node -e`／`python -B` 小腳本（產生 `tools/__pycache__` 的話刪掉）。`python tools/web-manifest.py` 可以跑——它會重寫 `web/assets/manifest.json`，素材沒變的話內容不會變；跑完用 `git status --porcelain web/assets/manifest.json` 確認，有變就照實回報（代表實作者改了素材卻沒跑它）。**雲端同步的測試也可以跑**：`node tools/sync-test.mjs`（`crypto` 加密和家庭代碼、`--worker` 後端那支 `web/_worker.js` 配記憶體裡的假 R2；兩組都不寫任何檔、不連網路），最後一行要是「全部通過」。`node tools/sync-test.mjs --api http://localhost:埠` 是對本機的假後端跑同一套 API 測試——它會讓那支 `web-serve.py` 在假後端的資料夾裡寫檔（測試自己建的家庭跑完會刪掉，只留下當天的計數），所以只有實作者已經把假後端開在一個測試用的資料夾時才跑；**不要對線上的網址跑**（那要使用者同意，而且會用掉當天建立家庭的次數）。
 - **語法檢查**：`node --check web/src/…/檔.js`。
-- **新東西要接幾處**：新畫面三處——`web/src/screens/xxx.js`（export `create(parent, app)`）、`web/src/main.js` 的 `SCREEN_NAMES`、入口（放進資料夾或客廳的門後面那一頁是 `web/src/core/folders.js` 的 `Folders`；首頁客廳的家具是 `web/src/core/homerooms.js` 的一筆 `go`，圖要用 `python tools/paper-scenes.py home` 畫；或選主題頁）。少一處就是「有程式但進不去」。自由玩的畫面還要在 `web/src/core/ambient.js` 的 `ZONES` 加一行。
+- **新東西要接幾處**：新畫面三處——`web/src/screens/xxx.js`（export `create(parent, app)`）、`web/src/main.js` 的 `SCREEN_NAMES`、入口（首頁某一個房間的場景裡的一樣東西：`web/src/core/homerooms.js` 那一間的 `things` 加一筆 `go`，圖要用 `python tools/paper-scenes.py home 房間` 畫；卡片類的是選主題頁的書櫃，自動多一本書。**沒有格子選單頁了**，2026-12-14 拿掉的）。回家鈕叫 `app.goHome()`。少一處就是「有程式但進不去」。自由玩的畫面還要在 `web/src/core/ambient.js` 的 `ZONES` 加一行。
 - 檔案事實的例子：某張卡有沒有圖，查 `web/assets/manifest.json` 裡那張卡的 `image` 是不是 `null`。
 
 ## 硬限制（不是可取捨的方案）

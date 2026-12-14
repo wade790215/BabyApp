@@ -8,16 +8,17 @@ import { AppSettings } from './core/settings.js';
 import { Store } from './core/store.js';
 import { Offline } from './core/offline.js';
 import { mascotArt } from './core/mascot.js';
+import { createVeil, VEIL_AUTO, VEIL_CLOSE } from './core/veil.js';
 
 // 畫面的名字＝ src/screens/ 底下的檔名。每個檔 export 一個 create(parent, app)，回傳那個畫面的 Node。
-// 還沒寫的畫面就是檔案不在，首頁（小熊的客廳）那件家具點了只會彈一下、資料夾裡那一格不出現。
+// 還沒寫的畫面就是檔案不在，首頁（小熊的家和街上）那樣東西點了只會彈一下。
 // family（家長編輯家人相片卡）、studio（錄音室）、help（給大人看的說明）、sync（雲端同步）從設定頁進去，首頁沒有它們的入口。
 // 畫面照這個順序建；設定頁建的時候用 app.has(…) 決定那幾個入口要不要出現，所以它們要排在 settings 前面。
-// 資料夾 brain（動動腦）、bearhome（小熊的家）、outing（出去玩）也一樣：格子是照裡面的畫面在不在決定的
-// （清單在 core/folders.js），所以要排在它們裡面那些畫面的後面。more（客廳的門後面那一頁）裡面是這三個資料夾和工地，要排在它們後面。
+// 2026-12-14 第二階段：沒有資料夾的選單頁了（brain、bearhome、outing、more 都拿掉了），每個玩法的入口都是首頁場景裡的一樣東西
+// （core/homerooms.js），回家鈕都是 app.goHome()。
 const SCREEN_NAMES = [
     'home', 'deckpick', 'deck', 'touch', 'find', 'count', 'match', 'puzzle', 'sort', 'listen',
-    'paint', 'feed', 'dress', 'site', 'song', 'care', 'routine', 'brain', 'bearhome', 'outing', 'more', 'family', 'studio', 'help', 'sync', 'settings'
+    'paint', 'feed', 'dress', 'site', 'song', 'care', 'routine', 'family', 'studio', 'help', 'sync', 'settings'
 ];
 
 const errors = [];
@@ -99,6 +100,10 @@ async function boot() {
         root,
         screens: {},
         current: null,
+        currentArg: undefined,
+        previous: null,         // 上一個畫面和它的參數：回首頁的時候，首頁靠這個知道是從哪個入口出去的（?show= 直接跳進來的也找得到）
+        previousArg: undefined,
+        veil: null,             // 蓋在所有畫面上面的那一層幕（core/veil.js）
         ambient: null,
         sync: null,
         _listeners: [],
@@ -112,18 +117,48 @@ async function boot() {
                 console.warn('[BabyApp] 還沒有「' + name + '」這個畫面');
                 return false;
             }
+            if (this.veil) this.veil.begin();
             for (const key of Object.keys(this.screens)) {
                 if (this.screens[key] !== wanted) this.screens[key].setActive(false);
             }
+            if (this.current !== name) {
+                this.previous = this.current;
+                this.previousArg = this.currentArg;
+            }
             this.current = name;
+            this.currentArg = arg;
             wanted.setActive(true);
             if (arg !== undefined && wanted.open) wanted.open(arg);
+            // 幕還蓋著（從首頁拉近進來的、長按家回來的）：會自己掀的畫面交給它，其他的在這裡淡掉
+            if (this.veil && this.veil.alpha > 0) {
+                if (wanted.holdsVeil) this.veil.hold(name);
+                else this.veil.fade(0, VEIL_AUTO);
+            }
             for (const fn of this._listeners) fn(name, wanted);
             assets.trim();
             return true;
         },
 
-        goHome() { this.show('home'); },
+        /**
+         * 回上一層（長按家）：先把幕蓋上目的地的顏色、蓋滿了才換畫面，目的地再從那個顏色裡出來
+         * （首頁是從出發的那件家具拉遠）。目的地有 veilColor() 就用它說的顏色，沒有就是背景色。
+         */
+        back(name, arg) {
+            const wanted = this.screens[name];
+            if (!wanted) return this.show(name, arg);
+            if (this._backing) return true;
+            if (!this.veil || this.current === null) return this.show(name, arg);
+            const color = wanted.veilColor ? wanted.veilColor() : AppSettings.backgroundColor;
+            this._backing = true;
+            this.veil.block(true);
+            this.veil.fade(1, VEIL_CLOSE, color).then(() => {
+                this._backing = false;
+                this.show(name, arg);
+            });
+            return true;
+        },
+
+        goHome() { return this.back('home'); },
 
         /** 打開一組卡片。 */
         openDeck(deck) { this.show('deck', deck); },
@@ -156,6 +191,8 @@ async function boot() {
     const safe = ui.child('SafeArea', root);
     ui.fitSafeArea(safe);
     app.safe = safe;
+    // 幕排在所有畫面的後面建＝疊在最上面；鋪滿整個螢幕，不受安全區影響
+    app.veil = createVeil(root);
 
     const modules = await Promise.allSettled(SCREEN_NAMES.map(name => import('./screens/' + name + '.js')));
     for (let i = 0; i < SCREEN_NAMES.length; i++) {
@@ -204,7 +241,7 @@ async function boot() {
     window.addEventListener('orientationchange', () => setTimeout(resize, 50));
 
     ui.goLive();
-    app.goHome();
+    app.show('home');
     // 開機之後有沒有離開過首頁（離線功能問的：還沒離開過，背景裝好的新版才可以直接換，見 core/offline.js）
     let leftHome = false;
     app.onScreenChanged(name => { if (name !== 'home') leftHome = true; });

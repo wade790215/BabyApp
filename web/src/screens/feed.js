@@ -49,7 +49,7 @@ export function create(parent, app) {
 
     const { button: home } = ui.homeButton(screen);
     // 家＝回「小熊的家」（這一頁是從那裡進來的）；再長按一次才是首頁
-    home.onTriggered(() => app.show(app.has('bearhome') ? 'bearhome' : 'home'));
+    home.onTriggered(() => app.goHome());   // 回到家裡（或街上）出發的那個地方：首頁記得是從哪一樣東西進來的
 
     let pool = [];
     let live = [];

@@ -458,7 +458,7 @@ export function create(parent, app) {
         autoplayBase.face.setColor(AUTOPLAY_ON);
         autoplay = screen.start(autoplayRoutine());
     });
-    homeButton.onTriggered(() => app.goHome());
+    homeButton.onTriggered(() => app.back(app.has('deckpick') ? 'deckpick' : 'home'));   // 回書櫃：那本書會從中間飛回架子上
 
     screen.onDisable(() => {
         autoplay = null;
@@ -471,5 +471,6 @@ export function create(parent, app) {
 
     /** 打開一組卡片（main.js 的 app.openDeck 會叫）。 */
     screen.open = d => open(d, false);
+    Object.defineProperty(screen, 'deckId', { get() { return deck ? deck.id : null; } });   // 現在是哪一組（書櫃要知道哪一本飛回架子）
     return screen;
 }

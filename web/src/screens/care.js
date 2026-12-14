@@ -31,6 +31,7 @@ const CLOSE_AFTER = 6;       // 做幾樣之後小熊說謝謝（收尾；之後
 const TOOL_SCALE = 0.85;     // 工具佔盤子的比例
 const SHELF_TOOL_SCALE = 0.92; // 有房間的時候：工具佔櫃子那一格的比例
 const BG_SIZE = 2048;        // 房間的背景圖載多大
+const VEIL_WAIT = 3;         // 從首頁進來：背景圖最多等幾秒，等不到也先掀幕
 const PIECE_SIZE = 1024;     // 疊在小熊前面的片
 const BEAR_BOX = [[0.06, 0.08], [0.50, 0.92]];   // 沒有房間的時候小熊的框
 const TAP_SLOP = 40;         // 拖不到這麼遠（版面單位）就放手，算點一下
@@ -79,7 +80,7 @@ export function create(parent, app) {
 
     // 家＝回「小熊的家」換一個情境；再長按一次才是首頁
     const { button: home } = ui.homeButton(screen);
-    home.onTriggered(() => app.show(app.has('bearhome') ? 'bearhome' : 'home'));
+    home.onTriggered(() => app.goHome());   // 回到家裡（或街上）出發的那個地方：首頁記得是從哪一樣東西進來的
 
     let scene = null;
     let rig = null;          // 這個情境的房間（位置表的那一筆）；沒有就是 null
@@ -161,15 +162,19 @@ export function create(parent, app) {
         return table && table.slots && table.slots.length >= s.tools.length ? table : null;
     }
 
+    let roomLoading = null;   // 房間的背景圖還在載的話是那個 Promise（從首頁拉近進來的時候，幕等它載好才掀）
+
     /** 換房間：背景、小熊站哪、疊在小熊前面的片。next 是 null 就收掉房間。已經是這一間就不動。 */
     function setRoom(next) {
         if ((next || null) === rig) return;
+        roomLoading = null;
         rig = next || null;
         for (const node of [...shadows.nodes, ...front.nodes]) node.remove();
         // 背景圖載好才淡進來，不要「啪」一下換掉
         bg.stopAll();
         bg.alpha = 0;   // 用整個節點的 alpha：兩邊的鏡像是它的子物件，要一起淡進來
         const loading = bgSides.set(rig ? roomArt(rig.bg) : null, BG_SIZE);
+        roomLoading = rig ? loading : null;
         if (rig) {
             bg.start(function* () {
                 yield loading;
@@ -820,9 +825,15 @@ export function create(parent, app) {
         pendingId = lastId || CareScenes[0].id;
         screen.start(function* () {
             yield 0.2;
+            if (app.veil && app.veil.alpha > 0) {
+                // 從首頁（街上的小店、遊戲間的浴室門）拉近進來：幕蓋著這個房間的牆色，等背景圖載好才掀，不會先看到一片空的
+                yield Promise.race([Promise.resolve(roomLoading), new Promise(done => setTimeout(done, VEIL_WAIT * 1000))]);
+                app.veil.release();
+            }
             yield* begin(pendingId);
         });
     });
+    screen.holdsVeil = true;   // main.js：切到這個畫面的時候幕先不要自己掀，等上面那一段
     screen.onDisable(() => {
         screen.stopAll();
         clear();
