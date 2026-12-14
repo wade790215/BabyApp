@@ -210,7 +210,7 @@ web/
   所以瀏覽器的 HTTP 快取可能拿舊內容充數。`sw.js` 抓檔一律跳過 HTTP 快取（`cache: 'reload'`）就是為了這個。
 - 區網的 `http://192.168…` 沒有離線（瀏覽器不給 Service Worker）。
 
-## 雲端同步（2026-12-14；本機做好、還沒上線）
+## 雲端同步（2026-12-14 上線）
 
 家人照片和錄音可以在幾台平板之間自動同步：第一台開啟同步拿到一組 26 個字的家庭代碼，別台輸入同一組就拿到同一份。
 不綁帳號；東西在裝置上用代碼加密之後才傳出去，伺服器看不到內容也看不到檔名。**代碼弄丟沒有人能救**，所以 zip 備份照樣留著。
@@ -236,10 +236,12 @@ web/
   `http://localhost:8137/?debug` 和 `http://127.0.0.1:8137/?debug`。`node tools/sync-test.mjs` 跑加密和後端的測試（不連網）。
   Console：`__babyapp.sync.state／pending／run()／audit()`；`audit()` 會把雲端每個檔抓下來解開、對清單，`problems` 要是空的。
   `debug.breakAfter(n)` 是「再 n 個請求之後假裝斷網」，`debug.breakAfter(null)` 恢復。網址加 `&nostore` 假裝檔案櫃開不起來。
-- **上線要做的事**（還沒做）：使用者在 Cloudflare 後台開 R2、建一個不公開的儲存桶、在 Pages 專案的 Bindings 加一個
-  R2 綁定，變數名稱 `SYNC_BUCKET`（步驟在 `docs/specs/2026-12-13-家庭代碼雲端同步.md` 的 6.2），然後重新部署。
-  儲存桶的名稱不寫進 repo。沒綁之前線上的 `/api/` 回 503，同步頁會說連不上，其他功能照常。
-- **沒驗過的**：任何實機、真的 R2（`_routes.json` 在進階模式有沒有效、條件式寫入）、iPad 上加密大量檔案的速度。
+- **上線了（2026-12-14）**：使用者在 Cloudflare 後台開了 R2、建了一個不公開的儲存桶、在 Pages 專案的 Bindings 加了
+  R2 綁定，變數名稱 `SYNC_BUCKET`（步驟在 `docs/specs/2026-12-13-家庭代碼雲端同步.md` 的 6.2；綁定要重新部署才生效）。
+  儲存桶的名稱不寫進 repo。綁定不見的話線上的 `/api/` 回 503，同步頁會說連不上，其他功能照常。
+  `tools\web-deploy.cmd` 照舊：wrangler 會自己把 `_worker.js` 編進去，`_routes.json` 有效。
+  對線上測：`node tools/sync-test.mjs --api 線上網址`（會建一個家庭再刪掉；一天只能新建 5 個，UTC 換日重置）。
+- **沒驗過的**：任何實機、iPad 上加密大量檔案的速度、線上 Service Worker 開著時的同步（內建瀏覽器在線上註冊不了 Service Worker）。
 
 ## 寫在兩個地方、要一起改的東西
 
