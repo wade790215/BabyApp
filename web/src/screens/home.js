@@ -68,9 +68,6 @@ const ARROW_ART = 256;        // 箭頭上那張目的地的小圖載多大
 const ARROW_PICTURE = [0.16, 0.2, 0.84, 0.88];   // 小圖佔鈕的哪裡；ARROW_BADGE＝角落那顆小箭頭多大（鈕的比例）
 const ARROW_BADGE = 0.38;
 const IDLE_DRIFT = 0.03;      // 雲自己飄：左右各飄場景寬的幾分之幾
-const SWIPE_MIN = 0.07;       // 手指橫著滑過畫面寬的這個比例＝換到隔壁那一間（跟按箭頭一樣；往左滑去右邊那一間）
-const SWIPE_SLOPE = 1.5;      // 橫的要比直的多這麼多倍才算（斜斜地摸、往上往下滑都不算）
-const SWIPE_SECONDS = 0.7;    // 按下去超過這麼久才滑到的不算（手放在螢幕上慢慢移）
 const EVENT_DELAY = [0.8, 1.6];           // 回到房間之後過多久放小事件
 const WIGGLE_DEG = 7;
 const WAVE_DEG = 6;           // 揮手（整個人左右擺）擺幾度
@@ -1015,6 +1012,8 @@ export function create(parent, app) {
         return true;
     }
 
+    // 換房間只有箭頭這一條路。手指橫著滑換頁 2026-12-15 拿掉了（使用者用過之後說可以移除；
+    // 這個畫面上的東西都是「按下去那一刻就算」，滑和點很容易搞混）。舊的寫法在 git 裡（7b64968 之前）。
     function arrowTap(side) {
         const to = cur && cur.data.arrows ? cur.data.arrows[side] : null;
         if (!to) return;
@@ -1023,52 +1022,6 @@ export function create(parent, app) {
         VoiceService.playTap();
         if (walkToRoom(to, side)) VoiceService.playEffect('page', 1);
     }
-
-    // ---------- 手指橫著滑：也是走到隔壁那一間 ----------
-    // 跟箭頭是同一件事：資料的 arrows 有寫那一邊才會動，到頭了就不動（不繞回另一頭）。
-    // 聽的是整個視窗的手指，不是某一個節點：這個畫面上的東西都是「按下去那一刻就算」，
-    // 手指落在哪一樣東西上都可能是要滑。滑過門檻的那一刻就換（不等放手），
-    // 所以從一個入口上起滑的，小熊還沒走到、還沒開始拉近，就改成換房間了（walkToRoom 會把那一趟取消）；
-    // 往沒有房間的那一邊滑，也會把那一趟取消（callOff），小熊走回中間。
-    let swipe = null, swipes = 0;
-    const swipeAt = ev => screen.toLocal(ui.clientToGlobal(ev));
-    const swipeDown = ev => {
-        if (ev.isPrimary === false) return;
-        // 上一根手指的放開沒收到（系統手勢、切到別的 App）：過了時限就不等它了，不然之後都滑不動
-        if (swipe && performance.now() - swipe.t <= SWIPE_SECONDS * 1000) return;
-        const at = swipeAt(ev);
-        swipe = { id: ev.pointerId, x: at.x, y: at.y, t: performance.now() };
-    };
-    const swipeMove = ev => {
-        if (!swipe || ev.pointerId !== swipe.id) return;
-        const at = swipeAt(ev), dx = at.x - swipe.x, dy = at.y - swipe.y;
-        if (performance.now() - swipe.t > SWIPE_SECONDS * 1000) { swipe = null; return; }
-        if (Math.abs(dx) < Math.max(40, screen.rect.width * SWIPE_MIN) || Math.abs(dx) < Math.abs(dy) * SWIPE_SLOPE) return;
-        swipe = null;                                            // 一次按下去只算一次
-        if (!swipeTo(dx < 0 ? 'right' : 'left')) callOff();      // 那一邊沒有房間：至少不要變成「點了手指落下的那個入口」
-    };
-    const swipeUp = ev => { if (swipe && ev.pointerId === swipe.id) swipe = null; };
-    function swipeTo(side) {
-        const to = cur && cur.data.arrows ? cur.data.arrows[side] : null;
-        if (!to || !arrows[side].active) return false;           // 那一邊沒有房間（或還沒畫好）
-        touched = true;
-        if (!walkToRoom(to, side)) return false;
-        swipes++;
-        VoiceService.playEffect('page', 1);
-        return true;
-    }
-    /** 手指是要滑、不是要點：小熊正走向按下去時碰到的那個入口的話，不去了，走回中間（已經開始拉近就來不及了）。 */
-    function callOff() {
-        if (phase !== 'walking' || !target) return false;
-        if (trip) screen.stop(trip);
-        if (cur.opened) swing(cur, target, false);
-        target = null;
-        phase = 'idle';
-        const R = cur;
-        trip = screen.start(function* () { yield* walkTo(R.homeU); trip = null; });
-        return true;
-    }
-    const swipeEvents = [['pointerdown', swipeDown], ['pointermove', swipeMove], ['pointerup', swipeUp], ['pointercancel', swipeUp]];
 
     // ---------- 回到房間的小事件 ----------
 
@@ -1209,10 +1162,6 @@ export function create(parent, app) {
     // ---------- 進出這個畫面 ----------
 
     screen.onEnable(() => {
-        swipe = null;
-        for (const [type, fn] of swipeEvents) window.addEventListener(type, fn, true);
-    });
-    screen.onEnable(() => {
         if (!cur) return;
         // 回到哪一間、從哪樣東西出來：記著的那個入口；沒記（?show= 直接跳進玩法再回來）就照上一個畫面去找
         let back = launched;
@@ -1242,8 +1191,6 @@ export function create(parent, app) {
     });
 
     screen.onDisable(() => {
-        for (const [type, fn] of swipeEvents) window.removeEventListener(type, fn, true);
-        swipe = null;
         screen.stopAll();
         trip = null;
         stroll = null;
@@ -1311,9 +1258,6 @@ export function create(parent, app) {
         get events() { return eventCount; },
         get labels() { return cur && cur.labels.active ? cur.labels.nodes.length : 0; },
         get taps() { return taps; },
-        get swipes() { return swipes; },
-        /** 跟手指橫著滑一樣：往 side 那一邊的房間走（沒有那一邊就回 false）。 */
-        swipe(side) { return swipeTo(side); },
         get plays() { return plays; },
         /** 每次來換人站的位置：現在各站誰（沒站人的不列）、每個位置的池子、正在走進來的、小熊最後想說的那一串。 */
         get cast() {
