@@ -13,6 +13,7 @@ const Table = {
     care_bath: ['洗澡', 'Bath'],
     routine_kindergarten: ['上幼稚園', 'Kindergarten'],
     shop_fruit: ['水果店', 'Fruit Shop'],
+    blocks: ['疊積木', 'Blocks'],           // 遊戲間那一小堆積木（screens/blocks.js）；「顯示文字」開著時那條名稱
     routine_park: ['去公園', 'Park'],
     routine_museum: ['去博物館', 'Museum'],
     routine_bike: ['玩滑步車', 'Balance Bike'],

@@ -71,7 +71,7 @@ export const HomeRooms = [
         events: ['clock', 'ball', 'wave', 'sparkle']   // 回到這間的時候可能發生的小事件（下面 HomeEvents 的鍵）
     },
     {
-        // 遊戲間：從客廳右下的箭頭走過來。八樣東西都是入口，沒有小東西（已經九樣能點的了）。
+        // 遊戲間：從客廳右下的箭頭走過來。九樣東西都是入口（2026-12-15 多了積木），沒有小東西（已經十樣能點的了）。
         // veil 是那個畫面第一眼的主色：洗澡是浴室的牆；其他幾個玩法的底就是 App 的背景色，不用寫
         id: 'playroom',
         tint: '#e3f3ea',
@@ -83,6 +83,7 @@ export const HomeRooms = [
             table:    { go: 'feed',   stand: -0.75, label: 'feed',   sfx: [['chew', 1]] },
             lens:     { go: 'find',   stand: 0.66,  label: 'find',   sfx: [['tap', 1.4]] },
             jigsaw:   { go: 'puzzle', stand: 0.6,   label: 'puzzle', sfx: [['tap', 0.9]] },
+            blocks:   { go: 'blocks', stand: 0.55,  label: 'blocks', zoom: 2.2, veil: '#e3f3ea', sfx: [['tap', 0.95], ['tap', 1.1, 0.12]] },   // 疊積木：veil＝那一角的牆（就是這一間的牆）
             baskets:  { go: 'sort',   stand: -0.6,  label: 'sort',   sfx: [['bloop', 1]] },
             picnic:   { go: 'listen', stand: -0.9,  label: 'listen', sfx: [['page', 0.9]] }
         },

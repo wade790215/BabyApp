@@ -434,10 +434,21 @@ export const Shots = {
         { id: 'cards', make: () => home.matchBoard({ y0: 3.3 }), x: 2.7, z: 0.58, float: true },     // 配對
         { id: 'table', make: () => home.sideboard(), x: 5.1, z: 1.4 },                    // 餵小熊
         { id: 'lens', make: () => home.magnifier(), x: -5.1, z: 4.3 },                    // 找一找
-        { id: 'jigsaw', make: () => home.jigsaw(), x: -2.2, z: 6.3 },                     // 拼圖
-        { id: 'baskets', make: () => home.baskets(), x: 2.7, z: 6.3 },                    // 分類
-        { id: 'picnic', make: () => home.listenTable(), x: 5.25, z: 5.2 },                // 聽小熊說
+        { id: 'jigsaw', make: () => home.jigsaw(), x: -2.9, z: 6.3 },                     // 拼圖
+        { id: 'blocks', make: () => home.blockPile(), x: 0.25, z: 6.6 },                  // 疊積木（2026-12-15；拼圖和籃子往兩邊挪開讓位）
+        { id: 'baskets', make: () => home.baskets(), x: 3.2, z: 6.3 },                    // 分類
+        { id: 'picnic', make: () => home.listenTable(), x: 5.3, z: 5.0 },                 // 聽小熊說
       ],
+    },
+    nook: {
+      // 疊積木的那一角（2026-12-15）：web/src/screens/blocks.js 的背景，就是遊戲間的一角（同一個牆、同一種地板和地毯）。
+      // 左半邊一塊矮木台（畫進背景的；位置表的 slots[0]＝整塊木台，積木站在它的上緣 v + h），App 的小熊站在右邊（bear），
+      // 右上角是回家鈕。**木台上面那一整片牆要是素的**：積木會疊到畫面的八成高，後面有東西會看不清楚。沒有可以點的片。
+      world: 'home', palette: 'playroom', at: [0, -1.6], view: { across: 14 }, rug: [0.4, 2.7, 11.0, 2.8],
+      bear: [0.66, 0.08, 0.85, 0.418], corners: [],
+      extra: [{ make: () => props.plant(), x: 6.3, z: 1.2 }],
+      marks: [{ id: 'board', make: () => home.playBoard(6.7), x: -1.45, z: 2.5, cells: home.playBoardCells }],
+      things: [],
     },
     library: {
       // 書房（2026-12-14 第二階段）：選主題那一頁（screens/deckpick.js）的背景。一整面大書櫃佔掉畫面的左邊大半，

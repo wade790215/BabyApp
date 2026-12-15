@@ -3342,30 +3342,30 @@ export const RoutineRig = {
         {
           "id": "picnic",
           "art": "routine_home_playroom_picnic",
-          "u": 0.7783,
-          "v": 0.1849,
-          "w": 0.1387,
-          "h": 0.224,
+          "u": 0.7805,
+          "v": 0.1979,
+          "w": 0.1382,
+          "h": 0.2231,
           "order": 5,
           "shadow": {
             "art": "routine_home_playroom_picnic_shadow",
-            "u": 0.7856,
-            "v": 0.1615,
-            "w": 0.1387,
+            "u": 0.7874,
+            "v": 0.1745,
+            "w": 0.1382,
             "h": 0.0469
           }
         },
         {
           "id": "jigsaw",
           "art": "routine_home_playroom_jigsaw",
-          "u": 0.3857,
+          "u": 0.3481,
           "v": 0.1128,
           "w": 0.1826,
           "h": 0.1892,
           "order": 6,
           "shadow": {
             "art": "routine_home_playroom_jigsaw_shadow",
-            "u": 0.3953,
+            "u": 0.3577,
             "v": 0.0894,
             "w": 0.1831,
             "h": 0.0477
@@ -3374,16 +3374,32 @@ export const RoutineRig = {
         {
           "id": "baskets",
           "art": "routine_home_playroom_baskets",
-          "u": 0.645,
+          "u": 0.6719,
           "v": 0.1128,
           "w": 0.208,
           "h": 0.1632,
           "order": 7,
           "shadow": {
             "art": "routine_home_playroom_baskets_shadow",
-            "u": 0.6558,
+            "u": 0.6826,
             "v": 0.0894,
             "w": 0.209,
+            "h": 0.0477
+          }
+        },
+        {
+          "id": "blocks",
+          "art": "routine_home_playroom_blocks",
+          "u": 0.5137,
+          "v": 0.0929,
+          "w": 0.1162,
+          "h": 0.1606,
+          "order": 8,
+          "shadow": {
+            "art": "routine_home_playroom_blocks_shadow",
+            "u": 0.5195,
+            "v": 0.0694,
+            "w": 0.1162,
             "h": 0.0477
           }
         }
@@ -4206,6 +4222,25 @@ export const RoutineRig = {
         0.223,
         0.5703,
         0.473
+      ]
+    },
+    "nook": {
+      "bg": "routine_home_nook_bg",
+      "tilt": 0.766,
+      "pieces": [],
+      "slots": [
+        {
+          "u": 0.3916,
+          "v": 0.1484,
+          "w": 0.501,
+          "h": 0.0382
+        }
+      ],
+      "bear": [
+        0.66,
+        0.08,
+        0.85,
+        0.418
       ]
     }
   },

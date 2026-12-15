@@ -162,6 +162,7 @@ python tools/web-manifest.py                                 # 畫完一定要�
   - 每一頁的左下、右下是換頁的箭頭、右上是齒輪：東西不要放到那三個角（2026-12-15 起六頁接成一圈，每一頁左右都有箭頭，都用預設＝三個角都查）。前排的小東西（貓、滑步車、小狗、小鳥、小恐龍）要顧到安全區 0.15～0.85。
   - **每一頁的小東西和雲（2026-12-15）**：點了好玩的小東西照一般的 `things` 寫；飄在空中的（蝴蝶、幼稚園的氣球、風箏、風車的頭）用 `float: true`、圖自己畫在該有的高度。`CLOUD(seed, x, at)` 是每一頁天上那朵自己飄的雲（`still`、`float`）：**排在建築前面（`z: 1`）、畫在高的地方**——排在後面（z 很遠）會被樹和屋頂擋到，擺回去跟整張圖對不上；x 和 at 要挑一塊空的天空。新的畫法在 `props-town.js`：`balloons(seed, s, lift)`（`lift > 0`＝飄著的，沒有沙包）、`pinwheel()`＋`pinwheelStick()`（頭會轉所以單獨一片，桿子是 `extra`）、`cloud()`。**一張卡裡每一塊要真的疊到**：只碰到一個點（四片風車葉片在正中間）、或線只伸到兩顆氣球中間的縫，都不算連在一起，只會留下最大的那一塊（`cones(2)` 兩顆分開的三角錐也只剩一顆，所以首頁用 `cones(1, 1.9)`）。
   - 加一頁：`BLOCKS` 加一種、`shots.js` 的 `home` 加一筆、`homerooms.js` 加一筆並把兩邊鄰居的 `arrows` 接上。**拿掉一頁**：先從 `shots.js` 拿掉，再跑 `python tools/paper-scenes.py home --forget 地點`（把位置表那一筆拿掉、圖刪掉；工具不會自己清）。
+- **`nook` 疊積木的那一角**（2026-12-15）：`web/src/screens/blocks.js` 的背景，沒有可以點的片。就是遊戲間的一角（`palette: 'playroom'`）：左半邊一塊矮木台是 `marks` 畫進背景的（`home.playBoard`，位置表的 `slots[0]`＝整塊木台，積木站在它的上緣 `v + h`），小熊的框在右邊，右上角是回家鈕。**木台上面那一整片牆要是素的**（積木會疊到畫面的八成高）。木台的上緣要在 v 0.19 以下，不然疊到第五塊會出畫面（畫面的 `tower.layout().problems` 會講）。遊戲間的入口是 `home.blockPile()`（三塊積木要互相疊到一點，不然只留最大的那一塊）；顏色 `BLOCK_COLORS` 跟 `blocks.js` 的 `BLOCKS` 是同一套。
 - **`library` 書房**：選主題頁（`web/src/screens/deckpick.js`）的背景，沒有可以點的片。一整面三層的大書櫃是 `marks` 畫進背景的（`props-home.js` 的 `bigShelf`），`cells`（`bigShelfCells`）是三層空著的那一塊，工具算成位置表的 `slots`——書是 App 照卡片組排上去的，所以加一組卡不用重畫。鏡頭很近（`across: 14`、`at` 往牆後面移），書櫃才從地板一路到畫面頂端。
 
 ## 工地（routine＝site）和工地的機械

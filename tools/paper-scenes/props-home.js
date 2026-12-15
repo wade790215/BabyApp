@@ -344,6 +344,29 @@ export const listenTable = () => piece((g, ink) => {
   g.fillStyle = ink('#ffd76a', 'print'); D.ell(g, 0.62, 2.4, 0.36, 0.14, 0.5);                                             // 香蕉
 }, 2.9, 3.3, '小矮桌', R);
 
+// ---- 疊積木（2026-12-15）：遊戲間的入口是一小堆積木；進去之後的那一角有一塊矮矮的木台，積木是 App 疊上去的 ------------
+// 顏色和上面印的圖案跟 web/src/screens/blocks.js 的 BLOCKS 同一套，兩邊才認得出是同一種積木。
+export const BLOCK_COLORS = { coral: '#f47c6b', sun: '#f5c445', sky: '#5fb3e6', grape: '#a98be8', orange: '#f6a24e' };
+/** 一小堆積木（疊積木的入口）：下面兩塊、上面一塊。三塊要真的疊到（各重疊一點），不然只會留下最大的那一塊。 */
+export const blockPile = (s = 1) => piece((g, ink) => {
+  g.scale(s, s);
+  const b = 1.12, k = BLOCK_COLORS;
+  g.fillStyle = ink(k.sky); D.rect(g, -b + 0.04, 0, b, b, 0.2);
+  g.fillStyle = ink(k.coral); D.rect(g, -0.04, 0, b, b, 0.2);
+  g.fillStyle = ink(k.sun); D.rect(g, -b / 2, b - 0.06, b, b, 0.2);
+  g.fillStyle = ink(CREAM, 'print'); D.poly(g, [[-b / 2 + 0.04 - 0.3, b * 0.3], [-b / 2 + 0.04 + 0.3, b * 0.3], [-b / 2 + 0.04, b * 0.76]]);   // 三角形
+  g.fillStyle = ink(CREAM, 'print'); D.ell(g, b / 2 - 0.04, b * 0.5, 0.27, 0.27);
+  g.fillStyle = ink(CREAM, 'print'); star(g, 0, b * 1.48, 0.33);
+}, 2.6 * s, 2.5 * s, '積木堆', R);
+
+/** 疊積木那一角的矮木台（畫進背景的，shots.js 的 marks）：積木站在它的上緣。寬 w。 */
+const BOARD_H = 0.36;
+export const playBoardCells = [[0, 0, 1, 1]];
+export const playBoard = (w = 6.7) => piece((g, ink) => {
+  g.fillStyle = ink('#c98d52'); many(g, () => { for (const fx of [-1, -0.34, 0.34, 1]) D.rect(g, fx * (w / 2 - 0.36) - 0.2, 0, 0.4, 0.24, 0.07); });   // 幾隻矮腳
+  g.fillStyle = ink('#e6c08a'); D.rect(g, -w / 2, 0.14, w, BOARD_H - 0.14, 0.1);
+}, w + 0.2, BOARD_H + 0.2, '積木台', R);
+
 // ---- 書房（2026-12-14 第二階段）：選主題的那一頁是一整面大書櫃 --------------------------------------------------------
 // 書櫃是畫進背景的（shots.js 的 marks），三層架子裡面空著：書是 App 照卡片組排上去的（screens/deckpick.js），
 // 每一層空著的那一塊（bigShelfCells）工具會算成位置表的 slots。木頭和裡面的奶油色跟客廳那個書櫃一樣。
