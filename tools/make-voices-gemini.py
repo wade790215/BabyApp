@@ -372,6 +372,11 @@ def pad_edges(ints, rate, ms=EDGE_MS):
     return [0] * max(0, want - first) + out + [0] * max(0, want - (n - 1 - last))
 
 
+# 這幾組卡不管 App 是哪個語言都念英文（2026-12-15：ABC 字母卡＝小孩英文課的「N for nose」）。
+# 中文那個檔（{cardId}.wav）直接用英文那一份的暫存檔，所以一張卡只花一個請求。
+ENGLISH_DECKS = {"abc"}
+
+
 def batch_items(do_cards, do_prompts, langs, only):
     """回 [(暫存區裡的名字, 語言, 要念的字, App 裡的檔)]，順序照兩份清單。"""
     items = []
@@ -381,9 +386,13 @@ def batch_items(do_cards, do_prompts, langs, only):
                 cid = row["cardId"].lower()
                 if not cid.startswith(only):
                     continue
+                english = row["deckId"].lower() in ENGLISH_DECKS
                 for lang, suffix, text in (("zh", "", row["cardName"]), ("en", "_en", row["cardNameEn"])):
                     if lang in langs:
-                        items.append(("cards/" + cid + suffix, lang, text, os.path.join(CARD_AUDIO, cid + suffix + ".wav")))
+                        if english:   # 中文的檔也念英文、跟英文共用同一個暫存檔
+                            items.append(("cards/" + cid + "_en", "en", row["cardNameEn"], os.path.join(CARD_AUDIO, cid + suffix + ".wav")))
+                        else:
+                            items.append(("cards/" + cid + suffix, lang, text, os.path.join(CARD_AUDIO, cid + suffix + ".wav")))
     if do_prompts:
         with open(PROMPTS, encoding="utf-8-sig", newline="") as f:
             for row in csv.DictReader(f):
@@ -411,7 +420,11 @@ def staged(name, want, done):
 def run_batch(key, items, voices, redo):
     os.makedirs(OUT_DIR, exist_ok=True)
     done = load_done()
-    todo = [it for it in items if redo or not staged(it[0], recipe(it[1], it[2], voices), done)]
+    todo, seen = [], set()
+    for it in items:   # 同一個暫存檔可能給兩個 App 的檔用（ENGLISH_DECKS），只做一次
+        if it[0] not in seen and (redo or not staged(it[0], recipe(it[1], it[2], voices), done)):
+            todo.append(it)
+        seen.add(it[0])
     print("要做 %d 個（清單上 %d 個，暫存區已經有 %d 個），大概 %d 分鐘。" % (
         len(todo), len(items), len(items) - len(todo), math.ceil(len(todo) * (PAUSE + 4) / 60)))
     made = 0

@@ -42,8 +42,8 @@ export function create(parent, app) {
     function buildPool() {
         pool = [];
         for (const deck of DeckLibrary.all) {
-            // 顏色那組不適合拿來數，跳過
-            if (deck.id === 'colors') continue;
+            // 顏色那組不適合拿來數；ABC 字母那組數完會念「三，N for nose！」（2026-12-15），也跳過
+            if (deck.id === 'colors' || deck.id === 'abc') continue;
             for (const c of deck.cards) {
                 if (c && c.hasImage) pool.push({ card: c, deckId: deck.id });
             }

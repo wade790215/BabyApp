@@ -1438,6 +1438,62 @@
    "name": "形狀",
    "nameEn": "Shapes",
    "sortOrder": 7
+  },
+  {
+   "cards": [
+    {
+     "id": "abc_n",
+     "image": "cards/abc_n.png",
+     "name": "N for nose（鼻子）",
+     "nameEn": "N for nose",
+     "sound": null,
+     "voice": "audio/cards/abc_n.wav",
+     "voiceEn": "audio/cards/abc_n_en.wav"
+    },
+    {
+     "id": "abc_o",
+     "image": "cards/abc_o.png",
+     "name": "O for ox（牛）",
+     "nameEn": "O for ox",
+     "sound": null,
+     "voice": "audio/cards/abc_o.wav",
+     "voiceEn": "audio/cards/abc_o_en.wav"
+    },
+    {
+     "id": "abc_p",
+     "image": "cards/abc_p.png",
+     "name": "P for pig（豬）",
+     "nameEn": "P for pig",
+     "sound": null,
+     "voice": "audio/cards/abc_p.wav",
+     "voiceEn": "audio/cards/abc_p_en.wav"
+    },
+    {
+     "id": "abc_q",
+     "image": "cards/abc_q.png",
+     "name": "Q for queen（女王）",
+     "nameEn": "Q for queen",
+     "sound": null,
+     "voice": "audio/cards/abc_q.wav",
+     "voiceEn": "audio/cards/abc_q_en.wav"
+    },
+    {
+     "id": "abc_r",
+     "image": "cards/abc_r.png",
+     "name": "R for rabbit（兔子）",
+     "nameEn": "R for rabbit",
+     "sound": null,
+     "voice": "audio/cards/abc_r.wav",
+     "voiceEn": "audio/cards/abc_r_en.wav"
+    }
+   ],
+   "color": "#F2685A",
+   "cover": "covers/cover_abc.png",
+   "fallbackSound": null,
+   "id": "abc",
+   "name": "ABC 字母",
+   "nameEn": "ABC",
+   "sortOrder": 8
   }
  ],
  "promptText": {
