@@ -1,0 +1,55 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "home-assistant",
+      "url": "http://192.168.1.162:8123"
+    },
+    {
+      "name": "babyapp-web",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "tools/web-serve.py",
+        "8137"
+      ],
+      "port": 8137
+    },
+    {
+      "name": "babyapp-web-packed",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "tools/web-serve.py",
+        "8138",
+        "Builds/web-site"
+      ],
+      "port": 8138
+    },
+    {
+      "name": "paper-scenes",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "tools/paper-scenes.py",
+        "--serve"
+      ],
+      "port": 8139
+    },
+    {
+      "name": "paper-rogue",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "D:/Project/PaperRogue/tools/serve.py",
+        "8140"
+      ],
+      "port": 8140
+    },
+    {
+      "name": "bear-rig",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "tools/bear-rig.py",
+        "--serve"
+      ],
+      "port": 8141
+    }
+  ]
+}
