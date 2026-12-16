@@ -4359,5 +4359,73 @@ export const RoutineRig = {
         0.771
       ]
     }
+  },
+  "wolf": {
+    "meadow": {
+      "bg": "routine_wolf_meadow_bg",
+      "tilt": 0.866,
+      "pieces": [
+        {
+          "id": "wolf",
+          "art": "routine_wolf_meadow_wolf",
+          "u": 0.7539,
+          "v": 0.3377,
+          "w": 0.1709,
+          "h": 0.3681,
+          "order": 0,
+          "shadow": {
+            "art": "routine_wolf_meadow_wolf_shadow",
+            "u": 0.7629,
+            "v": 0.3168,
+            "w": 0.1714,
+            "h": 0.0443
+          },
+          "alts": {
+            "talk": {
+              "art": "routine_wolf_meadow_wolf_talk",
+              "u": 0.7539,
+              "v": 0.3377,
+              "w": 0.1709,
+              "h": 0.3681
+            },
+            "wave": {
+              "art": "routine_wolf_meadow_wolf_wave",
+              "u": 0.7561,
+              "v": 0.3377,
+              "w": 0.1665,
+              "h": 0.3741
+            },
+            "yum": {
+              "art": "routine_wolf_meadow_wolf_yum",
+              "u": 0.7539,
+              "v": 0.3377,
+              "w": 0.1709,
+              "h": 0.3681
+            },
+            "chew": {
+              "art": "routine_wolf_meadow_wolf_chew",
+              "u": 0.7539,
+              "v": 0.3377,
+              "w": 0.1709,
+              "h": 0.3681
+            }
+          }
+        }
+      ],
+      "slots": [
+        {
+          "u": 0.4377,
+          "v": 0.513,
+          "w": 0.1284,
+          "h": 0.1493
+        }
+      ],
+      "bear": [
+        0.0943,
+        0.2993,
+        0.3357,
+        0.7283
+      ]
+    }
   }
 };

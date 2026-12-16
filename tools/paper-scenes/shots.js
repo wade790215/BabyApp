@@ -30,6 +30,7 @@ import * as town from './props-town.js';
 import * as site from './props-site.js';
 import * as shop from './props-shop.js';
 import { FLAT, OUTDOOR_VIEW } from './outdoor.js';
+import { PAPER_POSES } from './bear.js';
 
 const C = props.C;
 const kid = (o) => props.bear({ hat: true, ...o });
@@ -48,6 +49,8 @@ const SITE_BEAR = [0.155, 0.015, 0.2956, 0.265];
 const SITE_GROUND = { id: 'ground', make: () => site.groundRow(18), x: 0, z: 0, cells: [[0, 0, 1, 1]] };
 const SHELF = (room) => ({ id: 'shelf', make: () => care.toolShelf(room), x: 2.33, z: 4.0, cells: care.shelfCells });
 const PLANT = { make: () => props.plant(), x: 5.15, z: 2.2 };      // 櫃子右邊的盆栽：寬螢幕才看得到（4:3 的平板那裡被裁掉）
+// 小熊問時間的狼：站著的姿勢換眼睛和嘴（講話、吃東西）
+const WOLF_POSE = (o) => ({ ...PAPER_POSES.stand, ...o });
 
 export const Shots = {
   kindergarten: {
@@ -217,6 +220,22 @@ export const Shots = {
         { id: 'dad', make: () => props.dad(), x: 23.8, z: -2.4 },
         { id: 'mom', make: () => props.mom(), x: 25.15, z: 1.15 },
         { id: 'flowers', make: () => props.flowers(3, 1.6), x: 19.1, z: -1.0 },
+      ],
+    },
+  },
+  // 小熊問時間（What's the time, Mr. Wolf?，2026-12-16）：web/src/screens/wolf.js 的背景＋一隻狼。公園世界最東邊的草地（遊戲場再過去，
+  // 步道拿掉——踏石是 App 自己畫的）。App 的小熊站在左邊的 bear 框（起點），狼站在右邊；marks 的 plate 是狼左後方的空盤子
+  // （位置表的 slots[0]，吃東西時水果從這裡冒出來）。右上角只有回家鈕。狼的四個樣子：talk 講話、wave 揮手、yum／chew 吃東西。
+  wolf: {
+    style: 'flat', look: { printQ: 150, groundQ: 100 },
+    meadow: {
+      world: 'park', at: [78, -9.2], view: { ...OUTDOOR_VIEW, across: 16, focus: 0.5 }, omit: ['path'], corners: ['top-right'],
+      bear: [0.0943, 0.2993, 0.3357, 0.7283],     // 對著 x 73.6、z -6.4 那裡一隻紙小熊量的（腳底、頭頂跟它重疊），App 的小熊站起來跟狼一樣大、站在同一條線上
+      marks: [{ id: 'plate', make: () => day.fruitPlate({ y: 0, s: 0.9 }), x: 77.0, z: -9.4, cells: [[0, 0, 1, 1]] }],
+      things: [
+        { id: 'wolf', make: () => props.friend('wolf'), x: 81.7, z: -6.4,
+          alts: { talk: () => props.friend('wolf', { pose: WOLF_POSE({ mouth: 'talk2' }) }), wave: () => props.friend('wolf', { pose: 'wave' }),
+            yum: () => props.friend('wolf', { pose: WOLF_POSE({ eyes: 'happy', mouth: 'happy' }) }), chew: () => props.friend('wolf', { pose: WOLF_POSE({ eyes: 'happy', mouth: 'talk1' }) }) } },
       ],
     },
   },

@@ -578,7 +578,14 @@
    "routine_shop_fruit_bg": "routines/routine_shop_fruit_bg.webp",
    "routine_site_crane_bg": "routines/routine_site_crane_bg.webp",
    "routine_site_digger_bg": "routines/routine_site_digger_bg.webp",
-   "routine_site_dozer_bg": "routines/routine_site_dozer_bg.webp"
+   "routine_site_dozer_bg": "routines/routine_site_dozer_bg.webp",
+   "routine_wolf_meadow_bg": "routines/routine_wolf_meadow_bg.webp",
+   "routine_wolf_meadow_wolf": "routines/routine_wolf_meadow_wolf.webp",
+   "routine_wolf_meadow_wolf_chew": "routines/routine_wolf_meadow_wolf_chew.webp",
+   "routine_wolf_meadow_wolf_shadow": "routines/routine_wolf_meadow_wolf_shadow.webp",
+   "routine_wolf_meadow_wolf_talk": "routines/routine_wolf_meadow_wolf_talk.webp",
+   "routine_wolf_meadow_wolf_wave": "routines/routine_wolf_meadow_wolf_wave.webp",
+   "routine_wolf_meadow_wolf_yum": "routines/routine_wolf_meadow_wolf_yum.webp"
   },
   "site": {
    "mach_crane_boom0": "site/mach_crane_boom0.png",
@@ -1867,7 +1874,15 @@
   "sort_is_vehicles": "是交通工具！",
   "sort_is_vehicles_en": "That's a vehicle!",
   "sort_is_yellow": "是黃色的！",
-  "sort_is_yellow_en": "It's yellow!"
+  "sort_is_yellow_en": "It's yellow!",
+  "wolf_ask_en": "What's the time, Mr. Wolf?",
+  "wolf_says_1_en": "It's one o'clock!",
+  "wolf_says_2_en": "It's two o'clock!",
+  "wolf_says_3_en": "It's three o'clock!",
+  "wolf_says_4_en": "It's four o'clock!",
+  "wolf_says_5_en": "It's five o'clock!",
+  "wolf_says_dinner_en": "It's dinner time!",
+  "wolf_says_yum_en": "Yum, yum!"
  },
  "prompts": {
   "care_bath_bye": "audio/prompts/care_bath_bye.wav",
@@ -2240,7 +2255,15 @@
   "sort_is_vehicles": "audio/prompts/sort_is_vehicles.wav",
   "sort_is_vehicles_en": "audio/prompts/sort_is_vehicles_en.wav",
   "sort_is_yellow": "audio/prompts/sort_is_yellow.wav",
-  "sort_is_yellow_en": "audio/prompts/sort_is_yellow_en.wav"
+  "sort_is_yellow_en": "audio/prompts/sort_is_yellow_en.wav",
+  "wolf_ask_en": "audio/prompts/wolf_ask_en.wav",
+  "wolf_says_1_en": "audio/prompts/wolf_says_1_en.wav",
+  "wolf_says_2_en": "audio/prompts/wolf_says_2_en.wav",
+  "wolf_says_3_en": "audio/prompts/wolf_says_3_en.wav",
+  "wolf_says_4_en": "audio/prompts/wolf_says_4_en.wav",
+  "wolf_says_5_en": "audio/prompts/wolf_says_5_en.wav",
+  "wolf_says_dinner_en": "audio/prompts/wolf_says_dinner_en.wav",
+  "wolf_says_yum_en": "audio/prompts/wolf_says_yum_en.wav"
  },
  "sameSound": {
   "audio/cards/construction_sound.wav": "cfc3615f",

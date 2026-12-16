@@ -23,6 +23,7 @@ const TREES = [[-32, -12.6, 0], [-16.2, -13.2, 2], [-8.5, -12.8, 3], [7.5, -13.2
 /** build(H, shot, put)：put 由 shoot.js 給，它知道哪幾樣是可以點的。 */
 export function build(H, shot, put) {
   const [ox, oz] = shot.at;
+  const omit = new Set(shot.omit || []);             // 'path'＝不要步道和上面的踏石（小熊問時間：App 自己畫踏石，背景的會搞混）；'tree' + 編號＝不要那一棵樹
   H.printGround((t) => {
     const { x, GQ } = t, X = (wx) => t.X(wx - ox), Z = (wz) => t.Z(wz - oz);
     x.fillStyle = FLAT.lawn; x.fillRect(0, 0, t.W, t.H);
@@ -31,8 +32,8 @@ export function build(H, shot, put) {
     // 步道（主線橫過去，東邊一條岔路走到噴水池）
     const main = []; for (let wx = -46; wx <= 86; wx += 0.5) main.push([wx - ox, pathZ(wx) - oz]);
     const branch = []; for (let k = 0; k <= 1.001; k += 0.05) branch.push([PLAZA.x + Math.sin(k * 3.1) * 0.9 - ox, pathZ(PLAZA.x) + (PLAZA.z + PLAZA.r - 0.5 - pathZ(PLAZA.x)) * k - oz]);
-    for (const [w, col] of [[4.0, P2.rgba('#fffaf0', 0.85)], [3.3, C.path]]) { t.line(main, w, col); t.line(branch, w, col); }
-    for (let wx = -45, i = 0; wx < 86; wx += 1.3, i++) oval(wx, pathZ(wx) + (i % 2 ? 0.5 : -0.5), 0.62, 0.45, i % 3 === 0 ? C.stoneB : C.stoneA);   // 踏石
+    if (!omit.has('path')) for (const [w, col] of [[4.0, P2.rgba('#fffaf0', 0.85)], [3.3, C.path]]) { t.line(main, w, col); t.line(branch, w, col); }
+    if (!omit.has('path')) for (let wx = -45, i = 0; wx < 86; wx += 1.3, i++) oval(wx, pathZ(wx) + (i % 2 ? 0.5 : -0.5), 0.62, 0.45, i % 3 === 0 ? C.stoneB : C.stoneA);   // 踏石
     // 池塘：外面一圈淡色的岸、裡面水色、兩三道淡白的短弧
     oval(POND.x, POND.z, POND.rx + 0.55, POND.rz + 0.45, '#f3ecd2'); oval(POND.x, POND.z, POND.rx, POND.rz, WATER_EDGE); oval(POND.x, POND.z + 0.12, POND.rx - 0.5, POND.rz - 0.38, WATER);
     x.strokeStyle = P2.rgba('#ffffff', 0.8); x.lineWidth = 0.12 * GQ; x.lineCap = 'round';
@@ -51,7 +52,6 @@ export function build(H, shot, put) {
     for (let k = 0; k < 10; k++) { const a = k / 10 * 6.283; oval(PLAZA.x + Math.cos(a) * (PLAZA.r - 0.8), PLAZA.z + Math.sin(a) * (PLAZA.r - 0.8) * 0.8, 0.5, 0.36, k % 2 ? C.stoneA : C.stoneB); }
   });
 
-  const omit = new Set(shot.omit || []);
   put('backdrop', () => backdrop({ near: true }), ox, BACK_Z, {});
   for (const [x, z, i] of TREES) { if (omit.has('tree' + i)) continue; put('tree', () => props.tree(13 + i * 7, i % 4 === 1), x, z, { sway: 0.7, slotted: false }); }
 }

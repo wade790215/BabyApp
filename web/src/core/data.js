@@ -158,13 +158,13 @@ export const promptPath = name => 'audio/prompts/' + name.toLowerCase() + '.wav'
 
 // 清單裡沒有這一句的聲音檔、但家長在錄音室自己錄了（同學的名字可以先錄，內建的語音晚點才做）→ 回它該在的路徑，
 // 播放那一層（audio.js 的 load）會換成錄的那一份。沒有內建的、也沒錄＝null，照舊被跳過
-const said = base => {
-    const name = base + (AppSettings.isEnglish ? '_en' : '');
+const lookup = name => {
     const path = assets.prompt(name);
     if (path) return path;
     const guess = promptPath(name);
     return CustomSounds.has(guess) ? guess : null;
 };
+const said = base => lookup(base + (AppSettings.isEnglish ? '_en' : ''));
 
 /** 吉祥物說的那些話。每一個都是聲音檔的路徑（缺的是 null，會被跳過）。 */
 export const Prompts = {
@@ -193,6 +193,14 @@ export const Prompts = {
     /** 其他照語言分兩個檔的語音：named('outfit_hat')、named('song_twinkle')。 */
     named(base) {
         return said(base);
+    },
+
+    /**
+     * 不管 App 是哪個語言都用英文那一份（英文課的句子，2026-12-16）：english('listen_feel_thirsty') → listen_feel_thirsty_en。
+     * 家長在錄音室錄的 _en 那一份也會用上。台詞清單裡這種句子只有 _en 那一列，所以一句只花一個語音請求。
+     */
+    english(base) {
+        return lookup(base + '_en');
     }
 };
 

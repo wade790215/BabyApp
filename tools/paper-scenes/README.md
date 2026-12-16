@@ -165,6 +165,16 @@ python tools/web-manifest.py                                 # 畫完一定要�
 - **`nook` 疊積木的那一角**（2026-12-15）：`web/src/screens/blocks.js` 的背景，沒有可以點的片。就是遊戲間的一角（`palette: 'playroom'`）：左半邊一塊矮木台是 `marks` 畫進背景的（`home.playBoard`，位置表的 `slots[0]`＝整塊木台，積木站在它的上緣 `v + h`），小熊的框在右邊，右上角是回家鈕。**木台上面那一整片牆要是素的**（積木會疊到畫面的八成高）。木台的上緣要在 v 0.19 以下，不然疊到第五塊會出畫面（畫面的 `tower.layout().problems` 會講）。遊戲間的入口是 `home.blockPile()`（三塊積木要互相疊到一點，不然只留最大的那一塊）；顏色 `BLOCK_COLORS` 跟 `blocks.js` 的 `BLOCKS` 是同一套。
 - **`library` 書房**：選主題頁（`web/src/screens/deckpick.js`）的背景，沒有可以點的片。一整面三層的大書櫃是 `marks` 畫進背景的（`props-home.js` 的 `bigShelf`），`cells`（`bigShelfCells`）是三層空著的那一塊，工具算成位置表的 `slots`——書是 App 照卡片組排上去的，所以加一組卡不用重畫。鏡頭很近（`across: 14`、`at` 往牆後面移），書櫃才從地板一路到畫面頂端。
 
+## 小熊問時間（routine＝wolf）
+
+`python tools/paper-scenes.py wolf`：一張背景＋一隻狼（2026-12-16），給 `web/src/screens/wolf.js`。`shots.js` 的 `wolf.meadow`：
+
+- 世界是公園（`world: 'park'`）最東邊的草地，**`omit: ['path']`＝不要步道和上面的踏石**（App 自己畫踏石，背景再有一排會搞混；`world-park.js` 2026-12-16 加的，公園原本的四個地點沒有寫 omit，不受影響，也不要順手重畫它們）。`corners: ['top-right']`：只有回家鈕。
+- `things` 只有 `wolf`（`props.friend('wolf')`），`alts` 四張：`talk`（嘴張開）、`wave`（揮手）、`yum`（笑眼張嘴）、`chew`（笑眼小嘴）——講話、吃東西時 App 換著用。姿勢是 `PAPER_POSES.stand` 換眼睛和嘴（`shots.js` 的 `WOLF_POSE`）。
+- 狼是 `friends.js` 的 **`GUESTS`** 表（跟 `CLASSMATES` 同一套零件、`drawFriend`／`classmateInks` 都能用，只是不進 `CLASSMATE_IDS`：不會被挑進幼稚園的同學池、不會出現在錄音室）；多了一個零件 `bowtie`（領結）。
+- `marks` 的 `plate` 是一盤水果（`day.fruitPlate`），位置寫進位置表的 `slots[0]`：吃東西時 App 的水果從這裡冒出來。要放在起點和狼中間、後面一點——小熊走到終點時會站在狼的左邊，盤子放那裡會被牠擋住。
+- `bear` 是 App 的小熊站的框＝起點。**是對著一隻紙小熊量的**：在 `extra` 暫時放 `props.bear()`（x 73.6、z -6.4，跟狼同一條深度線）畫一次，量它的腳底和頭頂，框的高＝紙小熊的高 ÷ 0.748（App 的小熊在正方形裡佔那麼高）、腳底在框底往上 9.57%；量完把那隻紙小熊拿掉再畫。挪了狼或改了鏡頭要重量，不然 App 的小熊會跟狼不一樣大、腳不在同一條線上。
+
 ## 工地（routine＝site）和工地的機械
 
 `python tools/paper-scenes.py site`：三張背景（`digger`、`dozer`、`crane`），給 `web/src/screens/site.js` 當場景。**沒有可以點的片**（`things: []`）——

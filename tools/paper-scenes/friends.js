@@ -360,6 +360,12 @@ const PARTS = {
         stroke(ctx, X.print(light), 66, () => { ctx.moveTo(716, 800); ctx.bezierCurveTo(856, 780, 806, 566, 842, 404); });
         ctx.fillStyle = X.print(light); oval(ctx, 856, 350, 52, 56); ctx.fill();          // 捲起來的那一球中間淺一點
     },
+    /** 領結（小熊問時間的狼，2026-12-16）：脖子下面兩片圓角三角＋中間一個結。印上去的，不改外形。 */
+    bowtie(ctx, C, X, { color, knot }) {
+        ctx.fillStyle = X.print(color);
+        both(ctx, () => { ctx.beginPath(); ctx.moveTo(508, 590); ctx.quadraticCurveTo(470, 556, 444, 566); ctx.quadraticCurveTo(432, 594, 444, 622); ctx.quadraticCurveTo(470, 632, 508, 598); ctx.closePath(); ctx.fill(); });
+        ctx.fillStyle = X.print(knot); ctx.beginPath(); ctx.roundRect(494, 578, 36, 32, 10); ctx.fill();
+    },
     /** 兩顆小門牙（松鼠）：圓圓方方的，畫在嘴的下面。 */
     teeth(ctx, C, X, { color = '#fffdf6' }) {
         ctx.fillStyle = X.print(color); ctx.beginPath(); ctx.roundRect(497, 476, 30, 24, 7); ctx.fill();
@@ -526,6 +532,17 @@ export const CLASSMATES = [
         clothes: [['shirt', { color: '#f7cf4a', detail: 'pocket', c2: '#a8623a' }]] }
 ];
 
+// 不是同學的客人（2026-12-16）：不進 CLASSMATE_IDS（不會被挑進幼稚園的同學池、也不會出現在錄音室的同學分頁），
+// 其他跟同學一模一樣（同一套零件、drawFriend／classmateInks 都能用）。
+//   wolf：小熊問時間（What's the time, Mr. Wolf?）的狼。圓臉、笑笑的、不畫牙、沒有眉毛；冷灰色的毛、藍上衣、紅領結（Mr. Wolf）。
+export const GUESTS = [
+    { id: 'wolf', animal: '狼', s: 1.04, w: 3.4, h: 3.9, fur: '#8796a6', deep: '#6f7e8f', cream: '#f7f2ea', blush: '#f4a0a8',
+        behind: [['tail', { p: [[630, 826], [806, 862], [892, 744], [852, 600]], width: 84, tip: 'white', tipColor: '#f7f2ea' }]],
+        ears: [['pointEars', { pts: [[284, 270], [250, 30], [452, 124]], round: 30, inner: [[310, 218], [284, 92], [398, 142]], innerRound: 14, innerColor: '#f7f2ea' }]],
+        face: [['cheeks', {}], ['patch', { color: '#f7f2ea', x: 512, y: 236, rx: 30, ry: 70 }], ['blush', {}], ['nose', { k: 1.12, color: '#3f4754' }]],
+        clothes: [['shirt', { color: '#4a8fd8' }], ['bowtie', { color: '#e2493f', knot: '#c63a32' }]] }
+];
+
 function makeKind(row) {
     const run = (list, ctx, C, A, sit) => { const X = tint(A); for (const [name, o = {}] of list || []) PARTS[name](ctx, C, X, o, sit); };
     const K = {
@@ -541,7 +558,7 @@ function makeKind(row) {
     return K;
 }
 const SLEEP_FLOP = { rabbit: 42 };                       // 睡覺時耳朵往外倒幾度（兔子的 42 跟 props-day.js 現在用的一樣）
-for (const row of CLASSMATES) {
+for (const row of CLASSMATES.concat(GUESTS)) {
     FRIENDS[row.id] = { s: row.s, w: row.w, h: row.h, fur: row.fur, deep: row.deep, cream: row.cream, blush: row.blush };
     KINDS[row.id] = makeKind(row);
     if (row.sleepFlop) SLEEP_FLOP[row.id] = row.sleepFlop;
@@ -559,7 +576,7 @@ export const CLASSMATE_IDS = ['rabbit', 'cat', ...CLASSMATES.map(row => row.id)]
  */
 export function classmateInks(id, ink = c => c) {
     const F = FRIENDS[id];
-    if (!CLASSMATES.some(row => row.id === id)) throw new Error(`classmateInks：${id} 不是表裡的同學（兔子、貓、大象老師的衣服顏色在 props.js 的 FRIEND_ACC，用那邊的 friendInkSet）`);
+    if (!CLASSMATES.concat(GUESTS).some(row => row.id === id)) throw new Error(`classmateInks：${id} 不是表裡的同學（兔子、貓、大象老師的衣服顏色在 props.js 的 FRIEND_ACC，用那邊的 friendInkSet）`);
     return {
         colors: {
             get fur() { return ink(F.fur); }, get deep() { return ink(F.deep); },

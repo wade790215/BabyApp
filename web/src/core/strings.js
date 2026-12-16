@@ -13,6 +13,7 @@ const Table = {
     care_bath: ['洗澡', 'Bath'],
     routine_kindergarten: ['上幼稚園', 'Kindergarten'],
     shop_fruit: ['水果店', 'Fruit Shop'],
+    wolf: ['小熊問時間', "What's the Time?"],   // 客廳的咕咕鐘（screens/wolf.js，What's the time, Mr. Wolf?）；「顯示文字」開著時那條名稱
     blocks: ['疊積木', 'Blocks'],           // 遊戲間那一小堆積木（screens/blocks.js）；「顯示文字」開著時那條名稱
     routine_park: ['去公園', 'Park'],
     routine_museum: ['去博物館', 'Museum'],

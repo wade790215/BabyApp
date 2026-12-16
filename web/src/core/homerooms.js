@@ -61,9 +61,10 @@ export const HomeRooms = [
             toybox:    { go: 'touch',    stand: 0.5,   label: 'touch',     sfx: [['bloop', 1]] },
             xylophone: { go: 'song',     stand: 0.4,   label: 'songs',     sfx: [['tap', 1], ['tap', 1.26, 0.12], ['tap', 1.5, 0.24]] },
             easel:     { go: 'paint',    stand: -0.75, label: 'paint',     sfx: [['tap', 1.3]] },
+            // 咕咕鐘（2026-12-16 從小玩具改成入口）＝小熊問時間（What's the time, Mr. Wolf?）：走到鐘下面，小鳥跑出來叫一聲（opens＋card），再拉近到草地
+            clock:     { go: 'wolf',     stand: 0.67,  label: 'wolf',      zoom: 2.4, veil: '#d5ecc0', opens: { id: 'clock', alt: 'out' }, card: 'animal_bird', sfx: [['tap', 1.6], ['tap', 1.3, 0.18]] },
             // 點了會變的小東西（不通到別的畫面）
             window:    { act: 'toggle', alt: 'night', sfx: [['page', 0.8]] },
-            clock:     { act: 'toggle', alt: 'out', back: 1.6, card: 'animal_bird' },
             frame:     { act: 'cycle', cycle: ['star', 'fish'], sfx: [['page', 1.2]] },
             plant:     { act: 'toggle', alt: 'bloom', sfx: [['bloop', 1.4]], stars: 2, idle: 'sway', idleAmp: 0.6 },
             ball:      { act: 'roll', pivot: 'center', sfx: [['bloop', 0.8]] }
@@ -209,7 +210,7 @@ export const HomeRooms = [
 //   thing  哪一樣東西；其他欄位蓋在那樣東西自己的資料上面（寫 only: true＝只用這裡寫的，不帶它原本的聲音和動作）
 //   bear   小熊做什麼：'wave' 揮手
 export const HomeEvents = {
-    clock:   { thing: 'clock' },                                                  // 咕咕鐘的小鳥自己跑出來叫一聲
+    clock:   { thing: 'clock', only: true, act: 'toggle', alt: 'out', back: 1.6, card: 'animal_bird' },   // 咕咕鐘的小鳥自己跑出來叫一聲（鐘是入口，所以要寫 only：不然會照入口的資料走進去）
     ball:    { thing: 'ball', reach: 0.35, quiet: true },                         // 球自己滾一小段再滾回來
     wave:    { bear: 'wave' },                                                    // 小熊揮揮手
     sparkle: { thing: 'toybox', only: true, act: 'bounce', stars: 3, from: [0.5, 0.85], sfx: [['bloop', 1.5]] },  // 玩具箱冒星星

@@ -857,6 +857,7 @@ export function create(parent, app) {
             const walked = yield* walkTo(standU(t));
             if (!walked) yield 0.18;                             // 本來就站在旁邊：等剛剛那一下彈完
             sounds(t.data.sfx);
+            if (t.data.card) chirp(t.data.card);                 // 入口也可以出一張卡的叫聲（咕咕鐘：小鳥跑出來叫一聲）
             play(t, 'wiggle');
             cheer(0.8, false);
             swing(cur, t, true);

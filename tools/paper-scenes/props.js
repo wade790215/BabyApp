@@ -7,7 +7,7 @@
 // 單位是「世界單位」，y 往上，底在 y = 0；小熊大約 3.3 高。
 import * as P2 from './lib/paperkit-2d.js';
 import { BEAR_COLORS, PAPER_POSES, drawBear, drawPackBack, drawPackStraps, drawCap, drawVest, drawDress, drawBow, drawHelmet, drawBikeHelmet, drawBikeFront } from './bear.js';
-import { FRIENDS, CLASSMATES, classmateInks, drawFriend } from './friends.js';
+import { FRIENDS, CLASSMATES, GUESTS, classmateInks, drawFriend } from './friends.js';
 
 export const C = {
   ground: '#dfe0b8', lawn: '#c5d39c', lawn2: '#d3dba4', warm: '#ead9a8', yard: '#f1e2bd', yardEdge: '#fbf3da',
@@ -226,7 +226,7 @@ const FRIEND_ACC = {
  * 兔子、貓、大象老師的衣服顏色在上面的 FRIEND_ACC；幼稚園其他的同學（friends.js 的 CLASSMATES 那張表，2026-12-13）顏色都在表裡，走 classmateInks。
  */
 export const friendInkSet = (kind, ink) => (FRIEND_ACC[kind] ? { colors: friendInks(ink, FRIENDS[kind]), acc: FRIEND_ACC[kind](ink) } : classmateInks(kind, ink));
-const FRIEND_NAMES = { rabbit: '兔子', cat: '貓', elephant: '大象老師', ...Object.fromEntries(CLASSMATES.map((row) => [row.id, row.animal])) };
+const FRIEND_NAMES = { rabbit: '兔子', cat: '貓', elephant: '大象老師', ...Object.fromEntries(CLASSMATES.concat(GUESTS).map((row) => [row.id, row.animal])) };
 /**
  * 一個朋友一張卡。kind：rabbit／cat／elephant，或 friends.js 的 CLASSMATE_IDS 裡任何一個同學（十五個都能畫）；
  * pose：stand／wave／seat（PAPER_POSES 的名字）；seat：坐在小椅子上（給椅背的顏色，或 true 用預設的；椅子畫在同一張卡裡）。
