@@ -62,6 +62,11 @@ STYLE_EN = "warm, cheerful and gentle, like a kind kindergarten teacher talking 
 
 ZH_VOICE = "Zephyr"    # App 現在的中文聲音（試聽的 B，官方形容 Bright）
 EN_VOICE = "Zephyr"    # 英文也用同一個（2026-12-10 使用者聽了 tools/gemini-trial/en/ 選的 B；切語言時小熊還是同一個聲音）
+# 不是小熊講的台詞用別的聲音：暫存區裡的名字開頭 → 聲音（只換聲音，語氣描述、模型照舊）。
+# 2026-12-18：小熊問時間的狼（wolf_says_*，小熊問的那句 wolf_ask 還是小熊）用 Umbriel——
+# 試聽 tools/gemini-trial/wolf/ 裡音高最低的一個（中位數 174～207 Hz，小熊的 Zephyr 270～300 Hz），小孩才分得出誰在說話。
+# 沒列在這裡的檔設定一字不差，暫存區認得出來、不會被當成要重做。
+VOICE_BY_PREFIX = {"prompts/wolf_says_": "Umbriel"}
 TARGET_LUFS = -20.0   # --apply 調到這麼大聲。2026-12-08 用這支的 loudness() 量的中位數：原本 Azure 的中文 -20.3、英文 -19.1、叫聲 -19.0
 PEAK_CEILING = 0.89    # 調大聲之後最大的一點不超過 -1 dBFS
 EDGE_MS = 60           # --apply：每個檔開頭、結尾至少留這麼久的空白（原本 Azure 那一批每個檔都是 60 毫秒左右）
@@ -402,8 +407,9 @@ def batch_items(do_cards, do_prompts, langs, only):
     return items
 
 
-def recipe(lang, text, voices):
-    return {"text": text, "voice": voices[lang], "style": STYLE_ZH if lang == "zh" else STYLE_EN, "model": MODEL}
+def recipe(name, lang, text, voices):
+    voice = next((v for pre, v in VOICE_BY_PREFIX.items() if name.startswith(pre)), voices[lang])
+    return {"text": text, "voice": voice, "style": STYLE_ZH if lang == "zh" else STYLE_EN, "model": MODEL}
 
 
 def load_done():
@@ -422,14 +428,14 @@ def run_batch(key, items, voices, redo):
     done = load_done()
     todo, seen = [], set()
     for it in items:   # 同一個暫存檔可能給兩個 App 的檔用（ENGLISH_DECKS），只做一次
-        if it[0] not in seen and (redo or not staged(it[0], recipe(it[1], it[2], voices), done)):
+        if it[0] not in seen and (redo or not staged(it[0], recipe(it[0], it[1], it[2], voices), done)):
             todo.append(it)
         seen.add(it[0])
     print("要做 %d 個（清單上 %d 個，暫存區已經有 %d 個），大概 %d 分鐘。" % (
         len(todo), len(items), len(items) - len(todo), math.ceil(len(todo) * (PAUSE + 4) / 60)))
     made = 0
     for name, lang, text, _ in todo:
-        want = recipe(lang, text, voices)
+        want = recipe(name, lang, text, voices)
         try:
             data = trim_silence(synthesize(key, want["voice"], text, want["style"]))
         except RuntimeError as e:
@@ -446,14 +452,14 @@ def run_batch(key, items, voices, redo):
         made += 1
         print("  %5.2fs  %-44s %s" % (secs, name + ".wav", text))
         time.sleep(PAUSE)
-    left = [it[0] for it in items if not staged(it[0], recipe(it[1], it[2], voices), load_done())]
+    left = [it[0] for it in items if not staged(it[0], recipe(it[0], it[1], it[2], voices), load_done())]
     print("這次做了 %d 個。%s" % (made, "暫存區到齊了，可以加 --apply 搬進 App。" if not left else "還差 %d 個：%s" % (len(left), "、".join(left[:8]))))
     return not left
 
 
 def run_apply(items, voices):
     done = load_done()
-    missing = [it[0] for it in items if not staged(it[0], recipe(it[1], it[2], voices), done)]
+    missing = [it[0] for it in items if not staged(it[0], recipe(it[0], it[1], it[2], voices), done)]
     if missing:
         print("暫存區還差 %d 個（%s…），沒有搬。先把整批做完；一半舊聲音一半新聲音比不換還糟。" % (len(missing), "、".join(missing[:6])))
         return False
