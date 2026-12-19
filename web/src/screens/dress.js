@@ -1,5 +1,7 @@
 // 換裝（紙娃娃）：小熊大大地在左邊，右邊一頁最多六格。點一下，配件就飛到小熊頭上戴好，
 // 小熊開心地跳一下、念出名稱、「好好看！」。再點一次同一個就脫掉、飛回格子；點同部位的另一個就換。
+// 說話（2026-12-20，使用者要的）：名稱每次都念，「好好看」最多 PRETTY_GAP 秒一次（連著換的時候一直聽到太多）；
+// 連點的時候不切斷正在念的那一句，念完再念「最後點的那一樣」（中間點的不排隊，免得一路念下去）。
 // 也可以拖：拖起來放手，不管放在哪都會飛到頭上，沒有「放錯」這回事。點小熊頭上的東西也能脫掉。
 // 頭頂、臉、鼻子各戴一樣。造型記在 Outfit 裡，回首頁、去別的遊戲小熊都還戴著。
 //
@@ -23,6 +25,7 @@ const RETURN_SECONDS = 0.3;
 const AWAY_ALPHA = 0.22; // 東西不在格子裡（戴在頭上、正在飛、被拖著）時，留在格子裡的影子有多淡
 const TILE_FILL = 0xFFFBF2;
 const TAB_SIZE = 130;
+const PRETTY_GAP = 10;   // 「好好看」至少隔幾秒才再念一次（起始值）
 
 // 每一頁：id、這一頁放哪幾個部位的配件（毛色那頁沒有配件）、分頁鈕上畫哪一樣配件
 const PAGES = [
@@ -137,7 +140,7 @@ export function create(parent, app) {
         Fur.set(id).then(() => {
             if (!screen.activeInHierarchy || Fur.current !== id) return;
             mascot.react(Pose.Happy, 1.2);
-            VoiceService.playSequence(Prompts.pretty);
+            say(-1);
         });
         refreshFur();
     }
@@ -299,8 +302,50 @@ export function create(parent, app) {
         if (!Outfit.isWorn(index)) return;
 
         mascot.react(Pose.Happy, 1.2);
-        // 每次整串重播，新的會取代舊的，連點不會排隊
-        VoiceService.playSequence(Prompts.named('outfit_' + item.id), Prompts.pretty);
+        say(index);
+    }
+
+    // ---------- 說話 ----------
+
+    let wantSay = null;          // 小熊正在講話時點的：等牠講完再念（只記最後一個）；{ index }，-1＝換毛色
+    let lastPretty = -Infinity;  // 上一次念「好好看」的時間（rt.time.now）
+    const voice = { said: [], waited: 0, dropped: 0 };   // 除錯：實際念了什麼、等過幾次、等完已經脫掉而不念的
+
+    function sayNow(index) {
+        const name = index >= 0 ? Prompts.named('outfit_' + Outfit.all[index].id) : null;
+        const pretty = rt.time.now - lastPretty >= PRETTY_GAP ? Prompts.pretty : null;
+        if (pretty) lastPretty = rt.time.now;
+        voice.said.push([index >= 0 ? Outfit.all[index].id : 'fur', !!name, !!pretty]);
+        if (name || pretty) VoiceService.playSequence(name, pretty);
+    }
+    /** 戴上（index）或換了毛色（-1）之後要說的話；正在講就等講完。 */
+    function say(index) {
+        if (VoiceService.isSpeaking) {
+            wantSay = { index };
+            voice.waited++;
+            return;
+        }
+        sayNow(index);
+    }
+    // 除錯：app.screens.dress.talk（tap(i) 走跟點格子一樣的路、furTap(id) 點毛色）
+    screen.talk = {
+        voice,
+        get wantSay() { return wantSay; },
+        get lastPretty() { return lastPretty; },
+        get prettyGap() { return PRETTY_GAP; },
+        tap: i => onTileTapped(i),
+        furTap: id => onFurTapped(id)
+    };
+    function* sayLater() {
+        for (;;) {
+            if (wantSay && !VoiceService.isSpeaking) {
+                const index = wantSay.index;
+                wantSay = null;
+                if (index < 0 || Outfit.isWorn(index)) sayNow(index);
+                else voice.dropped++;
+            }
+            yield;
+        }
     }
 
     function* flyHome(index, g) {
@@ -375,9 +420,11 @@ export function create(parent, app) {
         refreshTiles();
         refreshFur();
         VoiceService.preload(Prompts.pretty, Prompts.comeOn, ...Outfit.all.map(item => Prompts.named('outfit_' + item.id)));
+        wantSay = null;
+        screen.start(sayLater());
         screen.start(function* () {
             yield 0.3;
-            VoiceService.playSequence(Prompts.comeOn);
+            if (!VoiceService.isSpeaking) VoiceService.playSequence(Prompts.comeOn);
         });
     });
     screen.onDisable(() => {
