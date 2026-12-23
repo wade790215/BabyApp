@@ -79,6 +79,8 @@ web/
       photo.js          PhotoPicker（瀏覽器的選檔視窗 → 縮到長邊 1024 的 JPEG）
       offline.js        註冊 sw.js、在背景把還沒存的檔抓下來、開機時換新版
       layoutcheck.js    給 ?debug 的版面檢查（幾個玩法共用）
+      skel2d.js         2D 骨架＋圖片網格變形的數學核心（純 JS、不 import 任何東西；正本在另一個專案，這邊只抄不改，見下面「寫在兩個地方」）
+      skelmesh.js       接 Pixi 的那一層：skelImage(…) 一張底固定、越上面彎越多的圖（用法跟 ui.image 一樣；首頁的盆栽和花在用）
       sync.js、synccrypto.js  雲端同步（見下面）
     shell/              每個年齡組共用的畫面：home（首頁的場景）、settings、help、family、studio（錄音室）、sync
     modules/
@@ -270,6 +272,7 @@ web/
 | `core/mascotrig.js` 與 `assets/mascot/rig_*.png`、`mascot_*.png`（小熊的 24 片＋五張整張的） | `tools/paper-scenes/bear.js`（小熊怎麼畫） | 這些是 `python tools/bear-rig.py` 一起寫出來的，**不用手動對**；改了 `bear.js` 沒重跑，App 裡的小熊還是舊的。工具印「寫好了」才算好 |
 | `modules/age2-4/screens/blocks.js` 的 `BLOCKS`（積木的顏色、圖案）、`B`、`TOPPLE_AT` | `tools/paper-scenes/props-home.js` 的 `BLOCK_COLORS`／`blockPile`（遊戲間的入口圖）、`modules/age2-4/routinerig.js` 的 `home.nook`（`slots[0]` 矮木台、`bear`；`shots.js` 的 `home.nook`） | 入口的積木跟進去之後的顏色不一樣；木台太高的話疊到第五塊會出畫面、道會撞到小熊（`app.screens.blocks.tower.layout().problems` 會講） |
 | `modules/age2-4/screens/wolf.js` 的 `WOLF_MOUTH`（狼的嘴在圖的哪裡）、`FALLBACK` | `tools/paper-scenes/friends.js` 的 `GUESTS`（狼的畫法）、`modules/age2-4/routinerig.js` 的 `wolf.meadow`（`shots.js` 的 `wolf.meadow`） | 水果飛到狼的臉頰或下巴，不是嘴；位置表不見時的保底版面跟真的不一樣（`app.screens.wolf.game.layout().problems` 會講狼、踏石、小熊、盤子有沒有出界或擋到） |
+| `core/skel2d.js`（骨架＋網格變形的核心） | **正本**：PaperRogue 那個專案的 `src/skel2d.js`（2026-12-24 抄的是 sha256 `ca530001c92559b59f79c3222332fc17b1d335fa28175d0be42ca33fff369c99`） | 這邊**只抄不改**，一個位元組都不動；要改寫在正本那邊，驗過之後整個檔覆蓋過來，用 sha256 跟正本比對（`sha256sum` 兩邊一樣才算抄對）。對外的介面（`makeSkeleton`／`gridForPart`／`autoWeights`／`skin`）不變，但預設值可能變，所以 `core/skelmesh.js` 呼叫時 `style`、`inner`、`maxBend` 一律明寫、不靠預設。核心的自我檢查（正本那邊的 `tools/skel2d-check.mjs`）還沒抄過來，之後跟最終版一起進來（放 `tools/`，不要放進 `web/`） |
 | `core/family.js` 的槽位代號 | `assets/audio/prompts/family_{id}{,_en}.wav` | 固定四格沒有預設稱呼 |
 | `modules/age2-4/caredata.js` 每樣工具的 `tip`（`CareSpots` 是從 `mascotrig.js` 的 `spots` 挑的，不用對） | `tools/draw-care.py` 畫出來的工具圖 `assets/care/care_{id}.png` | 工具碰不到該碰的地方。改了工具的畫法要重量 |
 | `modules/age2-4/measures.js` 的量詞代號 | `tools/prompts.csv` 的 `num_{數字}_{代號}` 與 `assets/audio/prompts/num_{數字}_{代號}.wav` | 數數只念數字、不帶量詞（不會壞） |

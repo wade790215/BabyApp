@@ -33,6 +33,7 @@ import { Store } from '../core/store.js';
 import { Backup } from '../core/backup.js';
 import { colorOf } from '../core/veil.js';
 import { castPiece, planCast, leadKeys } from '../core/cast.js';
+import { skelImage } from '../core/skelmesh.js';
 
 const C = ui.Colors;
 
@@ -66,6 +67,13 @@ const ARROW_ART = 256;        // 箭頭上那張目的地的小圖載多大
 const ARROW_PICTURE = [0.16, 0.2, 0.84, 0.88];   // 小圖佔鈕的哪裡；ARROW_BADGE＝角落那顆小箭頭多大（鈕的比例）
 const ARROW_BADGE = 0.38;
 const IDLE_DRIFT = 0.03;      // 雲自己飄：左右各飄場景寬的幾分之幾
+// 骨架版的搖（資料的 bend，2026-12-24）：底不動、越上面彎越多。每一道關節彎幾度（由下往上；乘 idleAmp）、多快（跟 sway 的 1.6 比慢一點）、
+// 上面那一道比下面慢幾拍（弧度）。頂端左右晃的距離大約是原本整張轉的五到六成。都是起始值，等使用者看過再調
+const BEND_DEG = [1.6, 2.2, 2.6];
+const BEND_SPEED = 1.3;
+const BEND_LAG = 0.6;
+const BEND_BAND = 0.14;       // 資料沒寫 band 時，每道關節前後平滑過渡多長（圖高的幾成）
+const SKEL_ON = !new URLSearchParams(location.search).has('noskel');   // 網址加 ?noskel＝這一次不用骨架版（回到整張轉、節點跟以前一樣）
 const EVENT_DELAY = [0.8, 1.6];           // 回到房間之後過多久放小事件
 const WIGGLE_DEG = 7;
 const WAVE_DEG = 6;           // 揮手（整個人左右擺）擺幾度
@@ -280,8 +288,31 @@ export function create(parent, app) {
         t.alt = alt || null;
         t.timer = null;          // 不管是誰換的，排著的「過一下自己換回來」都作廢
         t.art.setImage(artPath(entry.art), ART_SIZE);
+        if (t.bend) t.bend.skel.setImage(artPath(entry.art), ART_SIZE, bendShape(t, entry));
         fit(t);
         return true;
+    }
+
+    /** 資料的 bend 換算成這一張圖的關節（比例是照原本那張量的；換成高度不一樣的 alt 時，關節離底邊的實際高度不變）。 */
+    function bendShape(t, entry) {
+        const k = t.piece.h / entry.h, b = t.data.bend;
+        return { joints: b.joints.map(f => f * k), band: (b.band == null ? BEND_BAND : b.band) * k };
+    }
+
+    /**
+     * 骨架版的搖：圖那一層（t.art）裡面多一片會彎的網格。畫得出來（網格建好、圖也載到了）的時候把原本那張藏起來，
+     * 畫不出來（圖還沒到、被丟掉了、網格建不起來）的時候原本那張照常出現、照原本整張轉（idleTick）。
+     */
+    function makeBend(t) {
+        try {
+            const node = ui.stretch(skelImage('Bend', t.art, null, Object.assign({ maxSize: ART_SIZE }, bendShape(t, t.piece))));
+            node.skel.onReadyChange = ready => t.art.setEnabled(!ready);
+            node.skel.setImage(artPath(t.piece.art), ART_SIZE);
+            return node;
+        } catch (e) {
+            console.warn('[BabyApp] 骨架版建不起來，照原本整張轉：' + (e && e.message ? e.message : e));
+            return null;
+        }
     }
 
     function makeThing(R, piece, data, layer) {
@@ -304,6 +335,7 @@ export function create(parent, app) {
         t.art = ui.stretch(ui.image('Art', t.body, null, { maxSize: ART_SIZE }));
         // 沒事的時候自己動的（資料的 idle）動的是圖這一層；搖的、呼吸的繞著底邊，其他的繞著中心。每一樣錯開一點，不要整頁同一個節拍
         if (data.idle === 'sway' || data.idle === 'breathe') t.art.setPivot(0.5, 0);
+        t.bend = data.idle === 'sway' && data.bend && SKEL_ON ? makeBend(t) : null;
         t.phase = 0;
         for (let i = 0; i < piece.id.length; i++) t.phase = (t.phase * 31 + piece.id.charCodeAt(i) + R.id.length * 7) % 628;
         t.phase /= 100;
@@ -1132,10 +1164,21 @@ export function create(parent, app) {
         for (const t of cur.things.values()) {
             const fn = IDLE[t.data.idle];
             if (!fn || !t.node.active) continue;
+            if (t.bend && t.bend.skel.ready) { bendTick(t, on); continue; }
+            if (t.bend) t.swung = true;
             if (on) fn(t, idleClock + t.phase, t.data.idleAmp == null ? 1 : t.data.idleAmp);
             else { t.art.setPos(0, 0); t.art.setRot(0); t.art.setScale(1, 1); }      // 剛關掉：歸位一次
         }
         idleOn = on;
+    }
+
+    /** 骨架版的搖：每一道關節照自己的幅度、晚一點點地搖；關掉時全部回到 0（角度沒變的格子不重算、不上傳）。 */
+    function bendTick(t, on) {
+        const k = t.bend.skel, s = idleClock + t.phase, a = t.data.idleAmp == null ? 1 : t.data.idleAmp;
+        if (t.swung) { t.art.setRot(0); t.swung = false; }      // 圖還沒到的時候照原本整張轉過，換成骨架版先把那一層轉回來
+        for (let i = 0; i < k.count; i++) {
+            k.setBend(i, on ? BEND_DEG[Math.min(i, BEND_DEG.length - 1)] * a * Math.sin(s * BEND_SPEED - i * BEND_LAG) : 0);
+        }
     }
 
     // ---------- 開始：蓋第一間 ----------
@@ -1289,6 +1332,16 @@ export function create(parent, app) {
             return out;
         },
         get coming() { return thingList().filter(t => t.coming).map(t => t.id); },
+        /** 骨架版的搖（資料的 bend）：這一間每一樣的狀態（?noskel 時是空的）。 */
+        get bends() {
+            const out = {};
+            for (const t of thingList()) {
+                if (!t.bend) continue;
+                const k = t.bend.skel;
+                out[t.id] = { ready: k.ready, failed: k.failed, vertices: k.vertices, batched: k.batched, joints: k.joints, angles: k.angles, stats: k.stats };
+            }
+            return out;
+        },
         get lastScript() { return lastScript ? lastScript.slice() : null; },
         /** 驗收用：馬上把這幾個位置換成指定的人（null＝沒有人）；{ 位置: 誰 }。 */
         forceCast(who) {
