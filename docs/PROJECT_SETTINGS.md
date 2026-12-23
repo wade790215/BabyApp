@@ -35,7 +35,7 @@
 
 完整的在 `CLAUDE.md` 的「鐵律」；planner 最容易踩到的：
 
-- **沒有分數、計時、關卡、答錯懲罰。** 選錯不是錯：那張淡掉、對的亮起來、小熊說「在這裡！」。所有設計決定都要過「2～3 歲」這一關；每個動作 100ms 內要有反應。
+- **沒有分數、計時、關卡、答錯懲罰。** 選錯不是錯：那張淡掉、對的亮起來、小熊說「在這裡！」。目標 2～4 歲（2026-12-23 改），**每個玩法最簡單的那一檔要過「2～3 歲」這一關**，難一點的那一檔給 3～4 歲；每個動作 100ms 內要有反應。
 - **按鈕用圖示不用字**，小孩不認字。文字只給家長看。
 - **沒有建置步驟、沒有 npm**：`web/` 就是整個網站（ES modules ＋ 直接放進來的 PixiJS）。不要提議加打包工具、框架或套件；真的需要時列成要使用者裁決的事項。
 - **素材靠檔名接線**，都在 `web/assets/`；卡片內容只改 `tools/CardManifest.csv`。改了素材或清單要跑 `python tools/web-manifest.py`，方案裡要寫明。
@@ -48,7 +48,7 @@
 
 ## 研究
 
-- **目標使用者**：**2～3 歲**，只看這個年齡層真的在用的 App。
+- **目標使用者**：**2～4 歲**（2026-12-23 從 2～3 歲放寬），只看這個年齡層真的在用的 App；每個玩法最簡單的那一檔還是要給 2～3 歲。
 - **優先參考的產品**（依題目挑相關的 4～6 個，不限於此）：
   - 語言／認知：Lingumi、Lingokids、Khan Academy Kids、Duolingo ABC、Endless Alphabet／Endless Reader、Monkey Preschool 系列
   - 開放式遊玩：Sago Mini World、Toca Boca（Toca Kitchen／Toca Life）、Pok Pok Playroom、Dr. Panda
