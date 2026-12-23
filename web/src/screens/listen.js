@@ -20,6 +20,7 @@ import * as assets from '../core/assets.js';
 import { VoiceService } from '../core/audio.js';
 import { Prompts } from '../core/data.js';
 import { prefs } from '../core/settings.js';
+import { readLevel } from '../core/agelevels.js';
 import { createMascot, Pose } from '../core/mascot.js';
 import {
     ListenSets, ListenActs, ListenKinds, ListenWords, LISTEN_STEPS_KEY, LISTEN_DEFAULT_STEPS,
@@ -54,9 +55,12 @@ const BEAR = [[0.02, 0.10], [0.40, 0.92]];         // 小熊可以站的範圍�
 const TRAY = [[0.66, -0.08], [1.06, 0.32]];        // 盤子：小熊那個正方形的比例（在牠右腳邊，故意疊在腳前面）
 const TABLE = [[0.44, 0.06], [0.985, 0.17]];
 // 每一格的下緣比桌面的上緣低一點：東西貼著格子的下緣放，看起來就站在桌上
+// 幾樣東西上桌就用哪一組（三步的題目桌上四樣，2026-12-23）；格子的節點照最多的那一組建好，用不到的藏起來
 const SLOTS = {
-    3: [[[0.45, 0.13], [0.62, 0.45]], [[0.625, 0.13], [0.795, 0.45]], [[0.80, 0.13], [0.97, 0.45]]]
+    3: [[[0.45, 0.13], [0.62, 0.45]], [[0.625, 0.13], [0.795, 0.45]], [[0.80, 0.13], [0.97, 0.45]]],
+    4: [[[0.45, 0.13], [0.576, 0.45]], [[0.581, 0.13], [0.707, 0.45]], [[0.712, 0.13], [0.838, 0.45]], [[0.843, 0.13], [0.97, 0.45]]]
 };
+const MAX_SLOTS = Math.max(...Object.keys(SLOTS).map(Number));
 // 位置題才有的箱子：放在桌子上面那一塊空位（框裡放一個貼著下緣的正方形），底下一條架子，箱子才不是浮在半空
 const BOX_AREA = [[0.47, 0.52], [0.72, 0.88]];
 const SHELF = [[0.46, 0.49], [0.73, 0.525]];
@@ -100,7 +104,7 @@ export function create(parent, app) {
     const table = ui.rounded('Table', screen, C.Sand);
     ui.anchor(table, TABLE[0], TABLE[1]);
 
-    const slots = SLOTS[3].map(([min, max], i) => {
+    const slots = SLOTS[MAX_SLOTS].map(([min, max], i) => {
         const node = ui.child('Slot' + i, screen);
         ui.anchor(node, min, max);
         const halo = ui.circle('Halo', node, GLOW, 0.95);
@@ -115,6 +119,18 @@ export function create(parent, app) {
         halo.setActive(false);
         return slot;
     });
+    let slotCount = 3;
+    /** 桌上放幾樣：照 SLOTS 那一組重新擺格子，多的藏起來。 */
+    function useSlots(n) {
+        const set = SLOTS[n] || SLOTS[3];
+        slotCount = set.length;
+        slots.forEach((slot, i) => {
+            const on = i < set.length;
+            slot.node.setActive(on);
+            if (on) ui.anchor(slot.node, set[i][0], set[i][1]);
+        });
+    }
+    useSlots(3);
 
     // 位置題才有的架子和箱子（平常藏著）。要在 Field 前面建，飛的東西才會在箱子上面
     const shelf = ui.rounded('Shelf', screen, C.Sand);
@@ -280,7 +296,9 @@ export function create(parent, app) {
     /** 第 i 步那一句：照資料的寫法填起來；那一步有指定大小、資料也有寫 sized 就用 sized 的那一份。 */
     function stepLine(i) {
         const act = ListenActs[task.plan[i].act], want = targets[i], at = positionOf(i);
-        const parts = (want.size && act.sized && act.sized[at]) || act.say[at] || act.say.only;
+        let parts = (want.size && act.sized && act.sized[at]) || act.say[at] || act.say.only;
+        // 三步以上的最後一步說「最後給我」；那句的聲音檔還沒做就照舊「再給我」
+        if (at === 'last' && targets.length >= 3 && act.say.lastOfMany && Prompts.named(act.say.lastOfMany[0])) parts = act.say.lastOfMany;
         return fill(parts, want);
     }
 
@@ -1108,8 +1126,8 @@ export function create(parent, app) {
     function applyKind() {
         levels = listenLevels(kind);
         // 記的步數現在沒有這種題型（或被亂改過）：用預設的，而且不寫回去
-        const saved = prefs.getInt(LISTEN_STEPS_KEY, LISTEN_DEFAULT_STEPS);
-        steps = levels.includes(saved) ? saved : (levels.includes(LISTEN_DEFAULT_STEPS) ? LISTEN_DEFAULT_STEPS : levels[0]);
+        // （沒寫過的話照設定頁的年齡給預設，agelevels.js）
+        steps = readLevel(LISTEN_STEPS_KEY, levels, levels.includes(LISTEN_DEFAULT_STEPS) ? LISTEN_DEFAULT_STEPS : levels[0], 'int');
         stepsButton.setActive(levels.length > 1);
         kindButton.setActive(kinds.length > 1);
         drawDots();
@@ -1157,6 +1175,7 @@ export function create(parent, app) {
     function begin(delay) {
         task = listenTaskFor(kind, steps);
         set = task ? ListenSets[task.set] : null;
+        useSlots(task ? task.table.items : 3);
         // 有箱子的題型：架子和箱子出現，盤子收起來（免得小孩拖去給小熊）
         const boxed = !!(task && set && task.table.box);
         shelf.setActive(boxed);
@@ -1226,10 +1245,10 @@ export function create(parent, app) {
         /** 這一題每一步的規格：{ card, size, where }（沒有的是 null）。 */
         get targetSpecs() { return targets.map(specOf); },
         /** 桌上由左到右；已經給出去的那一格是 null。 */
-        get table() { return slots.map((slot, i) => { const item = items[i]; return item && item.node ? item.card.id : null; }); },
+        get table() { return slots.slice(0, slotCount).map((slot, i) => { const item = items[i]; return item && item.node ? item.card.id : null; }); },
         /** 桌上由左到右每一樣的 { card, size }；已經給出去的那一格是 null。 */
         get tableSpecs() {
-            return slots.map((slot, i) => { const item = items[i]; return item && item.node ? { card: item.card.id, size: item.size } : null; });
+            return slots.slice(0, slotCount).map((slot, i) => { const item = items[i]; return item && item.node ? { card: item.card.id, size: item.size } : null; });
         },
         get stepIndex() { return stepIndex; },
         get expected() { return targets[stepIndex] ? targets[stepIndex].card.id : null; },
@@ -1308,7 +1327,7 @@ export function create(parent, app) {
                 return [a.x / W, a.y / H, b.x / W, b.y / H].map(n => +n.toFixed(3));
             };
             const out = {
-                bear: box(bearSpot), table: box(table), slots: slots.map(slot => box(slot.node)),
+                bear: box(bearSpot), table: box(table), slots: slots.slice(0, slotCount).map(slot => box(slot.node)),
                 home: box(home), empty: box(emptySpot),
                 problems: []
             };
@@ -1334,9 +1353,11 @@ export function create(parent, app) {
                     if (a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]) out.problems.push(named[i][0] + ' 壓到 ' + named[j][0]);
                 }
             }
-            slots.forEach((slot, i) => {
+            slots.slice(0, slotCount).forEach((slot, i) => {
                 const short = Math.min(slot.node.w, slot.node.h);
-                if (short < 200) out.problems.push('slot' + i + ' 太小：' + Math.round(short));
+                // 三格的下限 200；四格（三步）在 4:3 上只有約 175（iPad 上約 2.5 公分），下限放寬到 170（2026-12-23）
+                const least = slotCount >= 4 ? 170 : 200;
+                if (short < least) out.problems.push('slot' + i + ' 太小：' + Math.round(short));
             });
             return out;
         }

@@ -9,6 +9,8 @@ import { Store } from './core/store.js';
 import { Offline } from './core/offline.js';
 import { mascotArt } from './core/mascot.js';
 import { createVeil, VEIL_AUTO, VEIL_CLOSE } from './core/veil.js';
+import { AgePresets, ageBand, applyAge } from './core/agelevels.js';
+const AgeLevels = { presets: AgePresets, band: ageBand, apply: applyAge };
 
 // 畫面的名字＝ src/screens/ 底下的檔名。每個檔 export 一個 create(parent, app)，回傳那個畫面的 Node。
 // 還沒寫的畫面就是檔案不在，首頁（小熊的家和街上）那樣東西點了只會彈一下。
@@ -27,6 +29,7 @@ window.__babyapp = { errors };
 if (new URLSearchParams(location.search).has('debug')) {
     window.__babyapp.Store = Store;
     window.__babyapp.Offline = Offline;   // 設定頁那行離線的小字拿掉了（2026-12-14），存了幾個檔看 Offline.state
+    window.__babyapp.AgeLevels = AgeLevels;   // 年齡開關：presets、band()、apply(band)（2026-12-23）
 }
 
 function report(message) {

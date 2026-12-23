@@ -24,6 +24,7 @@ import * as ui from '../core/ui.js';
 import * as rt from '../core/runtime.js';
 import * as assets from '../core/assets.js';
 import { prefs, Backgrounds } from '../core/settings.js';
+import { readLevel, PUZZLE_PIECES_KEY } from '../core/agelevels.js';
 import { Strings } from '../core/strings.js';
 import { VoiceService } from '../core/audio.js';
 import { DeckLibrary, Prompts } from '../core/data.js';
@@ -42,7 +43,7 @@ const LAYOUTS = [
 ];
 const DEFAULT_COUNT = 4;
 const ALL = 'all';            // 主題「全部」
-const PiecesKey = 'babyapp.puzzle.pieces';
+const PiecesKey = PUZZLE_PIECES_KEY;   // 年齡開關也會寫這個鍵（agelevels.js）
 const ThemeKey = 'babyapp.puzzle.theme';
 
 const NEXT_ROUND_DELAY = 2.4;
@@ -403,8 +404,10 @@ export function create(parent, app) {
 
     // ----- 狀態 -----
 
-    let layout = LAYOUTS.find(l => l.count === prefs.getInt(PiecesKey, DEFAULT_COUNT))
+    // 幾片每次進來重新讀（設定頁切了年齡，不用重開 App 就換）；沒寫過照年齡給預設，認不得用 DEFAULT_COUNT，不寫回去
+    const readLayout = () => LAYOUTS.find(l => l.count === readLevel(PiecesKey, LAYOUTS.map(o => o.count), DEFAULT_COUNT, 'int'))
         || LAYOUTS.find(l => l.count === DEFAULT_COUNT);
+    let layout = readLayout();
     let theme = prefs.getString(ThemeKey, ALL);
 
     let pool = [];
@@ -839,6 +842,7 @@ export function create(parent, app) {
     // ---------- 開關 ----------
 
     screen.onEnable(() => {
+        layout = readLayout();
         buildPool();
         refreshButtons();
         closePopups();

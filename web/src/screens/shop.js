@@ -15,6 +15,7 @@ import * as ui from '../core/ui.js';
 import * as rt from '../core/runtime.js';
 import * as assets from '../core/assets.js';
 import { AppSettings, prefs } from '../core/settings.js';
+import { readLevel } from '../core/agelevels.js';
 import { VoiceService } from '../core/audio.js';
 import { Prompts } from '../core/data.js';
 import { createMascot, Pose } from '../core/mascot.js';
@@ -57,6 +58,8 @@ const BASKET = {
 };
 // 小熊頭上那張單子（場景的比例）
 const BUBBLE = [[0.375, 0.725], [0.555, 0.95]];
+// 單子有三種的時候（2026-12-23）改成橫著三欄，泡泡往兩邊放寬一點
+const BUBBLE_TALL = [[0.345, 0.70], [0.585, 0.97]];
 const KINDS_BUTTON = { pos: [-100, -275], size: 124 };
 // 位置表不見的時候（不該發生）：同樣的格式，淡色背景上幾塊圓角方塊
 const FALLBACK = {
@@ -551,6 +554,23 @@ export function create(parent, app) {
         for (const node of bubbleRows.nodes.slice()) node.remove();
         if (!want) return;
         const rows = want.lines.length;
+        const area = rows >= 3 ? BUBBLE_TALL : BUBBLE;
+        ui.anchor(bubble, area[0], area[1]);
+        if (rows >= 3) {
+            // 三種排三排太扁（每張只剩一點點大）：改成橫著三欄，每一欄由上往下放那一種要幾顆
+            const most = Math.max(...want.lines.map(line => line.n));
+            want.lines.forEach((line, c) => {
+                const have = countIn(line.card), left = c / rows, right = (c + 1) / rows, cell = 1 / Math.max(2, most);
+                const top0 = 0.5 + cell * line.n / 2;
+                for (let i = 0; i < line.n; i++) {
+                    const node = ui.image('Pic', bubbleRows, line.card.image, { preserveAspect: true, maxSize: 256 });
+                    const top = top0 - cell * i, bottom = top - cell;
+                    ui.anchor(node, [left + 0.03, bottom + cell * 0.06], [right - 0.03, top - cell * 0.06]);
+                    node.alpha = i < have ? 1 : 0.4;
+                }
+            });
+            return;
+        }
         want.lines.forEach((line, r) => {
             const have = countIn(line.card), top = 1 - r / rows, bottom = 1 - (r + 1) / rows;
             const h = (top - bottom) * 0.86, w = Math.min(0.6, 0.92 / line.n), left = 0.5 - w * line.n / 2;
@@ -873,7 +893,7 @@ export function create(parent, app) {
 
     function drawDots() {
         for (const node of dots.nodes.slice()) node.remove();
-        const size = kinds <= 1 ? 0.40 : 0.30, gap = 0.08;
+        const size = kinds <= 1 ? 0.40 : kinds === 2 ? 0.30 : 0.24, gap = 0.08;
         const left = 0.5 - (kinds * size + (kinds - 1) * gap) / 2;
         for (let i = 0; i < kinds; i++) {
             const dot = ui.circle('Dot', dots, C.Ink);
@@ -930,9 +950,8 @@ export function create(parent, app) {
 
     function begin(delay) {
         if (!stall) return;
-        const saved = prefs.getInt(SHOP_KINDS_KEY, SHOP_DEFAULT_KINDS);
-        // 記的值認不得就用預設的，而且不寫回去
-        kinds = ShopLevels.indexOf(saved) >= 0 && stall.orders[saved] ? saved : SHOP_DEFAULT_KINDS;
+        // 記的值認不得就用預設的（沒寫過照設定頁的年齡，agelevels.js），而且不寫回去
+        kinds = readLevel(SHOP_KINDS_KEY, ShopLevels.filter(level => stall.orders[level]), SHOP_DEFAULT_KINDS, 'int');
         drawDots();
         buildRound();
         if (round.length === 0) return;

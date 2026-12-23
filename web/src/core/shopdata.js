@@ -12,7 +12,7 @@ import { measureOf } from './measures.js';
 
 export const SHOP_KINDS_KEY = 'babyapp.shop.kinds';   // 偏好：一張單子最多買幾種（1＝每次只買一種）
 export const SHOP_DEFAULT_KINDS = 2;
-export const ShopLevels = [1, 2];                     // 家下面那顆長按的鈕輪流（鈕上幾個點＝最多幾種）
+export const ShopLevels = [1, 2, 3];                  // 家下面那顆長按的鈕輪流（鈕上幾個點＝最多幾種）；三種是 2026-12-23 給 3～4 歲加的，不是預設
 
 export const ShopStalls = {
     fruit: {
@@ -22,7 +22,8 @@ export const ShopStalls = {
         // 一輪的每一張單子：每一行是一種水果要幾個（哪一種是畫面隨機挑的；同一張單子不重複）。鍵＝「最多幾種」那顆鈕的值
         orders: {
             1: [[1], [2], [1], [2]],
-            2: [[1], [2], [1, 1], [2, 1]]
+            2: [[1], [2], [1, 1], [2, 1]],
+            3: [[1, 1], [2, 1], [1, 1, 1], [2, 1, 1]]
         },
         basket: ['sort_basket_back', 'sort_basket_front'],   // ui/ 底下的兩層圖（跟分類的籃子同一個）
         // 台詞：open 開頭、item 每一種（'{count}'＝「兩顆」這種數量＋量詞，沒有檔就只念數字；'{number}'＝數字；'{item}'＝卡名，

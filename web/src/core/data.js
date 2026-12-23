@@ -185,9 +185,9 @@ export const Prompts = {
         return AppSettings.isEnglish ? [assets.prompt('prompt_where_en'), name] : [name, assets.prompt('prompt_where')];
     },
 
-    /** 1～5 的數字語音；超出範圍回 null。 */
+    /** 1～10 的數字語音（6～10 是 2026-12-23 為了數數到 10 放寬的；聲音檔還沒做的回 null）；超出範圍回 null。 */
     number(n) {
-        return n >= 1 && n <= 5 ? said('num_' + n) : null;
+        return n >= 1 && n <= 10 ? said('num_' + n) : null;
     },
 
     /** 其他照語言分兩個檔的語音：named('outfit_hat')、named('song_twinkle')。 */

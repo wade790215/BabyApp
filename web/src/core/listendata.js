@@ -75,7 +75,8 @@ export const ListenActs = {
             only: ['listen_give', '{item}'],     // 給我｜蘋果
             first: ['listen_first', '{item}'],   // 先給我｜蘋果
             then: ['listen_then', '{item}'],     // 再給我｜香蕉
-            last: ['listen_then', '{item}']      // 三步做好之後這裡會換成「最後給我」
+            last: ['listen_then', '{item}'],     // 兩步的第二步：再給我｜香蕉
+            lastOfMany: ['listen_last', '{item}'] // 三步以上的最後一步：最後給我｜葡萄（聲音檔還沒做就退回 last）
         },
         sized: { only: ['listen_give', '{size}', '{item}'] },   // 給我｜大的｜蘋果
         done: null
@@ -97,6 +98,9 @@ export const ListenTasks = [
     { id: 'give1', steps: 1, kind: 'plain', set: 'fruits', round: 4, table: { items: 3 }, plan: [{ act: 'give', target: 'pick' }] },
     { id: 'give2', steps: 2, kind: 'plain', set: 'fruits', round: 4, table: { items: 3 },
         plan: [{ act: 'give', target: 'pick' }, { act: 'give', target: 'pick' }] },
+    // 三步（2026-12-23，給 3～4 歲；步數鈕裡多一檔，不是預設）：桌上四樣，三樣要給、一樣不用
+    { id: 'give3', steps: 3, kind: 'plain', set: 'fruits', round: 4, table: { items: 4 },
+        plan: [{ act: 'give', target: 'pick' }, { act: 'give', target: 'pick' }, { act: 'give', target: 'pick' }] },
     { id: 'size1', steps: 1, kind: 'size', set: 'fruits', round: 4, table: { items: 3, twin: true, other: 'same' },
         plan: [{ act: 'give', target: 'pick', size: ['big', 'small'] }] },
     // 放進箱子的東西不吃（往上跳、淡掉）；一輪收尾借分類的「全部放好了！」

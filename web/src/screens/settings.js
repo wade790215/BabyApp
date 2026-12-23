@@ -17,6 +17,7 @@ import { DeckLibrary, UsageStats } from '../core/data.js';
 import { Store } from '../core/store.js';
 import { FamilyLibrary } from '../core/family.js';
 import { Backup } from '../core/backup.js';
+import { ageBand, applyAge } from '../core/agelevels.js';
 
 const C = ui.Colors;
 const ON_COLOR = 0x34C759, OFF_COLOR = 0xBDBDBD;
@@ -78,13 +79,36 @@ export function create(parent, app) {
     const labels = toggleRow(panel, 'labels', 0.735, 0.155, 0.38, v => { AppSettings.showLabels = v; tap(); });
     const ambient = toggleRow(panel, 'ambient', 0.735, 0.645, 0.87, v => { AppSettings.ambientEnabled = v; tap(); });
 
-    rowLabel(panel, 'language', 0.575);
-    const language = ui.textButton('LanguageButton', panel, 'language_name', C.Mint, [0.78, 0.575], [0, 0], [240, 80]);
+    // 語言和年齡排同一列兩欄（2026-12-23 多了年齡）
+    rowLabel(panel, 'language', 0.575, 0.155);
+    const language = ui.textButton('LanguageButton', panel, 'language_name', C.Mint, [0.38, 0.575], [0, 0], [200, 80]);
     language.button.onTap(() => {
         language.button.pulse.play();
         AppSettings.isEnglish = !AppSettings.isEnglish;
         tap();
     });
+
+    // 年齡：點一下在 2～3 歲／3～4 歲之間切，把每個玩法的難度鈕一次設到那一檔（agelevels.js）。
+    // 之後在玩法裡按住鈕還是可以單獨換；再切一次年齡會蓋掉個別調過的（說明頁有寫）。
+    rowLabel(panel, 'age', 0.575, 0.645);
+    const age = ui.textButton('AgeButton', panel, 'age_toddler', C.Mint, [0.87, 0.575], [0, 0], [200, 80]);
+    const showAge = () => age.label.setText(Strings.get(ageBand() === 'preschool' ? 'age_preschool' : 'age_toddler'));
+    const switchAge = () => {
+        age.button.pulse.play();
+        applyAge(ageBand() === 'preschool' ? 'toddler' : 'preschool');
+        showAge();
+        tap();
+    };
+    age.button.onTap(switchAge);
+    screen.age = {
+        get band() { return ageBand(); },
+        get text() { return age.label.text; },
+        tap() { switchAge(); },
+        center() {
+            const g = age.button.toWorld(0, 0), r = app.pixi.canvas.getBoundingClientRect();
+            return { x: Math.round(g.x + r.left), y: Math.round(g.y + r.top) };
+        }
+    };
 
     rowLabel(panel, 'background', 0.41);
     const rings = [];
@@ -339,6 +363,7 @@ export function create(parent, app) {
         rings.forEach((ring, i) => ring.setEnabled(i === selected));
         stats.setText(Strings.format('stats', UsageStats.todayViews, topCardName(), UsageStats.recordings,
             UsageStats.findCorrect, UsageStats.countRounds));
+        showAge();
         showBackup();
         showSync();
         showVersion();

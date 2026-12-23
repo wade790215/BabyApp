@@ -17,6 +17,7 @@
 // 不會自己換、也不要每輪輪流換：同一批卡換規則分，是三歲小孩出了名做不到的事。
 import { DeckLibrary, Prompts, ColorPalette } from './data.js';
 import { prefs } from './settings.js';
+import { ageDefault } from './agelevels.js';
 
 /** 一輪幾張（每一類一樣多：兩類各三、三類各二）。畫面也用這個數。 */
 export const SORT_ROUND_CARDS = 6;
@@ -29,6 +30,8 @@ export const SORT_ROUND_CARDS = 6;
  */
 export const SORT_SETS = [
     { id: 'animals_fruits', decks: ['animals', 'fruits'], exclude: ['fruit_tomato'] },
+    // 三類（2026-12-23，設定頁的 3～4 歲預設）：一輪六張每類兩張
+    { id: 'animals_fruits_vehicles', decks: ['animals', 'fruits', 'vehicles'], exclude: ['fruit_tomato'] },
     { id: 'red_yellow', colors: [
         { id: 'red', colorCard: 'color_red', line: 'sort_is_red',
             cards: ['fruit_apple', 'fruit_strawberry', 'fruit_tomato', 'vehicle_car', 'vehicle_firetruck'] },
@@ -132,7 +135,9 @@ export const SortSettings = {
             return null;
         }
         const saved = prefs.getString(SORT_SET_KEY, '');
-        return sets.find(set => set.id === saved) || sets[0];
+        // 沒寫過（或認不得）就照設定頁的年齡給預設（agelevels.js），還是找不到用第一種
+        const preset = ageDefault(SORT_SET_KEY, '');
+        return sets.find(set => set.id === saved) || sets.find(set => set.id === preset) || sets[0];
     },
 
     /** 換成某一種組合，記下來。認不得的 id 不動，回 false。 */

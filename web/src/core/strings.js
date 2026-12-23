@@ -63,6 +63,9 @@ const Table = {
     background: ['背景', 'Background'],
     language: ['語言', 'Language'],
     language_name: ['中文', 'English'],
+    age: ['年齡', 'Age'],
+    age_toddler: ['2～3 歲', 'Age 2–3'],
+    age_preschool: ['3～4 歲', 'Age 3–4'],
     back_home: ['回首頁', 'Home'],
     on: ['開', 'On'],
     off: ['關', 'Off'],
@@ -168,8 +171,8 @@ const Table = {
     // 首頁那顆是齒輪圖示、回首頁那顆是小房子圖示，畫面上沒有「設」「家」這兩個字，所以這裡講圖示。
     // 中文裡夾英文字的地方用  （不換行的空白）：用一般空白的話，折行會把後面整串中文推到下一行
     help: ['給大人看的說明', 'For grown-ups'],
-    help_intro: ['給 2～3 歲小孩的認知遊戲：沒有分數、沒有計時、沒有關卡。點錯不算錯，小熊會指出對的那張。',
-        'Learning play for 2–3 year olds: no scores, no timers, no levels. A wrong tap is fine: the bear shows the right one.'],
+    help_intro: ['給 2～4 歲小孩的認知遊戲：沒有分數、沒有計時、沒有關卡。點錯不算錯，小熊會指出對的那張。',
+        'Learning play for 2–4 year olds: no scores, no timers, no levels. A wrong tap is fine: the bear shows the right one.'],
     help_outing_note: ['街上那些地方裡的過馬路和騎車，只是讓小孩熟悉這些畫面和詞；真的上路，還是要大人牽著、陪著。',
         'Crossing and riding in the street scenes only make the pictures and words familiar. On real streets, a grown-up still holds hands and stays close.'],
     // 第一張卡（2026-12-13）：研究最確定的結論是大人一起玩才有效
@@ -186,8 +189,8 @@ const Table = {
     help_family: ['設定頁右下的「家人卡」：放家人的照片、錄下稱呼，會出現在書櫃（卡片）的最後一本和拼圖的主題裡。左下的「錄音室」：每一段聲音都能換成自己錄的，橡皮擦可以還原。',
         'Settings → Family cards: add family photos and record what your child calls them; they appear as the last book on the bookshelf (Cards) and in Puzzle. Settings → Recording studio: replace any name, sound or bear line with your own voice; the eraser restores it.'],
     help_settings_title: ['設定頁的開關', 'Switches in Settings'],
-    help_settings: ['「顯示文字」在家裡的家具、街上的建築和卡片上加名稱（預設關）；語言可以切中文／English；「會動的背景」關掉畫面比較安靜；背景有六種顏色，深藍色適合睡前。',
-        '"Show labels" adds names to the furniture, the buildings on the street and the cards (off by default). Switch between Chinese and English, turn off "Motion" for a calmer screen, and pick a background colour (dark blue for bedtime).'],
+    help_settings: ['「顯示文字」在家裡的家具、街上的建築和卡片上加名稱（預設關）；語言可以切中文／English；「會動的背景」關掉畫面比較安靜；背景有六種顏色，深藍色適合睡前。「年齡」切到 3～4 歲，數數、找一找、配對、聽小熊說、分類、拼圖會一次換成難一點的那一檔；在玩法裡按住家下面那顆圓鈕還是可以單獨換，但再切一次年齡會蓋掉單獨換過的。',
+        '"Show labels" adds names to the furniture, the buildings on the street and the cards (off by default). Switch between Chinese and English, turn off "Motion" for a calmer screen, and pick a background colour (dark blue for bedtime). "Age" set to 3–4 switches counting, finding, matching, Bear Says, sorting and the puzzle to their harder setting in one go; you can still change each one by holding the round button under the house, but switching the age again overwrites those changes.'],
     help_backup_title: ['備份與雲端同步', 'Backup & cloud sync'],
     help_backup: ['照片和錄音存在這台平板。設定頁的「雲端同步」可以用一組家庭代碼讓別台平板拿到同一份；代碼弄丟沒人救得回來，要抄好。備份條變黃、齒輪多一個小黃點＝有新的還沒備份：按一下交出 zip，再到「檔案」確認。還原在錄音室。',
         'Photos and recordings live on this tablet. "Cloud sync" in Settings shares them with other tablets through a family code; nobody can recover a lost code, so write it down. A yellow Backup bar (and a dot on the home gear) means something new: tap to hand off a zip, then check it in Files. Restore is in the Recording studio.'],
