@@ -67,17 +67,8 @@ web/
       mascot.js         小熊（Mascot ＋ DraggableWidget）：一片一片疊的，會眨眼、講話動嘴、沒事看旁邊和歪頭
       mascotrig.js      小熊每一片在哪、每個表情怎麼擺（手轉幾度、在哪一層…）、關節、身上有名字的點（tools/bear-rig.py 產生的，不要手改）
       fur.js            小熊的毛色（在 canvas 上只換「毛」的像素）
-      caredata.js       照顧小熊的四個情境（看醫生、看牙醫、剪頭髮、洗澡）：每樣工具碰哪裡、怎麼動、說什麼
-      routines.js       「一天的流程」（上幼稚園）：哪幾個地點、每個地點哪些東西點了做什麼、說什麼
-      measures.js       數數用的量詞：哪張卡是「隻」哪張是「顆」（聲音檔 num_{數字}_{代號}，沒有檔就只念數字）
-      sortsets.js       「分類」用哪幾組卡當類別、哪幾張不出（現在只有動物／水果，番茄不出）
-      listendata.js     「聽小熊說」的題目：用哪幾組卡、台詞怎麼接、幾步（現在只有「給」、水果、一步／兩步）
-      shopdata.js       水果店的資料：上架哪一組卡、架上幾格、每格幾顆、一輪出哪些單子、台詞怎麼接（畫面是 screens/shop.js）
       cast.js           「一個位置輪流站不同的人」共用的純函式（幼稚園的同學：一天的流程和首頁幼稚園那一頁都用）
-      homerooms.js      首頁每一間（客廳、遊戲間、戶外六頁）的資料：每一間有哪些東西、點了怎樣（通到哪個畫面或哪一間）、回來時的小事件
       veil.js           幕：換畫面時蓋在最上面的一片顏色（app.veil；首頁拉近的後半段蓋上、新畫面的圖好了才掀開）
-      routinerig.js     剪紙場景每一片的圖在哪、多大、影子、其他狀態（tools/paper-scenes.py 產生的，不要手改）
-      songbook.js       兒歌的音符表（對拍子用；要跟 assets/audio/songs/ 的旋律檔對得上）
       ambient.js        會動的背景（AmbientBackground ＋ 各畫面飄浮物的範圍）
       store.js          這台裝置上的檔案櫃（IndexedDB）：家人照片與所有錄音，相當於 persistentDataPath
       family.js         FamilyLibrary（家人相片卡的 8 個槽位，組成一個 Deck）
@@ -87,10 +78,29 @@ web/
       recordbutton.js   RecordButton（按住錄、放開存的那顆鈕）
       photo.js          PhotoPicker（瀏覽器的選檔視窗 → 縮到長邊 1024 的 JPEG）
       offline.js        註冊 sw.js、在背景把還沒存的檔抓下來、開機時換新版
-    screens/            一個畫面一個檔，檔名就是畫面的名字；每個檔 export create(parent, app)
+      layoutcheck.js    給 ?debug 的版面檢查（幾個玩法共用）
+      sync.js、synccrypto.js  雲端同步（見下面）
+    shell/              每個年齡組共用的畫面：home（首頁的場景）、settings、help、family、studio（錄音室）、sync
+    modules/
+      index.js          有哪幾個年齡組、每一組要交出哪些東西、誰可以引用誰（**先看這一支**）
+      age2-4/           2～4 歲：
+        index.js        這一組有哪些畫面、首頁的房間、自由玩的畫面、錄音室多的那一頁、難度檔
+        screens/        一個玩法一個檔，檔名就是畫面的名字；每個檔 export create(parent, app)
+        caredata.js       照顧小熊的四個情境（看醫生、看牙醫、剪頭髮、洗澡）：每樣工具碰哪裡、怎麼動、說什麼
+        routines.js       「一天的流程」（上幼稚園）：哪幾個地點、每個地點哪些東西點了做什麼、說什麼
+        measures.js       數數用的量詞：哪張卡是「隻」哪張是「顆」（聲音檔 num_{數字}_{代號}，沒有檔就只念數字）
+        sortsets.js       「分類」用哪幾組卡當類別、哪幾張不出（現在只有動物／水果，番茄不出）
+        listendata.js     「聽小熊說」的題目：用哪幾組卡、台詞怎麼接、幾步（現在只有「給」、水果、一步／兩步）
+        shopdata.js       水果店的資料：上架哪一組卡、架上幾格、每格幾顆、一輪出哪些單子、台詞怎麼接（畫面是 modules/age2-4/screens/shop.js）
+        homerooms.js      首頁每一間（客廳、遊戲間、戶外六頁）的資料：每一間有哪些東西、點了怎樣（通到哪個畫面或哪一間）、回來時的小事件
+        routinerig.js     剪紙場景每一片的圖在哪、多大、影子、其他狀態（tools/paper-scenes.py 產生的，不要手改）
+        songbook.js       兒歌的音符表（對拍子用；要跟 assets/audio/songs/ 的旋律檔對得上）
+        agelevels.js    2～3 歲／3～4 歲兩檔，與每個玩法難度的鍵
+        classmates.js   錄音室「同學的名字」那一頁有哪些列
+        其他            machinerig、site*（工地）、gameplan、memorydata、patterndata、wolfdata
 ```
 
-`main.js` 用動態 import 載 `screens/*.js`：檔案不在就當成「還沒做」，首頁場景裡那樣東西點了只會彈一下。
+`main.js` 用動態 import 載 `shell/` 的畫面和**選到的那一組**的畫面（`modules/{組}/screens/`；別的組不會載）：檔案不在就當成「還沒做」，首頁場景裡那樣東西點了只會彈一下。
 
 ## 版面系統對照表（uGUI → `core/ui.js`）
 
@@ -221,7 +231,7 @@ web/
 不綁帳號；東西在裝置上用代碼加密之後才傳出去，伺服器看不到內容也看不到檔名。**代碼弄丟沒有人能救**，所以 zip 備份照樣留著。
 
 - **三支程式**：`src/core/synccrypto.js`（代碼格式、金鑰、加解密；純函式，Node 也能跑）、`src/core/sync.js`（同步引擎）、
-  `src/screens/sync.js`（給大人的頁，從設定頁那一條「雲端同步」進）。後端是 `_worker.js`（只處理 `/api/sync/v1/*`）＋ `_routes.json`。
+  `src/shell/sync.js`（給大人的頁，從設定頁那一條「雲端同步」進）。後端是 `_worker.js`（只處理 `/api/sync/v1/*`）＋ `_routes.json`。
 - **代碼變成四把鑰匙**（HKDF-SHA-256，用 HMAC 自己做，iPadOS 14 沒有內建的也能跑）：家庭編號（網址上的 `fid`）、
   給伺服器看的憑證（伺服器只存它的雜湊）、加密內容的金鑰、把檔名變成亂碼的金鑰。後兩把不會離開裝置。
 - **雲端上長這樣**：`fam/{fid}/head`（憑證的雜湊）、`fam/{fid}/manifest`（加密的清單：每個檔現在是哪一版、或是墓碑）、
@@ -252,37 +262,38 @@ web/
 
 | 這裡 | 跟哪裡要對得上 | 沒對上會怎樣 |
 |---|---|---|
-| `core/songbook.js`（音符表） | `assets/audio/songs/melody_{id}.wav`（旋律檔） | 小熊的拍子、冒出來的音符跟旋律錯開。**旋律檔現在沒有工具做**（見下面「還沒做的」） |
+| `modules/age2-4/songbook.js`（音符表） | `assets/audio/songs/melody_{id}.wav`（旋律檔） | 小熊的拍子、冒出來的音符跟旋律錯開。**旋律檔現在沒有工具做**（見下面「還沒做的」） |
 | `core/data.js` 的 `Prompts`（哪句台詞叫什麼） | `tools/prompts.csv` 與 `assets/audio/prompts/` 的檔名 | 新台詞念不出來 |
 | `core/strings.js` 的 `song_{id}`、`outfit_{id}` 等 | `songbook.js`、`data.js` 的 `Outfit.all` 裡的代號 | 格子上的名字是空的 |
 | `core/data.js` 的 `Outfit.all`（配件戴在哪） | `assets/outfits/outfit_{id}.png`（配件置中、填滿 512 畫布）與小熊的頭的位置（`tools/paper-scenes/bear.js`） | 配件戴歪。改了任何一邊，看 `python tools/bear-rig.py` 畫的 `Builds/mascot-check/wear.png` |
 | `core/fur.js` 的 `FUR`（毛的顏色）與門檻 | `tools/paper-scenes/bear.js` 的 `BEAR_COLORS` | 換毛色後留黃邊、或把肚子和腮紅也染掉。改了小熊的顏色要重量 |
 | `core/mascotrig.js` 與 `assets/mascot/rig_*.png`、`mascot_*.png`（小熊的 24 片＋五張整張的） | `tools/paper-scenes/bear.js`（小熊怎麼畫） | 這些是 `python tools/bear-rig.py` 一起寫出來的，**不用手動對**；改了 `bear.js` 沒重跑，App 裡的小熊還是舊的。工具印「寫好了」才算好 |
-| `screens/blocks.js` 的 `BLOCKS`（積木的顏色、圖案）、`B`、`TOPPLE_AT` | `tools/paper-scenes/props-home.js` 的 `BLOCK_COLORS`／`blockPile`（遊戲間的入口圖）、`core/routinerig.js` 的 `home.nook`（`slots[0]` 矮木台、`bear`；`shots.js` 的 `home.nook`） | 入口的積木跟進去之後的顏色不一樣；木台太高的話疊到第五塊會出畫面、道會撞到小熊（`app.screens.blocks.tower.layout().problems` 會講） |
-| `screens/wolf.js` 的 `WOLF_MOUTH`（狼的嘴在圖的哪裡）、`FALLBACK` | `tools/paper-scenes/friends.js` 的 `GUESTS`（狼的畫法）、`core/routinerig.js` 的 `wolf.meadow`（`shots.js` 的 `wolf.meadow`） | 水果飛到狼的臉頰或下巴，不是嘴；位置表不見時的保底版面跟真的不一樣（`app.screens.wolf.game.layout().problems` 會講狼、踏石、小熊、盤子有沒有出界或擋到） |
+| `modules/age2-4/screens/blocks.js` 的 `BLOCKS`（積木的顏色、圖案）、`B`、`TOPPLE_AT` | `tools/paper-scenes/props-home.js` 的 `BLOCK_COLORS`／`blockPile`（遊戲間的入口圖）、`modules/age2-4/routinerig.js` 的 `home.nook`（`slots[0]` 矮木台、`bear`；`shots.js` 的 `home.nook`） | 入口的積木跟進去之後的顏色不一樣；木台太高的話疊到第五塊會出畫面、道會撞到小熊（`app.screens.blocks.tower.layout().problems` 會講） |
+| `modules/age2-4/screens/wolf.js` 的 `WOLF_MOUTH`（狼的嘴在圖的哪裡）、`FALLBACK` | `tools/paper-scenes/friends.js` 的 `GUESTS`（狼的畫法）、`modules/age2-4/routinerig.js` 的 `wolf.meadow`（`shots.js` 的 `wolf.meadow`） | 水果飛到狼的臉頰或下巴，不是嘴；位置表不見時的保底版面跟真的不一樣（`app.screens.wolf.game.layout().problems` 會講狼、踏石、小熊、盤子有沒有出界或擋到） |
 | `core/family.js` 的槽位代號 | `assets/audio/prompts/family_{id}{,_en}.wav` | 固定四格沒有預設稱呼 |
-| `core/caredata.js` 每樣工具的 `tip`（`CareSpots` 是從 `mascotrig.js` 的 `spots` 挑的，不用對） | `tools/draw-care.py` 畫出來的工具圖 `assets/care/care_{id}.png` | 工具碰不到該碰的地方。改了工具的畫法要重量 |
-| `core/measures.js` 的量詞代號 | `tools/prompts.csv` 的 `num_{數字}_{代號}` 與 `assets/audio/prompts/num_{數字}_{代號}.wav` | 數數只念數字、不帶量詞（不會壞） |
-| `core/routines.js` 每個地點 `things` 的名字、`pieces`／`alts` 的名字 | `tools/paper-scenes/shots.js` 同一個地點的 `things`（`id`、`alts`），經過 `python tools/paper-scenes.py` 變成 `core/routinerig.js` 與 `assets/routines/routine_{流程}_{地點}_{東西}[_{狀態}].webp` | 資料裡有、圖裡沒有：那樣東西不會出現（除錯物件的 `skipped`）；圖裡有、資料裡沒有：站在那裡、點了只彈一下（`missing`）。改了 `shots.js` 要重跑工具再跑 `web-manifest.py` |
-| `core/routines.js` 的台詞（`hi`、`line`、`lines`、`fallLine`；畫面會在前面加 `routine_{流程}_`） | `tools/prompts.csv` 與 `assets/audio/prompts/routine_{流程}_*.wav` | 東西動了但小熊沒說話 |
-| `core/caredata.js` 的台詞代號 `care_*` | `tools/prompts.csv` 與 `assets/audio/prompts/` | 小熊做了動作但沒說話 |
-| `screens/sort.js` 最上面的 `BASKET`（籃口在哪、收進去的卡站哪、圓章貼哪；都是籃子圖的比例） | `tools/draw-sort.py` 開頭那幾個常數（`MOUTH_Y`、`MOUTH_RX`…），與它畫的 `assets/ui/sort_basket_{back,front}.png` | 卡飛不進籃口、收進去的卡整張露在外面或整張被蓋住、圓章跑出籃身 |
-| `core/sortsets.js` 的 `SORT_SETS` 裡每一組卡的代號 | `tools/prompts.csv` 的 `sort_is_{deckId}` 與 `assets/audio/prompts/sort_is_{deckId}{,_en}.wav` | 放進籃子只念卡名，沒有「是水果！」那一句 |
-| `core/listendata.js` 的 `ListenActs` 每個動作 `say` 裡的台詞代號（`listen_give`／`listen_first`／`listen_then`）、`ListenSets` 的 `taskLine`／`roundLine` | `tools/prompts.csv` 與 `assets/audio/prompts/{代號}{,_en}.wav` | 小熊只念東西的名字，沒有「給我」「先給我」「再給我」（沒有檔的那一段會自己跳過，不會出錯） |
-| `core/homerooms.js` 的 `HomeRooms`（每個房間的哪樣東西通到哪個畫面、哪一間） | `core/routinerig.js` 的 `home.{房間}`（那樣東西的圖和位置，`python tools/paper-scenes.py home 房間` 產生）、`tools/paper-scenes/shots.js` 的 `home`、`main.js` 的 `SCREEN_NAMES`（`go` 寫的畫面要在裡面）、`CareScenes`／`Routines`（`arg` 寫的情境要存在） | 東西站在場景上但點了只彈一下，或資料寫了但場景上沒有（`app.screens.home.room.missing` 會列出來）；回家鈕回到客廳而不是出發的那一間（`findEntrance` 找不到） |
-| `screens/deckpick.js` 的書櫃（每層幾本、書多大） | `core/routinerig.js` 的 `home.library`（三層架子空著的那一塊 `slots`、小熊的框；`python tools/paper-scenes.py home library`）、`tools/CardManifest.csv` 有幾組卡 | 書排到架子外面、撞到小熊或回家鈕（`app.screens.deckpick.shelf.layout().problems`）；卡片組多到一本小於 150 單位就要換四層的書櫃 |
-| `core/ambient.js` 的 `ZONES` | 各畫面的版面（格子、小熊在哪） | 雲和星星跑到格子後面點不到 |
-| `core/routinerig.js` 的 `care`（小熊的框 `bear`、櫃子四格 `slots`） | `tools/paper-scenes/shots.js` 的 `care`、`props-care.js` 的櫃子 | 工具沒有落在櫃子的格子裡、小熊沒站在墊子上。改了房間要重跑 `python tools/paper-scenes.py care` |
-| `core/machinerig.js`（工地三台機械每一片的圖、位置、關節；`python tools/machine-rig.py` 產生，不要手改） | `tools/paper-scenes/machines.js`（畫法、每一片怎麼拆、關節能動多少）、`core/sitekit.js`（照位置表把一台組起來）、`web/assets/site/mach_*.png` | 機械的某一片歪掉、脫臼、露縫；要改樣子和關節範圍改 `machines.js` 再重跑工具，之後跑 `web-manifest.py` |
-| `core/sitedigger.js`／`sitedozer.js`／`sitecrane.js` 最上面的常數（土堆、砂石車、箱子在場地的哪裡，單位 S） | `core/routinerig.js` 的 `site.*`（`slots[0]` 地面線、`bear` 小熊的框；`python tools/paper-scenes.py site`）、`machinerig.js` 裡那一台的大小和手臂長度 | 鏟斗搆不到土堆或車斗、吊鉤升不到箱子上面、機械浮在地面線上面；每一台的 `layout().problems` 會講 |
+| `modules/age2-4/caredata.js` 每樣工具的 `tip`（`CareSpots` 是從 `mascotrig.js` 的 `spots` 挑的，不用對） | `tools/draw-care.py` 畫出來的工具圖 `assets/care/care_{id}.png` | 工具碰不到該碰的地方。改了工具的畫法要重量 |
+| `modules/age2-4/measures.js` 的量詞代號 | `tools/prompts.csv` 的 `num_{數字}_{代號}` 與 `assets/audio/prompts/num_{數字}_{代號}.wav` | 數數只念數字、不帶量詞（不會壞） |
+| `modules/age2-4/routines.js` 每個地點 `things` 的名字、`pieces`／`alts` 的名字 | `tools/paper-scenes/shots.js` 同一個地點的 `things`（`id`、`alts`），經過 `python tools/paper-scenes.py` 變成 `modules/age2-4/routinerig.js` 與 `assets/routines/routine_{流程}_{地點}_{東西}[_{狀態}].webp` | 資料裡有、圖裡沒有：那樣東西不會出現（除錯物件的 `skipped`）；圖裡有、資料裡沒有：站在那裡、點了只彈一下（`missing`）。改了 `shots.js` 要重跑工具再跑 `web-manifest.py` |
+| `modules/age2-4/routines.js` 的台詞（`hi`、`line`、`lines`、`fallLine`；畫面會在前面加 `routine_{流程}_`） | `tools/prompts.csv` 與 `assets/audio/prompts/routine_{流程}_*.wav` | 東西動了但小熊沒說話 |
+| `modules/age2-4/caredata.js` 的台詞代號 `care_*` | `tools/prompts.csv` 與 `assets/audio/prompts/` | 小熊做了動作但沒說話 |
+| `modules/age2-4/screens/sort.js` 最上面的 `BASKET`（籃口在哪、收進去的卡站哪、圓章貼哪；都是籃子圖的比例） | `tools/draw-sort.py` 開頭那幾個常數（`MOUTH_Y`、`MOUTH_RX`…），與它畫的 `assets/ui/sort_basket_{back,front}.png` | 卡飛不進籃口、收進去的卡整張露在外面或整張被蓋住、圓章跑出籃身 |
+| `modules/age2-4/sortsets.js` 的 `SORT_SETS` 裡每一組卡的代號 | `tools/prompts.csv` 的 `sort_is_{deckId}` 與 `assets/audio/prompts/sort_is_{deckId}{,_en}.wav` | 放進籃子只念卡名，沒有「是水果！」那一句 |
+| `modules/age2-4/listendata.js` 的 `ListenActs` 每個動作 `say` 裡的台詞代號（`listen_give`／`listen_first`／`listen_then`）、`ListenSets` 的 `taskLine`／`roundLine` | `tools/prompts.csv` 與 `assets/audio/prompts/{代號}{,_en}.wav` | 小熊只念東西的名字，沒有「給我」「先給我」「再給我」（沒有檔的那一段會自己跳過，不會出錯） |
+| `modules/age2-4/homerooms.js` 的 `HomeRooms`（每個房間的哪樣東西通到哪個畫面、哪一間） | `modules/age2-4/routinerig.js` 的 `home.{房間}`（那樣東西的圖和位置，`python tools/paper-scenes.py home 房間` 產生）、`tools/paper-scenes/shots.js` 的 `home`、`modules/age2-4/index.js` 的 `screens`（`go` 寫的畫面要在裡面）、`CareScenes`／`Routines`（`arg` 寫的情境要存在） | 東西站在場景上但點了只彈一下，或資料寫了但場景上沒有（`app.screens.home.room.missing` 會列出來）；回家鈕回到客廳而不是出發的那一間（`findEntrance` 找不到） |
+| `modules/age2-4/screens/deckpick.js` 的書櫃（每層幾本、書多大） | `modules/age2-4/routinerig.js` 的 `home.library`（三層架子空著的那一塊 `slots`、小熊的框；`python tools/paper-scenes.py home library`）、`tools/CardManifest.csv` 有幾組卡 | 書排到架子外面、撞到小熊或回家鈕（`app.screens.deckpick.shelf.layout().problems`）；卡片組多到一本小於 150 單位就要換四層的書櫃 |
+| `modules/age2-4/index.js` 的 `freePlay.zones` | 各畫面的版面（格子、小熊在哪） | 雲和星星跑到格子後面點不到 |
+| `modules/age2-4/routinerig.js` 的 `care`（小熊的框 `bear`、櫃子四格 `slots`） | `tools/paper-scenes/shots.js` 的 `care`、`props-care.js` 的櫃子 | 工具沒有落在櫃子的格子裡、小熊沒站在墊子上。改了房間要重跑 `python tools/paper-scenes.py care` |
+| `modules/age2-4/machinerig.js`（工地三台機械每一片的圖、位置、關節；`python tools/machine-rig.py` 產生，不要手改） | `tools/paper-scenes/machines.js`（畫法、每一片怎麼拆、關節能動多少）、`modules/age2-4/sitekit.js`（照位置表把一台組起來）、`web/assets/site/mach_*.png` | 機械的某一片歪掉、脫臼、露縫；要改樣子和關節範圍改 `machines.js` 再重跑工具，之後跑 `web-manifest.py` |
+| `modules/age2-4/sitedigger.js`／`sitedozer.js`／`sitecrane.js` 最上面的常數（土堆、砂石車、箱子在場地的哪裡，單位 S） | `modules/age2-4/routinerig.js` 的 `site.*`（`slots[0]` 地面線、`bear` 小熊的框；`python tools/paper-scenes.py site`）、`machinerig.js` 裡那一台的大小和手臂長度 | 鏟斗搆不到土堆或車斗、吊鉤升不到箱子上面、機械浮在地面線上面；每一台的 `layout().problems` 會講 |
 
 **背景的泡泡**（2026-12-03，使用者要「可以戳破的感覺」）：八顆大小不一的泡泡從底下慢慢飄上去，戳到就破掉、濺出一圈小水珠與一圈往外擴的圓，
 聲音是同一聲「噗」變音高（小泡泡高、大泡泡低），過一兩秒底下再冒一顆。只在自由玩的畫面、在所有畫面的後面（飄到格子後面就看不到也戳不到）、
-不計數不給獎勵。數量、大小、速度、水花都是 `core/ambient.js` 最上面「泡泡」那一段的常數。`ZONES` 每個畫面三格裡中間那一格是舊版那顆固定泡泡的範圍，現在沒有用到。
+不計數不給獎勵。數量、大小、速度、水花都是 `core/ambient.js` 最上面「泡泡」那一段的常數。`zones`（登記在 `modules/age2-4/index.js`）每個畫面三格裡中間那一格是舊版那顆固定泡泡的範圍，現在沒有用到。
 
 ## 怎麼檢查
 
-沒有一鍵的自動檢查（Unity 版有過「每個畫面點一輪」，網頁版還沒做對應的）。網址加 `?debug` 之後，瀏覽器的 Console 裡有 `window.__babyapp`：
+`node tools/web-check.mjs` 自動走一遍（每個畫面、每個入口、書櫃每一組、流程每一站、大人那幾頁；改共用的程式之前先 `--save 檔.json`，改完 `--against 檔.json` 比對，用法寫在那支檔開頭）。
+要自己看的時候：網址加 `?debug` 之後，瀏覽器的 Console 裡有 `window.__babyapp`：
 `errors` 是到目前為止所有沒接住的錯誤（正常是空的），`app.current` 是現在的畫面，`app.show('find')` 直接跳到某個畫面（網址加 `?show=find` 是開機後自動跳，平板上沒有 Console 時用），
 `app.screens` 是每個畫面的根 Node（`node.nodes` 子物件、`node.label` 名字、`node.toWorld(0, 0)` 在頁面上的位置），
 `app.ambient.info` 是背景那一層的狀態。2026-12-03 用這些從首頁真的點進每個畫面、把點得到的東西各點兩下、長按回首頁，
@@ -293,19 +304,19 @@ web/
 麥克風與選檔視窗程式按不了：錄音用假的 `getUserMedia`（振盪器接 `createMediaStreamDestination`）、
 選照片用 `DataTransfer` 把檔塞進那個 `<input type=file>` 再發 `change`。
 
-給大人看的說明（`screens/help.js`，設定頁右上的「？」）：第一次長按首頁的齒輪會先到說明頁一次，之後直接進設定。
+給大人看的說明（`shell/help.js`，設定頁右上的「？」）：第一次長按首頁的齒輪會先到說明頁一次，之後直接進設定。
 要再測「第一次」，先 `localStorage.removeItem('babyapp.help.seen')` 再真的長按齒輪（`app.show('settings')` 直接跳不會自動開）。
 設定頁「加到主畫面」那一條只在 `navigator.standalone === false` 時出現，電腦上用
 `Object.defineProperty(navigator, 'standalone', { value: false, configurable: true })` 之後重新進設定頁來看。
 
-聽小熊說（`screens/listen.js`，2026-12-10）：除錯物件是 `app.screens.listen.game`（**不是 `.listen`**——那是 Node 接事件的方法）。
+聽小熊說（`modules/age2-4/screens/listen.js`，2026-12-10）：除錯物件是 `app.screens.listen.game`（**不是 `.listen`**——那是 Node 接事件的方法）。
 `game.give(cardId)` 走跟點一下一樣的路；`game.targets` 是這一題要的幾樣、`game.expected` 是現在這一步要的、`game.phase` 要等到 `'waiting'` 而且 `game.busy === false` 才收東西（小熊念題目時不收）。
 要看小熊「想念什麼」看 `game.lastScript`（台詞鍵、卡的 id、`'pause'`；聲音檔還沒做也看得到），`game.lastLine` 是實際送去播的檔。
 拖曳要自己發事件：對 canvas 發 `pointerdown`（座標用 `game.itemCenter(cardId)`）、對 `window` 發幾個 `pointermove` 和一個 `pointerup`（終點用 `game.bearCenter()` 或 `game.emptyCenter()`）。
 版面看 `game.layout().problems`（要是空的；1600×900 和 1024×768 都要看，改了視窗大小先 `renderer.resize`）。要回到預設一步：`localStorage.removeItem('babyapp.listen.steps')`。
 
 小熊的拆片動畫（`core/mascot.js`，2026-12-06）：每一隻小熊的節點上有 `puppet`，看得到現在的狀態——
-`puppet.pose` 現在的表情、`puppet.lively` 這個畫面會不會做小動作（照 `ambient.js` 的 `ZONES`，加上 `COVERED_FREE_PLAY`）、`puppet.blink.count` 眨了幾次、
+`puppet.pose` 現在的表情、`puppet.lively` 這個畫面會不會做小動作（照那一組 `index.js` 的 `freePlay`）、`puppet.blink.count` 眨了幾次、
 `puppet.fidget.count` 做了幾次小動作、`puppet.mouth.frame` 嘴在哪一格（0 閉、1 小開、2 大開）、`puppet.parts` 每一片的 Node、
 `puppet.joints` 每一節現在在哪（`armL`／`armR` 手轉幾度——逆時針為正，所以畫面左邊那隻往外抬是負的；`rot` 頭、`drop` 整隻往下移多少、`ear`）、
 `puppet.wave.count` 揮了幾次手、`puppet.ear.count` 抖了幾次耳朵、`puppet.rigVersion`（要是 2）。`puppet.sitting` 是不是坐著。試動作：`小熊.wave('r', 3)`、`小熊.react('think', 3)`、`小熊.sit()`／`小熊.sit(false)`。
@@ -314,15 +325,15 @@ web/
 眨眼和小動作隔好幾秒才一次，不想等就自己推時鐘推快一點（每次 `ticker.update(t)` 把 t 加 1/60 秒的毫秒數，連推幾千次）。
 每一片對不對不用在 App 裡看：`python tools/bear-rig.py` 自己會把每個表情疊回去跟整隻直接畫的比，對照圖在 `Builds/mascot-check/`（`wear.png` 是每樣配件戴起來的樣子）。小熊身上有名字的點問 `小熊節點.point('mouth')`（`mascotrig.js` 的 `spots`）。
 
-數數（`screens/count.js`）：除錯物件是 `app.screens.count.counting`——`card`、`deckId`、`food`（是不是吃的：只有水果才說好好吃）、`total`、`done`、`lastScript`（最後一次送去念的那一串）、`tap(i)` 走跟點一下一樣的路。
+數數（`modules/age2-4/screens/count.js`）：除錯物件是 `app.screens.count.counting`——`card`、`deckId`、`food`（是不是吃的：只有水果才說好好吃）、`total`、`done`、`lastScript`（最後一次送去念的那一串）、`tap(i)` 走跟點一下一樣的路。
 
-工地（`screens/site.js`，2026-12-14 重做）：`app.show('site', 'digger'|'dozer'|'crane')`（要從別的畫面過來才會換機械），除錯物件是 `app.screens.site.site`——
+工地（`modules/age2-4/screens/site.js`，2026-12-14 重做）：`app.show('site', 'digger'|'dozer'|'crane')`（要從別的畫面過來才會換機械），除錯物件是 `app.screens.site.site`——
 `machine`／`ready`／`phase`（idle／manual／auto／back）／`auto`／`pointer`、`state`（那一台自己的狀態）、`taps`／`drags`／`ignoredTaps`、`spots`（有名字的位置）、`layout().problems`。
 不用發事件就能試：`site.tap()`（點一下＝自己做一輪）、`site.press(x, y)`／`drag(x, y)`／`release()`（場地座標的看不見的手指，單位 S，原點是畫面中間的地面線）。
 要發真的手指：`site.point(x, y)` 或 `site.center('heap')` 拿螢幕座標，對 `app.pixi.canvas` 發 `pointerdown` → 幾個 `pointermove` → `pointerup`（三種都發在 canvas 上、同一個 `pointerId`、`bubbles: true`）；
 點一下是 down＋up 在同一點、中間不發 move。視窗不在最前面時記得自己推時鐘，不然機械不會動、也追不到手指。
 
-上幼稚園（`screens/routine.js`，2026-12-07）：`app.show('routine', 'kindergarten')` 進去（要從別的畫面過來），除錯物件是 `app.screens.routine.routine`——
+上幼稚園（`modules/age2-4/screens/routine.js`，2026-12-07）：`app.show('routine', 'kindergarten')` 進去（要從別的畫面過來），除錯物件是 `app.screens.routine.routine`——
 `placeId`／`placeIndex`／`places` 現在在哪個地點、`transitioning` 是不是正在換地點（換的時候點東西、按箭頭都不算）、`go(n)` 直接跳到第 n 個地點、
 `things` 場景上有哪些東西、`missing` 圖裡有但資料沒寫的、`skipped` 資料有但圖沒有的（兩個正常都是空的）、
 `busy` 正在動的、`steps` 有幾步的東西走到第幾步、`alts` 現在換成哪張圖、`toys` 積木疊了幾塊這種狀態、`taps`、`lastLine`、`lastSound`、`talking`。

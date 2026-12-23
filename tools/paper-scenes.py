@@ -13,7 +13,7 @@
     web/assets/routines/routine_{情境}_{地點}_bg.webp              背景（地面＋不能點的東西和它們的影子），2048×1152
     web/assets/routines/routine_{情境}_{地點}_{東西}[_{樣子}].webp  每一樣可以點的東西，去背
     web/assets/routines/routine_{情境}_{地點}_{東西}_shadow.webp    它在地上的影子（一半大）
-    web/src/core/routinerig.js                                      每一樣東西在畫面上的位置（工具產生，不要手改）
+    web/src/modules/age2-4/routinerig.js                            每一樣東西在畫面上的位置（工具產生，不要手改）
     Builds/paper-check/{情境}_{地點}.png                            對照圖：照位置表擺回去的樣子＋點得到的範圍
 
 圖是瀏覽器畫的（場景是 JavaScript 寫的）：這支只開一個只聽本機的伺服器、開那一頁、收它交回來的檔。
@@ -37,7 +37,7 @@ PROJECT = os.path.dirname(HERE)
 ROOT = os.path.join(HERE, 'paper-scenes')
 ART = os.path.join(PROJECT, 'web', 'assets', 'routines')
 CHECK = os.path.join(PROJECT, 'Builds', 'paper-check')
-RIG = os.path.join(PROJECT, 'web', 'src', 'core', 'routinerig.js')
+RIG = os.path.join(PROJECT, 'web', 'src', 'modules', 'age2-4', 'routinerig.js')
 RIG_HEAD = ('// 互動情境每一樣東西在畫面上的位置：工具產生的（python tools/paper-scenes.py），不要手改。\n'
             '// u、v＝那一片底邊的中點在 16:9 畫面裡的位置（0～1，v 從下往上）；w、h＝佔畫面寬、高的比例；order 越大越前面。\n'
             'export const RoutineRig = ')

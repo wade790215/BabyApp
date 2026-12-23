@@ -11,7 +11,7 @@
 | 知識來源與搜尋順序 | `CLAUDE.md` → `README.md` 與 `docs/`（素材授權、語音素材指南、AI圖片生成指南）→ `web/README.md` → 程式碼本身（`web/src`）與 `tools/CardManifest.csv` → 外部資料／模型一般知識。沒有獨立知識庫。 |
 | 研究報告落點 | `docs/research/<日期>-<主題>.md`；討論結論（採用哪個選項、為什麼不採用其他的）補寫在同一份報告最後的「決定」一節。 |
 | 規格／計畫落點 | 小任務：直接在對話裡列出方案與驗收條件再動手。大任務（跨多個畫面、改資料格式、整批素材）：寫到 `docs/specs/<日期>-<主題>.md`，做完後把結論併回 `CLAUDE.md`／`web/README.md`，規格檔留作紀錄。 |
-| 實作或文件產出落點 | 程式：`web/src/{core,screens}`；素材：`web/assets/`（唯一的一份，進版控；`manifest.json` 只由 `tools/web-manifest.py` 寫）；卡片內容：`tools/CardManifest.csv`；工具腳本：`tools/`；文件：`docs/`。 |
+| 實作或文件產出落點 | 程式：`web/src/{core,shell,modules/年齡組}`（誰可以引用誰看 `web/src/modules/index.js`）；素材：`web/assets/`（唯一的一份，進版控；`manifest.json` 只由 `tools/web-manifest.py` 寫）；卡片內容：`tools/CardManifest.csv`；工具腳本：`tools/`；文件：`docs/`。 |
 | 等使用者決定的事記在哪 | `docs/等使用者決定.md` |
 | 需要人工處理的阻塞事項 | 直接在對話裡問使用者；下載檔案、刪除檔案、用使用者的帳號操作網站（Gemini 等）一律先問。 |
 | Generator 重試上限 | 3 |
@@ -26,9 +26,10 @@
 - **要上線的**：`python tools/web-pack.py` 的輸出（幾個檔、離線清單幾個）。
 - Claude 還驗得到：檔案存在、尺寸正確、去背正確；「畫面上有哪些東西、在哪裡」（讀 `app.screens` 的 Node 與各畫面的除錯物件，例如 `layout().problems`）。
 - **只有人能驗的**（永遠 NOT_RUN，要寫成「在哪一頁、按什麼、應該看到／聽到什麼」）：畫面長這樣、聲音聽起來對、動起來順不順；實機（iPad、Android）上的行為沒有實機就是 NOT_RUN。
-- **Evaluator 可以跑的命令**：`git`、`grep`、`node --check`、唯讀的 `node -e`／`python -B` 小腳本（產生 `tools/__pycache__` 的話刪掉）。`python tools/web-manifest.py` 可以跑——它會重寫 `web/assets/manifest.json`，素材沒變的話內容不會變；跑完用 `git status --porcelain web/assets/manifest.json` 確認，有變就照實回報（代表實作者改了素材卻沒跑它）。**雲端同步的測試也可以跑**：`node tools/sync-test.mjs`（`crypto` 加密和家庭代碼、`--worker` 後端那支 `web/_worker.js` 配記憶體裡的假 R2；兩組都不寫任何檔、不連網路），最後一行要是「全部通過」。`node tools/sync-test.mjs --api http://localhost:埠` 是對本機的假後端跑同一套 API 測試——它會讓那支 `web-serve.py` 在假後端的資料夾裡寫檔（測試自己建的家庭跑完會刪掉，只留下當天的計數），所以只有實作者已經把假後端開在一個測試用的資料夾時才跑；**不要對線上的網址跑**（那要使用者同意，而且會用掉當天建立家庭的次數）。
-- **語法檢查**：`node --check web/src/…/檔.js`。
-- **新東西要接幾處**：新畫面三處——`web/src/screens/xxx.js`（export `create(parent, app)`）、`web/src/main.js` 的 `SCREEN_NAMES`、入口（首頁某一個房間的場景裡的一樣東西：`web/src/core/homerooms.js` 那一間的 `things` 加一筆 `go`，圖要用 `python tools/paper-scenes.py home 房間` 畫；卡片類的是選主題頁的書櫃，自動多一本書。**沒有格子選單頁了**，2026-12-14 拿掉的）。回家鈕叫 `app.goHome()`。少一處就是「有程式但進不去」。自由玩的畫面還要在 `web/src/core/ambient.js` 的 `ZONES` 加一行。
+- **Evaluator 可以跑的命令**：`git`、`grep`、`node --check`（寫法見下面「語法檢查」）、唯讀的 `node -e`／`python -B` 小腳本（產生 `tools/__pycache__` 的話刪掉）。`python tools/web-manifest.py` 可以跑——它會重寫 `web/assets/manifest.json`，素材沒變的話內容不會變；跑完用 `git status --porcelain web/assets/manifest.json` 確認，有變就照實回報（代表實作者改了素材卻沒跑它）。**雲端同步的測試也可以跑**：`node tools/sync-test.mjs`（`crypto` 加密和家庭代碼、`--worker` 後端那支 `web/_worker.js` 配記憶體裡的假 R2；兩組都不寫任何檔、不連網路），最後一行要是「全部通過」。`node tools/sync-test.mjs --api http://localhost:埠` 是對本機的假後端跑同一套 API 測試——它會讓那支 `web-serve.py` 在假後端的資料夾裡寫檔（測試自己建的家庭跑完會刪掉，只留下當天的計數），所以只有實作者已經把假後端開在一個測試用的資料夾時才跑；**不要對線上的網址跑**（那要使用者同意，而且會用掉當天建立家庭的次數）。
+- **自動走一遍**：`node tools/web-check.mjs` 最後印「都過了。」（走哪些寫在那支檔開頭）；改共用的程式要先 `--save`、改完 `--against` 比對。它會開本機伺服器和看不到視窗的瀏覽器、在 `Builds/` 放暫存檔，所以 Evaluator 不跑，由實作者跑、附上輸出。
+- **語法檢查**：`node --check --input-type=module - < web/src/…/檔.js`（用 Bash）。**不要寫 `node --check 檔.js`**：這個專案的檔是 ES module，那樣寫語法錯了也回 0、什麼都不印（2026-12-23 發現的；在那之前的「node --check 全過」都不算數）。
+- **新東西要接幾處**：新畫面三處——`web/src/modules/age2-4/screens/xxx.js`（export `create(parent, app)`）、`web/src/modules/age2-4/index.js` 的 `screens`、入口（首頁某一個房間的場景裡的一樣東西：`web/src/modules/age2-4/homerooms.js` 那一間的 `things` 加一筆 `go`，圖要用 `python tools/paper-scenes.py home 房間` 畫；卡片類的是選主題頁的書櫃，自動多一本書。**沒有格子選單頁了**，2026-12-14 拿掉的）。回家鈕叫 `app.goHome()`。少一處就是「有程式但進不去」。自由玩的畫面還要在同一支 `index.js` 的 `freePlay` 加一行。
 - 檔案事實的例子：某張卡有沒有圖，查 `web/assets/manifest.json` 裡那張卡的 `image` 是不是 `null`。
 
 ## 硬限制（不是可取捨的方案）

@@ -1,4 +1,4 @@
-// 水果店店裡（web/src/screens/shop.js 的場景）用的紙卡：放水果的架子、放籃子的小木台。
+// 水果店店裡（web/src/modules/age2-4/screens/shop.js 的場景）用的紙卡：放水果的架子、放籃子的小木台。
 // 牆和地板是照顧小熊那一套房間（world-room.js；顏色在 props-care.js 的 ROOMS.fruit、牆上掛的在 DECOR.fruit）。
 // 鏡頭跟照顧小熊的房間一樣近：App 的那隻大小熊站在左邊，架子在右邊（跟工具櫃同一個位置、同一個大小，安全區才對得上）。
 import { D, many, piece } from './props.js';

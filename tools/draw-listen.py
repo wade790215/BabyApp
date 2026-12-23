@@ -12,7 +12,7 @@
 # 箱子是「橫放、開口朝前」的木箱，像一格小櫃子：「裡面」＝站在箱子內側的地板上、四周被箱壁框住，
 # 前面下緣一條矮邊蓋住東西的底部；「上面」＝站在箱頂那一塊平面上，整個露出來。
 # 兩層：back（箱頂、內側的深色和地板）→ 放進去的東西 → front（前框和下緣那條矮邊）。
-# 東西站在哪、多大（BOX_SPOTS、PLACED）在這裡和 web/src/screens/listen.js 的 BOX 各有一份，要一起改。
+# 東西站在哪、多大（BOX_SPOTS、PLACED）在這裡和 web/src/modules/age2-4/screens/listen.js 的 BOX 各有一份，要一起改。
 # 對照圖（兩層疊起來，裡面和上面各站一顆假的水果）存在 Builds/listen-check/box_stacked.png，那個資料夾不進版控。
 import importlib.util, os, sys
 
@@ -61,7 +61,7 @@ OPENING = (70, 245, 442, 422)       # 前框中間那個洞；洞的下緣以下
 TOP_BACK_Y, TOP_INSET = 170, 24     # 箱頂後緣的高度、後緣比前緣每邊縮進去多少（一點點由上往下看的樣子）
 
 # 東西站在哪（那張圖的比例：u 從左、v 從下；是「那張卡片圖底邊的中心」）、放進去之後多大（圖邊長的比例）。
-# 跟 web/src/screens/listen.js 的 BOX（zones 的 spot、placedSize）是同一組數字，要一起改。
+# 跟 web/src/modules/age2-4/screens/listen.js 的 BOX（zones 的 spot、placedSize）是同一組數字，要一起改。
 # 卡片圖四周有留白（水果那組底下平均留 9%，4%～16%），所以圖的底邊要比「看起來站的地方」低一點：
 # 裡面的那一樣，看得到的底部大約被矮邊蓋住 15%；上面的那一樣，看得到的底部落在箱頂那一塊的中間。
 BOX_SPOTS = {"in": (0.50, 0.09), "on": (0.50, 0.57)}

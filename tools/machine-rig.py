@@ -10,7 +10,7 @@
 #
 # 寫出來的東西：
 #   web/assets/site/mach_{機械}_{片}.png   每一片（去背、裁到有顏色的範圍）；mach_dirt_*、mach_crate_*、mach_hook 是道具
-#   web/src/core/machinerig.js             每一片在哪、關節在哪能動多少、油壓缸、特別的點（工具產生，不要手改）
+#   web/src/modules/age2-4/machinerig.js   每一片在哪、關節在哪能動多少、油壓缸、特別的點（工具產生，不要手改）
 #   Builds/machine-check/                  對照圖：{機械}_poses.png（休息、每個關節到最小、到最大）、{機械}_rest.png、props.png
 # 頁面自己會檢查（每一片沒碰到畫布邊、照位置表疊回去跟整台直接畫的一樣、關節不露洞、吊臂伸到最長不斷開、油壓缸夠長），
 # 印「寫好了」才算好；**某一台沒過，那一台的圖和位置表都不會動**。之後跑 python tools/web-manifest.py。
@@ -24,7 +24,7 @@ PROJECT = os.path.dirname(HERE)
 ROOT = os.path.join(HERE, 'paper-scenes')
 CHECK = os.path.join(PROJECT, 'Builds', 'machine-check')
 ART = os.path.join(PROJECT, 'web', 'assets', 'site')
-RIG = os.path.join(PROJECT, 'web', 'src', 'core', 'machinerig.js')
+RIG = os.path.join(PROJECT, 'web', 'src', 'modules', 'age2-4', 'machinerig.js')
 RIG_HEAD = """// 由 tools/machine-rig.py 產生，不要手改；要改機械的樣子、關節、範圍改 tools/paper-scenes/machines.js 再重跑那支工具。
 // 每台機械的座標都是它自己的設計座標（像素、原點左上、y 往下）：size 是整個框、ground 是輪子和履帶底的 y、
 // origin 是「這台站在哪」的那一點、unit 是幾個像素＝工地畫面的 1 S、bounds 是休息姿勢有顏色的範圍 [x0, y0, x1, y1]。

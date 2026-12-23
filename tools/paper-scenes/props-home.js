@@ -11,7 +11,7 @@ export const HOME = {
   floor: '#f6e6c8', line: '#ead3a8', rug: '#cdeedd', rugRim: '#a6dcc2',
 };
 // 家裡每一間的顏色（shots.js 那個地點的 palette；沒寫就是客廳）。地板都是同一種木地板，換的是牆和地毯——
-// 一眼看得出換了一間，又還是同一個家。牆的顏色要跟 web/src/core/homerooms.js 那一間的 tint 一樣（換房間時幕蓋的顏色）。
+// 一眼看得出換了一間，又還是同一個家。牆的顏色要跟 web/src/modules/age2-4/homerooms.js 那一間的 tint 一樣（換房間時幕蓋的顏色）。
 export const PALETTES = {
   living: HOME,
   playroom: { ...HOME, wall: '#e3f3ea', band: '#c9e8d6', skirt: '#8fc7ad', rug: '#fff0b8', rugRim: '#ffd97a' },   // 遊戲間：淡薄荷的牆、淡黃的圓地毯
@@ -346,7 +346,7 @@ export const listenTable = () => piece((g, ink) => {
 }, 2.9, 3.3, '小矮桌', R);
 
 // ---- 疊積木（2026-12-15）：遊戲間的入口是一小堆積木；進去之後的那一角有一塊矮矮的木台，積木是 App 疊上去的 ------------
-// 顏色和上面印的圖案跟 web/src/screens/blocks.js 的 BLOCKS 同一套，兩邊才認得出是同一種積木。
+// 顏色和上面印的圖案跟 web/src/modules/age2-4/screens/blocks.js 的 BLOCKS 同一套，兩邊才認得出是同一種積木。
 export const BLOCK_COLORS = { coral: '#f47c6b', sun: '#f5c445', sky: '#5fb3e6', grape: '#a98be8', orange: '#f6a24e' };
 /** 一小堆積木（疊積木的入口）：下面兩塊、上面一塊。三塊要真的疊到（各重疊一點），不然只會留下最大的那一塊。 */
 export const blockPile = (s = 1) => piece((g, ink) => {
@@ -369,7 +369,7 @@ export const playBoard = (w = 6.7) => piece((g, ink) => {
 }, w + 0.2, BOARD_H + 0.2, '積木台', R);
 
 // ---- 書房（2026-12-14 第二階段）：選主題的那一頁是一整面大書櫃 --------------------------------------------------------
-// 書櫃是畫進背景的（shots.js 的 marks），三層架子裡面空著：書是 App 照卡片組排上去的（screens/deckpick.js），
+// 書櫃是畫進背景的（shots.js 的 marks），三層架子裡面空著：書是 App 照卡片組排上去的（modules/age2-4/screens/deckpick.js），
 // 每一層空著的那一塊（bigShelfCells）工具會算成位置表的 slots。木頭和裡面的奶油色跟客廳那個書櫃一樣。
 const BIG = { w: 8.0, h: 8.3, side: 0.32, base: 0.55, top: 0.38, div: 0.3 };
 const bigRows = () => {                                                                                                  // 上、中、下三層：[左, 下, 右, 上]

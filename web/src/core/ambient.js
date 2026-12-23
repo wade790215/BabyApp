@@ -2,15 +2,15 @@
 // Builder 的 CreateAmbient / CreateAmbientZones。
 //
 // 1. 色塊：幾個很大、很淡的色塊繞著很慢的迴圈飄，每個畫面都有，不能點。
-// 2. 飄浮物：雲、星星，只在「自由玩」的畫面（ZONES 有列的）出現，各自待在那個畫面空著的地方。
+// 2. 飄浮物：雲、星星，只在「自由玩」的畫面（登記在 zones 裡的）出現，各自待在那個畫面空著的地方。
 //    點了有一個小動作和一聲小小的「噗」，就這樣——不計數、不給獎勵、不存任何東西。
 // 3. 泡泡（2026-12-03，使用者要「可以戳破的感覺」）：自由玩的畫面上，幾顆大小不一的泡泡從底下慢慢飄上去，
 //    戳到就「啵」一聲破掉、濺出一圈小水珠，過一下底下再冒一顆。一樣不計數、不給獎勵。
 //    泡泡跟其他飄浮物一樣在所有畫面的後面：飄到格子後面就看不到、也戳不到，從格子之間的縫和旁邊露出來的才戳得到。
-//    **這一項只有網頁版有**：Unity 那邊還是「一顆泡泡待在固定的範圍裡」（ZONES 中間那一欄，這裡不用了）。
+//    **這一項只有網頁版有**：Unity 那邊還是「一顆泡泡待在固定的範圍裡」（zones 中間那一欄，這裡不用了）。
 // 4. 漣漪：自由玩的畫面上，點到沒有任何東西的空白處，手指底下冒一圈淡淡的圓，不出聲。
 //
-// 有題目的畫面（找一找、配對、數數…）不在 ZONES 裡：飄浮物淡出、整層不接點擊、色塊放慢變淡，
+// 有題目的畫面（找一找、配對、數數…）不在 zones 裡：飄浮物淡出、整層不接點擊、色塊放慢變淡，
 // 免得搶走題目的注意力。家長在設定頁關掉「會動的背景」＝整層不顯示，回到純色。
 //
 // 「現在是哪種畫面」是每幀自己看 app.current，不靠誰來通知，所以跟畫面切換的先後順序無關。
@@ -24,36 +24,32 @@ import * as assets from './assets.js';
 import { AppSettings } from './settings.js';
 import { VoiceService } from './audio.js';
 
-// ZONES 每一行的三欄：雲、泡泡、星星。中間那一欄網頁版不用了（泡泡改成整個畫面飄），留著是為了跟 Unity 對得起來
+// zones 每一行的三欄：雲、泡泡、星星。中間那一欄網頁版不用了（泡泡改成整個畫面飄），留著是為了跟 Unity 對得起來
 const CLOUD = 0, STAR = 2;
 const LANE_KINDS = [CLOUD, STAR];
 const KINDS = ['cloud', 'bubble', 'star'];
 const NAMES = ['Cloud', 'Bubble', 'Star'];
 
 /**
- * 哪些畫面的背景是「活潑」的，以及三個飄浮物（雲、泡泡、星星）在每個畫面可以待的範圍。
- * 範圍是飄浮物「中心」的活動範圍，安全區的比例 [左, 下, 右, 上]；null ＝這個畫面沒有那一個。
- * 數字照抄 Unity 的 CreateAmbientZones（照各畫面的錨點量出來的空位）：飄浮物在所有畫面的後面，
- * 走到格子或小熊的框後面就點不到，所以改了畫面的版面，這裡要跟著重量。新的自由玩畫面在這裡加一行。
+ * 哪些畫面是自由玩的，由每個年齡組自己登記（modules/{組}/index.js 的 freePlay，main.js 開機時叫 registerFreePlay）；
+ * 這裡沒有任何一個畫面的名字。
+ *   zones    { 畫面: [雲, 泡泡, 星星] }：背景「活潑」的畫面，以及飄浮物在那個畫面可以待的範圍。範圍是飄浮物「中心」的活動範圍，
+ *            安全區的比例 [左, 下, 右, 上]；null ＝這個畫面沒有那一個。飄浮物在所有畫面的後面，走到格子或小熊的框後面就點不到，
+ *            所以要照那個畫面的空位量，改了版面要跟著重量
+ *   covered  [畫面…]：自由玩、但整個畫面被自己的場景蓋住：背景這一層看不到，所以不列在 zones（飄浮物和泡泡不用白白在後面跑），
+ *            可是小熊沒事還是會東張西望
  */
-const ZONES = {
-    // 摸一摸：六格的左右兩條
-    touch: [null, [0.04, 0.36, 0.075, 0.86], [0.92, 0.30, 0.96, 0.72]],
-    // 餵小熊：盤子右邊那一欄
-    feed: [null, null, [0.90, 0.38, 0.94, 0.70]],
-    // 換裝：雲在配件格的下面（格子上面現在是三顆分頁鈕），星星在分頁鈕跟格子中間那一條
-    dress: [[0.60, 0.085, 0.90, 0.095], null, [0.54, 0.745, 0.80, 0.775]],
-    // 兒歌：小熊的左右兩邊
-    song: [[0.06, 0.90, 0.22, 0.92], [0.06, 0.58, 0.20, 0.74], [0.78, 0.56, 0.84, 0.72]]
-};
+const zones = {};
+const covered = new Set();
 
-// 自由玩、但整個畫面被自己的場景蓋住的畫面：背景這一層看不到，所以不列在 ZONES（飄浮物和泡泡不用白白在後面跑），
-// 可是小熊沒事還是會東張西望。照顧小熊（2026-12-07 起每個情境有自己的房間）、首頁（2026-12-14 起是小熊的客廳）就是這種。
-const COVERED_FREE_PLAY = ['care', 'home', 'site', 'blocks'];   // 工地（2026-12-14 起每台機械一個場景）也是
+export function registerFreePlay(table) {
+    Object.assign(zones, (table && table.zones) || {});
+    for (const name of (table && table.covered) || []) covered.add(name);
+}
 
-/** 這個畫面是不是自由玩的（上面有列的，加上被場景蓋住的那幾個）。小熊用這個決定沒事的時候要不要東張西望（core/mascot.js）。 */
+/** 這個畫面是不是自由玩的（登記過的 zones 或 covered）。小熊用這個決定沒事的時候要不要東張西望（core/mascot.js）。 */
 export function isFreePlay(screenName) {
-    return Object.prototype.hasOwnProperty.call(ZONES, screenName) || COVERED_FREE_PLAY.includes(screenName);
+    return Object.prototype.hasOwnProperty.call(zones, screenName) || covered.has(screenName);
 }
 
 // ---------- 色塊 ----------
@@ -247,7 +243,7 @@ export function createAmbient(root, app) {
 
         if (zoneName !== app.current) {
             zoneName = app.current;
-            zone = ZONES[zoneName] || null;
+            zone = zones[zoneName] || null;
             catcher.setRaycast(zone !== null);
             for (const s of state) s.moving = true;
         }

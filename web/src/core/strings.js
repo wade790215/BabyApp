@@ -6,15 +6,15 @@ const Table = {
     title: ['我會認東西', 'Look and Learn'],
     paint: ['畫畫', 'Paint'],
     feed: ['餵小熊', 'Feed Bear'],
-    // 照顧小熊的情境：代號跟 core/caredata.js 的 id 一樣
+    // 照顧小熊的情境：代號跟 modules/age2-4/caredata.js 的 id 一樣
     care_doctor: ['看醫生', 'Doctor'],
     care_dentist: ['看牙醫', 'Dentist'],
     care_hair: ['剪頭髮', 'Haircut'],
     care_bath: ['洗澡', 'Bath'],
     routine_kindergarten: ['上幼稚園', 'Kindergarten'],
     shop_fruit: ['水果店', 'Fruit Shop'],
-    wolf: ['小熊問時間', "What's the Time?"],   // 客廳的咕咕鐘（screens/wolf.js，What's the time, Mr. Wolf?）；「顯示文字」開著時那條名稱
-    blocks: ['疊積木', 'Blocks'],           // 遊戲間那一小堆積木（screens/blocks.js）；「顯示文字」開著時那條名稱
+    wolf: ['小熊問時間', "What's the Time?"],   // 客廳的咕咕鐘（modules/age2-4/screens/wolf.js，What's the time, Mr. Wolf?）；「顯示文字」開著時那條名稱
+    blocks: ['疊積木', 'Blocks'],           // 遊戲間那一小堆積木（modules/age2-4/screens/blocks.js）；「顯示文字」開著時那條名稱
     routine_park: ['去公園', 'Park'],
     routine_museum: ['去博物館', 'Museum'],
     routine_bike: ['玩滑步車', 'Balance Bike'],
@@ -151,8 +151,8 @@ const Table = {
     puzzle: ['拼圖', 'Puzzle'],
     sort: ['分類', 'Sort'],
     listen: ['聽小熊說', 'Bear Says'],
-    memory: ['翻翻牌', 'Memory'],           // 臥室小桌上的卡（screens/memory.js）
-    pattern: ['接接看', 'What Next'],       // 臥室牆上的串珠（screens/pattern.js）
+    memory: ['翻翻牌', 'Memory'],           // 臥室小桌上的卡（modules/age2-4/screens/memory.js）
+    pattern: ['接接看', 'What Next'],       // 臥室牆上的串珠（modules/age2-4/screens/pattern.js）
     sequence: ['排一排', 'Story Order'],    // 臥室的圖畫書（第三階段）
     feelings: ['心情', 'Feelings'],         // 臥室的鏡子（第三階段）
     puzzle_all: ['全部', 'All'],
@@ -213,7 +213,7 @@ const Table = {
     backup_again: ['備份包好了，再按一次這裡存檔', 'Backup ready · Tap here again to save'],
     // 設定頁那一行很小的版本：線上那一份是哪個版本（tools/web-pack.py 打包時寫的 version.json；本機沒有這個檔就不顯示）
     version_line: ['版本 {0}', 'Version {0}'],
-    // 雲端同步（2026-12-14；給大人的：設定頁那一條和「雲端同步」頁 screens/sync.js）
+    // 雲端同步（2026-12-14；給大人的：設定頁那一條和「雲端同步」頁 shell/sync.js）
     sync: ['雲端同步', 'Cloud sync'],
     sync_bar_off: ['雲端同步：沒開　按這裡設定', 'Cloud sync: off · Tap to set up'],
     sync_bar_ok: ['雲端同步好了（{0}）', 'Synced ({0})'],

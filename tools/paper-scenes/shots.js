@@ -7,7 +7,7 @@
 //   harness 這個地點自己的光和色調（蓋掉世界的：grade、light…）；只在 'paper' 畫法用
 //   tint    平塗的畫法（soft／sticker）下這個地點多加的色調（接在那個畫法的 grade 後面的 canvas filter，例如下午的暖色）
 //   filler  草叢、小花、石頭的密度（1＝原本，近景用 0.5 左右，留空位給可以點的）；flat 畫法不擺這些，寫了也沒有作用
-//   things  可以點的：id 就是 web/src/core/routines.js 裡的名字。make 怎麼畫、x／z 放在世界的哪裡；
+//   things  可以點的：id 就是 web/src/modules/age2-4/routines.js 裡的名字。make 怎麼畫、x／z 放在世界的哪裡；
 //           id 跟世界裡固定的東西同名、又沒寫 make／x／z 的，就是「把那一樣變成可以點的」。
 //           alts 是同一樣東西的其他樣子（開／關、難過的臉），站在同一個位置。
 //           float: true＝不落地的（掛在牆上、板子上），沒有影子。
@@ -223,7 +223,7 @@ export const Shots = {
       ],
     },
   },
-  // 小熊問時間（What's the time, Mr. Wolf?，2026-12-16）：web/src/screens/wolf.js 的背景＋一隻狼。公園世界最東邊的草地（遊戲場再過去，
+  // 小熊問時間（What's the time, Mr. Wolf?，2026-12-16）：web/src/modules/age2-4/screens/wolf.js 的背景＋一隻狼。公園世界最東邊的草地（遊戲場再過去，
   // 步道拿掉——踏石是 App 自己畫的）。App 的小熊站在左邊的 bear 框（起點），狼站在右邊；marks 的 plate 是狼左後方的空盤子
   // （位置表的 slots[0]，吃東西時水果從這裡冒出來）。右上角只有回家鈕。狼的四個樣子：talk 講話、wave 揮手、yum／chew 吃東西。
   wolf: {
@@ -341,7 +341,7 @@ export const Shots = {
       ],
     },
   },
-  // 照顧小熊的四個房間（畫面是 web/src/screens/care.js，不是「一天的流程」那一支）。這裡的地點名字＝caredata.js 的情境 id。
+  // 照顧小熊的四個房間（畫面是 web/src/modules/age2-4/screens/care.js，不是「一天的流程」那一支）。這裡的地點名字＝caredata.js 的情境 id。
   //   bear   App 的那隻大小熊站的框（[左, 下, 右, 上]，16:9 場景的比例；正方形）。原樣寫進位置表，畫面照它擺小熊。
   //   marks  畫進背景、但要知道在哪的東西：放工具的櫃子，cells 是它的每一格（寫進位置表的 slots，畫面把工具擺在那裡）
   //   things 這裡不是拿來點的，是「疊在小熊前面」的片（still: true）：浴缸的前半
@@ -371,7 +371,7 @@ export const Shots = {
       things: [{ id: 'tub', make: () => care.tubFront(), x: -1.9, z: 3.95, still: true }],
     },
   },
-  // 水果店的店裡（2026-12-15）：畫面是 web/src/screens/shop.js，房間借照顧小熊那一套（world-room.js，room: 'fruit'）。
+  // 水果店的店裡（2026-12-15）：畫面是 web/src/modules/age2-4/screens/shop.js，房間借照顧小熊那一套（world-room.js，room: 'fruit'）。
   // **背景裡沒有可以點的東西**：水果、籃子都是 App 疊上去的。marks 寫進位置表的 slots，順序是固定的：
   // slots[0..5] 架子的六格（上排左、上排右、中排左、中排右、下排左、下排右）、slots[6] 放籃子的小木台（籃子站在它的上緣）。
   // 架子跟照顧小熊的工具櫃同一個位置、同一個大小；bear 是 App 的小熊（客人）站的框。
@@ -386,7 +386,7 @@ export const Shots = {
       ],
     },
   },
-  // 工地（2026-12-14）：三個畫面（挖土機、推土機、吊車）各一張背景，畫面是 web/src/screens/site.js。
+  // 工地（2026-12-14）：三個畫面（挖土機、推土機、吊車）各一張背景，畫面是 web/src/modules/age2-4/screens/site.js。
   // **背景裡沒有可以點的東西**（things 是空的）：機械、土堆、砂石車、箱子都是 App 用 web/assets/site/mach_*.png 疊上去的（tools/machine-rig.py）。
   // marks 的 ground 是機械站的那條線（一條很矮的土埂）：它在畫面上的位置寫進位置表的 slots[0]，v＝地面線的高度（要在 0.22～0.30）。
   // z = 0 前後不要擺佈景（會被機械蓋住、或蓋住機械）；bear 是 App 的小熊站的框（左前方）。右上角是回家鈕，那裡只能是天空。
@@ -405,8 +405,8 @@ export const Shots = {
       extra: [{ make: () => site.cabin('#f2a3a8'), x: -6.4, z: -3.4 }, { make: () => site.barrier(3), x: 3.4, z: -3.7 }, { make: () => site.pipes(), x: 9.2, z: -3.0 }, { make: () => site.cones(2), x: 9.0, z: 4.4 }],
     },
   },
-  // 小熊的家（首頁的場景，2026-12-14）：客廳。每一樣可以點的家具是一個玩法的入口；點了怎樣寫在 web/src/core/homerooms.js，
-  // 畫面是 web/src/screens/home.js。bear 是 App 那隻會動的小熊站的框（跟照顧小熊的房間一樣，原樣寫進位置表）：
+  // 小熊的家（首頁的場景，2026-12-14）：客廳。每一樣可以點的家具是一個玩法的入口；點了怎樣寫在 web/src/modules/age2-4/homerooms.js，
+  // 畫面是 web/src/shell/home.js。bear 是 App 那隻會動的小熊站的框（跟照顧小熊的房間一樣，原樣寫進位置表）：
   // 正方形（寬＝高×900/1600），小熊的腳在框底往上 9.6% 的地方、身體大約佔框中間 46% 寬。
   home: {
     style: 'flat', look: { printQ: 150, groundQ: 100 },
@@ -460,7 +460,7 @@ export const Shots = {
       ],
     },
     nook: {
-      // 疊積木的那一角（2026-12-15）：web/src/screens/blocks.js 的背景，就是遊戲間的一角（同一個牆、同一種地板和地毯）。
+      // 疊積木的那一角（2026-12-15）：web/src/modules/age2-4/screens/blocks.js 的背景，就是遊戲間的一角（同一個牆、同一種地板和地毯）。
       // 左半邊一塊矮木台（畫進背景的；位置表的 slots[0]＝整塊木台，積木站在它的上緣 v + h），App 的小熊站在右邊（bear），
       // 右上角是回家鈕。**木台上面那一整片牆要是素的**：積木會疊到畫面的八成高，後面有東西會看不清楚。沒有可以點的片。
       world: 'home', palette: 'playroom', at: [0, -1.6], view: { across: 14 }, rug: [0.4, 2.7, 11.0, 2.8],
@@ -490,7 +490,7 @@ export const Shots = {
       ],
     },
     library: {
-      // 書房（2026-12-14 第二階段）：選主題那一頁（screens/deckpick.js）的背景。一整面大書櫃佔掉畫面的左邊大半，
+      // 書房（2026-12-14 第二階段）：選主題那一頁（modules/age2-4/screens/deckpick.js）的背景。一整面大書櫃佔掉畫面的左邊大半，
       // 架子是空的——書是 App 照卡片組排上去的；右邊是小熊站的地方，右上角是回家鈕（書櫃不要伸到那裡）。
       // 鏡頭拉得很近（across 14）、往牆的後面看，書櫃才能從地板一路到畫面頂端。沒有可以點的片。
       world: 'home', palette: 'library', at: [0, -3.6], view: { across: 14 }, rug: [3.95, 1.4, 3.3, 1.0],
@@ -561,7 +561,7 @@ export const Shots = {
         { id: 'clinic', make: () => town.shop('doctor', TOWN.shop), x: -6.0, z: -1 },                               // 看醫生
         { id: 'dentist', make: () => town.shop('dentist', TOWN.shop), x: -2.0, z: -1 },                             // 看牙醫
         { id: 'barber', make: () => town.shop('hair', TOWN.shop), x: 2.0, z: -1 },                                  // 剪頭髮
-        { id: 'fruit', make: () => town.shop('fruit', TOWN.shop), x: 6.0, z: -1 },                                  // 水果店（screens/shop.js）
+        { id: 'fruit', make: () => town.shop('fruit', TOWN.shop), x: 6.0, z: -1 },                                  // 水果店（modules/age2-4/screens/shop.js）
       ],
     },
     park: {
