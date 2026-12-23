@@ -469,6 +469,26 @@ export const Shots = {
       marks: [{ id: 'board', make: () => home.playBoard(6.7), x: -1.45, z: 2.5, cells: home.playBoardCells }],
       things: [],
     },
+    bedroom: {
+      // 臥室（2026-12-23，3～4 歲的四個新玩法）：從客廳左下的箭頭走過來；右下角是回客廳的箭頭、右上角是齒輪。
+      // 靠牆：立著的鏡子（心情）、牆上的串珠（接接看）、床（佈景，右後方）；地上：小書架上的圖畫書（排一排）、小桌上的翻翻牌、夜燈、小兔娃娃。
+      world: 'home', palette: 'bedroom', at: [0, 0.0], view: { across: 20 }, rug: [0.3, 4.6, 8.0, 3.4],
+      bear: [0.396, 0.258, 0.655, 0.718], corners: ['top-right', 'bottom-right'],
+      extra: [
+        { make: () => home.lamp(), x: -8.5, z: 1.3 },                     // 最左、最右：只有寬螢幕看得到的佈景
+        { make: () => props.plant(), x: 8.6, z: 1.6 },
+        { make: () => home.bed(), x: 5.2, z: 1.4 },                       // 床（佈景）
+        { make: () => home.moonPlaque(), x: -1.9, z: 0.56, float: true }, // 牆上的月亮圓牌
+      ],
+      things: [
+        { id: 'mirror', make: () => home.mirror(), x: -5.0, z: 1.3 },                       // 心情
+        { id: 'beads', make: () => home.beadString(), x: 2.3, z: 0.58, float: true },       // 接接看
+        { id: 'storybook', make: () => home.storyStand(), x: -4.7, z: 4.6 },                // 排一排
+        { id: 'memory', make: () => home.memoryTable(), x: -1.5, z: 6.4 },                  // 翻翻牌
+        { id: 'nightlight', make: () => home.nightlight(), alts: { on: () => home.nightlight({ on: true }) }, x: 2.9, z: 5.9 },
+        { id: 'bunny', make: () => home.plushBunny(), x: 5.3, z: 4.6 },
+      ],
+    },
     library: {
       // 書房（2026-12-14 第二階段）：選主題那一頁（screens/deckpick.js）的背景。一整面大書櫃佔掉畫面的左邊大半，
       // 架子是空的——書是 App 照卡片組排上去的；右邊是小熊站的地方，右上角是回家鈕（書櫃不要伸到那裡）。

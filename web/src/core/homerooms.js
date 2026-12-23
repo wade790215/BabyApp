@@ -51,7 +51,7 @@ export const HomeRooms = [
     {
         id: 'living',
         tint: '#fdeed8',
-        arrows: { right: 'playroom' },
+        arrows: { left: 'bedroom', right: 'playroom' },
         things: {
             // 入口。stand 是對著畫面調的：小熊站在那裡的時候，身體不要蓋住隔壁那件家具的正中間
             // （牠站在家具旁邊的那一兩秒，點牠是牠自己接，後面的家具點不到）
@@ -89,6 +89,24 @@ export const HomeRooms = [
             picnic:   { go: 'listen', stand: -0.9,  label: 'listen', sfx: [['page', 0.9]] }
         },
         events: ['wave', 'beads']
+    },
+    {
+        // 臥室（2026-12-23，3～4 歲的四個新玩法；規格 docs/specs/2026-12-23-三到四歲擴充.md 第 5 節）：從客廳左下的箭頭走過來。
+        // 四個入口：立著的鏡子＝心情、小書架上攤開的圖畫書＝排一排、小桌上蓋著的卡＝翻翻牌、牆上的串珠＝接接看。
+        // 心情和排一排是第三階段才做的畫面：那之前點了只彈一下（畫面不在＝還沒做）。另外兩樣點了只是好玩：夜燈、小兔娃娃。
+        id: 'bedroom',
+        tint: '#efe7f7',
+        arrows: { right: 'living' },
+        things: {
+            mirror:     { go: 'feelings', stand: 0.7,   label: 'feelings', sfx: [['bloop', 1.3]] },
+            storybook:  { go: 'sequence', stand: 0.75,  label: 'sequence', sfx: [['page', 1]] },
+            memory:     { go: 'memory',   stand: -0.6,  label: 'memory',   sfx: [['page', 1.2], ['page', 1.35, 0.12]] },
+            beads:      { go: 'pattern',  stand: -0.55, label: 'pattern',  labelAt: [0.5, -0.12], sfx: [['tap', 1.2], ['tap', 1.5, 0.12], ['tap', 1.2, 0.24]] },
+            // 點了只是好玩的
+            nightlight: { act: 'toggle', alt: 'on', sfx: [['bloop', 1.6]] },
+            bunny:      { act: 'wiggle', idle: 'breathe', sfx: [['bloop', 1.4]] }
+        },
+        events: ['wave', 'nightlight', 'bunny']
     },
     // ---------- 戶外：六頁排成一條路（2026-12-14；使用者看了兩景的版本說每個地方要各自一頁、可以左右切換）----------
     // 家門口 → 幼稚園 → 商店街 → 公園 → 博物館 → 工地。左下、右下的箭頭換頁；2026-12-15 起接成一圈（工地往右回家門口）。
@@ -226,6 +244,8 @@ export const HomeEvents = {
     kite:      { thing: 'kite' },                                                                                  // 風箏自己飛高一下
     cones:     { thing: 'cones' },                                                                                 // 三角錐自己跳兩下
     teacher: { thing: 'teacher', only: true, act: 'wave', sfx: WAVE },                                            // 老師自己揮揮手（小事件不講話）
+    nightlight: { thing: 'nightlight', only: true, act: 'toggle', alt: 'on', back: 1.5, sfx: [['bloop', 1.6]] },        // 臥室的夜燈自己亮一下
+    bunny:   { thing: 'bunny', only: true, act: 'wiggle', sfx: [['bloop', 1.4]] },                                // 小兔娃娃自己扭一下
     pal1:    { thing: 'pal1', only: true, act: 'wave', sfx: WAVE },                                               // 同學自己揮揮手（這次沒有人站的位置不會被挑到）
     pal2:    { thing: 'pal2', only: true, act: 'wave', sfx: WAVE },
     pal3:    { thing: 'pal3', only: true, act: 'wave', sfx: WAVE }

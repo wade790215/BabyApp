@@ -20,7 +20,7 @@ const AgeLevels = { presets: AgePresets, band: ageBand, apply: applyAge };
 // （core/homerooms.js），回家鈕都是 app.goHome()。
 const SCREEN_NAMES = [
     'home', 'deckpick', 'deck', 'touch', 'find', 'count', 'match', 'puzzle', 'sort', 'listen',
-    'paint', 'feed', 'dress', 'site', 'song', 'care', 'routine', 'shop', 'blocks', 'wolf', 'family', 'studio', 'help', 'sync', 'settings'
+    'paint', 'feed', 'dress', 'site', 'song', 'care', 'routine', 'shop', 'blocks', 'wolf', 'memory', 'pattern', 'family', 'studio', 'help', 'sync', 'settings'
 ];
 
 const errors = [];

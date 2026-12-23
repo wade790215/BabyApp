@@ -4242,6 +4242,116 @@ export const RoutineRig = {
         0.85,
         0.418
       ]
+    },
+    "bedroom": {
+      "bg": "routine_home_bedroom_bg",
+      "tilt": 0.766,
+      "pieces": [
+        {
+          "id": "beads",
+          "art": "routine_home_bedroom_beads",
+          "u": 0.616,
+          "v": 0.7405,
+          "w": 0.2671,
+          "h": 0.1372,
+          "order": 0
+        },
+        {
+          "id": "mirror",
+          "art": "routine_home_bedroom_mirror",
+          "u": 0.2466,
+          "v": 0.4245,
+          "w": 0.1172,
+          "h": 0.3281,
+          "order": 1,
+          "shadow": {
+            "art": "routine_home_bedroom_mirror_shadow",
+            "u": 0.2524,
+            "v": 0.4019,
+            "w": 0.1172,
+            "h": 0.0451
+          }
+        },
+        {
+          "id": "storybook",
+          "art": "routine_home_bedroom_storybook",
+          "u": 0.2527,
+          "v": 0.2222,
+          "w": 0.1431,
+          "h": 0.2118,
+          "order": 2,
+          "shadow": {
+            "art": "routine_home_bedroom_storybook_shadow",
+            "u": 0.26,
+            "v": 0.1997,
+            "w": 0.1431,
+            "h": 0.0469
+          }
+        },
+        {
+          "id": "bunny",
+          "art": "routine_home_bedroom_bunny",
+          "u": 0.7791,
+          "v": 0.2231,
+          "w": 0.0757,
+          "h": 0.2005,
+          "order": 3,
+          "shadow": {
+            "art": "routine_home_bedroom_bunny_shadow",
+            "u": 0.783,
+            "v": 0.1997,
+            "w": 0.0757,
+            "h": 0.0469
+          }
+        },
+        {
+          "id": "nightlight",
+          "art": "routine_home_bedroom_nightlight",
+          "u": 0.655,
+          "v": 0.1389,
+          "w": 0.0747,
+          "h": 0.1337,
+          "order": 4,
+          "shadow": {
+            "art": "routine_home_bedroom_nightlight_shadow",
+            "u": 0.6589,
+            "v": 0.1163,
+            "w": 0.0747,
+            "h": 0.0469
+          },
+          "alts": {
+            "on": {
+              "art": "routine_home_bedroom_nightlight_on",
+              "u": 0.6548,
+              "v": 0.1389,
+              "w": 0.1016,
+              "h": 0.171
+            }
+          }
+        },
+        {
+          "id": "memory",
+          "art": "routine_home_bedroom_memory",
+          "u": 0.4192,
+          "v": 0.1059,
+          "w": 0.1772,
+          "h": 0.1745,
+          "order": 5,
+          "shadow": {
+            "art": "routine_home_bedroom_memory_shadow",
+            "u": 0.4287,
+            "v": 0.0833,
+            "w": 0.1777,
+            "h": 0.0469
+          }
+        }
+      ],
+      "bear": [
+        0.396,
+        0.258,
+        0.655,
+        0.718
+      ]
     }
   },
   "site": {
