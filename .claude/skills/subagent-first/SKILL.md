@@ -4,7 +4,7 @@ description: 切換為「派工優先」工作模式：接下來的任務盡量�
 ---
 
 <!-- 公版：這個檔是 claude-shared 的 sync.py 產生的，不要在這裡改（要改去公版 repo 改，再跑 sync.py）。專案自己的事寫在 docs/PROJECT_SETTINGS.md。 -->
-<!-- 公版版本：2506292（2026-12-24） -->
+<!-- 公版版本：c4c031c（2026-12-24） -->
 
 # subagent-first：派工優先模式
 
@@ -15,7 +15,7 @@ description: 切換為「派工優先」工作模式：接下來的任務盡量�
 專案有 `docs/DEVELOPMENT_WORKFLOW.md` 時兩份一起生效：**那份管「走哪幾步、誰做決定」，本模式管「誰動手、怎麼復驗」**。對照表在那份的「跟派工模式的關係」一節，重點：
 
 - 那份說「Generator 留在主對話」是沒開本模式時的預設；本模式啟用後實作由 executor 做。
-- 交付前的最後一次復驗直接叫 `evaluator` 角色（有的話），不另派一支 verifier；Researcher／Designer／Planner 的產出由流程的下一關把關（Scout 查到的授權另派一支 Scout 用核對模式看過才進共用清單；同時叫好幾個視角的 Critic 算一關，報告合併後不再復驗），Critic／Evaluator／Tester／Reviewer 的報告不再復驗；Artist 的素材規格與 `coordinator` 幫手的排程、盤點由主 session 看過就用。Debugger 就是〈循環〉步驟 2「查還是改」裡查的那一支 executor，照樣派 verifier 復驗推因。
+- 交付前的最後一次復驗直接叫 `evaluator` 角色（有的話），不另派一支 verifier；Researcher／Designer／Planner 的產出由流程的下一關把關（Scout 查到的授權另派一支 Scout 用核對模式看過才進共用清單；同時叫好幾個視角的 Critic 算一關，報告合併後不再復驗），Critic／Evaluator／Tester／Reviewer 的報告不再復驗；Artist 的素材規格與 `coordinator` 幫手的排程、盤點由主 session 看過就用；Trainer 的訓練報告是給使用者決定的提案，改完的試跑就是它的復驗。Debugger 就是〈循環〉步驟 2「查還是改」裡查的那一支 executor，照樣派 verifier 復驗推因。
 - 本模式的裁決 FIX 就是那份的 RETRYABLE；verifier 的反證指向需求或規格本身有問題時，照那份的 BACKTRACK 退回 Planner，不算進重派次數。
 - 重派上限用本模式的（同一子任務 2 次），專案設定的 Generator 重試上限不適用。
 - 給使用者的結尾用那份的驗收回報格式（CONFIRMED→PASS、WRONG→FAIL、UNSUPPORTED→NOT_RUN），另註明各 subagent 的模型級別。
