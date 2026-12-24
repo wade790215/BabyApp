@@ -31,6 +31,19 @@ const STYLES = {
   // look.clean 是給世界檔（world-*.js）看的旗子：「地面只有幾塊乾淨的顏色」。鏡頭的角度不放在畫法裡（畫法的 view 最後才蓋，地點就改不了），放在情境或地點的 view。
   flat: { harness: { ...SOFT, look: { ...SOFT.look, clean: true, shadow: 0, contact: 0.3 } }, view: { maxBlur: 0.01 }, props: { finish: false, layer: { shadow: 0, lip: 0, shade: 0 } } },
 };
+/** 地點自己的 tint（canvas 的濾鏡字串）換成九個數字的顏色矩陣，寫進位置表的 tone：角色的零件圖是每個地點共用的，App 載進來再照這個調。沒有 tint 回 null。 */
+function toneOf(tint) {
+  if (!tint) return null;
+  const L = [0.2126, 0.7152, 0.0722], mix = (k, row) => row.map((v) => v * k), times = (A, B) => [0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => A[r * 3] * B[c] + A[r * 3 + 1] * B[3 + c] + A[r * 3 + 2] * B[6 + c]));
+  const kinds = {
+    brightness: (v) => [v, 0, 0, 0, v, 0, 0, 0, v],
+    saturate: (v) => [0, 1, 2].flatMap((r) => mix(1 - v, L).map((x, c) => x + (r === c ? v : 0))),
+    sepia: (v) => [0.393, 0.769, 0.189, 0.349, 0.686, 0.168, 0.272, 0.534, 0.131].map((x, i) => x * v + (i % 4 ? 0 : 1 - v)),
+  };
+  let m = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  for (const [, name, value] of tint.matchAll(/([a-z-]+)\(([\d.]+)\)/g)) { if (!kinds[name]) throw new Error('tint 裡有骨架不會換算的濾鏡：' + name); m = times(kinds[name](Number(value)), m); }
+  return m.map((v) => +v.toFixed(4));
+}
 const logEl = document.getElementById('log'), lines = [];
 const say = (s) => { lines.push(s); logEl.textContent = lines.join('\n'); };
 const post = (path, body, type) => (LOOK ? Promise.resolve() : fetch(path, { method: 'POST', body, headers: type ? { 'Content-Type': type } : {} }).then((r) => { if (!r.ok) throw new Error(path + ' → ' + r.status); }));
@@ -89,8 +102,8 @@ async function shoot(placeId) {
   const dollOf = (id, alt = '') => {
     const p = H.pieces.find((o) => o.thing === id && (o.alt || '') === alt);
     if (!p || !p.doll || p.yaw) return null;
-    const [bx, by] = H.proj(p.x, 0, p.z), unit = H.proj(p.x + 1, 0, p.z)[0] - bx, { s, wear, face, ...rest } = p.doll;
-    return { ...rest, u: +(bx / W).toFixed(4), v: +(1 - by / HH).toFixed(4), k: +(unit * s * DOLL_UNIT.k / W).toFixed(7), ...(wear && wear.length ? { wear } : {}), ...(face ? { face } : {}) };
+    const [bx, by] = H.proj(p.x, 0, p.z), unit = H.proj(p.x + 1, 0, p.z)[0] - bx, { s, wear, face, pose, ...rest } = p.doll;
+    return { ...rest, u: +(bx / W).toFixed(4), v: +(1 - by / HH).toFixed(4), k: +(unit * s * DOLL_UNIT.k / W).toFixed(7), ...(wear && wear.length ? { wear } : {}), ...(face ? { face } : {}), ...(pose ? { pose } : {}) };
   };
   if (DOLLS) {
     const found = {};
@@ -100,7 +113,7 @@ async function shoot(placeId) {
       found[t.id] = { doll: dollOf(t.id), alts: Object.fromEntries(alts), cast: Object.fromEntries(kinds) };
       n += (t.cast ? kinds : [['', found[t.id].doll], ...alts]).filter(([, d]) => d).length;
     }
-    await post(`/dolls/${routine}/${placeId}`, JSON.stringify(found), 'application/json');
+    await post(`/dolls/${routine}/${placeId}`, JSON.stringify({ things: found, tone: toneOf(shot.tint) }), 'application/json');
     const text = `${routine} / ${placeId}：${n} 個樣子有骨架（只補位置表，圖沒有動）`;
     say(text); await post('/report', JSON.stringify({ place: placeId, ok: true, text }), 'application/json');
     return;
@@ -189,7 +202,7 @@ async function shoot(placeId) {
   const half = (c) => { const s = document.createElement('canvas'); s.width = Math.max(1, Math.round(c.width / 2)); s.height = Math.max(1, Math.round(c.height / 2)); s.getContext('2d').drawImage(c, 0, 0, s.width, s.height); return s; };
   // 沒過就不存：圖先留在手上，檢查都過了才一次送出去（不然重排到一半，web/assets 裡會是新圖配舊的位置表）
   let bytes = 0; const pending = []; const save = async (name, canvas, quality) => { const b = await blobOf(canvas, 'image/webp', quality); bytes += b.size; pending.push([`/save/${name}.webp`, b]); };
-  const rig = { bg: `routine_${routine}_${placeId}_bg`, tilt: +Math.cos(VIEW.pitch * Math.PI / 180).toFixed(4), pieces: [], ...(slots.length ? { slots } : {}), ...(shot.bear ? { bear: shot.bear } : {}) };   // tilt：立著的紙卡在畫面上被壓扁成幾倍高（轉的東西要先還原再轉）
+  const rig = { bg: `routine_${routine}_${placeId}_bg`, tilt: +Math.cos(VIEW.pitch * Math.PI / 180).toFixed(4), ...(shot.tint ? { tone: toneOf(shot.tint) } : {}), pieces: [], ...(slots.length ? { slots } : {}), ...(shot.bear ? { bear: shot.bear } : {}) };   // tilt：立著的紙卡在畫面上被壓扁成幾倍高（轉的東西要先還原再轉）
   await save(rig.bg, bg, 0.86);
   for (const o of out) {
     const entry = ({ art, u, v, w, h }, alt = '') => { const doll = dollOf(o.id, alt); return { art, u, v, w, h, ...(doll ? { doll } : {}) }; };

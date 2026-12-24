@@ -20,6 +20,8 @@ import { VoiceService } from '../../../core/audio.js';
 import { createMascot, Pose } from '../../../core/mascot.js';
 import { DeckLibrary, Prompts } from '../../../core/data.js';
 import { RoutineRig } from '../routinerig.js';
+import { DollRig } from '../dollrig.js';
+import { canDoll, createDoll, dollImage } from '../../../core/doll.js';
 import { WolfGame, planRound, lineKey } from '../wolfdata.js';
 
 // ---- 都是起始值，等使用者和小孩看過再調 ----
@@ -110,7 +112,7 @@ export function create(parent, app) {
     ui.anchor(mascot, [B[0], B[1]], [B[2], B[3]]);
     for (const node of [path, food]) ui.place(node, [0, 0], [0, 0], [0, 0], [0, 0]);
 
-    // ---------- 狼：五張圖各一個節點，同時只開一個 ----------
+    // ---------- 狼：有骨架的話是會動的那一隻（core/doll.js），沒有就是五張圖各一個節點、同時只開一個 ----------
 
     const wolfSpan = span(wolfPiece);
     ui.anchor(wolfNode, [wolfSpan[0], wolfSpan[1]], [wolfSpan[2], wolfSpan[3]]);
@@ -125,8 +127,13 @@ export function create(parent, app) {
         img.visible = key === 'base';
         wolfArts[key] = { img, art: entry.art };
     };
-    addPose('base', wolfPiece);
-    for (const key of POSES) if (wolfPiece.alts && wolfPiece.alts[key]) addPose(key, wolfPiece.alts[key]);
+    const wolfDoll = canDoll(DollRig, wolfPiece.doll) ? createDoll(wolfBody, DollRig, { tilt: plan.tilt }) : null;
+    if (!wolfDoll) {
+        addPose('base', wolfPiece);
+        for (const key of POSES) if (wolfPiece.alts && wolfPiece.alts[key]) addPose(key, wolfPiece.alts[key]);
+    }
+    // 每個樣子的眼睛和嘴；wave 是真的抬手揮
+    const WOLF_MOOD = { base: [], talk: ['dot', 'happy'], wave: ['happy', 'happy'], yum: ['happy', 'happy'], chew: ['happy', 'talk1'] };
     let wolfShadow = null;
     if (wolfPiece.shadow) {
         wolfShadow = ui.image('WolfShadow', shadows, null, { maxSize: SHADOW_SIZE });
@@ -139,8 +146,13 @@ export function create(parent, app) {
     }
     let wolfPose = 'base';
     function showWolf(key) {
-        const want = wolfArts[key] ? key : 'base';
+        const want = wolfDoll ? key : wolfArts[key] ? key : 'base';
         if (want === wolfPose) return;
+        if (wolfDoll) {
+            wolfDoll.mood(...WOLF_MOOD[want]);
+            if (want === 'wave') wolfDoll.play('wave', WAVE_SECONDS);
+            if (want === 'yum' && wolfPose === 'base') wolfDoll.play('eat', CHEW);
+        }
         for (const k of Object.keys(wolfArts)) wolfArts[k].img.visible = k === want;
         wolfPose = want;
     }
@@ -177,6 +189,7 @@ export function create(parent, app) {
         }
         bgSides.fit(sceneW, stage._w);
         for (const node of [path, food]) node.setScale(Math.max(0.0001, k));
+        if (wolfDoll) { const d = wolfPiece.doll; wolfDoll.place((d.u - wolfSpan[0]) * sceneW, (d.v - wolfSpan[1]) * sceneH, d.k * sceneW); }
         placeBear();
     }
     stage.layoutFn = fitRoom;
@@ -262,6 +275,7 @@ export function create(parent, app) {
         yield* over(STEP_MIN, p => {
             bear.u = u0 + (u1 - u0) * ease(p);
             bear.lift = STEP_HOP * Math.sin(p * Math.PI);
+            if (p < 1) mascot.step(next - 1 + p);               // 一顆踏石一步，左右腳輪流
             placeBear();
         });
         bear.lift = 0; placeBear();
@@ -283,6 +297,7 @@ export function create(parent, app) {
         yield* over(seconds, p => {
             bear.u = u0 + (u1 - u0) * ease(p);
             bear.lift = BACK_BOB * Math.abs(Math.sin(p * steps * Math.PI));
+            if (p < 1) mascot.step(p * steps);
             placeBear();
         });
         bear.lift = 0; placeBear();
@@ -418,7 +433,7 @@ export function create(parent, app) {
         } else if (wolfPose === 'talk') showWolf('base');
         if (wolfHop > 0) wolfHop = Math.max(0, wolfHop - dt);
         const hop = wolfHop > 0 ? Math.sin((wolfHop / 0.3) * Math.PI) * 0.06 : 0;
-        wolfBody.setScale(1 - hop * 0.3, 1 + Math.sin(t * 2.2) * BREATH + hop);
+        wolfBody.setScale(1 - hop * 0.3, 1 + (wolfDoll ? 0 : Math.sin(t * 2.2) * BREATH) + hop);      // 有骨架的自己會呼吸
         for (const s of stones) {
             if (s.bounce > 0) s.bounce = Math.max(0, s.bounce - dt);
             const b = s.bounce > 0 ? Math.sin((s.bounce / 0.3) * Math.PI) * 0.18 : 0;
@@ -459,6 +474,7 @@ export function create(parent, app) {
         counts.ignoredTaps++;
         if (busyEat) return;                 // 在吃東西、在揮手：不彈
         wolfHop = 0.3;
+        if (wolfDoll) wolfDoll.play('bounce', 0.6);
         VoiceService.playEffect('tap', 0.7, 0.6);
     }
     const lowEdge = global => {
@@ -489,6 +505,7 @@ export function create(parent, app) {
         get lit() { return lit; },
         get stones() { return stones.map(s => s.state); },
         get wolfPose() { return wolfPose; },
+        get wolfDoll() { return wolfDoll ? wolfDoll.info : null; },
         get wolfTalking() { return wolfTalking(); },
         get food() { return foodNow.map(f => f.card); },
         get goes() { return counts.goes; },
@@ -555,6 +572,7 @@ export function create(parent, app) {
             yield null;
             const loads = [];
             loads.push(rig ? bgSides.set(assets.art('routines', rig.bg), BG_SIZE) : Promise.resolve(null));
+            if (wolfDoll) loads.push(assets.texture(...dollImage(DollRig, wolfPiece.doll)), wolfDoll.show(wolfPiece.doll));
             for (const k of Object.keys(wolfArts)) if (wolfArts[k].art) loads.push(wolfArts[k].img.setImage(artPath(wolfArts[k].art), ART_SIZE));
             if (wolfShadow && wolfPiece.shadow) loads.push(wolfShadow.setImage(artPath(wolfPiece.shadow.art), SHADOW_SIZE));
             if (app.veil && app.veil.alpha > 0) {

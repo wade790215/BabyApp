@@ -58,6 +58,8 @@ const ARM_JUMP = 20;              // 跳起來時兩隻手往上抬幾度
 const EAR_UP = { happy: 6 };      // 哪個表情耳朵翹幾度
 const WAVE_LOW = 58, WAVE_HIGH = 96;   // 揮手：手抬到這兩個角度之間來回（手掌剛好在臉頰旁邊露出來）
 const WAVE_BEAT = 0.22;           // 揮一下（往上或往下）幾秒
+const STEP_LIFT = 34, STEP_ARM = 16;   // 走路：腳抬多高（1024 圖上的像素）、手前後擺幾度（跟場景裡的角色一樣，dollmoves.js 的 gait）
+const STEP_IN = 0.1, STEP_OUT = 0.15;  // 開始走、停下來各花幾秒接過去
 const WAVE_IN = 0.18;             // 手舉起來、放回去各幾秒
 const EAR_TWITCH = 9;             // 耳朵抖一下幾度
 const EAR_TWITCH_SECONDS = 0.38;
@@ -148,6 +150,7 @@ function placeBox(node, box, parentBox = [0, 0, RIG.size, RIG.size]) {
  *   overlay(where)  貼東西在小熊身上的那一層（'head'／'body'）   spot(u, v, where)  小熊圖上的一點現在在哪
  *   point(name)     位置表裡有名字的點（'mouth'、'crown'、'belly'…，RIG.spots）現在在哪
  *   sit(on = true)  坐下／站起來   wave(side = 'r', times = 2)  揮手（那隻手抬到臉頰旁邊來回擺幾下）   paw(side)  那隻手的掌心現在在哪（小熊自己的座標）
+ *   step(n)         走路：走的那幾幀每一幀叫一次，n 是走到第幾步（1.5＝第二步走到一半），左右腳輪流抬、手跟著擺；不叫就自己站好
  * options.maxSize：小熊圖的最長邊（角落的小熊 512 就夠，大隻的給 1024）。
  */
 export function createMascot(parent, anchor, pos, size, options = {}) {
@@ -228,6 +231,7 @@ export function createMascot(parent, anchor, pos, size, options = {}) {
         joints: { armL: 0, armR: 0, rot: 0, shiftX: 0, shiftY: 0, drop: 0, ear: 0 },
         blend: { from: null, to: null, t: POSE_BLEND },
         wave: { side: null, t: 0, times: 0, weight: 0, raise: 0, count: 0 },
+        step: { at: 0, on: false, weight: 0 },
         ear: { side: null, t: 0, angle: 0, count: 0 }
     };
     node.puppet = puppet;
@@ -279,6 +283,7 @@ export function createMascot(parent, anchor, pos, size, options = {}) {
         head.setRot(now.rot + puppet.tilt);
         head.setPos(now.shiftX * k, -now.shiftY * k);
         const swing = sway / SWAY_DEGREES;                     // 跟拍子時頭歪到哪了（-1～1）
+        const walk = puppet.step, stride = Math.sin(walk.at * Math.PI) * walk.weight;    // 走路：正的是抬左腳那一步
         for (const side of SIDES) {
             const out = side === 'l' ? -1 : 1;                  // 往外抬：畫面左邊那隻是順時針（負的）、右邊那隻是逆時針
             const key = side === 'l' ? 'armL' : 'armR';
@@ -286,6 +291,8 @@ export function createMascot(parent, anchor, pos, size, options = {}) {
             const lift = Math.sin(breathPhase) * ARM_BREATH
                 + (p.layer[side] === 'front' ? 0 : jumpArc * ARM_JUMP + Math.max(0, swing * out) * ARM_BOP);
             let angle = now[key] + out * lift;
+            if (p.layer[side] !== 'front') angle += out * (side === 'l' ? -1 : 1) * stride * STEP_ARM;
+            legs[side].setPos(0, Math.max(0, side === 'l' ? stride : -stride) * STEP_LIFT * k);
             const w = puppet.wave;
             if (w.side === side && w.weight > 0) angle = rt.lerp(angle, out * w.raise, w.weight);
             arms[side][p.layer[side]].setRot(angle);
@@ -433,6 +440,8 @@ export function createMascot(parent, anchor, pos, size, options = {}) {
         show(Pose.Idle, true);
         puppet.wave.side = null;
         puppet.wave.weight = 0;
+        puppet.step.on = false;
+        puppet.step.weight = 0;
         puppet.ear.side = null;
         puppet.ear.angle = 0;
         jumpArc = 0;
@@ -639,6 +648,8 @@ export function createMascot(parent, anchor, pos, size, options = {}) {
             if (puppet.lively) fidgetStep(dt);
             talkStep(dt);
             puppet.blend.t += dt;
+            puppet.step.weight = rt.clamp01(puppet.step.weight + (puppet.step.on ? dt / STEP_IN : -dt / STEP_OUT));
+            puppet.step.on = false;
             waveStep(dt);
             earStep(dt);
             applyPose();
@@ -731,6 +742,13 @@ export function createMascot(parent, anchor, pos, size, options = {}) {
         calm = 0;
         Object.assign(puppet.wave, { side, t: 0, times: Math.max(1, times), weight: 0, raise: WAVE_LOW });
         return true;
+    };
+
+    node.step = at => {
+        idle = 0;
+        calm = 0;
+        puppet.step.at = at;
+        puppet.step.on = true;
     };
 
     /**

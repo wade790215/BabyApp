@@ -30,6 +30,7 @@ import os
 import re
 import sys
 import threading
+import time
 
 from quiet_browser import open_page
 
@@ -56,8 +57,16 @@ def read_rig():
 
 
 def write_rig(rig):
-    with open(RIG, 'w', encoding='utf-8', newline='\n') as f:
-        f.write(RIG_HEAD + json.dumps(rig, ensure_ascii=False, indent=2) + ';\n')
+    text = RIG_HEAD + json.dumps(rig, ensure_ascii=False, indent=2) + ';\n'
+    for left in range(100, -1, -1):               # Windows 偶爾會被防毒或編輯器擋一下（別的程式正在讀這個檔）：等它放開
+        try:
+            with open(RIG, 'w', encoding='utf-8', newline='\n') as f:
+                f.write(text)
+            return
+        except OSError:
+            if not left:
+                raise
+            time.sleep(0.1)
 
 
 def put_dolls(routine, place, found):
@@ -71,8 +80,11 @@ def put_dolls(routine, place, found):
         target.pop('doll', None)
         if doll:
             target['doll'] = doll
+    entry.pop('tone', None)
+    if found.get('tone'):
+        entry['tone'] = found['tone']             # 這個地點自己的色調（零件圖是共用的，App 照它調）
     for piece in entry['pieces']:
-        mine = found.get(piece['id'])
+        mine = found['things'].get(piece['id'])
         if not mine:
             continue
         put(piece, mine.get('doll'))

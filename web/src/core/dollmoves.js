@@ -46,6 +46,8 @@ export function idle(out, t, seed = 0, k = 1) {
     add(out, 'armR', 'r', (2 + 2 * b) * k);
     add(out, 'tail', 'r', 5 * Math.sin((t * 0.2 + seed * 1.7) * TAU) * k);
     add(out, 'trunk', 'r', 5 * Math.sin((t * 0.15 + seed * 2.3) * TAU) * k);
+    add(out, 'quilt', 'sy', 0.045 * b * k);              // 睡覺的：被子一起一伏、頭跟著輕輕動
+    add(out, 'snooze', 'r', 1.2 * b * k);
 }
 
 /** 抖耳朵：side 是 'L' 或 'R'，t 是抖了幾秒。 */
@@ -71,6 +73,17 @@ export function gait(out, step, k = 1) {
     add(out, 'torso', 'r', 2.5 * swing * k);
     add(out, 'head', 'r', -1.5 * swing * k);
     add(out, 'tail', 'r', 6 * swing * k);
+}
+
+/** 跳著過去：兩手往上、兩腳一起縮。step 跟 gait 一樣是第幾步。 */
+export function leap(out, step, k = 1) {
+    const air = Math.sin((step % 1) * Math.PI);
+    for (const s of ['L', 'R']) {
+        add(out, 'arm' + s, 'r', 50 * air * k);
+        add(out, 'leg' + s, 'y', -18 * air * k);
+        add(out, 'leg' + s, 'r', 7 * air * k);
+    }
+    add(out, 'tail', 'r', 10 * air * k);
 }
 
 // ---------- 點了之後的動作 ----------
@@ -124,6 +137,7 @@ export const MOVES = {
         const k = Math.sin(clamp01(t / total) * Math.PI);
         for (const s of ['L', 'R']) { add(out, 'arm' + s, 'r', 34 * k); add(out, 'ear' + s, 'r', 6 * k); }
         add(out, 'head', 'r', 3 * Math.sin(clamp01(t / total) * TAU));
+        add(out, 'quilt', 'sy', 0.09 * k); add(out, 'snooze', 'r', 3 * Math.sin(clamp01(t / total) * TAU));
         add(out, 'tail', 'r', 10 * Math.sin(clamp01(t / total) * TAU * 2));
     },
 
@@ -134,11 +148,33 @@ export const MOVES = {
         add(out, 'armL', 'r', 26 * Math.max(0, s) + 8 * (1 - p) * Math.min(1, p * 8));
         add(out, 'armR', 'r', 26 * Math.max(0, -s) + 8 * (1 - p) * Math.min(1, p * 8));
         add(out, 'tail', 'r', 14 * s);
+    },
+
+    /** 吃東西：頭湊過來一點，嚼的時候輕輕點頭（嘴一開一合在 MOVE_MOUTH）。 */
+    eat(out, t, total) {
+        const k = hold(t, total, 0.15, 0.2);
+        add(out, 'head', 'r', 3 * k * Math.sin(t / 0.32 * TAU));
+        add(out, 'head', 'y', 5 * k * Math.abs(Math.sin(t / 0.32 * Math.PI)));
+        for (const s of ['L', 'R']) add(out, 'arm' + s, 'r', 16 * k);
+        add(out, 'tail', 'r', 10 * Math.sin(t * 2 * TAU) * k);
+    },
+
+    /** 溜滑梯：兩手舉高。 */
+    whee(out, t, total) {
+        const k = hold(t, total, 0.2, 0.2);
+        for (const s of ['L', 'R']) {
+            add(out, 'arm' + s, 'r', (76 + 6 * Math.sin(t * 3 * TAU)) * k);
+            add(out, 'leg' + s, 'r', 8 * k); add(out, 'leg' + s, 'y', -8 * k);
+        }
+        add(out, 'head', 'r', 3 * Math.sin(t * 1.5 * TAU) * k);
     }
 };
 
+/** 做這個動作的時候嘴巴怎麼動（回嘴的樣子；沒寫＝跟著臉）。 */
+export const MOVE_MOUTH = { eat: t => (Math.floor(t / 0.16) % 2 ? 'talk1' : 'happy') };
+
 /** 做這個動作的時候換哪張臉（沒寫＝不換）。 */
-export const MOVE_FACE = { wave: 'happy', hop: 'happy', bounce: 'happy', wiggle: 'happy', hug: 'happy' };
+export const MOVE_FACE = { wave: 'happy', hop: 'happy', bounce: 'happy', wiggle: 'happy', hug: 'happy', eat: 'happy', whee: 'happy' };
 
 /** 某個動作在第 t 秒的姿勢（給檢查用；App 是跟呼吸、走路加在一起算的）。 */
 export function moveAt(name, t, total, o = {}) {

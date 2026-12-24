@@ -638,6 +638,7 @@ export function friendLayers(kind) {
         body: run((row.clothes || []).filter(p => p[0] !== 'feet')),
         crown: run(ears.filter(p => !MOVING_EARS.includes(p[0]))),
         ear: ear ? { draw: run([ear]), at: earRoot(ear), over: !!over[0] } : null,
+        soles: K.soles || null,
         head: skull, eyes, mouth, top: run((row.top || []).filter(p => !MOVING_EARS.includes(p[0]))), trunk: null
     };
 }

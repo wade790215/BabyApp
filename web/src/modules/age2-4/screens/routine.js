@@ -180,7 +180,7 @@ export function create(parent, app) {
     /** 這一樣東西現在用哪張圖：有骨架的用會動的那一隻，沒有的用整張圖。回圖載好的 Promise。 */
     function paint(t, entry) {
         const on = canDoll(DollRig, entry.doll);
-        if (on && !t.doll) t.doll = createDoll(t.turn, DollRig, { tilt: t.tilt });
+        if (on && !t.doll) t.doll = createDoll(t.turn, DollRig, { tilt: t.table.tilt, tone: t.table.tone });
         t.lively = on;
         const ready = on || t.doll ? t.doll.show(on ? entry.doll : null) : null;
         if (on && t.quiet) t.doll.speed = QUIET.speed;
@@ -210,13 +210,13 @@ export function create(parent, app) {
     }
 
     /** 先載好：有骨架的載零件圖（同一隻的每個樣子是同一張），沒有的載整張圖。 */
-    const preloadArt = entry => (canDoll(DollRig, entry.doll) ? assets.texture(...dollImage(DollRig, entry.doll)) : assets.texture(artPath(entry.art), ART_SIZE));
+    const preloadArt = (entry, table) => (canDoll(DollRig, entry.doll) ? assets.texture(...dollImage(DollRig, entry.doll, table.tone)) : assets.texture(artPath(entry.art), ART_SIZE));
 
     /** who：這個位置這次站誰（位置表那一筆有 cast 才有）。站進來的人用自己的圖和框，其他（前後順序、影子）照那個位置的。 */
-    function makeThing(slot, data, who, tilt, quiet) {
+    function makeThing(slot, data, who, table, quiet) {
         const piece = castPiece(slot, who);
         const t = { id: piece.id, piece, data, who: piece === slot ? null : who, busy: false, step: 0, alt: null, toy: null, timer: null, hold: 0, dx: 0, dy: 0, home: { x: 0, y: 0 }, shadow: null,
-            doll: null, lively: false, tilt, quiet };
+            doll: null, lively: false, table, quiet };
         const loads = [];
         if (piece.shadow) {
             t.shadow = ui.image('Shadow_' + piece.id, shadows, null, { maxSize: SHADOW_SIZE });
@@ -234,7 +234,7 @@ export function create(parent, app) {
         t.turn = ui.stretch(ui.child('Turn', t.flat));
         t.art = ui.stretch(ui.image('Art', t.turn, null, { maxSize: ART_SIZE }));
         loads.push(paint(t, piece));
-        for (const alt of Object.values(piece.alts || {})) loads.push(preloadArt(alt));   // 換圖的時候不用等
+        for (const alt of Object.values(piece.alts || {})) loads.push(preloadArt(alt, table));   // 換圖的時候不用等
         fit(t);
         if (!data.still) t.node.onDown(e => tap(t.id, e.global));     // 佈景不接點擊：節點沒有人聽，手指會點到後面的東西
         return { t, loads };
@@ -357,7 +357,7 @@ export function create(parent, app) {
     const ACTS = {
         *bounce(t, o, c) {
             const a = (o.amount == null ? 1 : o.amount) * soft(t, 'bounce');
-            act2(t, 'bounce', 0.6 / c.speed);
+            act2(t, o.move || 'bounce', (o.move === 'eat' ? 1 : 0.6) / c.speed);        // move：吃東西的（feed）
             yield* over(0.1 / c.speed, p => pose(t, 1 + 0.06 * a * p, 1 - 0.15 * a * p));
             yield* over(0.14 / c.speed, p => pose(t, mix(1 + 0.06 * a, 1 - 0.04 * a, p), mix(1 - 0.15 * a, 1 + 0.1 * a, p)));
             yield* over(0.2 / c.speed, p => pose(t, mix(1 - 0.04 * a, 1, ease(p)), mix(1 + 0.1 * a, 1, ease(p))));
@@ -544,8 +544,8 @@ export function create(parent, app) {
             const go = (a, b) => over(time, p => {
                 const k = mix(a, b, ease(p)), bob = Math.abs(Math.sin(p * steps * Math.PI));
                 move(who, dx * k, dy * k + who.body.h * lift * bob, dy * k);
-                if (who.lively && p < 1) who.doll.gait(p * steps);
-                if (along && along.lively && p < 1) along.doll.gait(p * steps);
+                if (who.lively && p < 1) who.doll.gait(p * steps, !walk);
+                if (along && along.lively && p < 1) along.doll.gait(p * steps, !walk);
                 if (along) move(along, dx * k, dy * k + along.body.h * lift * bob, dy * k);
             });
             yield* go(0, 1);
@@ -569,6 +569,7 @@ export function create(parent, app) {
             const [hideFrom, hideTo] = o.hide || [-1, -1];
             const shade = a => { if (who.shadow) who.shadow.alpha = a; };
             const [x0, y0] = pts[0], hop = who.body.h * 0.35;
+            act2(who, 'hop', 0.8 / c.speed);
             yield* over(0.7 / c.speed, p => {                                   // 跳上去
                 const k = ease(p);
                 move(who, x0 * k, y0 * k + hop * Math.sin(p * Math.PI));
@@ -577,6 +578,7 @@ export function create(parent, app) {
             yield 0.3 / c.speed;
             const lens = pts.slice(1).map((b, i) => Math.hypot(b[0] - pts[i][0], b[1] - pts[i][1]));
             const total = lens.reduce((a, b) => a + b, 0) || 1;
+            act2(who, 'whee', ((o.time || 1.1) + 0.25) / c.speed);
             yield* over((o.time || 1.1) / c.speed, p => {                       // 滑下來：越滑越快
                 let d = total * p * p, i = 0;
                 while (i < lens.length - 1 && d > lens[i]) d -= lens[i++];
@@ -618,7 +620,7 @@ export function create(parent, app) {
             }
             yield* fly(0, 1, 0.25);
             t.body.alpha = 0;
-            yield* ACTS.bounce(dest, {}, c);
+            yield* ACTS.bounce(dest, { move: 'eat' }, c);
             yield 1.5 / c.speed;
             move(t, 0, 0);
             t.body.alpha = 1;
@@ -765,7 +767,7 @@ export function create(parent, app) {
         }
         for (const piece of pieces) {
             if (!target.things[piece.id]) missing.push(target.id + '/' + piece.id + '（沒寫點了怎樣）');
-            const made = makeThing(piece, target.things[piece.id] || {}, plan[piece.id], table.tilt, !!target.quiet);
+            const made = makeThing(piece, target.things[piece.id] || {}, plan[piece.id], table, !!target.quiet);
             things.set(piece.id, made.t);
             loads.push(...made.loads);
         }
@@ -804,7 +806,7 @@ export function create(parent, app) {
     function warm(target) {
         const table = RoutineRig[routine.id][target.id], plan = castFor(target);
         assets.texture(artPath(table.bg), BG_SIZE);
-        for (const piece of table.pieces) preloadArt(plan[piece.id] ? piece.cast[plan[piece.id]] : piece);
+        for (const piece of table.pieces) preloadArt(plan[piece.id] ? piece.cast[plan[piece.id]] : piece, table);
         VoiceService.preload(...linesOf(target, plan));
     }
 

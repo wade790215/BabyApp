@@ -201,8 +201,8 @@ export const blocks = () => piece((g, ink) => {
 
 // 朋友與老師（都是站著的紙卡，會跟著風輕輕晃）
 // seat：坐在小椅子上（給椅背的顏色，或 true 用預設的）。椅子畫在同一張卡裡，整隻往上墊高 SEAT_UP，腳掌朝前伸出椅面
-const SEAT_UP = 0.5, CHAIR_WOOD = '#c98f58', CHAIR_SEAT = '#e6c08a';
-const chair = (g, ink, col) => {
+export const SEAT_UP = 0.5, CHAIR_WOOD = '#c98f58', CHAIR_SEAT = '#e6c08a';
+export const chair = (g, ink, col) => {
   g.fillStyle = ink(col); D.rect(g, -1.05, 0.55, 2.1, 2.05, 0.34);                                                  // 椅背（在身體後面，兩邊和肩膀上面露出來）
   g.fillStyle = ink(CHAIR_WOOD); many(g, () => { D.rect(g, -0.98, 0, 0.26, 0.7, 0.1); D.rect(g, 0.72, 0, 0.26, 0.7, 0.1); });   // 椅腳
   g.fillStyle = ink(CHAIR_SEAT); D.rect(g, -1.1, 0.62, 2.2, 0.3, 0.13);                                              // 椅面
@@ -229,9 +229,10 @@ export const friendInkSet = (kind, ink) => (FRIEND_ACC[kind] ? { colors: friendI
 const FRIEND_NAMES = { rabbit: '兔子', cat: '貓', elephant: '大象老師', ...Object.fromEntries(CLASSMATES.concat(GUESTS).map((row) => [row.id, row.animal])) };
 /**
  * 記下這張卡是哪一隻角色（骨架用，2026-12-24）：App 有這一隻的零件圖的話，就照這個大小把會動的那一隻擺在同一個位置，不用這張整張的圖。
- * doll：{ id 哪一隻（dolls.js）, s 放大幾倍, wear 穿戴, face 臉 }；null＝這個樣子還沒有骨架（坐著、騎車…），照舊用整張圖。
+ * doll：{ id 哪一隻（dolls.js；坐著、騎車、睡覺的身體不一樣，是另一隻：bearseat、bearride、bearsleep）, s 放大幾倍, wear 穿戴, face 臉, pose 姿勢 }；
+ * null＝這個樣子沒有骨架，照舊用整張圖。
  */
-const withDoll = (card, doll) => { if (doll) card.doll = doll; return card; };
+export const withDoll = (card, doll) => { if (doll) card.doll = doll; return card; };
 /** 一個設計單位（bear.js 的座標）是幾個世界單位；腳底在設計座標的哪裡。shoot.js 算骨架位置用。 */
 export const DOLL_UNIT = { k: 3.25 / 851, base: [512, 941] };
 /**
@@ -246,7 +247,7 @@ export const friend = (kind, { seat = null, pose = null, chairColor = C.pink, k 
     g.scale(F.s * k, F.s * k);
     if (seat) { chair(g, ink, seat === true ? chairColor : seat); g.translate(0, SEAT_UP + 0.16); }
     inBearSpace(g, () => drawFriend(g, kind, { pose: seat ? 'seat' : pose || 'stand', ...friendInkSet(kind, ink) }));
-  }, F.w * k, (seat ? F.h + 0.6 : F.h) * k, seat ? '坐著的' + name : name), seat || (pose && pose !== 'stand') ? null : { id: kind, s: F.s * k });
+  }, F.w * k, (seat ? F.h + 0.6 : F.h) * k, seat ? '坐著的' + name : name), pose && pose !== 'stand' ? null : { id: seat ? kind + 'seat' : kind, s: F.s * k });
 };
 export const rabbit = (o = {}) => friend('rabbit', o);
 export const cat = (o = {}) => friend('cat', o);
@@ -294,8 +295,8 @@ export const bear = ({ s = 1, fur = BEAR_COLORS.fur, dark = BEAR_COLORS.deep, pa
       head: bikeHelmet ? (c) => drawBikeHelmet(c, A) : helmet ? (c) => drawHelmet(c, A) : hat ? (c) => drawCap(c, A) : bow ? (c) => drawBow(c, A) : null,
     },
   }));
-}, 2.6 * s, (seat ? 4.25 : 3.7) * s, name), seat || pose || ride || helmet || bikeHelmet ? null
-  : { id: doll, s, wear: [pack ? 'pack' : '', hat ? 'cap' : ''].filter(Boolean), face: face === 'sad' ? 'sad' : '' });
+}, 2.6 * s, (seat ? 4.25 : 3.7) * s, name), pose && pose !== 'behind' ? null
+  : { id: seat ? doll + 'seat' : ride ? doll + 'ride' : doll, s, wear: [pack ? 'pack' : '', bikeHelmet ? 'shell' : helmet ? 'helmet' : hat ? 'cap' : ''].filter(Boolean), face: face === 'sad' ? 'sad' : '', pose: pose || '' });
 
 export const DAD = { fur: '#eeb93c', dark: '#d79a2a', vest: C.teal };
 export const dad = (o = {}) => bear({ s: 1.32, fur: DAD.fur, dark: DAD.dark, vest: DAD.vest, name: '爸爸熊', doll: 'dad', ...o });

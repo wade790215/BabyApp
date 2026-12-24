@@ -1,8 +1,9 @@
 // 骨架的動作有沒有寫對（純 Node，不開瀏覽器）：node tools/doll-test.mjs
 // 每個動作開始和結束都回到休息姿勢（不然會跳一下）、沒有超過關節的範圍太多、走路不會兩隻腳同時離地；
 // 骨架表裡每一隻的關節、片、嘴眼都對得上。畫出來好不好看、會不會露洞是 tools/doll-rig.py 檢查的。
-import { MOVES, MOVE_FACE, moveAt, gait, idle, limit, earFlick, EAR_SECONDS } from '../web/src/core/dollmoves.js';
+import { MOVES, MOVE_FACE, moveAt, gait, leap, idle, limit, earFlick, EAR_SECONDS } from '../web/src/core/dollmoves.js';
 import { DollRig } from '../web/src/modules/age2-4/dollrig.js';
+import { readFileSync } from 'node:fs';
 import { RoutineRig } from '../web/src/modules/age2-4/routinerig.js';
 
 let fails = 0, count = 0;
@@ -33,6 +34,8 @@ for (let i = 0; i <= 80; i++) {
     const up = ['legL', 'legR'].filter(l => pose[l] && pose[l].y < -0.5);
     ok(up.length <= 1, `走到第 ${i / 20} 步時兩隻腳都離地`);
     if (i % 20 === 0) ok(up.length === 0, `第 ${i / 20} 步落地的時候腳還沒放下`);
+    const jump = {}; leap(jump, i / 20);
+    ok(jump.legL.y === jump.legR.y && (i % 20 || biggest(jump) < 0.5), `跳著走第 ${i / 20} 步兩隻腳不一起`);
 }
 for (let i = 0; i < 200; i++) { const pose = {}; idle(pose, i * 0.13, 0.37); ok(biggest(limit(pose, limits)) <= 6, '沒事的時候動太多'); }
 const flick = {}; earFlick(flick, 'L', EAR_SECONDS); ok(biggest(flick) < 0.01, '抖耳朵結束沒有回到原位');
@@ -42,9 +45,15 @@ for (const [id, rig] of Object.entries(DollRig)) {
     const walk = list => { for (const n of list) { if (n.joint) joints.push(n.joint); used.push(...(Array.isArray(n.parts) ? n.parts : Object.values(n.parts || {}))); if (n.kids) walk(n.kids); } };
     walk(rig.tree);
     ok(new Set(joints).size === joints.length, `${id} 有同名的關節`);
-    for (const name of ['torso', 'head', 'armL', 'armR', 'legL', 'legR']) ok(joints.includes(name), `${id} 沒有 ${name}`);
+    // 坐著的（…seat）沒有腿，睡覺的（…sleep）只有頭和被子
+    const need = /sleep$/.test(id) ? ['quilt', 'snooze'] : ['torso', 'head', 'armL', 'armR'].concat(/seat$/.test(id) ? [] : ['legL', 'legR']);
+    for (const name of need) ok(joints.includes(name), `${id} 沒有 ${name}`);
     for (const name of joints) ok(!!rig.limits[name], `${id} 的 ${name} 沒有範圍`);
     for (const name of used) ok(!!rig.parts[name], `${id} 的骨架用到 ${name}，沒有這一片`);
+    // 零件圖的大小要跟骨架表一樣（圖和表不是同一次畫的話，切出來會是碎塊）
+    const b = readFileSync(new URL(`../web/assets/dolls/${rig.sheet}.webp`, import.meta.url)), kind = b.toString('latin1', 12, 16);
+    const real = kind === 'VP8X' ? [b.readUIntLE(24, 3) + 1, b.readUIntLE(27, 3) + 1] : kind === 'VP8L' ? [(b.readUInt32LE(21) & 0x3fff) + 1, ((b.readUInt32LE(21) >> 14) & 0x3fff) + 1] : [b.readUInt16LE(26) & 0x3fff, b.readUInt16LE(28) & 0x3fff];
+    ok(real[0] === rig.size[0] && real[1] === rig.size[1], `${id} 的零件圖是 ${real.join('×')}，骨架表寫 ${rig.size.join('×')}（重跑 python tools/doll-rig.py ${id}）`);
     for (const name of Object.keys(rig.parts)) {
         ok(used.includes(name), `${id} 的 ${name} 沒有掛在骨架上`);
         const [x, y, w, h] = rig.parts[name].frame;
@@ -56,7 +65,10 @@ for (const [routine, places] of Object.entries(RoutineRig)) for (const [place, e
     for (const [label, e] of [['', piece], ...Object.entries(piece.alts || {}), ...Object.entries(piece.cast || {})]) {
         if (!e.doll) continue;
         placed++;
-        ok(!!DollRig[e.doll.id], `${routine}/${place}/${piece.id} ${label} 用到沒有骨架的 ${e.doll.id}`);
+        const own = DollRig[e.doll.id];
+        if (own && e.doll.pose) ok(!!(own.poses && own.poses[e.doll.pose]), `${routine}/${place}/${piece.id} ${label} 的姿勢 ${e.doll.pose} 骨架表沒有`);
+        if (own) for (const w of e.doll.wear || []) ok(JSON.stringify(own.tree).includes(`"wear":"${w}"`), `${routine}/${place}/${piece.id} ${label} 穿的 ${w} 骨架表沒有`);
+        ok(!!own, `${routine}/${place}/${piece.id} ${label} 用到沒有骨架的 ${e.doll.id}`);
         ok(Math.abs(e.doll.u - e.u) < e.w && Math.abs(e.doll.v - e.v) < 0.02, `${routine}/${place}/${piece.id} ${label} 的腳底跟圖對不上`);
     }
 }

@@ -426,7 +426,9 @@ export function create(parent, app) {
         },
 
         *wiggle(t) {
-            yield* over(0.6, p => t.body.setRot(WIGGLE_DEG * Math.sin(p * 3 * Math.PI * 2) * (1 - p)));
+            const deg = WIGGLE_DEG * (t.lively ? 0.25 : 1);
+            if (t.lively) t.doll.play('wiggle', 0.7);
+            yield* over(0.6, p => t.body.setRot(deg * Math.sin(p * 3 * Math.PI * 2) * (1 - p)));
         },
 
         // 揮手：有骨架的抬手揮；沒有的整個人左右擺幾下
@@ -667,6 +669,7 @@ export function create(parent, app) {
         yield* over(seconds, p => {
             bear.u = mix(u0, u1, ease(p));
             bear.lift = WALK_BOB * Math.abs(Math.sin(p * steps * Math.PI));
+            if (p < 1) mascot.step(p * steps);
             placeBear();
         });
         bear.lift = 0;
@@ -700,14 +703,24 @@ export function create(parent, app) {
 
     // ---------- 房間：蓋、換 ----------
 
+    /** 這張圖 R 不留了；別的還留著的房間也在用的話就不放（家門口的貓和幼稚園的貓是同一張零件圖）。 */
+    function letGo(R, path, size) {
+        for (const other of rooms.values()) {
+            if (other !== R && other.pinned && other.paths.concat(other.castPaths).some(p => p[0] === path)) return;
+        }
+        assets.unpin(path, size);
+    }
+
     /** 有骨架的同學：只把這次站進來的留著，上一次的放掉（這一間放掉的時候也一起放）。 */
     function holdCast(R) {
         const want = [];
         if (R.pinned) for (const t of R.things.values()) if (t.slot && t.who && t.lively) want.push(imageOf(t.piece));
-        for (const [path, size] of R.castPaths) if (!want.some(w => w[0] === path) && !R.paths.some(w => w[0] === path)) assets.unpin(path, size);
+        for (const [path, size] of R.castPaths) if (!want.some(w => w[0] === path) && !(R.pinned && R.paths.some(w => w[0] === path))) letGo(R, path, size);
         R.castPaths = want;
         if (!want.length) return;
+        const here = R.loaded && want.every(([path, size]) => assets.textureNow(path, size));     // 都已經在了：不用等
         const mine = R.ready = Promise.all([R.ready, assets.preload(want)]);
+        if (here) return;
         R.loaded = false;
         mine.then(() => { if (R.pinned && R.ready === mine) R.loaded = true; });
     }
@@ -725,7 +738,7 @@ export function create(parent, app) {
         if (!R.pinned) return;
         R.pinned = false;
         R.loaded = false;
-        for (const [path, size] of R.paths) assets.unpin(path, size);
+        for (const [path, size] of R.paths) letGo(R, path, size);
         holdCast(R);
     }
 
@@ -1234,7 +1247,12 @@ export function create(parent, app) {
         if (same) restage(cur);                                  // 每次回到這一間都重新挑人、重新走進來（剛換過來的 switchTo 挑過了）
         const from = back ? cur.things.get(back.id) || null : null;
         if (from) arrive(from, RETURN_WAIT);
-        else if (!cur.loaded) arrive(null, OPEN_WAIT);
+        else if (!cur.loaded) {
+            bear.u = cur.homeU;
+            bear.lift = 0;
+            placeBear();
+            arrive(null, OPEN_WAIT);
+        }
         else {
             // 從設定回來：小熊站回原位，不拉遠
             bear.u = cur.homeU;

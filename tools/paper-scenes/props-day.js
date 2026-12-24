@@ -3,7 +3,7 @@
 // 另外兩件事（照顧小熊的房間踩過的）：一張卡裡被圍起來的洞會被填成白紙；many() 裡圓和多邊形重疊的地方會被挖空。
 // 每一樣可以點的東西最短邊要 110 個版面單位以上（鏡頭 across 21 時大約是 1.5 寬、1.9 高），所以矮的東西都畫得比實際大。
 import * as P2 from './lib/paperkit-2d.js';
-import { C, D, many, piece, bearInks, friendInkSet } from './props.js';
+import { C, D, many, piece, bearInks, friendInkSet, withDoll } from './props.js';
 import { BEAR_COLORS, drawEar, drawHead, drawEye, drawMouth } from './bear.js';
 import { FRIENDS, CLASSMATES, drawSleepHead } from './friends.js';
 const INK = BEAR_COLORS.ink;   // 眼睛的顏色跟小熊同一個
@@ -179,27 +179,33 @@ export const penFence = () => piece((g, ink) => {
 // 睡在小床上的（從旁邊看）：床墊、被子、枕頭上露出一顆頭，眼睛閉著。who = 'bear' 小熊，或任何一個同學的 id（'rabbit'、'koala'…，friends.js 的 CLASSMATE_IDS；
 // 午睡那一站「每次進來換人睡」的位置就是叫這個：make: (k) => day.sleeper(k)）
 const SLEEPER_NAMES = { rabbit: '兔子', cat: '貓', ...Object.fromEntries(CLASSMATES.map((row) => [row.id, row.animal])) };
-export const sleeper = (who) => piece((g, ink) => {
-  if (who !== 'bear' && !FRIENDS[who]) throw new Error('day.sleeper：沒有這個同學 ' + who);
-  const bear = who === 'bear';
-  const mat = bear ? '#8fbfe0' : '#8fc7c2', quilt = bear ? C.pink : C.sun, dots = bear ? C.cream : '#fffaf0';
-  g.fillStyle = ink(mat); D.rect(g, -2.15, 0, 4.3, 0.62, 0.22);                                                     // 床墊
-  g.fillStyle = ink('#fffaf0'); D.ell(g, -1.4, 0.82, 0.78, 0.36);                                                   // 枕頭
-  if (bear) {                                                                                                      // 小熊的頭跟 App 的是同一份畫法（bear.js），縮小、歪一點躺在枕頭上
-    const k = 0.0028, B = bearInks(ink);
-    g.save(); g.translate(-1.3, 1.34); g.rotate(0.14); g.scale(k, -k); g.translate(-512, -378);
+// 三層分開寫，骨架的零件圖（dolls.js）也是叫這三個：被子會一起一伏、頭會輕輕動。
+export const sleeperBed = (g, ink, who) => {                                                                       // 床墊、枕頭
+  g.fillStyle = ink(who === 'bear' ? '#8fbfe0' : '#8fc7c2'); D.rect(g, -2.15, 0, 4.3, 0.62, 0.22);
+  g.fillStyle = ink('#fffaf0'); D.ell(g, -1.4, 0.82, 0.78, 0.36);
+};
+export const sleeperHead = (g, ink, who) => {
+  const k = 0.0028;
+  g.save(); g.translate(-1.3, 1.34); g.rotate(0.14); g.scale(k, -k); g.translate(-512, -378);
+  if (who === 'bear') {                                                                                            // 小熊的頭跟 App 的是同一份畫法（bear.js），縮小、歪一點躺在枕頭上
+    const B = bearInks(ink);
     drawEar(g, B, 'l'); drawEar(g, B, 'r'); drawHead(g, B);
     drawEye(g, B, 'l', 'sleep'); drawEye(g, B, 'r', 'sleep'); drawMouth(g, B, 'sleep');
-    g.restore();
   } else {                                                                                                         // 同學的頭跟場景裡站著的那隻是同一份畫法（friends.js），耳朵照各自的角度往兩邊倒（兔子 42 度）
-    const k = 0.0028, F = friendInkSet(who, ink);
-    g.save(); g.translate(-1.3, 1.34); g.rotate(0.14); g.scale(k, -k); g.translate(-512, -378);
+    const F = friendInkSet(who, ink);
     drawSleepHead(g, who, F.colors, F.acc);
-    g.restore();
   }
-  g.fillStyle = ink(quilt); many(g, () => { D.ell(g, 0.35, 0.95, 1.5, 0.75); D.rect(g, -0.75, 0.4, 2.8, 0.6, 0.25); });  // 被子
-  g.fillStyle = ink(dots, 'print'); many(g, () => { for (const [x, y] of [[-0.3, 1.05], [0.4, 1.35], [1.1, 1.0], [0.3, 0.7], [1.45, 0.62], [-0.45, 0.62]]) D.ell(g, x, y, 0.1, 0.1); });
-}, 4.5, who === 'bear' ? 2.7 : 3.2, who === 'bear' ? '睡覺的小熊' : '睡覺的' + (SLEEPER_NAMES[who] || who));
+  g.restore();
+};
+export const sleeperQuilt = (g, ink, who) => {                                                                      // 被子
+  g.fillStyle = ink(who === 'bear' ? C.pink : C.sun); many(g, () => { D.ell(g, 0.35, 0.95, 1.5, 0.75); D.rect(g, -0.75, 0.4, 2.8, 0.6, 0.25); });
+  g.fillStyle = ink(who === 'bear' ? C.cream : '#fffaf0', 'print'); many(g, () => { for (const [x, y] of [[-0.3, 1.05], [0.4, 1.35], [1.1, 1.0], [0.3, 0.7], [1.45, 0.62], [-0.45, 0.62]]) D.ell(g, x, y, 0.1, 0.1); });
+};
+export const sleeper = (who) => {
+  if (who !== 'bear' && !FRIENDS[who]) throw new Error('day.sleeper：沒有這個同學 ' + who);
+  return withDoll(piece((g, ink) => { sleeperBed(g, ink, who); sleeperHead(g, ink, who); sleeperQuilt(g, ink, who); },
+    4.5, who === 'bear' ? 2.7 : 3.2, who === 'bear' ? '睡覺的小熊' : '睡覺的' + (SLEEPER_NAMES[who] || who)), { id: who + 'sleep', s: 1 });
+};
 export const sleepingBear = () => sleeper('bear');
 export const sleepingRabbit = () => sleeper('rabbit');
 

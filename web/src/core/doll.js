@@ -4,11 +4,13 @@
 //
 //   canDoll(rigs, spec)                  這一隻有骨架、圖也在 → true（不行就照舊用整張圖）
 //   const d = createDoll(parent, rigs, { tilt, seed })
-//   d.show(spec)                         換成這一隻、這個樣子；spec 是位置表的 doll：{ id, u, v, k, wear, face }。null＝收起來。回圖載好的 Promise
+//   d.show(spec)                         換成這一隻、這個樣子；spec 是位置表的 doll：{ id, u, v, k, wear, face, pose }。null＝收起來。回圖載好的 Promise
 //   d.place(x, y, k)                     腳底在 parent 的哪裡（左下角為原點）、一個設計單位多大
 //   d.play(名字, 幾秒, { dir, side })     做一個動作（dollmoves.js 的 MOVES）；做到一半再叫，從現在的姿勢接過去
-//   d.gait(第幾步)                       走路：走的那幾幀每一幀叫一次，不叫就自己站好
+//   d.gait(第幾步, 跳著走?)              走路：走的那幾幀每一幀叫一次，不叫就自己站好
+//   d.mood(眼睛, 嘴)                     自己指定表情（不給＝照平常）
 //   d.talk(音量 0～1)                    講話動嘴，每一幀叫
+//   createDoll 的 tone                   這個地點的色調（位置表的 tone，九個數字的顏色矩陣；放學是下午的光）
 //   d.speed                              幾倍速（安靜的地點慢一點）
 //   d.info                               除錯
 //
@@ -19,7 +21,7 @@ import * as ui from './ui.js';
 import * as rt from './runtime.js';
 import * as assets from './assets.js';
 import { AppSettings } from './settings.js';
-import { MOVES, MOVE_FACE, AXES, EAR_SECONDS, idle, earFlick, gait, limit } from './dollmoves.js';
+import { MOVES, MOVE_FACE, MOVE_MOUTH, AXES, EAR_SECONDS, add, idle, earFlick, gait, leap, limit } from './dollmoves.js';
 
 // 都是起始值，等使用者和小孩看過再調
 const SHEET_SIZE = 1024;
@@ -43,14 +45,26 @@ function sliceOf(sheet, rig, name) {
     return table[name];
 }
 
+// 有自己色調的地點：背景和其他東西的顏色是畫的時候就調好的，零件圖是共用的，所以載進來再照同一個矩陣調（跟小熊換毛色同一條路）
+assets.registerTransform('tone', (image, arg) => {
+    const m = arg.split(',').map(Number), d = image.data;
+    for (let i = 0; i < d.length; i += 4) {
+        if (!d[i + 3]) continue;
+        const r = d[i], g = d[i + 1], b = d[i + 2];          // Uint8ClampedArray 自己會夾在 0～255
+        d[i] = m[0] * r + m[1] * g + m[2] * b;
+        d[i + 1] = m[3] * r + m[4] * g + m[5] * b;
+        d[i + 2] = m[6] * r + m[7] * g + m[8] * b;
+    }
+});
+
 /** 這一隻的零件圖的路徑；沒有骨架或沒有圖回 null。 */
-export function dollSheet(rigs, spec) {
-    const rig = rigs && spec ? rigs[spec.id] : null;
-    return rig ? assets.art('dolls', rig.sheet) : null;
+export function dollSheet(rigs, spec, tone) {
+    const rig = rigs && spec ? rigs[spec.id] : null, path = rig ? assets.art('dolls', rig.sheet) : null;
+    return path && tone ? assets.transformed('tone', tone.join(','), path) : path;
 }
 export const canDoll = (rigs, spec) => !!dollSheet(rigs, spec);
 /** 先載好用的：[路徑, 最長邊]（跟 assets.preload 的格式一樣）。 */
-export const dollImage = (rigs, spec) => [dollSheet(rigs, spec), SHEET_SIZE];
+export const dollImage = (rigs, spec, tone) => [dollSheet(rigs, spec, tone), SHEET_SIZE];
 
 export function createDoll(parent, rigs, options = {}) {
     // 一個沒有大小的點，釘在 parent 的左下角；整隻掛在它底下
@@ -65,11 +79,13 @@ export function createDoll(parent, rigs, options = {}) {
     const seed = options.seed == null ? Math.random() : options.seed, tilt = options.tilt || 1;
     let rig = null, id = null, path = null, sheet = null;
     let sprites = [], joints = {}, slots = {}, gates = [];
-    let face = '', wear = [];
+    let face = '', wear = [], stance = '';
+    let leaning = {};                  // 每個姿勢（骨架表的 poses）現在擺到幾成
+    let moodEyes = null, moodMouth = null;
     let clip = null;                   // { name, t, total, o }
     let from = null, blend = 0;        // 換動作那一刻的姿勢、還剩多少要接
     let last = {};                     // 上一幀每個關節的值
-    let step = 0, stepping = false, stride = 0;
+    let step = 0, stepping = false, stride = 0, leaping = false;
     let level = 0, frame = 0, held = 0;
     let clock = 0, lively = true, sadness = 0;
     const blink = { wait: rt.randomRange(BLINK_EVERY[0], BLINK_EVERY[1]), t: 0, shut: false, count: 0 };
@@ -80,7 +96,7 @@ export function createDoll(parent, rigs, options = {}) {
     function clear() {
         root.removeChildren().forEach(c => c.destroy({ children: true }));
         sprites = []; joints = {}; slots = {}; gates = [];
-        last = {}; from = null; clip = null; stride = 0;
+        last = {}; from = null; blend = 0; clip = null; stride = 0; leaning = {};      // blend 要一起歸零：動作剛開始就換成另一隻的話，沒有舊的姿勢可以接
     }
 
     function sprite(name, into) {
@@ -107,7 +123,8 @@ export function createDoll(parent, rigs, options = {}) {
                 group.position.set(n.at[0], n.at[1]);
                 joints[n.joint] = { group, at: n.at };
             }
-            if (n.wear || n.face) gates.push({ group, wear: n.wear, face: n.face });
+            if (n.shift) group.position.set(n.shift[0], n.shift[1]);        // 只是挪位置（坐在椅子上墊高）
+            if (n.wear || n.face || n.pose || n.not) gates.push({ group, wear: n.wear, face: n.face, pose: n.pose, not: n.not });
             if (n.slot) {
                 const kinds = slots[n.slot] = {};
                 for (const kind of Object.keys(n.parts)) kinds[kind] = sprite(n.parts[kind], group);
@@ -149,11 +166,12 @@ export function createDoll(parent, rigs, options = {}) {
     ui.bindSettings(node, () => { lively = AppSettings.ambientEnabled; });
 
     function show(spec) {
-        const next = dollSheet(rigs, spec);
+        const next = dollSheet(rigs, spec, options.tone);
         node.setActive(!!next);
         if (!next) return Promise.resolve(null);
         face = spec.face || '';
         wear = spec.wear || [];
+        stance = spec.pose || '';
         let ready = Promise.resolve(sheet);
         if (spec.id !== id) {
             if (path) assets.release(path, SHEET_SIZE, node);
@@ -167,7 +185,7 @@ export function createDoll(parent, rigs, options = {}) {
             ready = load();
             pose(0);
         }
-        for (const g of gates) g.group.visible = (!g.wear || wear.includes(g.wear)) && (!g.face || g.face === face);
+        for (const g of gates) g.group.visible = (!g.wear || wear.includes(g.wear)) && (!g.face || g.face === face) && (!g.pose || g.pose === stance) && (!g.not || g.not !== stance);
         return ready;
     }
 
@@ -220,13 +238,18 @@ export function createDoll(parent, rigs, options = {}) {
         sadness += ((face === 'sad' ? 1 : 0) - sadness) * Math.min(1, dt / 0.08);
         if (lively) idle(out, clock, seed, clip ? 0.3 : 1);
         if (ear.side) earFlick(out, ear.side, ear.t);
-        if (stride > 0) gait(out, step, stride);
-        if (sadness > 0.001) (out.head || (out.head = { r: 0, x: 0, y: 0, sx: 0, sy: 0 })).r += SAD_TILT * sadness;
+        if (stride > 0) (leaping ? leap : gait)(out, step, stride);
+        if (sadness > 0.001) add(out, 'head', 'r', SAD_TILT * sadness);
+        for (const name of Object.keys(rig.poses || {})) {
+            const k = leaning[name] = (leaning[name] || 0) + ((stance === name ? 1 : 0) - (leaning[name] || 0)) * Math.min(1, dt / 0.08);
+            if (k > 0.001) for (const joint of Object.keys(rig.poses[name])) { add(out, joint, 'r', rig.poses[name][joint][0] * k); add(out, joint, 'y', rig.poses[name][joint][1] * k); }
+        }
         if (clip) {
             clip.t += dt;
             if (clip.t >= clip.total) clip = null;
             else MOVES[clip.name](out, clip.t, clip.total, clip.o);
         }
+        for (const joint of rig.still || []) delete out[joint];              // 握著把手的手不跟著動
         limit(out, rig.limits);
         if (blend > 0) {
             blend = Math.max(0, blend - dt / BLEND);
@@ -242,10 +265,10 @@ export function createDoll(parent, rigs, options = {}) {
             group.scale.set(1 + (j ? j.sx : 0), 1 + (j ? j.sy : 0));
         }
         last = out;
-        const mood = clip && face !== 'sad' ? MOVE_FACE[clip.name] : null;
-        const eyes = mood === 'happy' ? 'happy' : blink.shut ? 'sleep' : 'dot';
-        choose(slots.eyes, eyes);
-        choose(slots.mouth, frame === 2 ? 'happy' : frame === 1 ? 'talk1' : mood || (face === 'sad' ? 'sad' : 'idle'));
+        const mood = clip && face !== 'sad' ? MOVE_FACE[clip.name] : rig.smile ? 'happy' : null;
+        const chew = clip && MOVE_MOUTH[clip.name] ? MOVE_MOUTH[clip.name](clip.t) : null;
+        choose(slots.eyes, moodEyes || (mood === 'happy' ? 'happy' : blink.shut ? 'sleep' : 'dot'));
+        choose(slots.mouth, moodMouth || chew || (frame === 2 ? 'happy' : frame === 1 ? 'talk1' : mood || (face === 'sad' ? 'sad' : 'idle')));
     }
 
     const api = {
@@ -253,18 +276,19 @@ export function createDoll(parent, rigs, options = {}) {
         speed: 1,
         get shown() { return node.active && !!rig; },
         play(name, seconds, o = {}) {
-            if (!MOVES[name]) return false;
+            if (!rig || !MOVES[name]) return false;
             from = last;
             blend = 1;
             clip = { name, t: 0, total: Math.max(0.1, seconds), o };
             return true;
         },
-        gait(at) { step = at; stepping = true; },
+        gait(at, hop) { step = at; stepping = true; leaping = !!hop; },
+        mood(eyes, mouth) { moodEyes = eyes || null; moodMouth = mouth || null; },
         talk(value) { level = value; },
         get info() {
             const round = v => Math.round(v * 10) / 10;
             return {
-                id, ready: !!sheet, clip: clip ? clip.name : null, face, wear: wear.slice(), blinks: blink.count, ears: ear.count, mouth: frame, walking: stride > 0,
+                id, ready: !!sheet, clip: clip ? clip.name : null, face, pose: stance, wear: wear.slice(), blinks: blink.count, ears: ear.count, mouth: frame, walking: stride > 0,
                 joints: Object.fromEntries(Object.keys(joints).map(name => [name, last[name] ? [round(last[name].r), round(last[name].y)] : [0, 0]]))
             };
         }

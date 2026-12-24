@@ -15,7 +15,7 @@
 # **某一隻沒過，那一隻的檔不會動**。之後跑 python tools/web-manifest.py。
 # 角色站在哪、多大是場景的事：python tools/paper-scenes.py 情境 地點 --dolls（只補位置表的骨架欄位，不重畫圖）。
 # 改角色的樣子：改 bear.js／friends.js 再重跑這支；改拆法、關節的範圍：dolls.js；改動作：web/src/core/dollmoves.js。
-import functools, http.server, json, os, re, sys, threading, urllib.parse
+import functools, http.server, json, os, re, sys, threading, time, urllib.parse
 
 from quiet_browser import open_page
 
@@ -34,7 +34,7 @@ NAME = 'export const DollRig = '
 PORT = 8143
 LIMIT = 20 * 1024 * 1024
 
-state = {'reports': [], 'done': threading.Event()}
+state = {'sheets': {}, 'rig': {}, 'reports': [], 'done': threading.Event()}
 
 
 def read_rig():
@@ -47,8 +47,16 @@ def read_rig():
 def write_rig(rig):
     # 一隻一行：骨架表是工具寫的，沒有人會一行一行看，檔案小比較重要
     rows = ['"%s": %s' % (k, json.dumps(rig[k], ensure_ascii=False, separators=(',', ':'))) for k in sorted(rig)]
-    with open(RIG, 'w', encoding='utf-8', newline='\n') as f:
-        f.write(RIG_HEAD + NAME + '{\n' + ',\n'.join(rows) + '\n};\n')
+    text = RIG_HEAD + NAME + '{\n' + ',\n'.join(rows) + '\n};\n'
+    for left in range(100, -1, -1):               # Windows 偶爾會被防毒或編輯器擋一下：等它放開
+        try:
+            with open(RIG, 'w', encoding='utf-8', newline='\n') as f:
+                f.write(text)
+            return
+        except OSError:
+            if not left:
+                raise
+            time.sleep(0.1)
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -85,18 +93,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self.reply(200, 'ok')
         m = re.match(r'^/sheet/(doll_[a-z0-9]{1,40}\.webp)$', self.path)
         if m and data[:4] == b'RIFF' and data[8:12] == b'WEBP':
-            os.makedirs(ART, exist_ok=True)
-            with open(os.path.join(ART, m.group(1)), 'wb') as f:
-                f.write(data)
+            state['sheets'][m.group(1)] = data          # 跟骨架表一起寫（見 main）：中途被打斷的話，新圖配舊的骨架表會切錯位置
             return self.reply(200, 'ok')
         m = re.match(r'^/rig/([a-z0-9]{1,40})$', self.path)
         if m:
             entry = json.loads(data.decode('utf-8'))
             if not entry.get('parts') or not entry.get('tree'):
                 return self.reply(400, 'rig')
-            rig = read_rig()
-            rig[m.group(1)] = entry
-            write_rig(rig)
+            state['rig'][m.group(1)] = entry          # 全部畫完才寫一次（見 main）：一隻寫一次的話 Windows 常常會撞到別的程式正在讀
             return self.reply(200, 'ok')
         if self.path == '/report':
             report = json.loads(data.decode('utf-8'))
@@ -129,6 +133,13 @@ def main():
     finally:
         close()
         server.shutdown()
+    if state['rig']:
+        write_rig({**read_rig(), **state['rig']})        # 骨架表先寫（它比較會被別的程式擋住）：寫不進去就整批都不動
+        os.makedirs(ART, exist_ok=True)
+        for key in state['rig']:
+            name = state['rig'][key]['sheet'] + '.webp'
+            with open(os.path.join(ART, name), 'wb') as f:
+                f.write(state['sheets'][name])
     if not finished:
         print('等太久瀏覽器沒有回來。加 --show 用看得到的瀏覽器開一次看看。')
         return 1

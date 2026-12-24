@@ -379,6 +379,8 @@ async function main() {
         // 正在走進來的人點了只打招呼、不算做動作：等他們站好
         await until(() => run('!__babyapp.app.screens.home.room.coming.length'), 6000);
         for (const toy of await run('__babyapp.app.screens.home.room.toys')) {          // 進出過之後站的人會換，重問一次
+            // 小事件會讓它自己先動起來（風箏自己飛高一下），正在動的時候點本來就不重來：等它停
+            await until(() => run('!__babyapp.app.screens.home.room.busy.includes(' + JSON.stringify(toy) + ')'), 6000);
             const p = await run('__babyapp.app.screens.home.room.center(' + JSON.stringify(toy) + ')');
             const before = await run('__babyapp.app.screens.home.room.plays');
             await press(p);
