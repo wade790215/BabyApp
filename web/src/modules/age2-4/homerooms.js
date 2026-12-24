@@ -29,7 +29,7 @@
 //   idle   沒事的時候自己動（不用點；家長設定的「會動的背景」關掉就不動）。idleAmp＝幅度的倍數（預設 1）
 //            'sway' 左右輕輕搖（花、氣球）、'breathe' 一呼一吸（人和動物）、'float' 飄（風箏）、'flutter' 飄＋拍翅膀（蝴蝶）、
 //            'hop' 偶爾跳一小下（小鳥）、'turn' 慢慢轉（風車）、'rumble' 引擎的小抖動（機械）、'drift' 慢慢左右飄（雲）
-//   bend   2026-12-24：'sway' 改成「底不動、越上面彎越多」（整張圖當一片、直著放一條骨鏈，core/skelmesh.js）。
+//   bend   2026-12-24：'sway' 改成「底不動、越上面彎越多」（整張圖當一片、直著放一條骨鏈，core/bend.js）。只適合窄的、一根往上長的；有骨架（位置表的 doll）的不用寫。
 //            { joints: [離底邊幾成高, …]（由下往上，兩道＝三節；最底下那一節不動）, band＝每道關節前後平滑過渡多長（圖高的幾成，預設 0.14） }。
 //            比例是照原本那張圖量的；換成 alt 那張（盆栽開花）時照兩張的高換算，關節離底邊的實際高度不變。網址加 ?noskel＝這一次不用，回到整張轉
 //   comeFrom  來到這一間的時候從旁邊移進來：從場景寬的幾倍遠（負的＝左邊）；bob: true＝邊走邊上下晃；time＝走幾秒；
@@ -129,7 +129,7 @@ export const HomeRooms = [
             // 點了只是好玩的
             mailbox:   { act: 'toggle', alt: 'on', back: 2.5, sfx: [['door', 1.5]] },          // 一封信露出來，過一下自己收回去
             cat:       { card: 'animal_cat', act: 'wave', idle: 'breathe' },
-            flowers:   { act: 'wiggle', idle: 'sway', stars: 2, sfx: [['bloop', 1.5]], bend: { joints: [0.48, 0.74] } },     // 第一道在草堆頂上：草堆不動
+            flowers:   { act: 'wiggle', idle: 'sway', stars: 2, sfx: [['bloop', 1.5]] },     // 每朵各自搖（位置表的 doll）
             butterfly: { act: 'fly', rise: 0.8, idle: 'flutter', sfx: [['bloop', 1.8]] },
             cloud:     { still: true, idle: 'drift' }
         },

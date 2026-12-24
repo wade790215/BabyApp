@@ -80,7 +80,8 @@ web/
       offline.js        註冊 sw.js、在背景把還沒存的檔抓下來、開機時換新版
       layoutcheck.js    給 ?debug 的版面檢查（幾個玩法共用）
       skel2d.js         2D 骨架＋圖片網格變形的數學核心（純 JS、不 import 任何東西；正本在另一個專案，這邊只抄不改，見下面「寫在兩個地方」）
-      skelmesh.js       接 Pixi 的那一層：skelImage(…) 一張底固定、越上面彎越多的圖（用法跟 ui.image 一樣；首頁的盆栽和花在用；核心 v3.2 的夾角、錯誤怎麼接見下面「寫在兩個地方」）
+      skelmesh.js       接 Pixi 的那一層：skelImage(…) 一張底固定、越上面彎越多的圖（用法跟 ui.image 一樣；核心 v3.2 的夾角、錯誤怎麼接見下面「寫在兩個地方」）
+      bend.js           盆栽和樹怎麼搖（用 skelmesh.js；首頁和一天的流程共用，資料的 bend）
       sync.js、synccrypto.js  雲端同步（見下面）
     shell/              每個年齡組共用的畫面：home（首頁的場景）、settings、help、family、studio（錄音室）、sync
     modules/

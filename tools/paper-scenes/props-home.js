@@ -53,18 +53,27 @@ export const windowPane = ({ night = false } = {}) => piece((g, ink) => {
 }, 5.6, 6.3, '窗', R);
 
 /** 咕咕鐘（點了：小鳥跑出來叫）。掛在牆上，底在 y = y0。 */
-export const cuckoo = ({ out = false, y0 = 5.4 } = {}) => piece((g, ink) => {
-  g.fillStyle = ink('#e0634a'); D.poly(g, [[-1.0, y0 + 1.25], [1.0, y0 + 1.25], [0, y0 + 2.1]]);                        // 屋頂
-  g.fillStyle = ink('#e9b077'); D.rect(g, -0.78, y0, 1.56, 1.4, 0.16);
-  g.fillStyle = ink(WHITE, 'print'); D.ell(g, 0, y0 + 0.62, 0.5, 0.5);
-  g.fillStyle = ink(INK, 'print'); many(g, () => { D.rect(g, -0.035, y0 + 0.62, 0.07, 0.32); D.rect(g, 0, y0 + 0.585, 0.26, 0.07); });
-  g.fillStyle = ink('#c98d52', 'print'); D.rect(g, -0.2, y0 + 1.3, 0.4, 0.36, 0.08);                                    // 小門
-  if (out) {
-    g.fillStyle = ink('#ffd76a'); many(g, () => { D.ell(g, 0.62, y0 + 1.62, 0.36, 0.3); D.rect(g, 0.05, y0 + 1.42, 0.5, 0.14); });   // 小鳥伸出來
-    g.fillStyle = ink('#ff9a4a'); D.poly(g, [[0.9, y0 + 1.72], [1.25, y0 + 1.6], [0.9, y0 + 1.5]]);
-    g.fillStyle = ink(INK, 'print'); D.ell(g, 0.7, y0 + 1.7, 0.05, 0.05);
-  }
-}, 2.8, 5.5 + 2.4, '咕咕鐘', R);
+export const CUCKOO_IN = 0.62;                                                                                       // 小鳥從小門伸出來多遠
+/** 底在 y = y0。out：畫出小鳥，bird 是牠伸出來幾成（0＝還在門口，1＝整個出來）。 */
+export const drawCuckoo = (g, ink, { out = false, bird = 1, y0 = 0.05 } = {}) => {
+  J('house', () => {
+    g.fillStyle = ink('#e0634a'); D.poly(g, [[-1.0, y0 + 1.25], [1.0, y0 + 1.25], [0, y0 + 2.1]]);                      // 屋頂
+    g.fillStyle = ink('#e9b077'); D.rect(g, -0.78, y0, 1.56, 1.4, 0.16);
+    g.fillStyle = ink(WHITE, 'print'); D.ell(g, 0, y0 + 0.62, 0.5, 0.5);
+    g.fillStyle = ink(INK, 'print'); many(g, () => { D.rect(g, -0.035, y0 + 0.62, 0.07, 0.32); D.rect(g, 0, y0 + 0.585, 0.26, 0.07); });
+    g.fillStyle = ink('#c98d52', 'print'); D.rect(g, -0.2, y0 + 1.3, 0.4, 0.36, 0.08);                                  // 小門
+  });
+  if (!out) return;
+  const dx = (bird - 1) * CUCKOO_IN;
+  J('arm', () => { g.fillStyle = ink('#ffd76a'); D.rect(g, 0.05 + dx, y0 + 1.42, 0.5, 0.14); });                        // 小鳥伸出來
+  J('bird', () => {
+    g.fillStyle = ink('#ffd76a'); D.ell(g, 0.62 + dx, y0 + 1.62, 0.36, 0.3);
+    g.fillStyle = ink('#ff9a4a'); D.poly(g, [[0.9 + dx, y0 + 1.72], [1.25 + dx, y0 + 1.6], [0.9 + dx, y0 + 1.5]]);
+    g.fillStyle = ink(INK, 'print'); D.ell(g, 0.7 + dx, y0 + 1.7, 0.05, 0.05);
+  });
+};
+export const cuckoo = ({ out = false, y0 = 5.4 } = {}) => withDoll(piece((g, ink) => drawCuckoo(g, ink, { out, y0 }), 2.8, 5.5 + 2.4, '咕咕鐘', R),
+  { id: 'cuckoo', s: 1, up: y0 - 0.05, ...(out ? { pose: 'out' } : {}) });
 
 /** 畫框（點了：換一張畫）。掛在牆上，底在 y = y0。 */
 export const frame = ({ pic = 'heart', y0 = 5.45 } = {}) => piece((g, ink) => {

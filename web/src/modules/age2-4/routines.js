@@ -56,6 +56,9 @@
 // 盡量不跟上一次一樣，什麼都不存。這裡的 things 照樣用位置的名字（pal1、pal2…）寫點了怎樣，不用管這次站的是誰。
 import { Colors } from '../../core/ui.js';
 
+// 樹：底不動、越上面彎越多，沒事也輕輕搖（資料的 bend，寫法在 core/bend.js；idleAmp＝沒事的時候搖幾成）。花叢是每朵各自有關節的骨架（位置表的 doll）
+const TREE_BEND = { joints: [0.22, 0.55], slow: 1.4, tap: true };
+
 const WAVE = [['tap', 1.6], ['tap', 1.6, 0.3]];
 const BELL = [['tap', 2.0], ['tap', 2.0, 0.18]];        // 滑步車的鈴鐺：叮叮
 // 幼稚園的同學（每個位置每次站不同的人）：點了揮手，小熊叫他的名字再說一句——「米米｜你好！」「米米｜掰掰！明天見！」。
@@ -241,7 +244,7 @@ export const Routines = [
                     fountain: { act: 'splash', particles: 'drops', count: 8, from: [0.5, 0.92], sfx: [['bloop', 1.6], ['bloop', 1.9, 0.15], ['bloop', 1.4, 0.3]], line: 'path_fountain' },
                     birds: { act: 'fly', height: 1.3, sway: 5, hold: 0.5, card: 'animal_bird' },
                     tree: {
-                        act: 'wiggle', sfx: [['page', 1.1], ['page', 1.4, 0.25]],
+                        act: 'wiggle', sfx: [['page', 1.1], ['page', 1.4, 0.25]], bend: TREE_BEND, idleAmp: 0.45,
                         bits: { art: 'care/care_leaf', n: 6, from: [0.5, 0.7], size: 60, vx: 90, vy: -60, spin: 160, life: 2 }
                     },
                     flowers: { still: true, act: 'wiggle', sfx: [['page', 1.5]] },        // 佈景
@@ -326,7 +329,7 @@ export const Routines = [
                     flowers: { act: 'wiggle', sfx: [['page', 1.5]] },
                     butterfly: { act: 'fly', pivot: 'center', height: 0.5, sway: 10, hold: 0.6, sfx: [['page', 1.8], ['page', 2.0, 0.4]] },
                     tree: {
-                        act: 'wiggle', long: true, sfx: [['page', 0.9], ['page', 1.0, 0.3]],
+                        act: 'wiggle', long: true, sfx: [['page', 0.9], ['page', 1.0, 0.3]], bend: TREE_BEND, idleAmp: 0.45,
                         bits: { art: 'care/care_leaf', n: 6, from: [0.5, 0.7], size: 60, vx: 90, vy: -60, spin: 160, life: 2, tint: 0xF7A8C4 }
                     }
                 }

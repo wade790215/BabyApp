@@ -3,7 +3,7 @@
 // 公園是管狀溜滑梯的綠。房子、幼稚園、滑步車、小汽車、貓是別的檔已經有的，這裡不重畫；工地的三台機械在 props-site.js（跟 App 裡操作的是同一份畫法）。
 // 每一種都可以給 s（縮放）：每一頁放大多少在 shots.js 的 TOWN。
 // 畫法的規則跟 props.js 開頭寫的一樣：只描最外面一圈、每一塊都要碰到、同色不重疊的用 many()。
-import { C, D, many, piece } from './props.js';
+import { C, D, J, many, piece, withDoll } from './props.js';
 
 const R = 60;
 const WHITE = '#fffdf6', INK = '#3a2412';
@@ -137,17 +137,22 @@ const BALLOON = [C.roof, C.sun, C.sky, C.pink, '#8fc7c2'];
  * 一束氣球：三顆擠在一起（中間不留縫：被圍起來的洞會被填成白紙），一條線垂下去。
  * lift = 0：線垂到地上的小沙包（站在地上的）；lift > 0：沒有沙包、線很短，整束畫在這麼高的地方（飄在空中的，擺的時候 float）。
  */
-export const balloons = (seed = 0, s = 1, lift = 0) => piece((g, ink) => {
-  g.scale(s, s);
-  const col = (i) => BALLOON[(seed + i) % BALLOON.length], top = lift > 0 ? lift / s + 1.0 : 2.3;
+export const BALLOONS_S = 0.88;                                                                                     // 有沙包的那一束比較高，骨架那一份縮成幾倍畫
+/** 一束氣球，線的下端在 y = 0。bag：線的下端綁著沙包。 */
+export const drawBalloons = (g, ink, { seed = 0, bag = false } = {}) => {
+  const col = (i) => BALLOON[(seed + i) % BALLOON.length], top = bag ? 2.3 : 1.0;
+  const shine = (x, y) => { g.fillStyle = ink(WHITE, 'print'); D.ell(g, x, top + y, 0.09, 0.15); };
   // 線要伸進最上面那一顆裡面：只碰到兩顆中間的縫的話，線和沙包不算連在一起，會整段不見
-  stroke(g, ink('#b9a58c'), 0.08, () => { g.moveTo(0, lift > 0 ? lift / s : 0.3); g.lineTo(0, top + 0.25); });
-  if (!(lift > 0)) { g.fillStyle = ink('#d9a066'); D.rect(g, -0.34, 0, 0.68, 0.42, 0.14); }
-  g.fillStyle = ink(col(0)); D.ell(g, -0.46, top, 0.56, 0.66);
-  g.fillStyle = ink(col(1)); D.ell(g, 0.48, top + 0.06, 0.56, 0.66);
-  g.fillStyle = ink(col(2)); D.ell(g, 0.02, top + 0.66, 0.6, 0.7);
-  g.fillStyle = ink(WHITE, 'print'); many(g, () => { D.ell(g, -0.66, top + 0.24, 0.09, 0.15); D.ell(g, 0.3, top + 0.3, 0.09, 0.15); D.ell(g, -0.2, top + 0.96, 0.09, 0.15); });
-}, 2.4 * s, (lift > 0 ? lift : 0) + 3.9 * s, '氣球');
+  J('string', () => stroke(g, ink('#b9a58c'), 0.08, () => { g.moveTo(0, bag ? 0.3 : 0); g.lineTo(0, top + 0.25); }));
+  if (bag) J('bag', () => { g.fillStyle = ink('#d9a066'); D.rect(g, -0.34, 0, 0.68, 0.42, 0.14); });
+  J('ballA', () => { g.fillStyle = ink(col(0)); D.ell(g, -0.46, top, 0.56, 0.66); shine(-0.66, 0.24); });
+  J('ballB', () => { g.fillStyle = ink(col(1)); D.ell(g, 0.48, top + 0.06, 0.56, 0.66); });
+  J('ballC', () => { g.fillStyle = ink(col(2)); D.ell(g, 0.02, top + 0.66, 0.6, 0.7); shine(-0.2, 0.96); shine(0.3, 0.3); });   // 右邊那一顆的亮點落在這一顆上面
+};
+export const balloons = (seed = 0, s = 1, lift = 0) => withDoll(piece((g, ink) => {
+  g.translate(0, lift); g.scale(s, s);
+  drawBalloons(g, ink, { seed, bag: !(lift > 0) });
+}, 2.4 * s, (lift > 0 ? lift : 0) + 3.9 * s, '氣球'), seed !== (lift > 0 ? 0 : 2) ? null : lift > 0 ? { id: 'balloonsky', s, up: lift } : { id: 'balloons', s: s / BALLOONS_S });      // 骨架只做了這兩種顏色（animals.js 的 bunch）；別的 seed 用整張圖
 
 /** 風車的頭：四片不同顏色的葉片繞著中間轉（畫在 at 這麼高的地方；擺的時候 float，轉的時候繞自己的中心）。桿子是另一張（pinwheelStick）。 */
 export const PINWHEEL = { at: 1.8, r: 1.15 };

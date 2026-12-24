@@ -121,15 +121,19 @@ export const bush = (seed) => piece((g, ink) => {
   g.fillStyle = ink(seed % 2 ? C.roof : C.sun); many(g, () => { for (let i = 0; i < 7; i++) D.ell(g, (r() - 0.5) * 2.5, 0.45 + r() * 1.0, 0.15, 0.15); });
 }, 3.7, 2.1, '灌木');
 
-export const flowers = (seed, s = 1) => piece((g, ink) => {
-  g.scale(s, s);
-  const r = P2.rng(seed), heads = [C.pink, C.sun, '#fff1e4', C.roof];
-  const st = Array.from({ length: 5 }, (_, i) => [-0.95 + i * 0.47 + (r() - 0.5) * 0.12, 0.85 + r() * 0.55]);
-  g.fillStyle = ink('#6f9a5a'); many(g, () => { for (const [px, top] of st) D.rect(g, px - 0.07, 0.2, 0.14, top - 0.2); });
-  g.fillStyle = ink('#7fae62'); many(g, () => { D.ell(g, 0, 0.3, 1.25, 0.42); D.rect(g, -1.15, 0, 2.3, 0.35); });
-  for (let c = 0; c < 4; c++) { g.fillStyle = ink(heads[c]); many(g, () => { st.forEach(([px, top], i) => { if ((i + seed) % 4 === c) D.ell(g, px, top, 0.27, 0.27); }); }); }
-  g.fillStyle = ink('#e59a2e', 'print'); many(g, () => { for (const [px, top] of st) D.ell(g, px, top, 0.1, 0.1); });
-}, 2.7 * s, 1.9 * s, '花');
+/** 一叢五朵花：每朵在哪（x、多高）。FLOWER_SEEDS＝有骨架的那幾種排法。 */
+export const flowerStems = (seed) => { const r = P2.rng(seed); return Array.from({ length: 5 }, (_, i) => [-0.95 + i * 0.47 + (r() - 0.5) * 0.12, 0.85 + r() * 0.55]); };
+export const FLOWER_SEEDS = [3, 5];
+export const drawFlowers = (g, ink, seed) => {
+  const st = flowerStems(seed), heads = [C.pink, C.sun, '#fff1e4', C.roof];
+  st.forEach(([px, top], i) => J('stem' + i, () => { g.fillStyle = ink('#6f9a5a'); D.rect(g, px - 0.07, 0.2, 0.14, top - 0.2); }));
+  J('grass', () => { g.fillStyle = ink('#7fae62'); many(g, () => { D.ell(g, 0, 0.3, 1.25, 0.42); D.rect(g, -1.15, 0, 2.3, 0.35); }); });
+  for (let c = 0; c < 4; c++) st.forEach(([px, top], i) => { if ((i + seed) % 4 === c) J('head' + i, () => {
+    g.fillStyle = ink(heads[c]); D.ell(g, px, top, 0.27, 0.27);
+    g.fillStyle = ink('#e59a2e', 'print'); D.ell(g, px, top, 0.1, 0.1);
+  }); });
+};
+export const flowers = (seed, s = 1) => withDoll(piece((g, ink) => { g.scale(s, s); drawFlowers(g, ink, seed); }, 2.7 * s, 1.9 * s, '花'), FLOWER_SEEDS.includes(seed) ? { id: 'flowers' + seed, s } : null);
 
 export const tuft = (seed) => piece((g, ink) => {
   g.fillStyle = ink(seed % 2 ? '#9cb86c' : '#86a862');

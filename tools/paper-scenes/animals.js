@@ -9,11 +9,12 @@
 //   rooted: true＝有一部分固定在地上，所以整張圖不要跟著歪（有 stay 的自動算）；linger＝動作做完再多擺幾秒慢慢停下來；
 //   poses 的一筆是 [轉幾度, 往下, 往右]。zoom＝畫的時候縮成幾倍（太大放不進一張零件圖的）；fine＝零件圖畫細幾倍。
 // 角度、速度都是起始值，等使用者和小孩看過再調。
-import { DOLL_UNIT, onlyPart, drawSwing, SWING_S } from './props.js';
-import { drawDucks, drawTurtle, drawFrog, drawFish, drawDog, drawBird, drawBirds } from './props-park.js';
+import { DOLL_UNIT, onlyPart, drawSwing, SWING_S, drawFlowers, flowerStems } from './props.js';
+import { drawDucks, drawTurtle, drawFrog, drawFish, drawDog, drawBird, drawBirds, drawKite, kiteTail, KITE_TAIL, KITE_S } from './props-park.js';
 import { drawButterfly, BUTTERFLY_Y } from './props-street.js';
 import { drawBunny, drawSheep, drawChicken } from './props-day.js';
-import { drawPlush } from './props-home.js';
+import { drawPlush, drawCuckoo, CUCKOO_IN } from './props-home.js';
+import { drawBalloons, BALLOONS_S } from './props-town.js';
 import { drawToyDino, drawBones, drawEgg, BONES_S } from './props-museum.js';
 
 const plain = c => c, U = 1 / DOLL_UNIT.k;                       // U：一個世界單位是幾個設計單位（大約 262）
@@ -234,5 +235,68 @@ export const ANIMALS = {
         tree: [{ parts: ['frame'] }, { joint: 'seatA', at: at(-0.95 * SWING_S, 4.28 * SWING_S), parts: ['seatA'] }, { joint: 'seatB', at: at(0.95 * SWING_S, 4.28 * SWING_S), parts: ['seatB'] }],
         limits: { seatA: [-20, 20], seatB: [-20, 20] },
         osc: { idle: [o('seatA', 'r', 1.6, 0.3), o('seatB', 'r', 1.6, 0.3, { ph: 0.1 })], act: [o('seatA', 'r', 12, 0.8), o('seatB', 'r', 12, 0.8, { ph: -0.08 })] }
+    }),
+
+    /** 風箏：整隻慢慢飄，尾巴三節一節拖著一節擺（後面的慢一拍）。 */
+    kite: () => {
+        const tail = (deg, hz) => KITE_TAIL.map(([j], i) => o(j, 'r', deg * (1 + i * 0.35), hz, { ph: -0.14 * i }));
+        const knot = t => { const [x, y] = kiteTail(t); return at(x * KITE_S, y * KITE_S); };
+        return animal({
+            draw: drawKite, zoom: KITE_S,
+            tree: [{ joint: 'kite', at: at(0, 3.0 * KITE_S), parts: [], kids: [
+                KITE_TAIL.reduceRight((next, [j, from]) => ({ joint: j, at: knot(from), parts: [j], ...(next ? { kids: [next] } : {}) }), null),
+                { parts: ['sail'] }] }],
+            limits: { kite: [-14, 14], tailA: [-26, 26], tailB: [-30, 30], tailC: [-34, 34] },
+            osc: {
+                idle: [o('kite', 'r', 3, 0.17), o('kite', 'x', 18, 0.13), o('kite', 'y', 14, 0.24, { ph: 0.3 }), ...tail(6, 0.42)],
+                act: [o('kite', 'r', 7, 0.9), ...tail(13, 1.5)]
+            }
+        });
+    },
+
+    /** 飄在空中的一束氣球：整束慢慢搖，三顆各自擠來擠去，線跟在後面晃。 */
+    balloonsky: () => bunch(false),
+    /** 綁著沙包、立在地上的一束：沙包不歪，線帶著氣球搖。 */
+    balloons: () => bunch(true),
+
+    /** 一叢花：草堆不動，五朵各自搖，像風從左邊吹過去。莖在草堆後面、花在前面，所以一朵分兩片、一起轉。 */
+    flowers3: () => flowerbed(3),
+    flowers5: () => flowerbed(5),
+
+    /** 咕咕鐘：小鳥從小門滑出來、點頭叫；掛在牆上的鐘跟著輕輕晃。沒人碰的時候鐘不動。 */
+    cuckoo: () => animal({
+        draw: (g, ink) => drawCuckoo(g, ink, { out: true, bird: 0 }), wholeOf: (g, look) => drawCuckoo(g, plain, { out: look.pose === 'out' }), looks: [{}, { pose: 'out' }], poseTime: 0.13,
+        tree: [{ joint: 'clock', at: at(0, 2.1), parts: ['house'], kids: [{ joint: 'perch', at: at(0.3 - CUCKOO_IN, 1.54), pose: 'out', parts: ['arm'], kids: [{ joint: 'bird', at: at(0.5 - CUCKOO_IN, 1.5), parts: ['bird'] }] }] }],
+        poses: { out: { perch: [0, 0, CUCKOO_IN * U] } },
+        limits: { clock: [-6, 6], perch: [-4, 4], bird: [-20, 20] },
+        osc: { idle: [o('bird', 'r', 11, 1.7)], act: [o('clock', 'r', 3, 1.8), o('bird', 'r', 13, 3)] }          // 點頭一直在算，縮在門裡的時候看不到
     })
 };
+
+function flowerbed(seed) {
+    const st = flowerStems(seed), n = st.map((_, i) => i), both = make => n.flatMap(i => [make('stem' + i, i), make('head' + i, i)]);
+    const part = (kind, i) => ({ joint: kind + i, at: at(st[i][0], 0.3), parts: [kind + i] });
+    const front = [0, 1, 2, 3].flatMap(c => n.filter(i => (i + seed) % 4 === c));              // 花疊的先後跟畫法一樣
+    return animal({
+        draw: (g, ink) => drawFlowers(g, ink, seed), rooted: true,
+        tree: [...n.map(i => part('stem', i)), { parts: ['grass'] }, ...front.map(i => part('head', i))],
+        limits: Object.fromEntries(both(j => [j, [-16, 16]])),
+        osc: { idle: both((j, i) => o(j, 'r', 3.2, 0.21 + (i % 2) * 0.03, { ph: -i * 0.09 })), act: both((j, i) => o(j, 'r', 10, 2.6 + (i % 3) * 0.2, { ph: -i * 0.07 })) }
+    });
+}
+
+function bunch(bag) {
+    const S = bag ? BALLOONS_S : 1, top = bag ? 2.3 : 1.0, p = (x, y) => at(x * S, y * S), seed = bag ? 2 : 0;
+    const balls = ['ballA', 'ballB', 'ballC'].map(j => ({ joint: j, at: p(0, top - 0.5), parts: [j] }));
+    const each = (deg, hz) => balls.map((b, i) => o(b.joint, 'r', deg, hz * (1 + i * 0.13), { ph: i * 0.31 }));
+    return animal({
+        draw: (g, ink) => drawBalloons(g, ink, { seed, bag }), zoom: S,
+        tree: bag ? [{ joint: 'bunch', at: p(0, 0.3), parts: ['string'], kids: balls }, { parts: ['bag'] }]
+            : [{ joint: 'bunch', at: p(0, top + 0.2), parts: [], kids: [{ joint: 'string', at: p(0, top + 0.1), parts: ['string'] }, ...balls] }],
+        limits: { bunch: [-12, 12], string: [-24, 24], ballA: [-9, 9], ballB: [-9, 9], ballC: [-9, 9] },
+        osc: {
+            idle: [o('bunch', 'r', bag ? 2.4 : 2.8, 0.25), ...(bag ? [] : [o('string', 'r', 6, 0.25, { ph: -0.2 })]), ...each(1.8, 0.31)],
+            act: [o('bunch', 'r', 5, 1.1), ...(bag ? [] : [o('string', 'r', 14, 1.1, { ph: -0.2 })]), ...each(4.5, 1.6)]
+        }
+    });
+}

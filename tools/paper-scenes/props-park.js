@@ -102,16 +102,23 @@ export const fish = () => withDoll(piece(drawFish, 3.6, 3.1, '魚'), { id: 'fish
 
 // ---- 大草地 ----------------------------------------------------------------------------------------------------------
 /** 風箏：畫在半空（float）。菱形四塊顏色，一條彎彎的尾巴上三個蝴蝶結。 */
-export const kite = () => piece((g, ink) => {
-  const tail = (t) => [0.15 + Math.sin(t * 5.2) * 0.42 + t * 0.5, 1.55 - t * 1.45];                                 // 尾巴：從菱形底下彎下去
-  g.fillStyle = ink(C.cream); many(g, () => { for (let t = 0; t <= 1.001; t += 0.035) { const [x, y] = tail(t); D.ell(g, x, y, 0.085, 0.085); } });
-  for (const [t, col] of [[0.3, C.sky], [0.62, C.sun], [0.94, C.pink]]) { const [x, y] = tail(t); g.fillStyle = ink(col); many(g, () => { D.poly(g, [[x, y], [x - 0.34, y + 0.22], [x - 0.34, y - 0.22]]); D.poly(g, [[x, y], [x + 0.34, y + 0.22], [x + 0.34, y - 0.22]]); }); }
-  g.fillStyle = ink(C.roof); D.poly(g, [[0, 4.5], [1.3, 3.1], [0, 1.45], [-1.3, 3.1]]);                             // 菱形
-  g.fillStyle = ink(C.sun, 'print'); D.poly(g, [[0, 4.5], [1.3, 3.1], [0, 3.1]]);
-  g.fillStyle = ink(C.sky, 'print'); D.poly(g, [[0, 3.1], [0, 1.45], [-1.3, 3.1]]);
-  g.fillStyle = ink('#8fc7c2', 'print'); D.poly(g, [[0, 3.1], [1.3, 3.1], [0, 1.45]]);
-  g.fillStyle = ink(C.cream, 'print'); many(g, () => { D.rect(g, -0.04, 1.5, 0.08, 2.95); D.rect(g, -1.25, 3.06, 2.5, 0.08); });   // 骨架
-}, 3.2, 4.7, '風箏');
+export const KITE_S = 0.74;                                                                                          // 骨架那一份縮成幾倍畫（原尺寸太高，放不進一張零件圖）
+export const kiteTail = (t) => [0.15 + Math.sin(t * 5.2) * 0.42 + t * 0.5, 1.55 - t * 1.45];                         // 尾巴：從菱形底下彎下去（t：0 是頂端、1 是尾端）
+export const KITE_TAIL = [['tailA', 0, 0.3, []], ['tailB', 0.3, 0.62, [[0.3, C.sky]]], ['tailC', 0.62, 1.001, [[0.62, C.sun], [0.94, C.pink]]]];   // 尾巴分三節：[名字, 從哪裡, 到哪裡, 蝴蝶結 [在哪, 顏色]]；蝴蝶結綁在每一節的開頭，才不會被下一節蓋到
+export const drawKite = (g, ink) => {
+  for (const [name, from, to, bows] of KITE_TAIL) J(name, () => {
+    g.fillStyle = ink(C.cream); many(g, () => { for (let i = 0; i * 0.035 <= Math.min(1.001, to + 0.036); i++) if (i * 0.035 >= from - 0.036) { const [x, y] = kiteTail(i * 0.035); D.ell(g, x, y, 0.085, 0.085); } });
+    for (const [bow, col] of bows) { const [x, y] = kiteTail(bow); g.fillStyle = ink(col); many(g, () => { D.poly(g, [[x, y], [x - 0.34, y + 0.22], [x - 0.34, y - 0.22]]); D.poly(g, [[x, y], [x + 0.34, y + 0.22], [x + 0.34, y - 0.22]]); }); }
+  });
+  J('sail', () => {
+    g.fillStyle = ink(C.roof); D.poly(g, [[0, 4.5], [1.3, 3.1], [0, 1.45], [-1.3, 3.1]]);                             // 菱形
+    g.fillStyle = ink(C.sun, 'print'); D.poly(g, [[0, 4.5], [1.3, 3.1], [0, 3.1]]);
+    g.fillStyle = ink(C.sky, 'print'); D.poly(g, [[0, 3.1], [0, 1.45], [-1.3, 3.1]]);
+    g.fillStyle = ink('#8fc7c2', 'print'); D.poly(g, [[0, 3.1], [1.3, 3.1], [0, 1.45]]);
+    g.fillStyle = ink(C.cream, 'print'); many(g, () => { D.rect(g, -0.04, 1.5, 0.08, 2.95); D.rect(g, -1.25, 3.06, 2.5, 0.08); });   // 骨架
+  });
+};
+export const kite = () => withDoll(piece(drawKite, 3.2, 4.7, '風箏'), { id: 'kite', s: 1 / KITE_S });
 
 /** 一瓶泡泡水和一根泡泡棒。 */
 export const bubbleJar = () => piece((g, ink) => {

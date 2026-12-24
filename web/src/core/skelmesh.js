@@ -11,8 +11,8 @@
 // 第 0 節（最底下那一段）不會動：底固定。
 //
 // 跟 ui.image 一樣的地方：圖要用才載、算在 assets 的上限裡；沒有開著的畫面在用時會被丟掉，再打開時自己載回來（同一張圖、同一個最長邊
-// 跟 ui.image 共用同一份，不多佔記憶體）。不一樣的地方：Node.remove() 只認 ui.image 的圖，這個 Node 被拿掉時不會把自己從那張圖的
-// 使用者名單裡刪掉（只留一個參考，不會擋住丟圖：拿掉的 Node 不算開著）。
+// 跟 ui.image 共用同一份，不多佔記憶體）。Node.remove() 只認 ui.image 的圖，所以這個 Node 被拿掉時
+// 自己把自己從那張圖的使用者名單裡刪掉、停掉每一幀的更新（下面 destroyed 那一段）。
 //
 // 座標：核心是 y 往上、骨頭方向要跟「圖的直向往下」差不到 45°（鏈要從圖的上面往下排）。這裡要的是底固定、往上長的鏈，所以交給核心的是
 // 「上下顛倒的那張圖」（由下往上量的 y）：核心那邊鏈從（顛倒圖的）頂上往下排＝真的圖從底往上；畫的時候直接放進 Pixi（y 往下），
@@ -36,6 +36,7 @@
 import { MeshSimple, Texture } from '../../vendor/pixi.min.mjs';
 import * as ui from './ui.js';
 import * as assets from './assets.js';
+import * as rt from './runtime.js';
 import { makeSkeleton, gridForPart, autoWeights, skin } from './skel2d.js';
 
 const IMG_W = 1000;                   // 核心那邊圖寬幾單位
@@ -168,14 +169,18 @@ export function skelImage(name, parent, path, options = {}) {
         s.costMs += ms;
         if (ms > s.maxMs) s.maxMs = ms;
     }
-    node.onUpdate(update);
+    const stopUpdates = rt.addUpdater(node, update);
 
     // 跟 ui.image 一樣：圖被丟掉了先清掉，畫面再打開時載回來
     node._textureEvicted = function () {
+        if (node.destroyed) return;
         s.evicted = true;
         setTexture(null);
     };
     node.onEnable(() => { if (s.evicted && s.path) api.setImage(s.path, s.maxSize); });
+
+    // 整個被拿掉（一天的流程換地點）：圖不再算在用、每一幀的更新也停。不做的話，之後那張圖被回收時會通知到已經不在的節點
+    node.on('destroyed', () => { stopUpdates(); if (s.path) assets.release(s.path, s.maxSize, node); });
 
     const api = {
         /** 換圖（跟 node.setImage 一樣回 Promise）。shape＝{ joints, band }（見檔頭），有給而且跟現在的不一樣就重切網格。 */

@@ -30,8 +30,10 @@ import { VoiceService } from '../../../core/audio.js';
 import { DeckLibrary, Prompts } from '../../../core/data.js';
 import { Routines } from '../routines.js';
 import { RoutineRig } from '../routinerig.js';
+import { AppSettings } from '../../../core/settings.js';
 import { castPiece, leadKeys, planCast as pickCast } from '../../../core/cast.js';
 import { canDoll, createDoll, dollImage } from '../../../core/doll.js';
+import { makeBend } from '../../../core/bend.js';
 import { DollRig } from '../dollrig.js';
 
 // 都是起始值，等使用者和小孩看過再調
@@ -165,6 +167,7 @@ export function create(parent, app) {
     function rest(t) {
         pose(t, 1, 1);
         t.body.setRot(0);
+        if (t.bend) t.bend.push = 0;
         t.body.alpha = 1;
         move(t, 0, 0);
         flatten(t, false);
@@ -204,6 +207,7 @@ export function create(parent, app) {
         t.alt = alt || null;
         t.timer = null;          // 不管是誰換的，排著的「過一下才換」都作廢（過完馬路燈被換回紅的，就不用再自己變一次）
         paint(t, entry);
+        if (t.bend) t.bend.show(entry, artPath(entry.art));
         fit(t);
         const line = speak && t.data.lines && t.data.lines[alt || 'off'];
         if (line) voice({ line }, t);
@@ -235,6 +239,9 @@ export function create(parent, app) {
         t.turn = ui.stretch(ui.child('Turn', t.flat));
         t.art = ui.stretch(ui.image('Art', t.turn, null, { maxSize: ART_SIZE }));
         loads.push(paint(t, piece));
+        t.bend = t.lively ? null : makeBend(t.art, piece, data.bend, artPath(piece.art), ART_SIZE);        // 樹：底不動、越上面彎越多（core/bend.js）
+        if (t.bend) loads.push(t.bend.loaded);
+        t.phase = piece.u * 37;                                                           // 每一樣錯開，不要同一個節拍
         for (const alt of Object.values(piece.alts || {})) loads.push(preloadArt(alt, table));   // 換圖的時候不用等
         fit(t);
         if (!data.still) t.node.onDown(e => tap(t.id, e.global));     // 佈景不接點擊：節點沒有人聽，手指會點到後面的東西
@@ -367,6 +374,10 @@ export function create(parent, app) {
         *wiggle(t, o, c) {
             const swings = o.long ? 5 : 3, seconds = (o.long ? 1.6 : 0.7) / c.speed, deg = WIGGLE_DEG * soft(t, 'wiggle');
             act2(t, 'wiggle', seconds);
+            if (t.bend && t.bend.tap && t.bend.ready) {                                    // 樹：從下往上彎，不是整張轉
+                yield* over(seconds, p => { t.bend.push = deg * Math.sin(p * swings * Math.PI * 2) * (1 - p); });
+                return;
+            }
             yield* over(seconds, p => t.body.setRot(deg * Math.sin(p * swings * Math.PI * 2) * (1 - p)));
         },
 
@@ -732,7 +743,11 @@ export function create(parent, app) {
     }
 
     // 紙小熊講話：身體跟著聲音一伸一縮；換過的臉等念完換回來
+    let bendClock = 0, bendOn = true;
+    ui.bindSettings(screen, () => { bendOn = AppSettings.ambientEnabled; });
     screen.onUpdate(() => {
+        bendClock += rt.time.dt * (place && place.quiet ? QUIET.speed : 1);
+        for (const t of things.values()) if (t.bend && t.bend.ready) t.bend.tick(bendOn, bendClock + t.phase, t.data.idleAmp);
         if (talking && !VoiceService.isSpeaking) talking = false;
         const talker = routine && things.get(routine.talker);
         const loud = talking ? VoiceService.mouthLevel : 0;
@@ -983,6 +998,8 @@ export function create(parent, app) {
         get lastScript() { return lastScript; },
         /** 用骨架的那幾隻現在的樣子（core/doll.js 的 info）。 */
         get dolls() { return Object.fromEntries(ordered().filter(t => t.lively).map(t => [t.id, t.doll.info])); },
+        /** 用彎的那幾樣（樹；core/bend.js 的 info）。 */
+        get bends() { return Object.fromEntries(ordered().filter(t => t.bend).map(t => [t.id, t.bend.info])); },
         /** 這個地點每個位置現在站誰（位置表有 cast 的才有）。 */
         get cast() { return Object.fromEntries(ordered().filter(t => t.who).map(t => [t.id, t.who])); },
         /** 這個地點每個位置可以站哪些人。 */
