@@ -1,4 +1,6 @@
+// skel2d v3.2 — 正本在 PaperRogue 的 src/skel2d.js，別處只抄不改（要改回正本改，再整個檔抄過去；tools/skel2d-check.mjs 最後一項會拿旁邊的 skel2d.sha256 對這個檔的雜湊）
 // skel2d.js —— 不綁畫圖引擎的 2D 骨架＋圖片網格變形核心（純 JS、不載入任何別的模組；給 PaperRogue 的 three.js 版和另一個 PixiJS 8 專案共用）。
+//   語法只用到 ES2019（沒有 ?.、??、#私有欄位、頂層 await、Array.at、structuredClone、Object.hasOwn、findLast、||=／&&=／??=），舊一點的打包工具也吃得下。
 //
 // 這支檔只做數學：骨頭的 2D 仿射矩陣、把一片圖切成網格、自動算權重、把網格照骨頭變形、取樣關鍵格表。
 // 它不建任何畫圖物件，也不碰亂數、時鐘、網頁環境：同樣的輸入永遠得到同樣的輸出，逐格比對才比得起來。
@@ -25,31 +27,160 @@
 // - 交給畫圖引擎的頂點陣列要另外配一份給 skin 寫（new Float32Array(mesh.n * 2 或 3)，初值可以從 mesh.rest 抄），不可以把 mesh.rest 本身交出去：
 //   有的引擎（例如 PixiJS 的 MeshSimple、three 的 BufferAttribute）會直接用你傳的那個陣列，skin 一寫就把靜止姿勢蓋掉，下一格就全錯了。
 //
-// ===== 限制（做不到的地方，和那時候會怎樣） =====
-// - 關節角有上限 maxBend（autoWeights 預設 170°）：超過就停在上限（連續、不翻面），不支援真的彎到 ±180° 以上。sk.bendLimit(name) 查現在實際的上限。
-// - 摺痕 tuck：下一節的本地位置被改（δ_o）時，上一節靠關節那一段會被剪切、攤開那個位移。大角度時這個剪切會把靠內側的欄推到隔壁欄另一邊
-//   （量過：橫向位移＝半寬的一半時 157.5° 起翻面），沒有在網格裡修好，改成自動降低那一節的彎曲上限：175° − 50°×(橫向位移／較窄那側的半寬)
-//   − 3°×(縱向位移／護欄寬)（位移 0 時是 175°，不影響預設的 170°）。檢查檔量過的範圍：橫向 ±半寬的一半、縱向 ±護欄寬、−170°～170°（含大腿 stretch、
-//   小腿 sy 的亂數組合），不翻面。超出時（例如橫向位移比半寬還大）不保證不翻面，但輸出有定義：不會 NaN、不出尖刺。
-//   平滑式沒有這個自動上限（沒量到需要）。
-// - 平滑式預設（inner:'tuck'）內側越過分界的點收到分界上（不翻面、不伸進相鄰一節），代價是：
-//   (1) 相鄰兩個關節往同一邊彎、兩條分界在片子裡相交時（寬的披風每節都彎 45° 就會），中間那一節的內側收成一點，那幾列比線性混矩陣窄（量過最多少 0.11 倍寬）：
-//       這時候內側本來就不存在，不收就只能伸進相鄰一節。
-//   (2) 每點成本約摺痕的 1.4～1.8 倍（4 節披風比腿貴，因為每一點要多看相鄰兩個關節）。
-//   要舊的整列一起轉（寬度不變、內側會穿過去）用 inner:'fold'；上一輪的「夾到相鄰兩列的交點」留成 inner:'clamp'（135° 時關節列只剩 0.71、比線性混矩陣窄，不建議用）。
-//   smoothSafeBend／smoothBendLimit 回「完全不用收內側」的最大角度，在那以內 tuck 跟 fold 輸出一樣。
-// - 骨鏈要一根接一根真的父子相連，零件的直向要跟骨頭方向差不到 45°（不然 autoWeights 丟錯）。零件斜放（直向跟骨頭差 45° 以內）時，
-//   摺線、分界照零件的直向擺（檢查檔量過斜 2～45° × −170°～170° 不翻面）。
-// - 鏈上骨頭（第 1 根到倒數第 2 根）在靜止姿勢的世界矩陣要是等比縮放（可以鏡像、可以整體放大縮小；sx≠sy 或斜切的靜止姿勢 autoWeights 丟錯）：
-//   不等比的靜止空間裡「角平分線」「列」都不是直的，tuck 沒辦法保證不翻（量過 1.5／0.7 時 −0.46～−0.92），所以直接擋掉。
-// - 姿勢時上一節的 sx≠sy（不等比、會傳下去造成 D 有斜切）：混角度照算、不會 NaN；檢查檔量過下一節 sx 0.7～1.3、sy 0.7～1.3、上一節 stretch 0.85～1.3 不翻面，
-//   更極端的沒驗過。
-// - 姿勢時下一節是鏡像（sx 或 sy 的正負跟靜止時相反）：那一對骨頭不混也不收內側，權重 ≤ 0.5 的點（含摺線那一列）完全跟上一節、> 0.5 的完全跟下一節，
-//   接縫那一排三角形會被拉長或翻過去（下一節本身就是反過來的，一定有一排要翻）。上一節那邊不翻、沒有尖刺、角度過 0° 不跳；
-//   但 sx／sy 從正變負的那一瞬間，關節附近會從「混角度」跳到「硬切」。inner:'clamp' 沒有這個處理。
-// - 縮放正好是 0：輸出是「沒縮的輸出 × 縮放」的極限（壓成一條線），外框跟著；不會跳。
-// - 多節的鏈（3 節以上）：每一列整列歸同一對（照那一列第一個點判）。沒有用 gridForPart 切的網格（自己給 rest、沒有 rowS／cols）
-//   退回每點自己判，整組不是軸對齊時中間那一節的正中間那一列可能被拆開（會翻面）。
+// ===== 限制：保證範圍，和範圍外會怎樣（v3.2） =====
+// 原則：範圍內算對；範圍外不是「夾住」就是「丟錯」，不會悄悄算出翻面、尖刺或跳動（除了下面列的例外；會悄悄跳動的只有例外 (7)）。
+//   丟錯一定發生在寫任何頂點之前（skin 丟錯時 out、外框完全沒被動過，上一格的畫面還在）。下面寫「量過」的是檢查檔每次都會掃的範圍，「證明」的是算式本身保證的。
+//   例外（照算、不丟錯，但會有三角形翻過去或壓成 0，(7) 是在極小的角度窗口裡跳；每一條在下面各節有細節）：
+//     (1) 摺痕 inner:'fold'（照真的摺紙翻過去，設計如此）；(2) 姿勢時下一節單軸鏡像（接縫那一排翻過去，輸入本身的意思）；
+//     (3) 摺痕內側收攏收成面積 0 的三角形，因為 rest 是 Float32 會在 0 上下抖一點點，偶爾翻過去一條極細的縫（量過最寬 0.003px；門檻 creaseTol，見【一】）；
+//     (4) 鏈的第一根骨頭或祖先的 sx／sy 縮到接近 0（一直到 5e−324、0）：整片照那個仿射壓成接近一條線或一點，不判翻不翻；輸出是連續的（檢查檔 15-2、15-3 掃過）。
+//         只有這幾個是例外：鏈上第 2 根以後的骨頭（含鏈中間）的 sx、sy、sy×stretch，和鏈上每一根（含第一根）的 stretch，小於靜止時的 1e−4 倍一律丟錯（v3.2，見【五】）；
+//     (5)【四】的試驗性模式；
+//     (6) 輸出陣列是 Float32 時，存檔的捨入（約 6e−8 × 座標大小）可能讓很扁的三角形翻過去：三角形的面積 ÷ (座標大小 × 邊長) 小於約 1e−7 的時候。
+//         會這樣的是整組離原點非常遠（見【二】最後），或祖先極端的不等比縮放（例如 sx 0.01、sy 100）把三角形壓得非常扁。
+//         同樣的姿勢寫進 Float64Array 不會翻（亂丟測試量過：Float32 才翻的那幾組，那個比值都 ≤ 1e−8）。
+//     (7) 摺痕 tuck 的下一節極端不等比：sx 比 sy×stretch 大非常多倍（都相對於靜止時；例如 sx 放大上千倍、同時 sy 縮得很小）時，
+//         彎角剛過 0 的極小窗口（約 1e−9～1e−5 rad，倍數越大越靠近 0）裡輸出會一步跳，不丟錯。舊版 aa9b02f 就這樣，v3.2 沒修。
+//         跳多大看 sx÷(sy×stretch) 這個倍數（相對變形後的外框寬；量法同 SCALE_MIN 那段，是掃描找到的最大值、是下限）：
+//         1e4 倍（sx 1、sy 1e−4）約 1e−7；1e5 倍（sx 10、sy 1e−4）約 4e−6；1e6 倍（sx 100、sy 1e−4）約 6e−4；3e6 倍（sx 1000、sy 3e−4）約 1.4%；
+//         1e7 倍（sx 1e4、sy 1e−3）約 10%；1e8 倍（sx 1e4、sy 1e−4）約 62.5%。
+//         重現：骨頭 a0 在 (0,0)、a1 在 (0, −75×0.05)；gridForPart({ r:[100,100,300,150], p:[130,100], k:0.05 }, { img:[4096,4096], at:[0,0], style:'crease', cols:2, joints:[175] })、
+//         autoWeights 給 { sk, style:'crease' }；a1.sx 10000、a1.sy 1e−4，rot 9.09494701772928e−9 → 9.094947017729282e−9（相鄰兩個浮點數）跳 93768 單位（外框寬 150000，約 62.5%）。
+//         【一】的精確檢查只抓翻面，抓不到這種跳（同一條掃描裡翻面的那些步會丟錯，跳的那一步不會）。
+//         正常動畫碰不到：要同時把下一節橫向放大上百倍以上、縱向縮得很小，彎角又剛好停在 1e−5 rad 以內；一般的縮放動畫在 0.01～幾倍之間，也不會這樣反著拉。
+//         想避開：不要對摺痕式的下一節做上百倍的不等比縮放（sx÷(sy×stretch) 在 1e5 倍以下時量到的跳都小於外框的 1e−5）；
+//         真的要整節壓扁或拉寬，改縮鏈的第一根骨頭或祖先（例外 (4)：整片照仿射搬，連續）。
+//
+// 【一】兩節的摺痕（style:'crease'；inner 預設 'tuck'）——輸出跟 v2（0456ee5）逐位元相同
+//   保證不翻面、角度連續的範圍（量過，都是 −170°～170°）：只轉；上一節 stretch 0.85～1.3；下一節 sx 0.7～1.3、sy 0.7～1.3（可以一起用）；
+//     下一節的本地位置偏移（橫向 ±半寬的一半、縱向 ±護欄寬；可以跟 stretch、sy 一起用）；零件斜放（直向跟骨頭差 45° 以內）只轉；
+//     整組（骨架＋網格）擺在哪、轉幾度、等比放大縮小都一樣（量過差 ≤ 1.5e−6 倍座標大小：亂數 4100 組最大 1.31e−6，是 rest 存成 Float32 的捨入換了位置）。
+//     「不翻面」的意思：內側收攏會把三角形收成面積 0（設計如此）。rest 是 Float32，所以這些三角形的面積比（Float64 的輸出也一樣）會在 0 上下抖一點點，
+//     偶爾翻過去一條極細的縫：抖的量跟 ρ＝(網格離原點最遠的 |x|＋|y|)×6e−8÷(最短的格邊) 成正比。v3.2 重量（亂數約 1000 種形狀×400 個姿勢，
+//     再從最差的例子對形狀做局部搜尋；姿勢都在上面的範圍裡、多半在端點）：面積比最低 −0.0133（約 252ρ），翻過去的那條縫最寬 0.0028px（亂數搜尋裡最寬 0.0015px），畫面上看不出來。
+//     那一組是 k 0.2、圖 241.2×609.7px、軸偏左（0.211 倍寬）、護欄 0.911px、cols 1、關節在軸下 162.4px、建在原點；−170°、上一節 stretch 0.85、下一節 sx 1.3、sy 1.3、stretch 1.3（檢查檔 15-7）。
+//     這是捨入，不是算法：復驗者給的同類例子（圖 247.6×597.7px、護欄 1px、cols 2，−0.0067＝141ρ）整組搬到 (3, 5) 之後最低變成 −1.2e−7。
+//   夾住：關節角超過 maxBend（預設 170°）停在上限；下一節本地位置被改時上限自動降低：175° − 50°×(橫向位移／較窄那側的半寬) − 3°×(縱向位移／護欄寬)。
+//     sk.bendLimit(name) 查現在實際的上限。
+//     注意分母是「較窄那側的半寬」：軸放在零件邊邊時非常敏感。窄側半寬 0.89px 的片子，膝蓋橫移 1px，上限就從 170° 掉到 119°（175°−50°×1÷0.89）。
+//       上限對偏移是連續的、輸出不跳，但動畫裡膝蓋正彎在上限附近時，偏移一動上限就往下掉，整條小腿會跟著被甩過去。
+//       避免：軸不要放在零件的邊上（窄側半寬至少片寬的 1/4 左右），或不要拿下一節的本地位置做動畫（改用 rot／stretch），或自己把 maxBend 設在偏移後的上限以下。
+//     這條式子是照幾個例子量出來的，不是證明；同樣的偏移比例在別的網格大小上仍可能翻（量過腿 k 0.1、cols 5、knee.x＝半寬的一半時 −150° 翻 −0.375）。
+//     所以偏移和其他「量過的範圍以外」的姿勢，v3.1 改成每格精確檢查（下面「丟錯（skin）」最後一條）。
+//   範圍外（每格精確檢查，會翻就丟錯）：下一節有本地位置偏移、下一節的 sx 超出 0.7～1.3 或 sy×stretch 超出 0.595～1.69（相對靜止時）、
+//     上一節 stretch 超出 0.85～1.3、關節角超過 170°（maxBend 放寬到 175° 以內）。這幾種時候 skin 先把頂點算進暫存（Float64），逐個三角形比
+//     「現在的有號面積 ÷ (靜止面積 × 這一對上一節矩陣的行列式)」，有任何一個低於 −creaseTol 就丟錯（out 沒動）；過了才抄進 out（數字跟直接寫一模一樣）。
+//     creaseTol＝max(1e−4, 1000ρ)（ρ 見上），算權重時算好放在 mesh.creaseTol。翻得比門檻淺的不會被抓到。
+//     v3.2 從 200ρ 改成 1000ρ：範圍內量到 252ρ，200ρ 沒有餘裕——上面那一組在範圍邊上（sy×stretch＝1.3×1.3 捨入成 1.6900000000000002，所以走精確檢查）
+//     v3.1 會把那條 0.003px 的縫當成翻面丟錯；1000ρ 留了約 4 倍。換成看得懂的講法：放過的翻面最寬大約 creaseTol×最短格邊，
+//     1000ρ 那一項＝6e−5×(離原點最遠的 |x|＋|y|)，離原點 1000px 的零件最寬約 0.06px。
+//     門檻什麼時候會變大：格子相對於「離原點多遠」很小——長度單位很小（k 很小，格子只有 1e−4 單位上下：例如 k 0.0002、護欄 0.5px、建在離原點 8 單位時 1000ρ 是 4.8）、
+//     離原點幾千個格子遠、或欄切得比護欄細很多。v3.2 起 creaseTol 超過 0.1 時 autoWeights 丟錯（訊息寫最短格邊、離原點多遠、怎麼改）：
+//     那時放過的翻面寬到格子的十分之一，開始看得出來，等於沒有保證。一般大小的零件離 0.1 很遠（主角的腿 0.0031、3 節鏈 0.0041、k 0.2 護欄 1px 的長腿 0.031）。
+//     量過範圍內（沒有偏移、上面那些比例以內）不走這條，輸出跟 v3 逐位元相同、不變慢。走這條的格子慢大約七成（量過主角的腿 update＋skin 每格 1.7 µs → 2.9 µs）。
+//     上一節自己的 sx≠sy、祖先怎麼擺：整對一起搬，不影響翻不翻（見【五】），不用檢查。
+//   丟錯（autoWeights）：
+//     - 網格不是 gridForPart 切的（或 rest／rowS／colP／axis 被改過）又用 inner:'tuck'。自己給頂點的網格請用 inner:'fold'。
+//     - 關節那一列、上下護欄那兩列沒有剛好落在骨頭的關節上（沿零件直向差超過 護欄×5e−5＋5e−7 單位），或護欄裡多了別的列。
+//       差 0.001px 護欄列就不是純的 0／1，加上縮放會翻面（量過 −0.15）。骨頭的位置和 gridForPart 的 joints 要用同一個式子算，不要手抄四捨五入的數字。
+//     - 網格離原點太遠：|x|＋|y| 超過 (護欄×1e−4＋1e−6)÷1.2e−7 單位（護欄 0.29 單位時是 250 單位；護欄 6 單位時是 5000 單位）。
+//       rest 存成 Float32，太遠時捨入誤差分不出護欄那一列（量過放在 (1000, 2000) 時翻面 −0.15）。骨架請建在角色自己的座標裡，整隻的位置由外層節點去搬。
+//   丟錯（skin，每格檢查）：
+//     - 下一節同時改了本地位置和 sx（inner:'tuck'；量過翻面 −0.03）。位置可以跟 sy／stretch 一起用。
+//     - 關節角超過 175°（maxBend 手動放寬到 175° 以上；鏡像的那一對除外）：±180° 附近內側收攏會突然換邊、輸出會跳。
+//     - 上面「範圍外」的精確檢查判定會翻（訊息裡寫最差的那個三角形和面積比）。
+//     - 零件的直向跟骨頭的本地軸不平行（零件斜放），又改了下一節的 sx／sy／stretch 或上一節的 stretch（inner:'tuck'；量過伸直附近 0.01° 內跳 12 單位、面積比 −1.2）。
+//       零件斜放只支援「只轉」；要縮放請讓零件的 rot 跟骨頭方向一致，或用 inner:'fold'。
+//     - 下一節的 sx、sy 正負都跟靜止時相反（等於多轉 180°，會繞過彎曲上限；量過面積比 −14）。所有模式都擋。
+//   照算、有定義但會有一排三角形翻過去的（這是輸入本身的意思，不是算壞）：
+//     - inner:'fold'：內側照真的摺紙翻過去疊在一起（要雙面材質）。
+//     - 姿勢時下一節單軸鏡像（sx 或 sy 其中一個的正負跟靜止時相反）：那一對不混也不收內側，權重 ≤ 0.5 的點跟上一節、> 0.5 的跟下一節，
+//       接縫那一排會被拉長或翻過去；sx／sy 從正變負的那一瞬間關節附近會從「混角度」跳到「硬切」。
+//   照算、不丟錯但會跳的（檔頭例外 (7)，v3.2 沒修）：下一節 sx 比 sy×stretch 大上萬倍以上（例如 sx 1000、sy 3e−4）時，
+//     彎角剛過 0 的極小窗口（約 1e−9～1e−5 rad）裡輸出一步跳；上面的精確檢查只抓翻面，抓不到。不要對下一節做上百倍的不等比縮放。
+//   v3 寫的「沒驗過（照算、不保證不翻）」的那幾種（更極端的縮放、位移比半寬大）都歸到上面「範圍外」：每格精確檢查，會翻就丟錯。
+//
+// 【二】平滑式（style:'smooth'；inner 預設 'fold'、safe 預設開）——證明不翻面
+//   做法是「整列一起轉」（每一列繞關節轉 t·φ，t 沿直向從 0 漸漸到 1），每一列永遠是一條直線，所以「有沒有任何三角形翻面」可以用一個式子精確算出來（見 rowsMin）。
+//   保證（證明＋每格檢查）：skin 寫出去的網格沒有翻面的三角形——每個三角形的面積 ÷ 靜止時的面積 ≥ 0.001，不然就丟錯。
+//   保證（證明＋量過）：鏈上第 2 根以後的骨頭「只轉」、每個關節在各自的上限以內時不會丟錯，各個關節同向、反向怎麼組合都一樣
+//     （相鄰兩列最多只跟一個關節有關，所以每個關節可以分開算）；這時最扁的三角形還有靜止時 2% 的面積。
+//   上限怎麼來：autoWeights 替每個關節算「只轉這個關節時最扁的三角形剩 2%」的角度（mesh.safeBend，弧度），把骨頭的 maxBend 設成 min(opts.maxBend, 這個角度)。
+//     這個角度大約是 帶寬÷(1.5×內側半寬)（ramp:'linear' 時是 帶寬÷內側半寬），片子越寬、帶子越短就越小：
+//       主角的披風（4 節、每節 109.5px、半寬 194px）：22.78°；加 ramp:'linear'：31.04°。  主角的腿（2 節、帶寬 129.6px、半寬 57/87px）：58.26°；ramp:'linear'：75.77°。
+//     所以「披風每節 ±30°」要加 ramp:'linear'（每條帶子裡彎曲的速度固定，像一段圓弧）才到得了；不加的話會停在 22.78°（不會翻面，只是彎不到）。
+//     sk.bendLimit(name) 查每個關節實際的上限。
+//   保證（量過）：整組擺在哪、轉幾度、等比放大縮小、零件斜放，輸出只差那個擺放（差 ≤ 1e−6 倍座標大小）；權重直接用列的位置（Float64）算，離原點遠也沒關係。
+//   保證（證明）：角度連續——每一列的 t 是固定的，輸出是關節角的光滑函數，沒有「開始收內側」那種切換；一個關節轉 Δφ，任何點最多移動 Δφ×(它離那個關節多遠)。
+//   夾住：關節角超過上限停在上限（連續）。
+//   範圍外但照算（每格用同一個式子檢查，算得出不翻面就給結果，會翻就丟錯）：鏈上骨頭的 stretch、sx／sy、本地位置偏移。
+//     這些會吃掉餘裕（安全彎角是照「只轉、最扁剩 2%」算的，縮放一改，同一個角度最扁的那格就可能低於 0.1%）。
+//     量法（v3.2 重量，可以重現）：照檢查檔的 legS、capeS 建——主角的腿：k 0.078×0.62、框 [467, 735, 120, 217]、軸 [512, 742]、pad 12、膝蓋在圖上 y 870、預設 cols；
+//       披風：k 0.078×0.66、框 [75, 89, 365, 461]、軸 [257, 112]、pad 12、4 節每節 109.5px（關節在圖上 y 221.5、331、440.5）。Float32 輸出；
+//       彎角從 0 每 0.1° 往上掃，記第一個丟錯的角度（正反兩個方向都掃）；stretch 每 0.005 掃。
+//       主角的腿（只轉的上限 58.26°）：小腿 sy 0.7 時 +47.0° 起丟錯、sx 1.3 時 +55.0° 起、sx 0.7＋sy 0.7 時 +55.5° 起（往 − 彎這三種到上限都不丟）；
+//         膝蓋停在 +上限時大腿 stretch 縮到 0.975 丟錯（0.98 不丟）。
+//         ramp:'linear'（上限 75.77°）：sy 0.7 時 +55.8°／−73.3° 起、sx 1.3 時 +74.6° 起、sx 0.7＋sy 0.7 時 +74.5° 起；
+//         拉長也會丟：膝蓋停在 +上限時小腿 stretch 1.08 丟錯（1.075 不丟），大腿 stretch 縮到 0.98 丟錯。
+//       主角的披風（4 節，每節都設同一個值、三個關節一起彎；表裡是「同向往 +、同向往 −、交錯兩種」四種彎法裡最早丟錯的角度）：
+//                          預設（上限 22.78°）    ramp:'linear'（上限 31.04°）
+//         stretch 0.9      21.0° 起丟錯            28.6° 起丟錯
+//         sy 0.9           21.4° 起丟錯            28.0° 起丟錯
+//         sx 1.2           20.1° 起丟錯            26.7° 起丟錯
+//         stretch 1.2      到上限都不丟            到上限都不丟
+//         sy 1.2           到上限都不丟            30.1° 起丟錯
+//         sx 0.9           到上限都不丟            到上限都不丟
+//       四種彎法不完全一樣：sx 1.2 同向往 + 彎時晚一點（預設 21.4°、linear 28.3°），sy 0.9 linear 同向往 + 是 28.5°，其他差不到 0.1°。
+//     建議：軟的鏈不要用縮放、stretch（只轉）。真的要用的話，把 maxBend 設得比安全彎角小一截留餘裕，
+//       而且接層要接住 skin 丟的錯：那一格沿用上一格的頂點（out 沒被動過，什麼都不做就是沿用），不要讓錯誤一路往上丟。
+//   丟錯（autoWeights）：網格不是 gridForPart 切的；相鄰兩個關節的帶子疊在一起——關節太近、帶子裡的列又多（量過關節只隔 2.5px、bandRows 6 時
+//     clampBand 開著也會），或關了 clampBand 讓 band 比節長。請把關節拉開、減少 bandRows／rows、或把 band 調小。
+//   丟錯（skin）：姿勢會讓任何三角形翻面或壓到 0.1% 以下；鏈上第 2 根以後的骨頭單軸鏡像、兩軸都反；鏈上第 2 根以後的骨頭（含鏈中間）縮放小於靜止時的 1e−4 倍（見【五】）。
+//   注意：保證是對算出來的位置（Float64）說的。out 是 Float32：整組搬到離原點很遠時，存檔的捨入可能比最扁的三角形還大。
+//     量過主角的腿、彎到最扁剩 0.1%（快丟錯）的姿勢：離原點是最短格邊的 4000 倍時最扁剩 0.0008、1.2 萬倍剩 0.0004、2 萬倍翻成 −0.0002、4 萬倍 −0.0008。
+//     「只轉、在上限以內」（最扁剩 2%）的姿勢到 6.7 萬倍都還沒翻（剩 0.020）。骨架請建在角色自己的座標裡，整隻的位置由外層節點去搬。
+//   軟的鏈適合細長的片：不翻面不等於不變形。彎的時候內側被壓扁、外側被拉長，程度只看「每個關節彎幾度 ×（片寬÷帶寬）」
+//     （帶寬預設＝min(0.9×片寬, 相鄰關節的距離)；下面是關節在片子正中間、只彎一個關節量的，smoothstep；ramp:'linear' 的角度大約多 1/3）：
+//       內側最扁的地方剩 3/4：每個關節 19°×(帶寬÷片寬)；剩一半：38°×(帶寬÷片寬)；安全彎角（剩 2%，再過去就夾住）：76°×(帶寬÷片寬)。
+//       兩節的鏈、或每節的長度 ≥ 0.9×片寬（帶寬÷片寬＝0.9）：18°／36°／69°。
+//       4 節、整片的寬＝高的一半（帶寬÷片寬＝0.5）：10°／21°／40°。   4 節、寬＝高（0.25）：5°／10°／20°。   4 節、寬＝高的 1.5 倍（0.167）：3.5°／7°／14°。
+//     建議：每一節的長度至少跟片寬差不多（細長的片）。比這個寬的片，每個關節請壓在 19°×(帶寬÷片寬) 以內才看不太出變形
+//     （寬大於高的一整片切 4 節，每個關節只有 3～5°；彎到 15° 內側已經壓到剩三成以下）。很寬的片要大角度擺動，請少切幾節（帶子變長）、
+//     整片當硬的只轉根骨頭、或切成幾條細的各自彎。畫面上「看起來可以接受」的界線沒有量（那要人看）；上面的數字是算出來的壓扁比例。
+//
+// 【三】3 節以上的摺痕鏈
+//   量過不翻面：3／4／5 節、整組斜 0～45°、每個關節 ±135° 只轉；3／4 節、每個關節 ±170°＋stretch 0.85～1.3＋sx／sy 0.7～1.3。擺放不變（量過 3／4 節）。
+//   正中間離兩個關節一樣遠的列一律歸前一對（v2 靠 Float32 的捨入決定，換個地方擺會換邊：v3 修掉了，所以 3 節以上的摺痕 tuck 輸出跟 v2 不逐位元相同）。
+//   丟錯：網格不是 gridForPart 切的；鏈上第 2 根以後的骨頭改了本地位置（量過 4 節鏈 149° 時面積比 −0.92）——位置偏移只有兩節的鏈可以。
+//   量過的範圍以外（某一對的 stretch、sx／sy 超出【一】那些比例、關節角超過 170°）：跟【一】一樣每格精確檢查，會翻就丟錯。
+//
+// 【四】試驗性、不保證（一定要明寫才會用到；預設不會走到）
+//   - 平滑式 inner:'tuck'（v2 的預設）：內側越過分界的點收到分界上。量過的問題：披風 4 節每節 41° 附近輸出會跳 5 單位、每節 ±45° 亂數 1500 組有 9 組翻面（最差 −0.20）、
+//     腿在 −86.15° 每 0.001° 跳 0.17 單位、開始收的角度跟網格擺在哪有關。v3 沒有修它，只是不再當預設。
+//   - 平滑式 inner:'clamp'（v1 的做法）：不翻面但關節處只剩 0.71 寬、慢 5～10 倍。
+//   - 平滑式 safe:false：不夾、不檢查的 fold（上限回到 opts.maxBend 或 170°），彎過頭內側會穿過去翻面（量過披風每節 ±30° 亂數 1500 組有 777 組翻面）。給檢查檔對照用。
+//   - clampBand:false、normalize:false、mirrorFix:false、rowWise:false：只給檢查檔的自變異用。
+//
+// 【五】所有模式共通
+//   - 骨鏈要一根接一根真的父子相連；零件的直向要跟骨頭方向差不到 45°；鏈上骨頭（第 1 根到倒數第 2 根）靜止時的世界矩陣要是等比縮放（可以鏡像）。不符合 autoWeights 丟錯。
+//   - 鏈的第一根骨頭和它上面所有祖先怎麼擺（位置、旋轉、縮放、鏡像、斜切、縮成 0）都只是把整片照那個仿射搬過去，不影響翻不翻；縮成 0 時輸出壓成一條線，不會跳。
+//     第一根骨頭的 stretch 不算在裡面：它只壓第一節，跟鏈上其他骨頭一樣有下限（見下面「skin 另外檢查」）。
+//   - 建的時候（makeSkeleton、gridForPart、autoWeights）參數型別不對（字串當數字、NaN、負的帶寬、joints 不是陣列、style／inner／ramp 打錯字）、
+//     或選項物件裡有不認得的鍵（打錯字，例如 gaurd）一律丟錯，訊息裡寫現在的值（不認得的鍵會列出認得的有哪些）。
+//     autoWeights 丟錯時網格完全沒被改（index 的順序、權重都還是原來的），修好參數可以直接再呼叫一次。
+//   - 每一格（sk.update、skin）也檢查：骨頭的 rot、x、y、sx、sy、stretch 要是有限的數字（NaN、Infinity、字串、undefined 都丟錯，訊息寫骨頭、欄位、值），
+//     maxBend 要是 ≥ 0 的數字；世界矩陣、蒙皮矩陣的各個數絕對值加起來不能超過 1e15（縮放、位置疊起來太大）。update 丟錯時 world／skinM 可能只更新到一半，
+//     skin 會拒絕照算（「上一次 sk.update() 沒有成功算完」），修好再 update。
+//     skin 另外檢查：stride < 2、offset < 0、網格沒算過權重、sk 給錯；鏈上的骨頭在上一次 sk.update() 之後又被改過（要先 update 再 skin：
+//     不然骨頭的值和矩陣對不起來，網格會撕開；剛 autoWeights 完也要先 update，因為 autoWeights 會調鏈上骨頭的 maxBend，訊息會直接說是這個原因）；
+//     鏈上骨頭（含第一根）的 stretch 是 0、小於靜止時的 1e−4 倍、或正負跟靜止時相反（要鏡像請用 sx／sy）；
+//     鏈上第 2 根以後的骨頭（含鏈中間）的 sx、sy、sy×stretch 是 0 或絕對值小於靜止時的 1e−4 倍（v3.2：v3.1 只擋剛好是 0，極小但不是 0 時內側收攏的絕對門檻
+//     （|kC| > 1e−12 之類）一過，輸出會悄悄跳——量過主角的腿 knee.rot 1.0、sx 1e−11 → 1e−12 跳 32.5px；門檻的根據見 SCALE_MIN）；
+//     下一節的 sx、sy×stretch 差太多倍（量過 1e−12 對 1.8e8），捨入大到判不出有沒有鏡像；算出來的中間矩陣不是有限的數字（例如 stretch 接近 0 一路乘上去）。
+//     丟錯一樣發生在寫任何頂點之前。
+//     這些檢查擋不到的：摺痕 tuck 的下一節 sx 比 sy×stretch 大上萬倍以上時，上面每一條都過、照算，但彎角剛過 0 的極小窗口裡會跳（檔頭例外 (7)）。
+//   - 3 節以上的鏈（摺痕、平滑都是）一定要用 gridForPart 切的網格，不然 autoWeights 丟錯（v2 是退回每點自己判，整組斜放時會翻面）。
+//   - 骨鏈最多 256 根。
 
 // ===== 怎麼接 three.js =====
 // - 位置：skin(mesh, sk, geometry.attributes.position.array, 3) 直接寫進 three 的頂點陣列（stride 3，z 不碰，建的時候自己填好），之後設 needsUpdate。
@@ -58,12 +189,33 @@
 // - 三角形的順序就是誰蓋誰（index 裡越後面越晚畫）；疊在一起的同一片要靠這個，不要靠深度。
 //   摺痕預設 inner:'tuck'（內側收攏、不翻面）；改用 inner:'fold' 時內側三角形會翻過去疊在一起，材質要雙面，而且翻面的會被打成背光（變暗）。
 //
-// ===== 怎麼接 PixiJS 8 =====
-// - MeshSimple 的 vertices／uvs／indices 吃 Float32Array（每點 2 個數）／Float32Array／Uint32Array，跟這裡的 rest／uv／index 一樣。
-//   每格 skin(mesh, sk, meshSimple.vertices, 2)，再讓它上傳（autoUpdate 或自己呼叫 buffer 的 update）。
+// ===== 怎麼接 PixiJS 8 =====（對過 PixiJS 8.23.0 的 pixi.min.mjs 原始碼；沒有實際開瀏覽器畫過）
+// - MeshSimple({ texture, vertices, uvs, indices })：vertices、uvs 是 Float32Array（每點 2 個數）、indices 是 Uint32Array，跟這裡的格式一樣
+//   （uvs 給 mesh.uv、indices 給 mesh.index；vertices 另外配一份，不可以給 mesh.rest，見上面）。
+//   meshSimple.vertices 拿到的就是 geometry 的 'aPosition' buffer 裡那個陣列；autoUpdate 預設是 true：每格算繪前（onRender）自己把它標成要重新上傳。
+//   建的時候不複製（對過原始碼）：MeshSimple 把 vertices 原封交給 MeshGeometry 當 positions，再交給 Buffer 的 data，Buffer 直接存這個參考（this._data＝data）；
+//   只有給一般陣列（Array）時才會轉成一個新的 Float32Array（那時你手上的陣列就跟畫面無關了）。所以給 Float32Array 時 meshSimple.vertices 就是你傳的那一個。
+//   每格 skin(mesh, sk, meshSimple.vertices, 2) 最保險（不管當初傳的是什麼都對）；
+//   把 autoUpdate 關掉的話要自己呼叫 meshSimple.geometry.getBuffer('aPosition').update()。
 // - y 軸：PixiJS 是 y 往下。接層把容器 scale.y 設成 −1（最省事），或寫完之後自己把 y 取負。翻了 y 之後三角形的繞向跟著反，
-//   所以網格不能剔背面（PixiJS 的 cullMode 要是 none）。
-// - 圖集：uv 是「整張圖的 px ÷ 圖的大小」；如果 PixiJS 的貼圖是圖集裡的一格，接層自己換算那一格的偏移和大小。
+//   所以網格不能剔背面。PixiJS 8 的 Mesh 預設的 state 是 State.for2d()，沒有開 culling（對過原始碼），所以不用特別設；自己給 state 時不要開 culling。
+// - UV 不用翻：PixiJS 的 0–1 是左上原點、v 往下，跟這裡一樣（three.js 才要 1−v）。
+// - 圖集：不要自己把 uv 換算到整張圖集。PixiJS 8 的 Mesh 的 uv 0–1 是相對於「你給它的那個 Texture」（圖集裡的那一格，trim 過的話是相對於原圖大小 orig），
+//   它自己用 texture.textureMatrix 換到整張圖集（批次算繪走 multiplyUvs、非批次在著色器裡乘 uTextureMatrix；格子被旋轉、trim 都算在裡面）。自己再換一次會變成換兩次。
+//   所以 gridForPart 的 img 要給「那一格的大小」（trim 過就是 orig 的寬高）、r 和 p 要用「那一格自己的 px」（左上角是 0, 0），不是整張圖集的 px。
+//   整張圖就是一個 Texture（沒有切格）時，img 就是整張圖的大小，跟 three.js 那邊一樣。
+//
+// ===== 從底往上長的鏈（盆栽、花：底固定、往上彎） =====
+// 核心要求鏈的方向跟圖的「往下」同向（差 45° 以內，不然 autoWeights 丟錯）。v3 沒有原生支援反過來的鏈：要動到權重的正負、護欄和列的順序、
+//   內側收攏和不翻面檢查的正負，每一處都可能弄壞已經驗過的東西，所以改成把繞法寫清楚（另一個專案實際接 PixiJS 用過；檢查檔 13-10 照這幾步做一遍）：
+//   1. 把圖「上下顛倒」交給核心。H＝圖的高（gridForPart 的 img[1]）：r 給 [x, H−(y＋h), w, h]、p 給 [px, H−py]、joints 的 y 給 H−y。
+//      骨架照「往下垂」建：根在花盆（圖上最下面那個點），子骨頭的本地 y 是負的（−(相鄰兩個關節在圖上差幾 px)×k），跟一般往下垂的鏈一模一樣。
+//   2. 建好之後把貼圖座標換回來（做一次）：for 每個點 i：mesh.uv[i*2+1] = 1 − mesh.uv[i*2+1]。
+//   3. 畫的時候把這一片上下顛倒回來（以根為準）：skin 寫出來的 y 取負，或把這一片放進一個 scale.y＝−1 的節點，節點的位置＝花盆的位置、骨架的根建在 (0, 0)
+//      （three.js：材質要雙面，因為三角形的繞向反了）。
+//      PixiJS：平常是整個容器 scale.y＝−1（把核心的 y 往上轉成畫面的 y 往下）。這一片要再顛倒一次，所以放進那個容器底下另一個 scale.y＝−1 的小容器（兩次抵銷，
+//      等於這一片直接用畫面的 y 往下）。只把外層容器 scale.y 設成 −1 解決不了往上長的鏈：方向檢查是在核心自己的座標裡做的，跟畫面怎麼翻無關。
+//   注意：顛倒之後旋轉方向也反了（rot 是正的＝畫面上往右倒）；用 sk.pointOf 把東西掛在這條鏈上時，拿到的 y 也要跟著取負。保證範圍、上限都跟一般的鏈一樣。
 //
 // ===== 最小的使用範例 =====
 //   const sk = makeSkeleton({ bones: [
@@ -71,13 +223,16 @@
 //     { name: 'knee', parent: 'hip', x: 0, y: -6 } ] });             // 膝蓋在髖下面 6 單位
 //   const leg = gridForPart({ r: [467, 735, 120, 217], p: [512, 742], k: 0.05 },
 //     { img: [1024, 1024], joints: [{ y: 862 }], at: [0, 10] });    // 軸放在髖；膝蓋那一道在圖上 y＝862（＝742 + 6／0.05）
-//   autoWeights(leg, ['hip', 'knee'], { sk, style: 'crease' });
+//   autoWeights(leg, ['hip', 'knee'], { sk, style: 'crease' });       // 會調鏈上骨頭的 maxBend（彎曲上限）
+//   sk.update();                                                     // 所以 autoWeights 之後、第一次 skin 之前要再 update 一次
 //   const pos = new Float32Array(leg.n * 2), box = new Float32Array(4);
-//   // 每一格：
+//   // 每一格（順序：set → update → skin；改了骨頭沒 update 就 skin 會丟錯）：
 //   sk.set('knee', { rot: 1.2 }); sk.update(); skin(leg, sk, pos, 2, 0, box);
+//   順序總整理：makeSkeleton → gridForPart → autoWeights（每片網格）→ sk.update() → 每一格 set → update → skin。
 //
 // ===== 不配置記憶體的熱路徑 =====
-// update、skin（含裡面的 setupPairs、skinCrease、skinSmooth、smoothColumns、nbClamp、skinEnvelope）、sk.pointOf、sampleKeys、sampleCycle 裡面不建陣列、物件、閉包；
+// update、skin（含裡面的 setupPairs、skinCrease、skinCreaseChecked、creaseCheck、skinRows、rowLines、rowsMin、skinSmooth、smoothColumns、nbClamp、skinEnvelope）、sk.pointOf、sampleKeys、sampleCycle 裡面不建陣列、物件、閉包
+// （丟錯的那一刻除外：錯誤訊息是在另外的小函式裡組的，正常的格子不會走到）；
 // 需要的暫存在建骨架／算權重的時候就配好。浮點數不直接當參數傳給沒被展開的小函式（V8 會裝箱），改放在模組裡的暫存陣列。
 // set(name, props) 的 props 是呼叫端給的物件，要省就重用同一個，或直接改 sk.bone(name) 拿到的骨頭欄位。
 
@@ -145,6 +300,87 @@ function envClamp(q, L) {
   return ps > 0 ? (q > ps ? ps : q) : (q < ps ? ps : q);
 }
 function noBone(name) { throw new Error('skel2d: 沒有這根骨頭：' + name); }
+// 「保證不翻面的平滑式」（style:'smooth'、inner:'fold'、safe 沒關）用的門檻：相鄰兩列之間每個三角形的「現在的有號面積 ÷ 靜止時的面積」
+//   SAFE_BUILD：autoWeights 算每個關節的安全彎角時，面積比要留到多少以上（彎到安全彎角時最扁的三角形還有這麼多）；
+//   SAFE_RUN：skin 每格檢查，低於這個就丟錯（比 SAFE_BUILD 小很多：只轉的姿勢夾在安全彎角以內，永遠碰不到；碰到的是縮放、位移這些另外加進來的東西）。
+const SAFE_BUILD = 0.02, SAFE_RUN = 0.001;
+// 摺痕：關節角的硬上限（超過丟錯）、量過不翻面的關節角（超過就要每格精確檢查）、精確檢查門檻的下限（面積比低於 −門檻才算翻面，門檻見 autoWeights 的 creaseTol、creaseCheck）
+const BEND_MAX = 175 * Math.PI / 180, BEND_OK = 170 * Math.PI / 180 * (1 + 1e-9), CREASE_TOL = 1e-4, CREASE_RHO = 1000, CREASE_TOL_MAX = 0.1;
+// 鏈上骨頭的縮放、stretch 相對於靜止時的下限（v3.2）：鏈上第 2 根以後的骨頭的 |sx/sx0|、|sy/sy0|、|sy·stretch/(sy0·stretch0)|，和鏈上每一根（含第一根）的 stretch/stretch0，
+//   小於這個就跟「縮成 0」一樣丟錯。理由：setupPairs 裡有幾個「是不是 0」的絕對門檻（|kC|、|cCa|、|cPa| > 1e−12 等，量的都是相對於靜止的比例），
+//   比例小到門檻附近時，內側收攏的某一段會突然關掉，輸出一步跳很遠、不丟錯。三個比例各自離「真的會跳」有多遠（v3.2 註解修訂 重量）：
+//   - sx：要縮到 1e−11～1e−12 才跳（量過主角的腿 knee.rot 1.0、knee.sx 1e−11 → 1e−12 跳 32.5px；彎角在 0 附近密掃，sx 單獨縮到 1e−12 也沒有跳）。1e−4 留了約 7 個數量級。
+//   - sy×stretch（sy 單獨縮、stretch 單獨縮也都是算進這一項，跳的大小只看乘積）：近得多，而且只在「彎角極接近 0」的窄窗口（約 1e−9～1e−4 rad）裡跳，
+//     只掃幾個大角度看不到（v3.2 的檢查檔 15-2 只掃 −150°、1°、60°、170°，所以 v3.2 這裡寫的「跳點都在 ≤ 1.02e−6、離 1e−4 還有 8 個數量級」是錯的）。
+//     量法：兩節摺痕 tuck，a0 在原點、a1 在 (0, −75×0.05)；gridForPart({ r:[100,100,300,150], p:[130,100], k:0.05 }, { img:[4096,4096], at:[0,0], style:'crease', cols:2, joints:[175] })，
+//     片子寬 15 單位。把核心裡「sy×stretch 的下限」那一項拿掉，a1.rot 在 ±1e−11～±1e−3 rad 每 10 倍取 1000 點，相鄰兩點有差的再二分到相鄰兩個浮點數，
+//     取最大的一步（相對片子寬 15）：乘積 1e−7（sy、stretch 各 3.16e−4）跳 1.58 單位（10.6%）；1e−6（各 1e−3）0.017 單位（0.12%，約 0.35px）；
+//     1e−5（各 3.16e−3）1.9e−4 單位（0.0012%）；1e−4（各 0.01）1.4e−6 單位（9e−8，看不出來；sy、stretch 都是 1 的正常姿勢本來就有約 1.2e−7 單位的捨入級小台階）。
+//     sy 單獨 1e−6、stretch 單獨 1e−6 跟「各 1e−3」跳得一樣。舊版 aa9b02f（沒有這條下限）：sx、sy、stretch 各 1.0001e−4（乘積 1e−8）時，
+//     a1.rot 1e−9 rad（約 5.7e−8°）前後一步跳 3.75 單位（片子 15 單位的 25%）。這些是掃描找到的最大值、是下限，掃得更密可能更大。
+//     所以這一項的實際餘裕只有大約 2 個數量級：看得出來的跳（0.1% 上下）從乘積 1e−6 開始。
+//   - stretch 單獨的下限（鏈上每一根，含第一根）也是 1e−4：對下一節來說它本來就被乘積那一項管住；上一節的 stretch 縮多小會跳，v3.2 註解修訂 沒有另外量，沿用同一個數。
+//   門檻定在 1e−4：乘積那一項還留 2 個數量級，又比「正常的縮放動畫」（0.01 倍以上）小 100 倍；門檻本身 v3.2 註解修訂 沒改。
+//   檢查檔 15-8 釘住乘積那一項（sy、stretch 各自在 1e−4 以上、乘起來在 1e−4 以下要丟錯；略高於門檻時彎角在 0 附近密掃要連續）。
+//   下一節 sx 極端放大（sx÷(sy×stretch) 上萬倍以上）時乘積在門檻以上也會跳，那是檔頭例外 (7)，不歸這條管。
+//   鏈的第一根骨頭和祖先的 sx／sy（整片照仿射搬）不受這條限制。
+const SCALE_MIN = 1e-4;
+const PF = new Int32Array(1);                                           // setupPairs 的結果：[0] 摺痕 tuck 這一格在量過的範圍外
+const RC = new Float64Array(2);                                         // rowsMin 的回傳：[最小的面積比, 哪一列]（放模組裡的陣列：回傳浮點數會裝箱）
+function notWeighted() { throw new Error('skel2d: skin 的網格還沒算過權重：先呼叫 autoWeights(mesh, chain, { sk })'); }
+function badSk() { throw new Error('skel2d: skin 的 sk 不對：要給 makeSkeleton 建的骨架（而且要有這片網格那條鏈的骨頭），並先呼叫 sk.update()'); }
+function badStride(stride, offset) { throw new Error('skel2d: skin 的 stride 要是 ≥ 2 的整數、offset 要是 ≥ 0 的整數（現在 stride ' + stride + '、offset ' + offset + '）'); }
+function bothNeg(name) { throw new Error('skel2d: 骨頭 ' + name + ' 的 sx、sy 正負都跟靜止時相反（等於多轉 180°，會繞過彎曲上限）：不支援。要轉就改 rot；要鏡像只反一個軸'); }
+function tiltScale(name, what) { throw new Error('skel2d: 內側收攏（inner:\'tuck\'）的零件直向跟骨頭 ' + name + ' 的本地軸不平行時，不支援' + what + '（伸直附近會算出尖刺）。請讓零件的 rot 跟骨頭的靜止方向一致，或改用 inner:\'fold\'，或不要縮放／拉長這一節'); }
+function chainOffset(name) { throw new Error('skel2d: 3 節以上的摺痕鏈不支援改子骨頭的本地位置（' + name + ' 的 x／y 跟靜止時不一樣）：只有兩節的鏈可以'); }
+function offsetSx(name) { throw new Error('skel2d: 摺痕 tuck 不支援同時改子骨頭的本地位置和 sx（' + name + '）：量過會翻面。位置和 sy／stretch 可以一起用'); }
+function rowsMirror(name) { throw new Error('skel2d: 保證不翻面的平滑式不支援鏈上的子骨頭在姿勢裡鏡像（' + name + ' 的 sx 或 sy 正負跟靜止時相反）'); }
+function rowsFlip(mesh, sk, r, ratio) {
+  const j = mesh.rowSeg[r], B = sk.bones[mesh.segB[j * 2 + 1]];
+  throw new Error('skel2d: 這個姿勢會讓平滑式的網格翻面或壓扁（第 ' + r + '、' + (r + 1) + ' 列之間，面積比 ' + ratio.toFixed(4) + '；關節 ' + B.name
+    + '）。保證範圍是「鏈上的子骨頭只轉、不超過安全彎角」（這個關節 ' + (mesh.safeBend[j] * 180 / Math.PI).toFixed(1) + '°，sk.bendLimit 查得到）；'
+    + '這一格是鏈上的骨頭另外有縮放、stretch、位移，或 maxBend 被手動放寬了。整團擠壓請縮放鏈的第一根骨頭或它上面的骨頭');
+}
+// 每格的姿勢值檢查（sk.update 每根骨頭、skin 每一對骨頭各做一次）：rot／x／y／sx／sy／stretch 一定要是有限的數字，maxBend 是 ≥ 0 的數字（可以是 Infinity）。
+//   只有 typeof 和減法比較，不配置記憶體；不合格才去 badBone 組錯誤訊息。字串（'1.2'）也不收：makeSkeleton 建的時候就不收字串，每格也一樣。
+function boneOk(B) {
+  const r = B.rot, x = B.x, y = B.y, sx = B.sx, sy = B.sy, st = B.stretch, mb = B.maxBend;
+  return typeof r === 'number' && typeof x === 'number' && typeof y === 'number' && typeof sx === 'number' && typeof sy === 'number' && typeof st === 'number' && typeof mb === 'number'
+    && r - r === 0 && x - x === 0 && y - y === 0 && sx - sx === 0 && sy - sy === 0 && st - st === 0 && mb >= 0;
+}
+const showV = (v) => (typeof v === 'string' ? '字串 "' + v + '"' : v === undefined ? 'undefined' : v === null ? 'null' : typeof v === 'object' ? '物件' : String(v));
+function badBone(B) {
+  const fs = ['rot', 'x', 'y', 'sx', 'sy', 'stretch'];
+  for (let i = 0; i < fs.length; i++) { const v = B[fs[i]]; if (typeof v !== 'number' || !(v - v === 0)) throw new Error('skel2d: 骨頭 ' + B.name + ' 的 ' + fs[i] + ' 不是有限的數字（現在是 ' + showV(B[fs[i]]) + '）：姿勢的值要是一般的數字（不能是 NaN、Infinity、字串、undefined）'); }
+  throw new Error('skel2d: 骨頭 ' + B.name + ' 的 maxBend 要是 ≥ 0 的數字（弧度，可以是 Infinity；現在是 ' + showV(B.maxBend) + '）');
+}
+// 世界矩陣、蒙皮矩陣任何一個數的絕對值加起來超過這個就丟錯：輸出的座標大約是 矩陣×頂點，超過 Float32 的上限（3.4e38）就寫成 Infinity。
+const MAX_MAT = 1e15;
+function bigMat(B, m) {
+  if (!boneOk(B)) badBone(B);
+  throw new Error('skel2d: 骨頭 ' + B.name + ' 的世界矩陣或蒙皮矩陣太大（各個數的絕對值加起來 ' + m + '，上限 ' + MAX_MAT + '）：縮放、位置疊起來太大了'); }
+function badStretch(B) { throw new Error('skel2d: 骨鏈上的骨頭 ' + B.name + ' 的 stretch 不能是 0 或小於靜止時的 ' + SCALE_MIN + ' 倍，正負也要跟靜止時一樣（現在 ' + B.stretch + '、靜止時 ' + B.stretch0 + '）：0 會把這一節壓成一條線、反過來會把它翻面，摺痕和平滑式都算不出不翻面的結果；極小（但不是 0）時內側收攏的門檻會突然切換、輸出會跳。要鏡像請用 sx 或 sy'); }
+function sameSnap(B, SN, q) { return B.rot === SN[q] && B.x === SN[q + 1] && B.y === SN[q + 2] && B.sx === SN[q + 3] && B.sy === SN[q + 4] && B.stretch === SN[q + 5] && B.maxBend === SN[q + 6]; }
+function staleUpd(B, sk, i) {
+  if (B && !boneOk(B)) badBone(B);
+  // 只有 maxBend 跟上一次 update 不一樣、而且是 autoWeights 設的那個值：使用的人什麼都沒改，是 autoWeights 調了上限（見檔頭「最小的使用範例」的順序）
+  if (B && sk && sk.awMB && sk.snap) {
+    const SN = sk.snap, q = i * 7;
+    if (B.rot === SN[q] && B.x === SN[q + 1] && B.y === SN[q + 2] && B.sx === SN[q + 3] && B.sy === SN[q + 4] && B.stretch === SN[q + 5] && B.maxBend !== SN[q + 6] && B.maxBend === sk.awMB[i])
+      throw new Error('skel2d: autoWeights 調了骨頭 ' + B.name + ' 的彎曲上限（maxBend ' + SN[q + 6] + ' → ' + B.maxBend + '），請在 autoWeights 之後、skin 之前再呼叫一次 sk.update()（順序：makeSkeleton → gridForPart → autoWeights → 每一格 set → update → skin）');
+  }
+  throw new Error(B ? 'skel2d: 骨頭 ' + B.name + ' 在上一次 sk.update() 之後被改過：先呼叫 sk.update() 再 skin（不然骨頭的值和矩陣對不起來，網格會撕開）' : 'skel2d: 上一次 sk.update() 沒有成功算完（丟錯了）：修好姿勢、update 成功之後再 skin');
+}
+function aniso(B) { throw new Error('skel2d: 骨頭 ' + B.name + ' 的 sx、sy×stretch 差太多倍（sx ' + B.sx + '、sy ' + B.sy + '、stretch ' + B.stretch + '）：捨入誤差大到判不出這一節有沒有鏡像，算不準'); }
+function zeroScale(B) { throw new Error('skel2d: 骨鏈上第 2 根以後的骨頭 ' + B.name + ' 的 sx 或 sy 是 0，或 sx、sy、sy×stretch 小於靜止時的 ' + SCALE_MIN + ' 倍（sx ' + B.sx + '、sy ' + B.sy + '、stretch ' + B.stretch + '；靜止時 ' + B.sx0 + '、' + B.sy0 + '、' + B.stretch0 + '）：'
+  + '會把這一節壓成一條線（關節那幾列翻面，或內側收攏的門檻突然切換、輸出一步跳很遠）。要整片壓扁請縮放鏈的第一根骨頭或它上面的骨頭'); }
+function nonFinite(sk, mesh, sum) { throw new Error('skel2d: 這一格的姿勢算出來的矩陣不是有限的數字或太大（鏈 ' + Array.prototype.map.call(mesh.chain, (i) => sk.bones[i].name).join('→') + '；各個數的絕對值加起來 ' + sum + '，上限 ' + MAX_MAT + '）：鏈上骨頭的縮放、stretch 太大或太小（例如 stretch 接近 0）'); }
+function bendTooFar(name, phi) { throw new Error('skel2d: 摺痕的關節 ' + name + ' 彎了 ' + (phi * 180 / Math.PI).toFixed(2) + '°，超過 175°（maxBend 被手動放寬了？）：摺痕在 ±180° 附近內側收攏會突然換邊、輸出會跳。請讓 maxBend ≤ 175°（預設 170°）'); }
+function creaseFlip(mesh, sk, t, ratio) {
+  const v = mesh.index[t * 3], j = mesh.seg[v], B = sk.bones[mesh.segB[j * 2 + 1]];
+  throw new Error('skel2d: 這個姿勢會讓摺痕的網格翻面（第 ' + t + ' 個三角形，面積比 ' + ratio.toFixed(4) + '；關節 ' + B.name + '）。這一格在量過的範圍外（下一節的本地位置偏移、縮放或 stretch 超出量過的範圍），'
+    + '每格精確檢查之後判定會翻。請把偏移、縮放收小一點，或降低這個關節的 maxBend');
+}
 function outIsRest() { throw new Error('skel2d: skin 的 out 不可以是 mesh.rest 本身（會把靜止姿勢蓋掉）：另外配一個 Float32Array(mesh.n × stride) 給它寫'); }
 function outTooShort(len, need) { throw new Error('skel2d: skin 的 out 太短：長度 ' + len + '，至少要 ' + need + '（offset＋(n−1)×stride＋2）'); }
 
@@ -190,6 +426,16 @@ function offsetBendLimit(B) {
   return lim > 0 ? lim : 0;
 }
 
+// 選項物件裡不認得的鍵（例如把 ramp 打成 rampp）一律丟錯，不安靜地用預設。只在建骨架、切網格、算權重的時候檢查（不在每格的熱路徑上）。
+function checkKeys(obj, allowed, where) {
+  if (!obj || typeof obj !== 'object') return;
+  const ks = Object.keys(obj);
+  for (let i = 0; i < ks.length; i++) if (allowed.indexOf(ks[i]) < 0) throw new Error('skel2d: ' + where + ' 有不認得的鍵 "' + ks[i] + '"（認得的：' + allowed.join('、') + '）：打錯字了嗎？');
+}
+const KEYS_SKEL = ['bones'], KEYS_BONE = ['name', 'parent', 'x', 'y', 'rot', 'sx', 'sy', 'stretch', 'maxBend'];
+const KEYS_GRID = ['img', 'pad', 'at', 'cols', 'rows', 'joints', 'style', 'guard', 'band', 'bandRows', 'k'], KEYS_JOINT = ['y', 'style', 'guard', 'band', 'rows'];
+const KEYS_AW = ['sk', 'style', 'guard', 'band', 'miterLimit', 'inner', 'safe', 'ramp', 'maxBend', 'clampBand', 'normalize', 'mirrorFix', 'rowWise'];
+
 // ================= 骨架 =================
 // def.bones＝[{ name, parent, x, y, rot?, sx?, sy?, stretch? }]：x、y 是相對於父骨頭（父的本地座標），跟巢狀群組的 position 一樣；parent 寫名字、沒有寫 null。
 //   stretch 見檔頭的「拉長有兩種」：只拉長這一節、不傳給子骨頭（預設 1）。
@@ -208,12 +454,14 @@ function offsetBendLimit(B) {
 //   sk.worldOf(name, out)／sk.bindOf(name, out) ＝把那根的 6 個數抄進 out（長度 ≥ 6），回 out
 //   sk.setBind()      ＝把現在的姿勢當成新的靜止姿勢（已經算好的網格權重照舊，rest 頂點不會跟著搬）
 export function makeSkeleton(def) {
+  checkKeys(def, KEYS_SKEL, 'makeSkeleton 的參數');
   const src = (def && def.bones) || [];
   if (!Array.isArray(src)) throw new Error('skel2d: makeSkeleton 的 bones 要是陣列');
   const byName = Object.create(null);
   for (const b of src) {
     if (!b || typeof b.name !== 'string' || !b.name) throw new Error('skel2d: 骨頭要有名字（非空字串）');
     if (byName[b.name]) throw new Error('skel2d: 骨頭名字重複：' + b.name);
+    checkKeys(b, KEYS_BONE, '骨頭 ' + b.name + ' 的定義');
     // 數值欄位：沒寫（undefined／null）用預設；寫了就一定要是有限的數字（字串、NaN、Infinity 都丟錯；maxBend 可以是 Infinity）
     for (const f of ['x', 'y', 'rot', 'sx', 'sy', 'stretch', 'maxBend']) {
       const v = b[f];
@@ -250,13 +498,23 @@ export function makeSkeleton(def) {
   const world = new Float64Array(n * 6), bind = new Float64Array(n * 6), invBind = new Float64Array(n * 6), skinM = new Float64Array(n * 6);
   const parent = new Int32Array(n);
   for (let i = 0; i < n; i++) parent[i] = bones[i].parent;
+  // 上一次 update 成功時每根骨頭的 [rot, x, y, sx, sy, stretch, maxBend]，和「上一次 update 有沒有成功算完」（skin 拿來抓「改了骨頭沒有再 update 就 skin」）
+  const snap = new Float64Array(n * 7), upd = new Int32Array(1), awMB = new Float64Array(n).fill(NaN);      // awMB：autoWeights 最後替這根骨頭設的 maxBend（只給錯誤訊息用）
 
   function update() {
+    upd[0] = 0;                                                         // 算到一半丟錯時（某根骨頭的值不對、矩陣太大），skin 會知道這一組矩陣不完整、拒絕照算
     for (let i = 0; i < n; i++) {
-      const B = bones[i], o = i * 6, r = effRot(B), cs = Math.cos(r), sn = Math.sin(r);
+      const B = bones[i], o = i * 6;
+      // 姿勢值要是有限的數字（丟錯時前面的骨頭已經算了，world／skinM 只更新到一半：upd 是 0，skin 會拒絕；修好再 update）。
+      //   這裡只查型別、rot（會被 maxBend 夾住，NaN 以外的無限大看不出來）和 maxBend；x、y、sx、sy、stretch 是 NaN、無限大時，算出來的矩陣一定不是有限的數字，
+      //   由下面的 mm 擋下來（bigMat 會再查一次是哪個欄位）
+      const bx = B.x, by = B.y, bsx = B.sx, bsy = B.sy, brt = B.rot, bst = B.stretch, bmb = B.maxBend;
+      if (!(typeof bx === 'number' && typeof by === 'number' && typeof bsx === 'number' && typeof bsy === 'number' && typeof brt === 'number' && typeof bst === 'number' && typeof bmb === 'number'
+        && brt - brt === 0 && bmb >= 0)) badBone(B);
+      const r = effRot(B), cs = Math.cos(r), sn = Math.sin(r);
       const p = parent[i];
       // 本地＝T·R·S；父有 stretch 時，子骨頭的起點沿父的 y 軸跟著移到拉長後的位置（只動位置，不把縮放傳下來）
-      const la = cs * B.sx, lb = sn * B.sx, lc = -sn * B.sy, ld = cs * B.sy, lx = B.x, ly = p < 0 ? B.y : B.y * bones[p].stretch;
+      const la = cs * bsx, lb = sn * bsx, lc = -sn * bsy, ld = cs * bsy, lx = bx, ly = p < 0 ? by : by * bones[p].stretch;
       if (p < 0) { world[o] = la; world[o + 1] = lb; world[o + 2] = lc; world[o + 3] = ld; world[o + 4] = lx; world[o + 5] = ly; }
       else {
         const q = p * 6, a1 = world[q], b1 = world[q + 1], c1 = world[q + 2], d1 = world[q + 3];
@@ -266,11 +524,16 @@ export function makeSkeleton(def) {
       }
       // 蒙皮矩陣＝world·S(1, stretch)·invBind（這一節自己的頂點才沿自己的 y 拉長）
       const a2 = invBind[o], b2 = invBind[o + 1], c2 = invBind[o + 2], d2 = invBind[o + 3], x2 = invBind[o + 4], y2 = invBind[o + 5];
-      const st = B.stretch, wa = world[o], wb = world[o + 1], wc = world[o + 2] * st, wd = world[o + 3] * st;
+      const st = bst, wa = world[o], wb = world[o + 1], wc = world[o + 2] * st, wd = world[o + 3] * st;
       skinM[o] = wa * a2 + wc * b2; skinM[o + 1] = wb * a2 + wd * b2;
       skinM[o + 2] = wa * c2 + wc * d2; skinM[o + 3] = wb * c2 + wd * d2;
       skinM[o + 4] = wa * x2 + wc * y2 + world[o + 4]; skinM[o + 5] = wb * x2 + wd * y2 + world[o + 5];
+      const mm = (((Math.abs(wa) + Math.abs(wb)) + (Math.abs(wc) + Math.abs(wd))) + (Math.abs(world[o + 4]) + Math.abs(world[o + 5])))
+        + (((Math.abs(skinM[o]) + Math.abs(skinM[o + 1])) + (Math.abs(skinM[o + 2]) + Math.abs(skinM[o + 3]))) + (Math.abs(skinM[o + 4]) + Math.abs(skinM[o + 5])));
+      if (!(mm <= MAX_MAT)) bigMat(B, mm);                                // NaN 也會擋下來
+      const q = i * 7; snap[q] = brt; snap[q + 1] = bx; snap[q + 2] = by; snap[q + 3] = bsx; snap[q + 4] = bsy; snap[q + 5] = bst; snap[q + 6] = bmb;
     }
+    upd[0] = 1;
   }
   function setBind() {
     for (let i = 0; i < n * 6; i += 6) { invBind[i] = 1; invBind[i + 1] = 0; invBind[i + 2] = 0; invBind[i + 3] = 1; invBind[i + 4] = 0; invBind[i + 5] = 0; }
@@ -312,7 +575,7 @@ export function makeSkeleton(def) {
     const l = offsetBendLimit(B);
     return l < m ? l : m;
   }
-  const sk = { n, bones, parent, world, bind, invBind, skinM, index, bone, set, reset, update, setBind, pointOf, bendLimit,
+  const sk = { n, bones, parent, world, bind, invBind, skinM, snap, upd, awMB, index, bone, set, reset, update, setBind, pointOf, bendLimit,
     worldOf: (name, out) => copy6(world, name, out), bindOf: (name, out) => copy6(bind, name, out) };
   setBind();
   return sk;
@@ -339,6 +602,7 @@ export function makeSkeleton(def) {
 //   權重要再呼叫 autoWeights 補上。
 export function gridForPart(part, opts = {}) {
   const num = (v) => typeof v === 'number' && Number.isFinite(v);
+  checkKeys(opts, KEYS_GRID, 'gridForPart 的 opts');
   if (!part || !Array.isArray(part.r) || part.r.length < 4 || !part.r.slice(0, 4).every(num)) throw new Error('skel2d: gridForPart 的 part.r 要是 [x, y, 寬, 高] 四個數字');
   if (!Array.isArray(part.p) || part.p.length < 2 || !num(part.p[0]) || !num(part.p[1])) throw new Error('skel2d: gridForPart 的 part.p（軸）要是 [x, y] 兩個數字');
   const [rx, ry, rw, rh] = part.r, [px, py] = part.p;
@@ -347,8 +611,14 @@ export function gridForPart(part, opts = {}) {
   if (!(k > 0) || !Number.isFinite(k)) throw new Error('skel2d: gridForPart 要給 k（1 px 是幾單位，> 0 的數字）');
   const img = opts.img || part.img || [1024, 1024], W = img[0], H = img[1];
   if (!(W > 0) || !(H > 0) || !Number.isFinite(W) || !Number.isFinite(H)) throw new Error('skel2d: gridForPart 的 img（圖的寬高）要是兩個 > 0 的數字');
-  const posInt = (v, nm) => { if (v == null) return; if (!(Number.isInteger(v) && v >= 1)) throw new Error('skel2d: gridForPart 的 ' + nm + ' 要是正整數（現在是 ' + v + '）'); };
+  const show = (v) => (typeof v === 'string' ? '字串 "' + v + '"' : String(v));
+  const posInt = (v, nm) => { if (v == null) return; if (!(Number.isInteger(v) && v >= 1)) throw new Error('skel2d: gridForPart 的 ' + nm + ' 要是正整數（現在是 ' + show(v) + '）'); };
   posInt(opts.cols, 'cols'); posInt(opts.rows, 'rows');
+  // 沒寫（undefined／null）用預設；寫了就一定要是有限的數字（字串、NaN 都丟錯，不默默當成別的值）
+  const nonNeg = (v, nm) => { if (v != null && !(num(v) && v >= 0)) throw new Error('skel2d: gridForPart 的 ' + nm + ' 要是 ≥ 0 的數字（現在是 ' + show(v) + '）'); };
+  const posNum = (v, nm) => { if (v != null && !(num(v) && v > 0)) throw new Error('skel2d: gridForPart 的 ' + nm + ' 要是 > 0 的數字（現在是 ' + show(v) + '）'); };
+  nonNeg(opts.guard, 'guard'); posNum(opts.band, 'band'); nonNeg(opts.bandRows, 'bandRows');
+  if (opts.joints != null && !Array.isArray(opts.joints)) throw new Error('skel2d: gridForPart 的 joints 要是陣列（每一項是圖上的 y，或 { y, style?, guard?, band?, rows? }）');
   if (opts.pad != null && !(num(opts.pad) && opts.pad >= 0)) throw new Error('skel2d: gridForPart 的 pad 要是 ≥ 0 的數字');
   // 框往外多取 pad，但不超出整張圖：UV 一定在 0–1（超出圖的地方本來就沒有畫，夾住 UV 只會把邊上那一排像素拉長）
   const pad = opts.pad || 0, x0 = Math.max(0, rx - pad), x1 = Math.min(W, rx + rw + pad);
@@ -360,8 +630,14 @@ export function gridForPart(part, opts = {}) {
   if (opts.at != null && !(Array.isArray(opts.at) && num(opts.at[0]) && num(opts.at[1]))) throw new Error('skel2d: gridForPart 的 at 要是 [x, y] 兩個數字');
   if (part.rot != null && !num(part.rot)) throw new Error('skel2d: gridForPart 的 part.rot 要是數字（弧度）');
   const at = opts.at || [0, 0], rot = part.rot || 0, cr = Math.cos(rot), sr = Math.sin(rot);
-  const js = (opts.joints || []).map((j) => (typeof j === 'number' ? { y: j } : j)).sort((a, b) => a.y - b.y);
-  for (const j of js) if (!j || !num(j.y)) throw new Error('skel2d: gridForPart 的 joints 要是數字或 { y: 數字 }');
+  const js = (opts.joints || []).map((j) => (typeof j === 'number' ? { y: j } : j));
+  for (const j of js) {
+    if (!j || !num(j.y)) throw new Error('skel2d: gridForPart 的 joints 要是數字或 { y: 數字 }');
+    checkKeys(j, KEYS_JOINT, 'gridForPart 的關節（y＝' + j.y + '）');
+    if (j.style != null && j.style !== 'crease' && j.style !== 'smooth') throw new Error("skel2d: gridForPart 的關節（y＝" + j.y + "）的 style 只能是 'crease' 或 'smooth'（現在是 " + show(j.style) + '）');
+    nonNeg(j.guard, '關節（y＝' + j.y + '）的 guard'); posNum(j.band, '關節（y＝' + j.y + '）的 band'); nonNeg(j.rows, '關節（y＝' + j.y + '）的 rows');
+  }
+  js.sort((a, b) => a.y - b.y);
   for (let i = 1; i < js.length; i++) if (js[i].y - js[i - 1].y < MIN_ROW_GAP) throw new Error('skel2d: 第 ' + i + ' 個關節（y＝' + js[i - 1].y + '）和第 ' + (i + 1) + ' 個關節（y＝' + js[i].y + '）隔不到 ' + MIN_ROW_GAP + 'px（照 y 由小到大數）');
   const guardPx = opts.guard != null ? opts.guard : 6;
   let bandPx = opts.band != null ? opts.band : 0.9 * (x1 - x0);
@@ -433,19 +709,25 @@ export function gridForPart(part, opts = {}) {
     }
   }
   // rowS：每一列沿零件直向（axis）離軸多遠（單位，Float64 不經過 Float32 的 rest）。autoWeights 看到它（＝這是 gridForPart 切的、一列一列排好的網格）才「整列一起」判歸哪一對。
+  //   colP：每一欄橫向離軸多遠（單位，同樣是 Float64）。rest 的第 (列 r, 欄 c) 點＝at＋colP[c]·n＋rowS[r]·axis（n＝axis 轉 +90°）；保證不翻面的平滑式直接用這兩個表算，不經過 Float32 的 rest。
   const rowS = Float64Array.from(rowY, (y) => (y - py) * k);
-  return { n, rest, uv, index, tris, cols, rowCount, rowY: Float32Array.from(rowY), rowS, k, style, guard: Math.max(guardPx, MIN_ROW_GAP) * k, guards, band: bandPx * k,
+  const colP = Float64Array.from({ length: nx }, (_, c) => (x0 + ((x1 - x0) * c) / cols - px) * k);
+  return { n, rest, uv, index, tris, cols, rowCount, rowY: Float32Array.from(rowY), rowS, colP, k, style, guard: Math.max(guardPx, MIN_ROW_GAP) * k, guards, band: bandPx * k,
     at: [at[0], at[1]], axis: [sr, -cr] };
 }
 
 // ================= 自動權重 =================
 // chain＝骨鏈（骨頭名字，從根往末端，例如 ['legN', 'kneeN']；披風 ['cape0', …, 'cape3']；只有一根＝整片硬的跟著它）。
 // opts：{ sk（必填：用它的靜止姿勢量關節位置）, style?, guard?（單位）, band?（單位）, miterLimit?（預設 1.4）,
-//         inner?（內側：摺痕 'tuck' 預設／'fold'；平滑 'tuck' 預設／'fold'／'clamp'；其他值丟錯）,
-//         maxBend?（弧度，預設 170°；Infinity＝不夾）, clampBand?（預設 true；只給檢查用才關）, normalize?（預設 true；只給檢查用才關）, mirrorFix?（預設 true；只給檢查用才關）,
+//         inner?（內側：摺痕 'tuck' 預設／'fold'；平滑 'fold' 預設／'tuck'（試驗性）／'clamp'（試驗性）；其他值丟錯）,
+//         safe?（只有平滑＋inner:'fold' 有用；預設 true＝保證不翻面：關節上限夾到安全彎角、skin 每格檢查。false＝不夾不檢查，給檢查檔對照用）,
+//         ramp?（只有平滑有用；帶子裡權重怎麼從 0 到 1：'smooth' 預設＝smoothstep；'linear'＝直線，安全彎角大約多 1/3，彎起來像一段圓弧）,
+//         maxBend?（弧度；Infinity＝不另外夾。預設：保證不翻面的平滑式＝每個關節的安全彎角；其他＝170°）,
+//         clampBand?（預設 true；只給檢查用才關）, normalize?（預設 true；只給檢查用才關）, mirrorFix?（預設 true；只給檢查用才關）,
 //         rowWise?（預設 true；只給檢查用才關） }
+//   v3 改掉的預設：平滑式的 inner 預設從 'tuck' 改成 'fold'（而且預設是保證不翻面的版本，關節上限從 170° 變成每個關節的安全彎角）。見檔頭「限制」【二】【四】。
 //   丟錯：骨鏈不是一根接一根真的父子相連；零件的直向（gridForPart 記的 axis）跟某一節骨頭方向差超過 45°；
-//     鏈上骨頭在靜止姿勢的世界矩陣不是等比縮放（見檔頭「限制」）；inner 不是上面列的值。
+//     鏈上骨頭在靜止姿勢的世界矩陣不是等比縮放；inner／ramp 不是上面列的值；數字參數型別不對；其他見檔頭「限制」每一段的「丟錯（autoWeights）」。
 //   零件的直向跟骨頭方向不一樣（45° 以內）時，摺線、分界、內側收攏都照零件的直向（mesh.axis）擺；關節位置還是照骨頭。
 //   maxBend：把鏈上第 2 根以後的骨頭的 maxBend 設成 min(原本的, 這個)——會改到骨架（sk.bones[i].maxBend），掛在這些骨頭下面的東西也一起停在上限。
 //     同一條骨頭被好幾片網格用時取最小的；要放寬得自己改 sk.bone(name).maxBend。
@@ -457,30 +739,40 @@ export function gridForPart(part, opts = {}) {
 //       而且兩片疊在同一個平面上可能閃；代價是內側被收起來的那一塊貼圖沿骨頭方向擠扁（本來就是會被藏起來的地方）。
 //       要用 gridForPart 切的網格（要知道哪些點在同一欄）。
 //     'fold'：照真的摺紙，內側三角形翻過去疊在一起（要雙面材質；疊的順序看 index）。
-//     平滑式：'tuck'（預設）＝內側越過分界的點繞轉軸轉回分界上，不翻面、不伸進相鄰一節、寬度不比線性混矩陣窄（見 skin 的說明）；
-//       'fold'＝舊行為（整列一起轉，內側會穿過去翻面）；'clamp'＝上一輪的做法（每一列夾到跟相鄰兩列的交點以內；關節處只剩 0.71 寬、慢，留著比較用）。
+//     平滑式：'fold'（預設）＝整列一起轉。預設（safe 沒關）是保證不翻面的版本：關節上限夾在安全彎角以內、skin 每格檢查（見 skinRows 前面的說明）；
+//         safe:false 才是 v2 那個不夾不檢查的 fold（彎過頭內側會穿過去翻面）。
+//       'tuck'（試驗性、不保證；v2 的預設）＝內側越過分界的點繞轉軸轉回分界上（見 skin 的說明；已知會跳、會翻的情況見檔頭「限制」【四】）；
+//       'clamp'（試驗性）＝v1 的做法（每一列夾到跟相鄰兩列的交點以內；關節處只剩 0.71 寬、慢，留著比較用）。
 // 做法：
 //   1. 每個關節（鏈上第 1 根以後的骨頭的起點）J_i，方向 a_i＝J_{i−1}→J_i。每個頂點量 d＝(v−J_i)·a_i：在關節前面是負的、後面是正的。
 //   2. 過渡 s_i(d)：摺痕＝在 [−guard, guard] 裡線性從 0 到 1（護欄那兩列剛好 0、1，摺線那列 0.5）；平滑＝在 [−band/2, band/2] 裡 smoothstep。
 //   3. 第 j 根骨頭的「歸屬」h_j＝s_j·(1−s_{j+1})（s_0＝1、最後再補一個 0）。帶子沒疊在一起時，任何一點最多兩根是非 0、加起來剛好 1。
 //   4. 挑加起來最大的「相鄰兩根」，正規化成和為 1：每點最多 2 根骨頭，而且一定是鏈上相鄰的（skin 混角度要這樣）。
 //      中間那幾節的純頂點前後兩對分數一樣，判給關節比較近的那一對（每一對都要有「上一節那邊」的點，內側收攏才收得到）。
-//      3 節以上、網格是 gridForPart 切的：整列照那一列第一個點的判法一起判，不然整組斜放時正中間那一列離兩個關節一樣遠，
-//      Float32 的捨入會把同一列拆給兩對（量過會翻面）。軸對齊時跟以前逐點判的結果一樣；2 節鏈只有一對，不受影響。
+//      3 節以上（一定是 gridForPart 切的網格）：整列一起判，離關節多遠直接用列的位置（Float64 的 rowS）算；正中間離兩個關節一樣遠的列一律歸前一對。
+//      （v2 用那一列第一個點的 Float32 座標判，同一片換個地方擺，正中間那一列會因為捨入換邊；2 節鏈只有一對，不受影響。）
 //      帶子疊在一起（band 比節長、又關了 clampBand）時，原始的 h 加起來不是 1，就靠這一步。
 //   5. 三角形照「沿鏈走了多遠」重排：鏈上越後面的越晚畫，摺過去疊在一起時下一節蓋在上一節上面（不靠深度）。
 // 寫回 mesh：b0, b1（Uint16Array，骨頭索引）、w（Float32Array(n*2)：[w0, w1]…）、seg（Uint8Array：第幾對）、side（Int8Array：在骨頭的哪一側，摺痕的尖角用）、
 //   segB（Uint16Array：每一對的兩根骨頭）、segA（每一對的直向）、segG（護欄寬）、segH（關節兩側最遠的點離軸多遠）、crease、miterLimit、inner；index 重排。回 mesh。
 //   摺痕 tuck 也會寫骨頭的 off（本地位置被改時自動降低彎曲上限用，見 offsetBendLimit）。
 export function autoWeights(mesh, chain, opts = {}) {
+  checkKeys(opts, KEYS_AW, 'autoWeights 的 opts');
   const sk = opts.sk;
   if (!sk || !sk.bind) throw new Error('skel2d: autoWeights 要給 opts.sk');
+  if (!mesh || !(mesh.n > 0) || !mesh.rest || !(mesh.rest.length >= mesh.n * 2) || !mesh.index) throw new Error('skel2d: autoWeights 的 mesh 要是 gridForPart 回的網格（至少要有 n、rest、index）');
   if (!chain || !chain.length) throw new Error('skel2d: 骨鏈是空的');
   const bi = chain.map((c) => { const i = typeof c === 'number' ? c : sk.index(c); if (i < 0 || i >= sk.n) throw new Error('skel2d: 骨鏈裡沒有這根骨頭：' + c); return i; });
   const K = bi.length, style = opts.style || mesh.style || 'crease', crease = style === 'crease';
   if (style !== 'crease' && style !== 'smooth') throw new Error("skel2d: style 只能是 'crease' 或 'smooth'");
   for (let i = 1; i < K; i++) if (sk.parent[bi[i]] !== bi[i - 1]) throw new Error('skel2d: 骨鏈要一根接一根真的父子相連：' + sk.bones[bi[i]].name + ' 的父骨頭不是 ' + sk.bones[bi[i - 1]].name);
-  const inner = opts.inner || 'tuck';
+  if (K > 256) throw new Error('skel2d: 骨鏈太長（' + K + ' 根，上限 256）');
+  const inner = opts.inner || (crease ? 'tuck' : 'fold');
+  const optNum = (v, nm, min, infOk) => { if (v != null && !(typeof v === 'number' && v >= min && (infOk || Number.isFinite(v)))) throw new Error('skel2d: autoWeights 的 ' + nm + ' 要是 ≥ ' + min + ' 的數字（現在是 ' + (typeof v === 'string' ? '字串 "' + v + '"' : String(v)) + '）'); };
+  optNum(opts.maxBend, 'maxBend（弧度；Infinity＝不另外夾）', 0, true); optNum(opts.guard, 'guard', 0, false); optNum(opts.band, 'band', 0, false); optNum(opts.miterLimit, 'miterLimit', 1, false);
+  const ramp = opts.ramp || 'smooth';
+  if (ramp !== 'smooth' && ramp !== 'linear') throw new Error("skel2d: ramp 只能是 'smooth' 或 'linear'");
+  const linear = !crease && ramp === 'linear';
   if (crease ? inner !== 'tuck' && inner !== 'fold' : inner !== 'tuck' && inner !== 'fold' && inner !== 'clamp') throw new Error(crease ? "skel2d: 摺痕的 inner 只能是 'tuck' 或 'fold'" : "skel2d: 平滑的 inner 只能是 'tuck'、'fold' 或 'clamp'");
   // 每個關節的護欄（單位）：opts.guard 蓋過全部；沒寫就用 gridForPart 記的每個關節各自的（照圖上由上往下＝鏈上由根往末端對）
   const guardOf = (i) => opts.guard != null ? opts.guard : mesh.guards && mesh.guards[i - 1] != null ? mesh.guards[i - 1] : mesh.guard != null ? mesh.guard : 0.5;
@@ -517,6 +809,42 @@ export function autoWeights(mesh, chain, opts = {}) {
   for (let i = 1; i < K; i++) { const g = guardOf(i); gdA[i] = g > 1e-9 ? g : 1e-9; }
 
   const n = mesh.n, rest = mesh.rest;
+  // 是不是 gridForPart 切的、沒被改過的網格：有 rowS／colP／axis，而且 rest 真的是照它們排的（第 (r, c) 點＝at＋colP[c]·n＋rowS[r]·axis）
+  const nxG = mesh.cols ? mesh.cols + 1 : 0;
+  let grid = !!(useAxis && mesh.rowS && mesh.colP && nxG && mesh.rowCount * nxG === n && mesh.rowS.length === mesh.rowCount && mesh.colP.length === nxG);
+  for (let v = 0; v < n && grid; v++) {
+    const r = (v / nxG) | 0, c = v - r * nxG, ex = at0[0] - mesh.axis[1] * mesh.colP[c] + mesh.axis[0] * mesh.rowS[r], ey = at0[1] + mesh.axis[0] * mesh.colP[c] + mesh.axis[1] * mesh.rowS[r];
+    const tolG = 1e-5 * (1 + Math.abs(ex) + Math.abs(ey));
+    if (!(Math.abs(rest[v * 2] - ex) <= tolG && Math.abs(rest[v * 2 + 1] - ey) <= tolG)) grid = false;
+  }
+  // 保證不翻面的平滑式（見檔頭「保證範圍」）：style 'smooth'、inner 'fold'、safe 沒關
+  const safe = !crease && inner === 'fold' && opts.safe !== false && K > 1;
+  if (K > 2 && !grid) throw new Error('skel2d: 3 節以上的鏈要用 gridForPart 切的網格（要知道哪些點在同一列）：這片不是，或 rest／rowS／colP／axis 被改過');
+  if (crease && inner === 'tuck' && K > 1 && !grid) throw new Error("skel2d: 摺痕的 inner:'tuck' 要用 gridForPart 切的網格（要知道哪些點在同一欄）：這片不是，或 rest／rowS／colP／axis 被改過。自己給頂點的網格請用 inner:'fold'");
+  if (safe && !grid) throw new Error("skel2d: 平滑式（inner:'fold'）的不翻面保證要用 gridForPart 切的網格：這片不是，或 rest／rowS／colP／axis 被改過。不要保證可以加 safe:false（內側會穿過去翻面）");
+  if (crease && K > 1) {
+    // 摺痕靠「護欄那兩列的權重剛好是 0、1」。rest 是 Float32：離原點太遠時捨入誤差比護欄的容許誤差還大，護欄列就判不準了（量過：放在 (1000, 2000)、護欄 0.29 單位時會翻面）。
+    let far = 0, gmin = Infinity;
+    for (let v = 0; v < n; v++) { const m = Math.abs(rest[v * 2]) + Math.abs(rest[v * 2 + 1]); if (m > far) far = m; }
+    for (let i = 1; i < K; i++) if (gdA[i] < gmin) gmin = gdA[i];
+    //   算權重時「在護欄上」的容許誤差是 護欄×1e-4＋1e-6（見下面 trans）：一半留給 Float32 的捨入（每個座標最多差 6e-8 倍），一半留給列的位置（下面那個檢查）。
+    const lim = (gmin * 1e-4 + 1e-6) / 2 / 6e-8;
+    if (!(far <= lim)) throw new Error('skel2d: 摺痕的網格離原點太遠（|x|＋|y| 最大 ' + far.toFixed(1) + '，這片的護欄寬 ' + gmin.toPrecision(3) + ' 最多容許 ' + lim.toFixed(1) + '，容許的距離跟護欄寬成正比）：頂點存成 Float32 之後分不出護欄那一列。請把骨架建在角色自己的座標裡（靠近原點），整隻的位置由外層的節點去搬；或把護欄加大（gridForPart 的 guard）');
+    // 圖上的關節列、護欄列要剛好落在骨頭的關節上（沿零件直向量）：差一點點（量過 0.001px）護欄列就不是純的 0／1，加上縮放會翻面。
+    if (grid) for (let i = 1; i < K; i++) {
+      const g = gdA[i], tolJ = (g * 1e-4 + 1e-6) / 2;
+      let d0 = Infinity, dm = Infinity, dp = Infinity, extra = -1;
+      for (let r = 0; r < mesh.rowCount; r++) { const d = mesh.rowS[r] - sJ[i], ad = Math.abs(d); d0 = Math.min(d0, ad); dm = Math.min(dm, Math.abs(d + g)); dp = Math.min(dp, Math.abs(d - g)); if (ad > tolJ && ad < g - tolJ) extra = r; }
+      const kpx = mesh.k > 0 ? mesh.k : 1;
+      if (!(d0 <= tolJ)) throw new Error('skel2d: 網格沒有一列剛好落在骨頭 ' + sk.bones[bi[i]].name + ' 的關節上（沿零件直向最近的一列差 ' + (d0 / kpx).toPrecision(3) + 'px，容許 ' + (tolJ / kpx).toPrecision(2) + 'px）：gridForPart 的 joints 要＝軸的 y＋(骨頭關節沿零件直向離軸多遠)÷k，骨頭的位置請用同一個式子算，不要手抄四捨五入的數字');
+      if (!(dm <= tolJ && dp <= tolJ)) throw new Error('skel2d: 骨頭 ' + sk.bones[bi[i]].name + ' 的關節上下沒有剛好在護欄（' + (g / kpx).toPrecision(3) + 'px）上的列：autoWeights 的 guard 要跟 gridForPart 切的時候一樣（不要另外給 guard），而且網格要是照摺痕切的');
+      if (extra >= 0) throw new Error('skel2d: 骨頭 ' + sk.bones[bi[i]].name + ' 的關節的護欄（' + (g / kpx).toPrecision(3) + 'px）裡面多了一列（第 ' + extra + ' 列）：摺痕的護欄裡只能有關節那一列。autoWeights 的 guard 要跟 gridForPart 切的時候一樣，關節的位置要對準');
+    }
+  }
+  // 沿直向離關節多遠：平滑式、3 節以上的摺痕鏈直接用列的位置（Float64 的 rowS）算，同一列的點權重一定一樣、歸哪一對也跟網格擺在哪無關。
+  //   兩節的摺痕照舊用 Float32 的 rest 算（輸出要跟以前逐位元相同）。
+  //   rowWise:false（只給檢查檔的自變異用）：回到 v2 之前「每點自己用 Float32 的 rest 判」，整組斜放時正中間那一列會被拆給兩對。
+  const dRow = grid && (!crease || K > 2) && opts.rowWise !== false;
   const b0 = new Uint16Array(n), b1 = new Uint16Array(n), w = new Float32Array(n * 2), seg = new Uint8Array(n), side = new Int8Array(n), prog = new Float64Array(n);
   const ps = new Float32Array(n * 2);                                    // 每點相對於它那一對的關節：橫向 p（沿法線 n）、縱向 s（沿方向 a），內側收攏用
   const cap2 = new Float32Array(n * 2);                                  // 內側收攏最多滑到哪：這一欄在這一對裡，上一節的盡頭 s（≤0）、下一節的盡頭 s（≥0）
@@ -529,7 +857,8 @@ export function autoWeights(mesh, chain, opts = {}) {
       let t;
       // 護欄那兩列要剛好 0、1：rest 是 Float32，護欄很窄（例如 0.5px）時 d 會差一點點，在護欄的萬分之一以內就當剛好在護欄上
       if (crease) { const g = gdA[i], tol = g * 1e-4 + 1e-6; t = d >= g - tol ? 1 : d <= -g + tol ? 0 : 0.5 + d / (2 * g); }
-      else { const u = Math.min(1, Math.max(0, d / band + 0.5)); t = u * u * (3 - 2 * u); }
+      //   平滑：帶子的兩端差不到 1e-9 就當剛好在端點（相鄰兩條帶子剛好接在一起時，接縫那一列不會因為捨入被算成「兩個關節都拉一點點」）
+      else { let u = d / band + 0.5; u = u < 1e-9 ? 0 : u > 1 - 1e-9 ? 1 : u; t = linear ? u : u * u * (3 - 2 * u); }
       s[i] = t; P += t;
     }
     for (let j = 0; j < K; j++) h[j] = s[j] * (1 - s[j + 1]);
@@ -541,13 +870,13 @@ export function autoWeights(mesh, chain, opts = {}) {
     // 中間那幾節的純頂點（完全跟著第 m 根）前後兩對 (m−1, m)、(m, m+1) 分數一樣：判給關節比較近的那一對。
     //   不這樣的話平手全判給前一對，後一對就沒有「上一節那邊」的點，它的內側收攏沒有東西可收（量過會翻面）。
     const sum = h[j] + (K > 1 ? h[j + 1] : 0), w0n = sum > 1e-12 ? h[j] / sum : 1, w1n = sum > 1e-12 ? h[j + 1] / sum : 0;
-    if (K > 1 && !(w1n < 1e-6) && w0n < 1e-6 && j + 2 < K && -dd[j + 2] < dd[j + 1]) j = j + 1;
+    //   剛好一樣遠（差不到 1e-9）一律判給前一對：不然同一片網格換個地方擺，捨入誤差會讓它換邊（量過 3 節摺痕鏈斜放之後輸出差 3 單位）。
+    if (K > 1 && !(w1n < 1e-6) && w0n < 1e-6 && j + 2 < K && -dd[j + 2] < dd[j + 1] - 1e-9 * (Math.abs(dd[j + 1]) + Math.abs(dd[j + 2]))) j = j + 1;
     return j;
   };
   // 「整列一起」：gridForPart 切的網格（有 rowS 的），每一列照「那一列第一個點」的判法決定歸哪一對，同一列的點一定同一對。
   //   每點各自判的話，中間那節正中間那一列到前後兩個關節剛好一樣遠，整組斜放時 Float32 的捨入會把同一列拆給兩對（量過會翻面）。
-  //   用第一個點（而不是 Float64 的列位置 rowS）是為了軸對齊的網格輸出跟以前逐位元相同：以前每點判，軸對齊時同一列的點判法都一樣，
-  //   剛好一樣遠的那幾列靠捨入落在哪一對，用 rowS 重判會換邊（量過披風摺痕彎 30° 差 9 單位）。
+  //   v3：離關節多遠用 Float64 的列位置 rowS 算（dRow），剛好一樣遠的列一律歸前一對（見 pick），不再靠 Float32 的捨入。
   const nxC = mesh.cols ? mesh.cols + 1 : 0;
   const rowWise = opts.rowWise !== false && useAxis && K > 2 && mesh.rowS && nxC && mesh.rowCount * nxC === n;
   let rowJ = null;
@@ -555,13 +884,14 @@ export function autoWeights(mesh, chain, opts = {}) {
     rowJ = new Int32Array(mesh.rowCount);
     for (let r = 0; r < mesh.rowCount; r++) {
       const v = r * nxC, x = rest[v * 2], y = rest[v * 2 + 1];
-      for (let i = 1; i < K; i++) dd[i] = (x - jx[i]) * ax[i] + (y - jy[i]) * ay[i];
+      for (let i = 1; i < K; i++) dd[i] = dRow ? mesh.rowS[r] - sJ[i] : (x - jx[i]) * ax[i] + (y - jy[i]) * ay[i];
       trans(); rowJ[r] = pick();
     }
   }
   for (let v = 0; v < n; v++) {
     const x = rest[v * 2], y = rest[v * 2 + 1];
-    for (let i = 1; i < K; i++) dd[i] = (x - jx[i]) * ax[i] + (y - jy[i]) * ay[i];
+    if (dRow) { const r = (v / nxG) | 0; for (let i = 1; i < K; i++) dd[i] = mesh.rowS[r] - sJ[i]; }
+    else for (let i = 1; i < K; i++) dd[i] = (x - jx[i]) * ax[i] + (y - jy[i]) * ay[i];
     prog[v] = trans();
     const j = rowJ ? rowJ[(v / nxC) | 0] : pick();
     let w0 = h[j], w1 = K > 1 ? h[j + 1] : 0;
@@ -595,7 +925,7 @@ export function autoWeights(mesh, chain, opts = {}) {
   order.sort((a, b2) => key[a] - key[b2] || a - b2);
   const idx2 = new Uint32Array(mesh.index.length);
   order.forEach((t, o) => { idx2[o * 3] = mesh.index[t * 3]; idx2[o * 3 + 1] = mesh.index[t * 3 + 1]; idx2[o * 3 + 2] = mesh.index[t * 3 + 2]; });
-  mesh.index.set(idx2);
+  // mesh.index 先不改（重排好的放在 idx2）：下面還有會丟錯的檢查，丟錯時網格要原封不動。全部檢查過了才寫回（見下面「寫回 mesh」）。
 
   const nseg = Math.max(1, K - 1), segB = new Uint16Array(nseg * 2), segA = new Float64Array(nseg * 2), segG = new Float64Array(nseg), segH = new Float64Array(nseg * 2);
   for (let j = 0; j < nseg; j++) {
@@ -604,12 +934,68 @@ export function autoWeights(mesh, chain, opts = {}) {
     // 這個關節兩側最遠的點離軸多遠（+n 那一側、−n 那一側；smoothBendLimit 用）
     if (K > 1) for (let v = 0; v < n; v++) { const pn = -(rest[v * 2] - jx[j + 1]) * ay[j + 1] + (rest[v * 2 + 1] - jy[j + 1]) * ax[j + 1]; if (pn > segH[j * 2]) segH[j * 2] = pn; if (-pn > segH[j * 2 + 1]) segH[j * 2 + 1] = -pn; }
   }
-  // 彎曲上限：鏈上第 2 根以後的骨頭，rot 相對於靜止的變化夾在 ±maxBend（寫進骨架，所以掛在這些骨頭下面的東西也一起停住）
-  const maxBend = opts.maxBend != null ? +opts.maxBend : DEFAULT_MAX_BEND;
-  if (!(maxBend >= 0)) throw new Error('skel2d: maxBend 要是 ≥ 0 的弧度（Infinity＝不夾）');
-  for (let i = 1; i < K; i++) { const B = sk.bones[bi[i]]; if (maxBend < B.maxBend) B.maxBend = maxBend; }
+  // 摺痕 tuck 的「縮放要跟零件同一個方向」：每一對記下零件的直向跟下一節（bit 0）、上一節（bit 1）靜止時的本地軸平不平行（見 setupPairs 的檢查）
+  const segAl = new Uint8Array(nseg);
+  const alignedTo = (bone, a0, a1) => {
+    const o = bone * 6; let e1x = sk.bind[o], e1y = sk.bind[o + 1], e2x = sk.bind[o + 2], e2y = sk.bind[o + 3];
+    const l1 = Math.hypot(e1x, e1y), l2 = Math.hypot(e2x, e2y);
+    if (!(l1 > 1e-12 && l2 > 1e-12)) return false;
+    e1x /= l1; e1y /= l1; e2x /= l2; e2y /= l2;
+    const c1 = Math.abs(a0 * e1y - a1 * e1x), d1 = Math.abs(a0 * e1x + a1 * e1y), c2 = Math.abs(a0 * e2y - a1 * e2x), d2 = Math.abs(a0 * e2x + a1 * e2y);
+    return (c2 <= 1e-6 && d1 <= 1e-6) || (c1 <= 1e-6 && d2 <= 1e-6);
+  };
+  for (let j = 0; j < nseg && K > 1; j++) segAl[j] = (alignedTo(bi[j + 1], segA[j * 2], segA[j * 2 + 1]) ? 1 : 0) | (alignedTo(bi[j], segA[j * 2], segA[j * 2 + 1]) ? 2 : 0);
+  // 保證不翻面的平滑式：每一列一個權重、歸一對（rowT、rowSeg），列沿直向離它那一對的關節多遠（rowD）、每一對的關節橫向離軸多遠（segPJ）
+  let rowSeg = null, rowT = null, rowD = null, segPJ = null, rowL = null, safeBend = null, triP = null;
+  if (safe) {
+    const R = mesh.rowCount;
+    // 每個三角形都要是「兩點在同一列、第三點在隔壁一列」（gridForPart 切的都是）。記下第三點橫向位置 p 的範圍：
+    //   triP＝[A 最小, A 最大, B 最小, B 最大]；A＝兩點在第 r 列、第三點在第 r+1 列；B＝兩點在第 r+1 列、第三點在第 r 列（rowsMin 用）。
+    triP = new Float64Array(4); triP[0] = triP[2] = Infinity; triP[1] = triP[3] = -Infinity;
+    for (let t = 0; t + 2 < idx2.length; t += 3) {
+      const i0 = idx2[t], i1 = idx2[t + 1], i2 = idx2[t + 2], r0 = (i0 / nxG) | 0, r1 = (i1 / nxG) | 0, r2 = (i2 / nxG) | 0;
+      const third = r0 === r1 ? i2 : r0 === r2 ? i1 : r1 === r2 ? i0 : -1, pr = r0 === r1 ? r0 : r0 === r2 ? r0 : r1, tr = third < 0 ? -9 : (third / nxG) | 0;
+      if (!(i0 < n && i1 < n && i2 < n) || (tr !== pr + 1 && tr !== pr - 1)) throw new Error('skel2d: 平滑式（inner:\'fold\'）的不翻面保證要用 gridForPart 切的網格：這片的三角形（index）被改過。不要保證可以加 safe:false');
+      const pc = mesh.colP[third - tr * nxG], o = tr === pr + 1 ? 0 : 2;
+      if (pc < triP[o]) triP[o] = pc;
+      if (pc > triP[o + 1]) triP[o + 1] = pc;
+    }
+    for (let i = 0; i < 4; i++) if (!(triP[i] > -Infinity && triP[i] < Infinity)) triP[i] = NaN;   // 沒有那一種三角形：NaN，rowsMin 裡的比較自然跳過
+    rowSeg = new Uint8Array(R); rowT = new Float64Array(R); rowD = new Float64Array(R); segPJ = new Float64Array(nseg); rowL = new Float64Array(R * 4); safeBend = new Float64Array(nseg);
+    for (let r = 0; r < R; r++) { const v = r * nxG; rowSeg[r] = seg[v]; rowT[r] = w[v * 2 + 1]; rowD[r] = mesh.rowS[r] - sJ[seg[v] + 1]; }
+    for (let v = 0; v < n; v++) { const r = (v / nxG) | 0; if (seg[v] !== rowSeg[r] || w[v * 2 + 1] !== rowT[r]) throw new Error('skel2d: 內部錯誤：平滑式同一列的點權重不一樣（第 ' + r + ' 列）'); }
+    for (let j = 0; j < nseg; j++) segPJ[j] = -(jx[j + 1] - at0[0]) * mesh.axis[1] + (jy[j + 1] - at0[1]) * mesh.axis[0];
+    // 相鄰兩列要嘛同一對，要嘛跨到下一對而且其中一列是「純的」（整列只跟一根骨頭）：這樣每個三角形只跟一個關節的角度有關，每個關節的安全彎角才能分開算。
+    for (let r = 0; r + 1 < R; r++) {
+      const qa = rowSeg[r], qb = rowSeg[r + 1];
+      if (!(qa === qb || (qb === qa + 1 && (rowT[r] >= 1 || rowT[r + 1] <= 0)))) throw new Error('skel2d: 平滑式相鄰兩個關節的帶子疊在一起了（第 ' + r + '、' + (r + 1) + ' 列同時被兩個關節拉）：相鄰兩個關節太近、帶子裡的列又多（量過：關節只隔 2.5px、bandRows 6 時兩條帶子在中間碰在一起），或關了 clampBand 讓 band 比節長。'
+          + '請把關節拉開、減少 bandRows／rows、或把 band 調小；或加 safe:false 放棄不翻面的保證');
+    }
+  }
   // 摺痕 tuck：本地位置被改時自動降低上限（見 offsetBendLimit）。記下「骨頭方向在上一根骨頭本地座標裡」的單位向量、半寬和護欄寬（換成本地單位）。
   //   同一根骨頭給好幾片網格用時，半寬、護欄取小的（上限比較低）。
+  // 摺痕 tuck 的精確檢查門檻（見 creaseCheck）：Float32 的 rest 讓「收成 0 的三角形」在 0 上下抖，抖的量跟 ρ＝(離原點最遠的 |x|+|y|)×6e−8÷(網格最短的格邊) 成正比
+  //   （v3.2 重量：保證範圍內局部搜尋找到最多約 252ρ，見檔頭【一】）；門檻取 max(CREASE_TOL, CREASE_RHO×ρ)。
+  //   門檻大於 CREASE_TOL_MAX（格子相對於離原點的距離太小：比 1e−4 單位還小的格子、或離原點幾千格遠）就丟錯：那時精確檢查只抓得到很深的翻面，等於沒有保證。
+  let creaseTol = 0;
+  if (crease && inner === 'tuck' && K > 1) {
+    let far2 = 0, me = Infinity;
+    for (let v = 0; v < n; v++) { const m = Math.abs(rest[v * 2]) + Math.abs(rest[v * 2 + 1]); if (m > far2) far2 = m; }
+    for (let r = 1; r < mesh.rowCount; r++) me = Math.min(me, mesh.rowS[r] - mesh.rowS[r - 1]);
+    for (let c = 1; c < mesh.colP.length; c++) me = Math.min(me, mesh.colP[c] - mesh.colP[c - 1]);
+    creaseTol = Math.max(CREASE_TOL, CREASE_RHO * far2 * 6e-8 / me);
+    if (!(creaseTol <= CREASE_TOL_MAX)) throw new Error('skel2d: 摺痕 tuck 的網格格子相對於離原點的距離太小（最短的格邊 ' + me.toPrecision(3) + ' 單位、離原點最遠 |x|＋|y| ' + far2.toPrecision(3)
+      + ' 單位）：rest 存成 Float32 的捨入相對格子太大，每格精確檢查的門檻會變成 ' + creaseTol.toPrecision(3) + '（上限 ' + CREASE_TOL_MAX + '），比它淺的翻面都抓不到。'
+      + '請用大一點的長度單位（k 調大）、把骨架建在原點附近、把護欄加大或少切幾欄（cols）');
+  }
+  // ---- 寫回 mesh、骨架（這以下不會再丟錯）----
+  mesh.index.set(idx2);
+  // 摺痕 tuck 在量過的範圍外每格做精確檢查用（見 creaseCheck）：每個三角形靜止時的有號面積×2（重排後的順序），和頂點的暫存
+  let triA = null, scrV = null;
+  if (crease && inner === 'tuck' && K > 1) {
+    triA = new Float64Array(idx2.length / 3); scrV = new Float64Array(n * 2);
+    for (let t = 0; t < triA.length; t++) { const a = idx2[t * 3] * 2, b = idx2[t * 3 + 1] * 2, c = idx2[t * 3 + 2] * 2; triA[t] = (rest[b] - rest[a]) * (rest[c + 1] - rest[a + 1]) - (rest[c] - rest[a]) * (rest[b + 1] - rest[a + 1]); }
+  }
   if (crease && inner === 'tuck') for (let i = 1; i < K; i++) {
     const B = sk.bones[bi[i]], op = bi[i - 1] * 6, IB = sk.invBind;
     const lx = IB[op] * ax[i] + IB[op + 2] * ay[i], ly = IB[op + 1] * ax[i] + IB[op + 3] * ay[i], ls = Math.sqrt(lx * lx + ly * ly);
@@ -618,11 +1004,39 @@ export function autoWeights(mesh, chain, opts = {}) {
     if (!(B.off[0] > 0) || H < B.off[0]) { B.off[0] = H; B.off[2] = lx / ls; B.off[3] = ly / ls; }
     if (!(B.off[1] > 0) || G < B.off[1]) B.off[1] = G;
   }
-  Object.assign(mesh, { chain: bi, b0, b1, w, seg, side, ps, cap2, segB, segA, segG, segH, segS: new Float64Array(nseg * SEGF), scr: new Float64Array(36), crease,
+  let maxBone = 0; for (let i = 0; i < K; i++) if (bi[i] > maxBone) maxBone = bi[i];
+  Object.assign(mesh, { chain: bi, b0, b1, w, seg, side, ps, cap2, segB, segA, segG, segH, segS: new Float64Array(nseg * SEGF), scr: new Float64Array(36), crease, triA, scrV, creaseTol,
+    safe, ramp: linear ? 'linear' : 'smooth', grid, maxBone, segAl, rowSeg, rowT, rowD, segPJ, rowL, safeBend, triP,
+    // skin 每格要做哪些檢查（見 setupPairs）：1＝兩軸都反；2＝摺痕 tuck（位置＋sx、零件斜放＋縮放）；4＝3 節以上的摺痕鏈（位置偏移）；8＝平滑的 tuck／clamp（零件斜放＋縮放）
+    chk: 1 | (crease && inner === 'tuck' && K > 1 ? 2 : 0) | (crease && K > 2 ? 4 : 0) | (!crease && inner !== 'fold' && K > 1 ? 8 : 0),
     tuck: crease && inner === 'tuck', envelope: !crease && inner === 'clamp', smoothTuck: !crease && inner === 'tuck', inner,
     kv: !crease && inner === 'tuck' && nxC && mesh.rowCount * nxC === n ? new Float64Array(n * 4) : null, kf: !crease && inner === 'tuck' && nxC && mesh.rowCount * nxC === n ? new Int8Array(n) : null,
     guardU: gdA.length > 1 ? Math.max(...gdA.subarray(1)) : 0, mirrorFix: opts.mirrorFix !== false,
     miterLimit: opts.miterLimit != null ? opts.miterLimit : 1.4, weightStyle: style, bandU: band });
+  // 保證不翻面的平滑式：每個關節各自的安全彎角。只轉這一個關節（其他都不動、沒有縮放位移），用跟 skin 每格檢查同一個算式（rowLines＋rowsMin）
+  //   從 0° 每 1° 往上找「最扁的三角形面積比掉到 SAFE_BUILD 以下」的第一個角度，再二分到那個邊界；兩個方向取小的。到 170° 都沒事就是 170°。
+  if (safe) {
+    const tmp = new Float64Array(nseg * SEGF);
+    for (let j = 0; j < nseg; j++) {
+      let lim = DEFAULT_MAX_BEND;
+      for (let sg = 1; sg >= -1; sg -= 2) {
+        let lo = 0;
+        for (let d = 1; d <= 170; d++) {
+          const a = d * Math.PI / 180;
+          if (rigidRatio(mesh, sk, tmp, j, sg * a) >= SAFE_BUILD) { lo = a; continue; }
+          let hi = a;
+          for (let it = 0; it < 40; it++) { const m = (lo + hi) / 2; if (rigidRatio(mesh, sk, tmp, j, sg * m) >= SAFE_BUILD) lo = m; else hi = m; }
+          break;
+        }
+        if (lo < lim) lim = lo;
+      }
+      safeBend[j] = lim;
+    }
+  }
+  // 彎曲上限：鏈上第 2 根以後的骨頭，rot 相對於靜止的變化夾在 ±maxBend（寫進骨架，所以掛在這些骨頭下面的東西也一起停住）。
+  //   保證不翻面的平滑式：上限＝min(opts.maxBend, 這個關節的安全彎角)；沒給 maxBend 就是安全彎角。其他的：沒給就是 170°。
+  const maxBend = opts.maxBend != null ? +opts.maxBend : safe ? Infinity : DEFAULT_MAX_BEND;
+  for (let i = 1; i < K; i++) { const B = sk.bones[bi[i]]; let lim = maxBend; if (safe && safeBend[i - 1] < lim) lim = safeBend[i - 1]; if (lim < B.maxBend) { B.maxBend = lim; if (sk.awMB) sk.awMB[bi[i]] = lim; } }
   return mesh;
 }
 
@@ -632,6 +1046,8 @@ export function autoWeights(mesh, chain, opts = {}) {
 //   v→0 時是 band／(1.5·halfWidth)（「帶長÷彎角＝中心線曲率半徑，小於半寬就穿過去」那個式子，smoothstep 中間的斜率是 1.5／band）；
 //   v＝½ 時是 2·atan(band／2／halfWidth)（帶子兩頭的內角碰在一起）。比這個角度小的時候 inner:'tuck' 跟 inner:'fold' 的輸出一樣。
 //   有伸縮（stretch、sx／sy）時不保證；這是給接畫面的人設關節上限的參考，不是硬上限。
+//   v3：實際夾住關節的是 autoWeights 算的 mesh.safeBend（用離散的列精確算的，通常比這個解析式大一點點；ramp:'linear' 時大很多），
+//   查實際上限請用 sk.bendLimit(name)。這兩個函式的意思沒變（還是 smoothstep 的解析式）。
 export function smoothSafeBend(band, halfWidth) {
   if (!(halfWidth > 0)) return Math.PI;
   if (!(band > 0)) return 0;
@@ -695,7 +1111,8 @@ export function smoothBendLimit(mesh, j = 0, sign = 0) {
 //   inner:'fold' 時內側不處理：三角形會翻過去疊在一起，跟摺紙一樣，誰蓋誰看 index 的順序。
 // δ_o 的攤法（只有摺痕）：摺線那一列和下一節整個平移 δ_o，上一節靠關節那一段從 δ_o 漸漸減到 0（剪切），不塞在護欄那幾 px 裡（塞進去會翻面）。
 //   所以下一節的本地位置被改時，上一節靠關節那一段（長度見 S_LO 的說明，最多到那一欄上一節的盡頭）會跟著歪一點；δ_o＝0 時完全不動。
-// 平滑式的內側（inner:'tuck'，預設）：每一列是一條直線（整列一起繞轉軸轉 tφ），彎得比「帶寬÷半寬」大時內側那幾列會互相穿過去
+// 平滑式的預設（inner:'fold'、safe 沒關）走 skinRows，說明在 skinRows 前面。下面這一段是試驗性的 inner:'tuck'（v2 的預設；不保證，見檔頭「限制」【四】）。
+// 平滑式的內側（inner:'tuck'）：每一列是一條直線（整列一起繞轉軸轉 tφ），彎得比「帶寬÷半寬」大時內側那幾列會互相穿過去
 //   （量過：腿 60°、披風 24° 起翻面）。原理（極座標）：只轉不伸縮時，內側的點繞轉軸轉的角度 θ 沿著「離轉軸同樣遠的一圈」走過去要單調，
 //   不單調的地方就是摺過頭了。分界（內側那個角的角平分線）把平面分成上一節那一半和下一節那一半：
 //   (1) 每個點照舊算出整列一起轉的位置；上一節那邊（s ≤ 0）的點跑到分界的下一節那一側、或下一節那邊的點跑到上一節那一側時，
@@ -714,11 +1131,15 @@ export function smoothBendLimit(mesh, j = 0, sign = 0) {
 //
 // 每一對骨頭在 mesh.segS 裡的暫存（SEGF 個數）：各欄位的位置見檔案前面的 S_JX … S_LO 常數。
 export function skin(mesh, sk, out, stride = 2, offset = 0, bbox) {
+  if (!mesh || !mesh.segS) notWeighted();
+  if (!sk || !sk.skinM || !sk.snap || !sk.upd || !(sk.n > mesh.maxBone)) badSk();
+  if (!(stride >= 2 && offset >= 0) || stride !== Math.floor(stride) || offset !== Math.floor(offset)) badStride(stride, offset);
   const n = mesh.n;
   if (out === mesh.rest) outIsRest();
   if (!(out.length >= offset + (n - 1) * stride + 2)) outTooShort(out.length, offset + (n - 1) * stride + 2);
   setupPairs(mesh, sk);
-  if (mesh.crease) skinCrease(mesh, sk, out, stride, offset);
+  if (mesh.crease) { if (PF[0] !== 0 && mesh.tuck === true) skinCreaseChecked(mesh, sk, out, stride, offset); else skinCrease(mesh, sk, out, stride, offset); }
+  else if (mesh.safe === true) skinRows(mesh, sk, out, stride, offset);
   else if (mesh.envelope === true && mesh.segB[0] !== mesh.segB[1]) skinEnvelope(mesh, out, stride, offset);
   else skinSmooth(mesh, sk, out, stride, offset, mesh.smoothTuck === true);
   if (bbox) { bbox[0] = BB[0]; bbox[1] = BB[1]; bbox[2] = BB[2]; bbox[3] = BB[3]; }
@@ -731,9 +1152,31 @@ function setupPairs(mesh, sk) {
   // 熱路徑裡不用 Math.hypot：V8 不會把它展開，每次呼叫都把參數裝箱（量過會每格配置）。
   // ×1：先轉成純浮點數。直接用物件欄位的值，V8 最佳化後在「? :」裡會把它留成要裝箱的值，每格配置一個數字（量過：每格 16 bytes）
   const segB = mesh.segB, segA = mesh.segA, segG = mesh.segG, S = mesh.segS, X6 = mesh.scr, nseg = segB.length >> 1, limit = mesh.miterLimit * 1, mirrorFix = mesh.mirrorFix === true;
+  const chk = mesh.chk | 0, segAl = mesh.segAl, tuck = mesh.tuck === true, crease = mesh.crease === true, SN = sk.snap;
+  PF[0] = 0;
+  // 算出來的東西都要是有限的數字（極大、極小的縮放疊起來會溢位）：骨頭的值 sk.update 查過是有限的、矩陣 ≤ MAX_MAT，暫存裡其他的欄位都是它們的乘積、
+  //   和分母擋過（≥ 1e−12）的除法，都是有限的；會溢位的只有用到「÷ 下一節的 stretch」的 F、H＝D·F，以及一路乘下去的 G（H⁻¹ 的分母也擋過，H 有限它就有限）。
+  //   每一對的 H 都乘進下一個 G（最後一對也算了一個沒用到的 G），NaN、無限大一定會傳進 G（乘 0 也是 NaN），所以只查每個 G：絕對值加起來 ≤ MAX_MAT（NaN 也擋）
+  let sum = 0;
   let g0 = 1, g1 = 0, g2 = 0, g3 = 1, g4 = 0, g5 = 0;                   // G（見 S_G）：第一對是單位矩陣，之後每一對＝上一對的 G·D·F
   for (let j = 0; j < nseg; j++) {
     const p = segB[j * 2], c = segB[j * 2 + 1], o = j * SEGF, op = p * 6, oc = c * 6;
+    // 鏈上的骨頭要跟上一次 sk.update 算的時候一樣（skin 會直接讀它的欄位，矩陣卻是 update 那時候的：改了沒有再 update，兩邊對不起來會撕開、翻面）。
+    //   sk.update 檢查過每根骨頭的值都是有限的數字，所以「一樣」也表示值是好的。
+    //   上一節是上一對的下一節（一條鏈）時已經查過了，不再查。
+    if (j === 0 || p !== segB[j * 2 - 1]) {
+      if (sk.upd[0] !== 1) staleUpd(null);
+      if (!sameSnap(bones[p], SN, p * 7)) staleUpd(bones[p], sk, p);
+      if (p !== c && !(bones[p].stretch / bones[p].stretch0 >= SCALE_MIN)) badStretch(bones[p]);
+    }
+    if (p !== c) {
+      const CB0 = bones[c], q7 = c * 7, sx = CB0.sx, sy = CB0.sy, st = CB0.stretch;
+      if (CB0.rot !== SN[q7] || CB0.x !== SN[q7 + 1] || CB0.y !== SN[q7 + 2] || sx !== SN[q7 + 3] || sy !== SN[q7 + 4] || st !== SN[q7 + 5] || CB0.maxBend !== SN[q7 + 6]) staleUpd(CB0, sk, c);
+      // 縮放、stretch 相對於靜止時太小（含 0）丟錯（見 SCALE_MIN）。NaN（靜止值是 0 之類）也擋
+      const rst = st / CB0.stretch0, rsx = sx / CB0.sx0, rsy = sy / CB0.sy0, rsq = rsy * rst;
+      if (!(rst >= SCALE_MIN)) badStretch(CB0);
+      if (!(rsx >= SCALE_MIN || rsx <= -SCALE_MIN) || !(rsy >= SCALE_MIN || rsy <= -SCALE_MIN) || !(rsq >= SCALE_MIN || rsq <= -SCALE_MIN)) zeroScale(CB0);
+    }
     S[o + S_G] = g0; S[o + S_G + 1] = g1; S[o + S_G + 2] = g2; S[o + S_G + 3] = g3; S[o + S_G + 4] = g4; S[o + S_G + 5] = g5;
     const Jx = B[oc + 4], Jy = B[oc + 5], ax = segA[j * 2], ay = segA[j * 2 + 1];
     S[o + S_JX] = Jx; S[o + S_JY] = Jy; S[o + S_GD] = segG ? segG[j] * 1 : 0;
@@ -758,6 +1201,22 @@ function setupPairs(mesh, sk) {
     X6[0] = ba; X6[1] = bb; X6[2] = bc * rr; X6[3] = bd * rr; X6[4] = B[op + 4]; X6[5] = B[op + 5];
     mul6(X6, 6, X6, 0, IB, op);
     const CB = bones[c], rc = effRot(CB), csc = Math.cos(rc), snc = Math.sin(rc), csx = CB.sx * 1, csy = CB.sy * CB.stretch;
+    const sx0 = CB.sx0 * 1, sy0 = CB.sy0 * CB.stretch0;
+    // 不支援的輸入直接丟錯（不會悄悄算出壞結果；每一條的理由見檔頭「保證範圍」；檔頭例外 (7) 那種極端不等比不在這裡擋）。只做比較，不改任何算出來的值。
+    if (chk !== 0) {
+      if (csx * sx0 < 0 && csy * sy0 < 0) bothNeg(CB.name);
+      if ((chk & 14) !== 0) {
+        const fx = CB.x * 1 - CB.x0 * 1, fy = CB.y * 1 - CB.y0 * 1, ex = csx - sx0, ey = csy - sy0;
+        const off = fx > 1e-9 || fx < -1e-9 || fy > 1e-9 || fy < -1e-9, sxCh = ex > 1e-9 || ex < -1e-9;
+        if ((chk & 4) !== 0 && off) chainOffset(CB.name);
+        if ((chk & 10) !== 0) {
+          if ((chk & 2) !== 0 && off && sxCh) offsetSx(CB.name);
+          const al = segAl[j], es = BP.stretch * 1 - st0;
+          if ((al & 1) === 0 && (sxCh || ey > 1e-9 || ey < -1e-9)) tiltScale(CB.name, '這一節的 sx／sy／stretch 跟靜止時不一樣');
+          if ((al & 2) === 0 && (es > 1e-9 || es < -1e-9)) tiltScale(BP.name, '這一節的 stretch 跟靜止時不一樣');
+        }
+      }
+    }
     X6[12] = ba; X6[13] = bb; X6[14] = bc / st0; X6[15] = bd / st0; X6[16] = B[op + 4]; X6[17] = B[op + 5];
     X6[18] = csc * csx; X6[19] = snc * csx; X6[20] = -snc * csy; X6[21] = csc * csy; X6[22] = CB.x * 1; X6[23] = CB.y * BP.stretch;
     mul6(X6, 24, X6, 12, X6, 18);
@@ -778,6 +1237,7 @@ function setupPairs(mesh, sk) {
       S[o + S_HV] = inv(S, o + S_HI, X6, 18) ? 1 : 0;
       const n0 = g0 * h0 + g2 * h1, n1 = g1 * h0 + g3 * h1, n2 = g0 * h2 + g2 * h3, n3 = g1 * h2 + g3 * h3;
       g4 = g0 * h4 + g2 * h5 + g4; g5 = g1 * h4 + g3 * h5 + g5; g0 = n0; g1 = n1; g2 = n2; g3 = n3;
+      sum += ((Math.abs(g0) + Math.abs(g1)) + (Math.abs(g2) + Math.abs(g3))) + (Math.abs(g4) + Math.abs(g5));
     }
     S[o + S_DOX] = Da * Jx + Dc * Jy + Dx - Jx - dSx; S[o + S_DOY] = Db * Jx + Dd * Jy + Dy - Jy - dSy;
     const nx = -ay, ny = ax;
@@ -788,6 +1248,9 @@ function setupPairs(mesh, sk) {
     //   改成先把 D 乘上一個鏡射 M（沿骨頭方向 a 的鏡射、或沿法線 n 的鏡射，挑轉角比較接近 c 本地角度變化的那個）再拆角度，P＝R(−φ)·D 照算（含鏡像）。
     //   這一對不做尖角、不做內側收攏（內外側在鏡像之後對調了）：見檔頭「限制」。
     const mir = Da * Dd - Db * Dc < 0;
+    // 「這一格是不是鏡像」照定義（下一節 sx、sy×stretch 的正負跟靜止時比，剛好一個反）跟 D 的行列式要一致；
+    //   不一致＝sx、sy 差太多倍（量過 1e−12 對 1.8e8），行列式的捨入比它本身還大，鏡像判不準、內側收攏會算壞
+    if (mir !== ((csx * sx0 < 0) !== (csy * sy0 < 0))) aniso(CB);
     let phi;
     if (!mir) { phi = Math.atan2(Db - Dc, Da + Dd); phi += TAU * Math.round((hint - phi) / TAU); }
     else {
@@ -836,7 +1299,49 @@ function setupPairs(mesh, sk) {
     //   攤開的長度 LO＝2·(|δ_o·a|＋|kP|·|δ_o·n|)＋護欄寬：剪切的行列式＝1＋(δ_o 沿梯度的分量)／LO ≥ 1/2，不會翻面；每個點再夾到它那一欄上一節的盡頭（見 skinCrease）。
     const dOx = S[o + S_DOX], dOy = S[o + S_DOY], dOa = dOx * ax + dOy * ay, dOn = dOx * nx + dOy * ny;
     S[o + S_LO] = dOx * dOx + dOy * dOy > 1e-24 ? 2 * ((dOa < 0 ? -dOa : dOa) + Math.abs(S[o + S_KP]) * (dOn < 0 ? -dOn : dOn)) + mesh.guardU * 1 : 0;
+    // 摺痕：關節角超過 175°（maxBend 被手動放寬）丟錯（鏡像的那一對除外）；tuck 這一格在不在量過的範圍裡（不在就要每格精確檢查，見 skin 的 creaseCheck）
+    if (crease) {
+      if (!mir && (phi > BEND_MAX || phi < -BEND_MAX)) bendTooFar(CB.name, phi);      // 鏡像的那一對 φ 是另外挑的（見上面），不收內側、不做尖角，不受這條限制
+      if (tuck) {
+        const fx = CB.x * 1 - CB.x0 * 1, fy = CB.y * 1 - CB.y0 * 1, rx = csx / sx0, ry = csy / sy0, rs = BP.stretch * 1 / st0;
+        const ax2 = rx < 0 ? -rx : rx, ay2 = ry < 0 ? -ry : ry;
+        if (fx > 1e-9 || fx < -1e-9 || fy > 1e-9 || fy < -1e-9 || ax2 < 0.7 || ax2 > 1.3 || ay2 < 0.595 || ay2 > 1.69 || rs < 0.85 || rs > 1.3 || (!mir && (phi > BEND_OK || phi < -BEND_OK))) PF[0] = 1;
+      }
+    }
   }
+  if (!(sum <= MAX_MAT)) nonFinite(sk, mesh, sum);
+}
+// 摺痕 tuck 這一格在量過的範圍外：先寫進暫存（Float64）、精確檢查，過了才抄進 out（數字一模一樣，只是多繞一趟；外框 BB 也是同一組數算的）
+function skinCreaseChecked(mesh, sk, out, stride, offset) {
+  const V = mesh.scrV, n = mesh.n;
+  skinCrease(mesh, sk, V, 2, 0);
+  creaseCheck(mesh, sk, V);
+  for (let i = 0; i < n; i++) { const at = offset + i * stride; out[at] = V[i * 2]; out[at + 1] = V[i * 2 + 1]; }
+}
+// 摺痕 tuck 在量過的範圍外（PF[0]＝1）時每格做的精確檢查：頂點先寫進 mesh.scrV（Float64），逐個三角形比「現在的有號面積」和「靜止時的面積 × 這一對的基準行列式」，
+//   比值 < −mesh.creaseTol 就丟錯（out 還沒被寫）。內側收攏把三角形收成面積 0 是設計如此；Float32 的 rest 讓它在 0 上下抖（量過見檔頭「限制」【一】），所以門檻 creaseTol＝max(1e−4, 200ρ)（見 autoWeights）。
+//   基準行列式：這一對的 K0（上一節不含這一格 stretch 的蒙皮矩陣）的行列式；K0 幾乎不可逆（|det| ≤ 1e−9×各個數的平方和：上一節或祖先縮到接近 0）時改用下一節蒙皮矩陣 K_c 的。
+//   兩個都幾乎不可逆（整對壓成接近一條線）的那一對不判（壓成線看不出翻面）。
+//   座標本身的捨入（Float64，約 2e−15 × 座標大小 × 邊長）大到分不出翻不翻的時候，算成「可能翻了」丟錯（寧可多丟錯，不悄悄放過）。
+//   下一節這一格是鏡像的那一對：下一節那邊（權重 > 0.5）的點本來就整塊翻過來、接縫那一排也會翻（檔頭「限制」寫的有定義的結果），碰到這些點的三角形不判；上一節那邊照判。
+function creaseCheck(mesh, sk, V) {
+  const S = mesh.segS, idx = mesh.index, A0 = mesh.triA, seg = mesh.seg, w = mesh.w, segB = mesh.segB, KS = sk.skinM, T = A0.length, tol = mesh.creaseTol * 1;
+  let bad = -1, br = 0, bm = 0;                                         // 超過門檻的裡面最差的那個（錯誤訊息報它）
+  for (let t = 0; t < T; t++) {
+    const i0 = idx[t * 3], i1 = idx[t * 3 + 1], i2 = idx[t * 3 + 2];
+    if ((S[seg[i0] * SEGF + S_MIR] !== 0 && w[i0 * 2 + 1] > 0.5) || (S[seg[i1] * SEGF + S_MIR] !== 0 && w[i1 * 2 + 1] > 0.5) || (S[seg[i2] * SEGF + S_MIR] !== 0 && w[i2 * 2 + 1] > 0.5)) continue;
+    const a = i0 * 2, b = i1 * 2, c = i2 * 2, j = seg[i0], o = j * SEGF + S_K0, oc = segB[j * 2 + 1] * 6;
+    const k0 = S[o], k1 = S[o + 1], k2 = S[o + 2], k3 = S[o + 3], d0 = k0 * k3 - k1 * k2, n0 = k0 * k0 + k1 * k1 + k2 * k2 + k3 * k3, a0 = d0 < 0 ? -d0 : d0;
+    const c0 = KS[oc], c1 = KS[oc + 1], c2 = KS[oc + 2], c3 = KS[oc + 3], dc = c0 * c3 - c1 * c2, nc = c0 * c0 + c1 * c1 + c2 * c2 + c3 * c3, ac = dc < 0 ? -dc : dc;
+    if (!(a0 > 1e-9 * n0) && !(ac > 1e-9 * nc)) continue;
+    const ok0 = a0 > 1e-9 * n0, neg = ok0 ? d0 < 0 : dc < 0, aref = A0[t] * (ok0 ? a0 : ac);
+    const ex = V[b] - V[a], ey = V[b + 1] - V[a + 1], fx = V[c] - V[a], fy = V[c + 1] - V[a + 1], ar = ex * fy - fx * ey;
+    const big = Math.abs(V[a]) + Math.abs(V[a + 1]) + Math.abs(V[b]) + Math.abs(V[b + 1]) + Math.abs(V[c]) + Math.abs(V[c + 1]);
+    const noise = 2e-15 * big * (Math.abs(ex) + Math.abs(ey) + Math.abs(fx) + Math.abs(fy));
+    const m = ((neg ? -ar : ar) - noise) / aref;
+    if (m < -tol && (bad < 0 || m < bm)) { bad = t; bm = m; br = (neg ? -ar : ar) / aref; }
+  }
+  if (bad >= 0) creaseFlip(mesh, sk, bad, br);
 }
 
 // 摺痕的頂點迴圈（inner:'tuck'／'fold'）。外框寫進 BB。
@@ -921,7 +1426,98 @@ function skinCrease(mesh, sk, out, stride, offset) {
   BB[0] = minX; BB[1] = minY; BB[2] = maxX; BB[3] = maxY;
 }
 
-// 平滑式的頂點迴圈。clampOn＝false 是 inner:'fold'（每一列整列一起轉，不處理內側）；true 是 inner:'tuck'（預設，見 skin 的說明「平滑式的內側」）。
+// ===== 保證不翻面的平滑式（style:'smooth'、inner:'fold'、safe 沒關；gridForPart 切的網格） =====
+// 算法就是「整列一起轉」：第 r 列（權重 t、歸第 q 對）的點＝J＋δ_S＋t·δ_o＋R(tφ)·((1−t)·MS＋t·P)·(v−J)（跟 skinSmooth 的 inner:'fold' 同一個式子）。
+//   同一列的 t 一樣，所以整列變形之後還是一條直線：點＝O_r＋colP[c]·X_r（c＝第幾欄）。rowLines 把每一列的 O、X 算出來（放在 G 空間＝鏈上第一對的靜止空間，
+//   根骨頭縮成 0 時也不退化），rowsMin 用它們算「相鄰兩列之間的三角形面積 ÷ 靜止時的面積」的最小值：
+//   每個三角形都是兩點在一列、第三點在隔壁一列（autoWeights 逐個三角形確認過），面積＝½·(那兩點的欄距)·X_r×(O_r'＋p·X_r'−O_r)，
+//   對第三點的 p 是一次式，所以只要看第三點實際會出現的最左、最右兩欄（autoWeights 從 index 記在 mesh.triP）。
+//   這個最小值就是「有沒有翻面」的全部答案（不是抽樣）：> 0 就沒有任何三角形翻面。
+// 所以保證是這樣來的：
+//   (1) autoWeights 用同一個算式替每個關節找「只轉這個關節時，最小面積比還有 SAFE_BUILD」的最大角度（mesh.safeBend），把骨頭的 maxBend 夾到它以內；
+//       相鄰兩列最多只跟一個關節有關（autoWeights 檢查過），所以各個關節怎麼組合都一樣安全。
+//   (2) skin 每格再用同一個算式檢查一次實際的姿勢，最小面積比低於 SAFE_RUN 就丟錯：鏈上骨頭的縮放、stretch、位移這些不在 (1) 裡的東西，算得出不翻面就照算，會翻就丟錯。
+//   (3) 整片最後只套一個仿射 K0（鏈上第一根骨頭的矩陣）：位置、旋轉、縮放、擠壓都只是把同一個形狀搬過去，不改變翻不翻。
+//   輸出對每個輸入都是光滑的函數（每一列的 t 是固定的），沒有「開始收」那種切換，所以不會跳。
+function rowLines(mesh, S) {
+  const rowSeg = mesh.rowSeg, rowT = mesh.rowT, rowD = mesh.rowD, segA = mesh.segA, segPJ = mesh.segPJ, L = mesh.rowL, rows = mesh.rowCount | 0;
+  for (let r = 0; r < rows; r++) {
+    const q = rowSeg[r], o = q * SEGF, t = rowT[r], ax = segA[q * 2], ay = segA[q * 2 + 1], nx = -ay, ny = ax;
+    let c = 1, s = 0;
+    if (t >= 1) { c = S[o + S_CPHI]; s = S[o + S_SPHI]; } else if (t > 0) { const a = t * S[o + S_PHI]; c = Math.cos(a); s = Math.sin(a); }
+    const u = 1 - t;
+    const m00 = u * S[o + S_M00] + t * S[o + S_P00], m01 = u * S[o + S_M01] + t * S[o + S_P01], m10 = u * S[o + S_M10] + t * S[o + S_P10], m11 = u * S[o + S_M11] + t * S[o + S_P11];
+    const mnx = m00 * nx + m01 * ny, mny = m10 * nx + m11 * ny, max = m00 * ax + m01 * ay, may = m10 * ax + m11 * ay;
+    const Xx = c * mnx - s * mny, Xy = s * mnx + c * mny, Yx = c * max - s * may, Yy = s * max + c * may;
+    const sr = rowD[r], pj = segPJ[q];
+    const Ox = S[o + S_JX] + S[o + S_DSX] + t * S[o + S_DOX] + sr * Yx - pj * Xx, Oy = S[o + S_JY] + S[o + S_DSY] + t * S[o + S_DOY] + sr * Yy - pj * Xy;
+    const G = o + S_G, a4 = r * 4;
+    L[a4] = S[G] * Ox + S[G + 2] * Oy + S[G + 4]; L[a4 + 1] = S[G + 1] * Ox + S[G + 3] * Oy + S[G + 5];
+    L[a4 + 2] = S[G] * Xx + S[G + 2] * Xy; L[a4 + 3] = S[G + 1] * Xx + S[G + 3] * Xy;
+  }
+}
+// 相鄰兩列之間三角形的「面積 ÷ 靜止時的面積」的最小值 → RC[0]，是哪一列 → RC[1]（見上面的說明）。
+//   靜止時 X＝n、兩列相差 h·axis，n×axis＝−1，所以面積的那個叉積靜止時是 −h；現在的值除以 −h，再除以那一對的 G 的行列式（鏈中間的骨頭有縮放時面積本來就會變）。
+//   G 的行列式 ≤ 0（鏈中間有骨頭鏡像或縮成 0）：比值算成 −Infinity。
+function rowsMin(mesh, S) {
+  const L = mesh.rowL, rowS = mesh.rowS, rowSeg = mesh.rowSeg, rows = mesh.rowCount | 0, T = mesh.triP, a0 = T[0], a1 = T[1], b0 = T[2], b1 = T[3];
+  let worst = Infinity, wr = -1;
+  for (let r = 0; r + 1 < rows; r++) {
+    const a = r * 4, b = a + 4, dx = L[b] - L[a], dy = L[b + 1] - L[a + 1], Xx = L[a + 2], Xy = L[a + 3], Zx = L[b + 2], Zy = L[b + 3];
+    const oa = rowSeg[r] * SEGF + S_G, ob = rowSeg[r + 1] * SEGF + S_G;
+    const da = S[oa] * S[oa + 3] - S[oa + 1] * S[oa + 2], db = S[ob] * S[ob + 3] - S[ob + 1] * S[ob + 2], dref = da < db ? da : db;
+    const xd = Xx * dy - Xy * dx, zd = Zx * dy - Zy * dx, xz = Xx * Zy - Xy * Zx;
+    // 兩點在第 r 列、第三點在第 r+1 列的 p：xd＋p·xz；兩點在第 r+1 列、第三點在第 r 列的 p：zd＋p·xz。對 p 是一次式，所以只看第三點 p 的兩端（mesh.triP）。
+    //   四個值裡最大的（最不負的）最危險
+    let m = -Infinity, v = xd + a0 * xz;
+    if (v > m) m = v;
+    v = xd + a1 * xz; if (v > m) m = v;
+    v = zd + b0 * xz; if (v > m) m = v;
+    v = zd + b1 * xz; if (v > m) m = v;
+    const ratio = dref > 0 ? -m / ((rowS[r + 1] - rowS[r]) * dref) : -Infinity;
+    if (!(ratio >= worst) && worst === worst) { worst = ratio; wr = r; }   // NaN 也算最差：一旦是 NaN 就留著，後面的數字不能蓋掉它
+  }
+  RC[0] = worst; RC[1] = wr;
+}
+// autoWeights 算安全彎角用：只有第 j 個關節轉 phi、其他都在靜止姿勢時的最小面積比（把 S 填成那個姿勢，再跑跟 skin 同一組 rowLines＋rowsMin）。
+function rigidRatio(mesh, sk, S, j, phi) {
+  const segB = mesh.segB, nseg = segB.length >> 1, B = sk.bind, c = Math.cos(phi), s = Math.sin(phi);
+  const Jx = B[segB[j * 2 + 1] * 6 + 4], Jy = B[segB[j * 2 + 1] * 6 + 5];
+  for (let q = 0; q < nseg; q++) {
+    const o = q * SEGF;
+    for (let k = 0; k < SEGF; k++) S[o + k] = 0;
+    S[o + S_JX] = B[segB[q * 2 + 1] * 6 + 4]; S[o + S_JY] = B[segB[q * 2 + 1] * 6 + 5];
+    S[o + S_M00] = 1; S[o + S_M11] = 1; S[o + S_P00] = 1; S[o + S_P11] = 1; S[o + S_CPHI] = 1;
+    if (q === j) { S[o + S_PHI] = phi; S[o + S_CPHI] = c; S[o + S_SPHI] = s; }
+    // G：第 j 對之後的每一對都被第 j 個關節整個轉過去（繞 J 轉 phi）
+    if (q > j) { S[o + S_G] = c; S[o + S_G + 1] = s; S[o + S_G + 2] = -s; S[o + S_G + 3] = c; S[o + S_G + 4] = Jx - c * Jx + s * Jy; S[o + S_G + 5] = Jy - s * Jx - c * Jy; }
+    else { S[o + S_G] = 1; S[o + S_G + 3] = 1; }
+  }
+  rowLines(mesh, S); rowsMin(mesh, S);
+  return RC[0];
+}
+// 保證不翻面的平滑式的頂點迴圈：每一列算一次直線，檢查，再照欄的位置寫出每個點（世界座標＝K0·(O＋colP[c]·X)，K0＝鏈上第一對的 K0）。外框寫進 BB（每列只看兩端）。
+function skinRows(mesh, sk, out, stride, offset) {
+  const S = mesh.segS, nseg = mesh.segB.length >> 1;
+  for (let j = 0; j < nseg; j++) if (S[j * SEGF + S_MIR] !== 0) rowsMirror(sk.bones[mesh.segB[j * 2 + 1]].name);
+  rowLines(mesh, S); rowsMin(mesh, S);
+  if (!(RC[0] >= SAFE_RUN)) rowsFlip(mesh, sk, RC[1] | 0, RC[0] * 1);
+  const L = mesh.rowL, colP = mesh.colP, rows = mesh.rowCount | 0, nx = mesh.cols + 1;
+  const ka = S[S_K0], kb = S[S_K0 + 1], kc = S[S_K0 + 2], kd = S[S_K0 + 3], kx = S[S_K0 + 4], ky = S[S_K0 + 5], pe = colP[nx - 1];
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity, at = offset;
+  for (let r = 0; r < rows; r++) {
+    const a = r * 4, Ox = L[a], Oy = L[a + 1], Xx = L[a + 2], Xy = L[a + 3];
+    const wx = ka * Ox + kc * Oy + kx, wy = kb * Ox + kd * Oy + ky, ux = ka * Xx + kc * Xy, uy = kb * Xx + kd * Xy;
+    for (let c = 0; c < nx; c++) { const p = colP[c]; out[at] = wx + p * ux; out[at + 1] = wy + p * uy; at += stride; }
+    let X = wx + colP[0] * ux, Y = wy + colP[0] * uy;
+    if (X < minX) minX = X; if (X > maxX) maxX = X; if (Y < minY) minY = Y; if (Y > maxY) maxY = Y;
+    X = wx + pe * ux; Y = wy + pe * uy;
+    if (X < minX) minX = X; if (X > maxX) maxX = X; if (Y < minY) minY = Y; if (Y > maxY) maxY = Y;
+  }
+  BB[0] = minX; BB[1] = minY; BB[2] = maxX; BB[3] = maxY;
+}
+
+// 平滑式的頂點迴圈。clampOn＝false 是 inner:'fold'＋safe:false（每一列整列一起轉，不處理內側、不檢查）；true 是 inner:'tuck'（試驗性，見 skin 的說明「平滑式的內側」）。
 function skinSmooth(mesh, sk, out, stride, offset, clampOn) {
   const K = sk.skinM, S = mesh.segS, n = mesh.n, nseg = mesh.segB.length >> 1, segA = mesh.segA;
   const rest = mesh.rest, w = mesh.w, seg = mesh.seg, side = mesh.side, b1 = mesh.b1, ps = mesh.ps, kv = mesh.kv, kf = mesh.kf;

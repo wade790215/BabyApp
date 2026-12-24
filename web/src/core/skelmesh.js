@@ -21,6 +21,16 @@
 //
 // 每一格：關節角沒變就什麼都不做；變了才重算頂點（寫進自己另外配的陣列，不是核心的 rest）、叫那一個頂點緩衝上傳一次。不配置新陣列。
 // 網格的頂點數不超過 Pixi 自動合批的門檻（vendor 的 Mesh.batched：頂點數 ≤ 100）。
+//
+// 2026-12-24 換成核心 v3.2（最終版）之後要知道的（細節以 core/skel2d.js 檔頭為準）：
+// - 平滑式預設就是「保證不翻面」：autoWeights 替每道關節算一個安全彎角，骨頭的 maxBend 會被夾到它以內，setBend 給超過的角度時核心安靜地停在上限
+//   （不翻面、不丟錯，只是彎不到）。片子越寬、帶子越短，安全彎角越小。skel.limits 查每道關節實際的上限（度）。
+// - autoWeights 要明確給帶寬（band）：不給的話核心用 0.9×圖寬，跟 gridForPart 切的帶子對不上，相鄰兩道關節的帶子疊在一起就丟錯。
+//   這裡兩邊都用 gridForPart 算好的那一個（core.band），保證一致。
+// - 選項名稱打錯會丟錯；autoWeights 之後、skin 之前一定要先 sk.update()；姿勢不是有限數字或超出保證範圍時 skin 在寫任何頂點之前丟錯。
+// - 錯誤怎麼處理：建網格時丟錯＝退回整張圖（ready 一直是 false，skel.failed 是原因，console 印一次）；每一格 skin 丟錯＝這一格沿用上一格的頂點
+//   （核心保證丟錯時 out 沒被動過）、不上傳、skel.errors 加一，console 只印第一次（skel.lastError 是最後一次的訊息）。
+// - 換關節（setImage 給了不一樣的 joints／band）不馬上重切：等版面算完（框的大小常常跟著換圖一起變）才切一次，免得用舊的框切一次、新的框再切一次。
 import { MeshSimple, Texture } from '../../vendor/pixi.min.mjs';
 import * as ui from './ui.js';
 import * as assets from './assets.js';
@@ -30,6 +40,7 @@ const IMG_W = 1000;                   // 核心那邊圖寬幾單位
 const MAX_BEND = 30 * Math.PI / 180;  // 每一道關節最多彎多少（軟的東西固定用這個；實際搖的角度遠小於它）
 const COLS = 3;                       // 橫的切幾格（平滑式 inner:'fold' 每一列整列一起轉，列是直的，格子只是為了貼圖少一點斜）
 const DEFAULT_BAND = 0.14;
+const RAMP = 'smooth';                // 帶子裡權重怎麼從 0 到 1（核心的 ramp）。'linear' 的安全彎角大約多三分之一；現在用到的角度都在 'smooth' 的上限以內，見 web/README.md
 const BATCH_LIMIT = 100;              // Pixi 8 自動合批的頂點上限（vendor 裡 Mesh 的 batched：positions.length / 2 <= 100）
 const DEG = Math.PI / 180;
 
@@ -51,7 +62,8 @@ export function skelImage(name, parent, path, options = {}) {
         joints: (options.joints || []).slice(), band: options.band == null ? DEFAULT_BAND : options.band,
         core: null, sk: null, bones: null, out: null, buffer: null, aspect: 0,
         angles: new Float64Array(Math.max(0, (options.joints || []).length)), dirty: false,
-        failed: null, ready: false, readyFn: null,
+        failed: null, ready: false, readyFn: null, pendingShape: false, limits: [],
+        errors: 0, lastError: null, warned: false,
         skins: 0, uploads: 0, builds: 0, costMs: 0, maxMs: 0
     };
 
@@ -81,9 +93,11 @@ export function skelImage(name, parent, path, options = {}) {
             last = f;
         }
         const sk = makeSkeleton({ bones });
+        // 帶寬：gridForPart 照這個切帶子（會夾到相鄰兩道關節的距離以內），autoWeights 一定要拿同一個（core.band），不然核心用 0.9×圖寬、帶子疊在一起就丟錯
         const core = gridForPart({ r: [0, 0, IMG_W, IH], p: [IMG_W / 2, 0], k: 1 },
-            { img: [IMG_W, IH], at: [0, 0], cols: COLS, style: 'smooth', joints: s.joints.map(f => ({ y: f * IH, band: s.band * IH })) });
-        autoWeights(core, bones.map(b => b.name), { sk, style: 'smooth', inner: 'fold', maxBend: MAX_BEND });
+            { img: [IMG_W, IH], at: [0, 0], cols: COLS, style: 'smooth', band: s.band * IH, joints: s.joints.map(f => f * IH) });
+        autoWeights(core, bones.map(b => b.name), { sk, style: 'smooth', inner: 'fold', ramp: RAMP, maxBend: MAX_BEND, band: core.band });
+        sk.update();                                                  // autoWeights 調過鏈上骨頭的 maxBend：skin 之前一定要先 update
         const out = Float32Array.from(core.rest);                     // 交給 Pixi 的頂點：另外一份，不能把 core.rest 交出去
         const uvs = Float32Array.from(core.uv);
         for (let i = 1; i < uvs.length; i += 2) uvs[i] = 1 - uvs[i];  // 顛倒的圖 → 真的圖
@@ -97,8 +111,17 @@ export function skelImage(name, parent, path, options = {}) {
         s.out = out;
         s.buffer = g.getBuffer('aPosition');
         s.aspect = w / h;
+        s.limits = bones.slice(1).map(b => sk.bendLimit(b.name) / DEG);   // 每道關節實際能彎到幾度（安全彎角和 MAX_BEND 取小的）
         s.builds++;
         s.dirty = true;
+    }
+
+    function warnOnce(e) {
+        s.errors++;
+        s.lastError = (e && e.message) || String(e);
+        if (s.warned) return;
+        s.warned = true;
+        console.warn('[BabyApp] 會彎的圖這一格算不出來，沿用上一格（之後同樣的錯不再印，次數看 skel.errors）：' + s.lastError);
     }
 
     // 框的大小變了（版面系統算完會叫這一支；一個 Node 只有一張圖，所以可以借用這個位置）
@@ -106,10 +129,11 @@ export function skelImage(name, parent, path, options = {}) {
         const w = node._w, h = node._h;
         if (!(w > 0 && h > 0)) return;
         if (!s.failed && Math.abs(w / h - s.aspect) > 1e-4) {
+            s.pendingShape = false;
             try { build(w, h); } catch (e) {
                 s.failed = (e && e.message) || String(e);
                 s.core = null;
-                console.warn('[BabyApp] 會彎的圖建不起來，照原本的畫：' + s.failed);
+                console.warn('[BabyApp] 會彎的圖建不起來，退回整張圖（skel.failed 查得到原因）：' + (s.path || '') + '：' + s.failed);
             }
         }
         // 核心的 (0, 0) 是底邊中間；核心的 −y 在畫面上往上，所以直接放、不翻（見檔頭）
@@ -119,13 +143,23 @@ export function skelImage(name, parent, path, options = {}) {
     };
 
     function update() {
+        // 換過關節還沒重切：先讓版面算完（讀 node.w 會把還沒算的版面算完；框變了的話那時就切了），框沒變才在這裡切
+        if (s.pendingShape) {
+            if (node.w > 0 && s.pendingShape) node._updateGraphic();
+            if (s.pendingShape) return;          // 框還沒有大小：舊的網格跟新的關節數可能對不上，先不算
+        }
         if (!s.dirty || !s.core) return;
         const t0 = performance.now();
-        for (let i = 0; i < s.angles.length; i++) s.bones[i + 1].rot = -s.angles[i] * DEG;   // 畫面上逆時針＝核心那邊順時針（y 反了）
-        s.sk.update();
-        skin(s.core, s.sk, s.out, 2);
-        s.buffer.update();
         s.dirty = false;
+        for (let i = 0; i < s.angles.length; i++) s.bones[i + 1].rot = -s.angles[i] * DEG;   // 畫面上逆時針＝核心那邊順時針（y 反了）
+        try {
+            s.sk.update();                       // 順序一定是 改骨頭 → update → skin
+            skin(s.core, s.sk, s.out, 2);
+        } catch (e) {
+            warnOnce(e);                         // 核心保證丟錯時 out 沒被動過：不上傳＝畫面停在上一格
+            return;
+        }
+        s.buffer.update();
         s.skins++;
         s.uploads++;
         const ms = performance.now() - t0;
@@ -150,8 +184,8 @@ export function skelImage(name, parent, path, options = {}) {
                 if (shape.band != null) s.band = shape.band;
                 s.aspect = 0;
                 s.failed = null;
+                s.pendingShape = true;           // 不馬上切：換圖的人通常接著改框的大小（首頁的 fit），等版面算完再切一次（見 update）
                 if (s.angles.length !== s.joints.length) s.angles = new Float64Array(s.joints.length);
-                if (node._w > 0) node._updateGraphic();
             }
             s.path = p || null;
             s.maxSize = maxSize;
@@ -179,6 +213,12 @@ export function skelImage(name, parent, path, options = {}) {
         set onReadyChange(fn) { s.readyFn = fn; },
         // 除錯用
         get failed() { return s.failed; },
+        /** 每一格 skin 丟錯的次數（那幾格沿用上一格的頂點）；lastError 是最後一次的訊息。正常是 0／null。 */
+        get errors() { return s.errors; },
+        get lastError() { return s.lastError; },
+        /** 每道關節實際能彎到幾度（核心的安全彎角和 MAX_BEND 取小的；setBend 超過的會停在這裡）。 */
+        get limits() { return s.limits.slice(); },
+        get ramp() { return RAMP; },
         get joints() { return s.joints.slice(); },
         get angles() { return Array.from(s.angles); },
         get vertices() { return s.core ? s.core.n : 0; },

@@ -1338,7 +1338,7 @@ export function create(parent, app) {
             for (const t of thingList()) {
                 if (!t.bend) continue;
                 const k = t.bend.skel;
-                out[t.id] = { ready: k.ready, failed: k.failed, vertices: k.vertices, batched: k.batched, joints: k.joints, angles: k.angles, stats: k.stats };
+                out[t.id] = { ready: k.ready, failed: k.failed, errors: k.errors, lastError: k.lastError, limits: k.limits, ramp: k.ramp, vertices: k.vertices, batched: k.batched, joints: k.joints, angles: k.angles, stats: k.stats };
             }
             return out;
         },
