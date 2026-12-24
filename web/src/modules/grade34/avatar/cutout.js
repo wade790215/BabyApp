@@ -120,9 +120,11 @@ function cutPart(base, part, palette) {
                     if (dr * dr + dg * dg + db * db < tol2) { near[i] = 1; break; }
                 }
             }
+            // 要「一整塊」才算：往上下左右各走 3 個像素都還是這個顏色。描邊跟底色混出來的那一兩個像素寬的邊，顏色有時剛好像頭髮，不算
+            const solid = (x, y) => x >= 3 && y >= 3 && x < w - 3 && y < rows - 3 && near[y * w + x - 3] && near[y * w + x + 3] && near[(y - 3) * w + x] && near[(y + 3) * w + x];
             const wide = new Uint8Array(w * rows);
             for (let y = 0; y < rows; y++) for (let x = 0; x < w; x++) {
-                if (!near[y * w + x]) continue;
+                if (!near[y * w + x] || !solid(x, y)) continue;
                 for (let k = Math.max(0, x - R); k <= Math.min(w - 1, x + R); k++) wide[y * w + k] = 1;
             }
             for (let x = 0; x < w; x++) for (let y = 0; y < rows; y++) {

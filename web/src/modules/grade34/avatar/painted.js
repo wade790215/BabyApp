@@ -8,12 +8,15 @@
 // 表情：眼睛、嘴是圖上本來畫好的；眨眼、笑瞇眼、張嘴是用臉的顏色蓋掉再畫一筆。
 import { Container, Graphics, Sprite, Texture } from '../../../../vendor/pixi.min.mjs';
 import { loadCutout, tintPart } from './cutout.js';
-import { JOINTS, SOURCES, THIGHS, HAIR_REF, SKIN_REF } from './paintedspec.js';
+import { JOINTS, SOURCES, THIGHS, HAIR_REF, SKIN_REF, elbowRadius } from './paintedspec.js';
 import { cleanLook, findItem } from './wardrobe.js';
 
 export const PAINTED_HEIGHT = 356;
 const SOURCE_HEIGHT = 1066;          // 圖上從頭頂到腳底大約幾像素
 const LINE = 0x5A3A2A;
+const INK = 0x4A3528;                // 插畫描邊的顏色（cutout.js 的 INK）
+const INK_WIDTH = 3.6;               // 插畫描邊大約多粗（原圖像素）
+const ARM_TILT = 0.34;               // 原圖上手臂往外斜多少（弧度）：手肘外側那段描邊從這個方向開始畫
 const SHOULDER_LIFT = 0;             // 手平舉時肩膀往上聳多少（原圖像素；舉到頂就不聳了）
 const REST = { armL: [0.3, 0], armR: [0.3, 0], legL: [0, 0], legR: [0, 0], head: 0, lean: 0, y: 0, squash: 0 };
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -103,10 +106,12 @@ export function createPaintedAvatar(initial) {
     for (const arm of arms) {
         arm.fore = make(torso);                      // 前臂：在最前面，位置每幀算
         slot('lower' + arm.side, arm.fore, arm.elbowAt);
+        arm.rim = arm.fore.addChild(new Graphics());      // 手肘彎起來時外側露出來的那段圓角：原圖上那裡是手臂裡面、沒有描邊，補一段
+        arm.rimKey = '';
     }
 
     const pose = JSON.parse(JSON.stringify(REST));
-    const state = { action: 'idle', time: 0, loop: true, flip: 1, sway: 0, blink: 0, nextBlink: 2.5, face: '', ready: false, skin: hex(SKIN_REF[0]), counts: { blink: 0, play: 0, loads: 0 } };
+    const state = { action: 'idle', time: 0, loop: true, flip: 1, sway: 0, blink: 0, nextBlink: 2.5, face: '', ready: false, elbowR: 26, skin: hex(SKIN_REF[0]), counts: { blink: 0, play: 0, loads: 0 } };
 
     // 哪一片用哪一張圖、要不要調色
     const role = name => (name === 'head' ? 'hair' : name === 'hat' ? 'hat' : name === 'bottom' ? 'bottom' : /^shin/.test(name) ? 'shoes' : /^thigh/.test(name) ? null : 'top');
@@ -132,6 +137,7 @@ export function createPaintedAvatar(initial) {
                 s.sprite.position.set(part.x - s.pivot[0], part.y - s.pivot[1]);
             });
             state.skin = skinTo === undefined ? hex(SKIN_REF[0]) : skinTo;
+            state.elbowR = elbowRadius(SOURCES.top[look.top]);
             neckG.clear();
             neckG.ellipse(J.neck[0] - J.waist[0], J.neck[1] + 22 - J.waist[1], 40, 28).fill(state.skin);
             state.ready = true;
@@ -191,6 +197,7 @@ export function createPaintedAvatar(initial) {
         state.time += dt;
         let target = ACTIONS[state.action](state.time);
         if (target.done && !state.loop) { play('idle'); target = ACTIONS.idle(0); }
+        if (state.hold) target = Object.assign({}, target, state.hold);      // 除錯：debug.state.hold = { armL: [舉, 彎], legL: [張, 抬], head, lean… } 把那幾節釘在指定的角度（檢查關節用）
         const k = clamp01(dt * 14);
         for (const key of ['armL', 'armR', 'legL', 'legR']) {
             const to = target[key] || REST[key];
@@ -212,6 +219,17 @@ export function createPaintedAvatar(initial) {
             arm.shoulder.position.set(hx, hy);
             arm.fore.position.set(hx + arm.reach[0] * c - arm.reach[1] * s, hy + arm.reach[0] * s + arm.reach[1] * c);
             arm.fore.rotation = up[i] + bend[i];
+            // 前臂那一頭的半圓，被上臂蓋住的部分看不到；彎多少度，外側就露出多少度的圓弧——只在那一段補描邊
+            // （整圈都畫的話，手伸直時手臂中間會多一條線）
+            const open = i ? Math.max(0, -bend[i]) : Math.max(0, bend[i]), key = Math.round(open * 40) + '/' + state.elbowR;
+            if (key !== arm.rimKey) {
+                arm.rimKey = key;
+                arm.rim.clear();
+                if (open > 0.06) {
+                    const from = i ? Math.PI - ARM_TILT : ARM_TILT, to = i ? from + open : from - open, r = state.elbowR - INK_WIDTH / 2;
+                    arm.rim.arc(0, 0, r, Math.min(from, to), Math.max(from, to)).stroke({ width: INK_WIDTH, color: INK, cap: 'round' });
+                }
+            }
         });
         // 腿：[往外張, 抬起來 0～1]；抬腿＝整條腿變短（小腿和鞋不跟著扁）、膝蓋往外一點
         [pose.legL, pose.legR].forEach((leg, i) => {
