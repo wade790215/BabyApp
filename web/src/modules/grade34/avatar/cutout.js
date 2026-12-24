@@ -109,6 +109,30 @@ function cutPart(base, part, palette) {
         const to = Math.min(h, Math.round((rule.above === undefined ? 1e9 : rule.above) - y0));
         if (to <= from || !colors.length) continue;
         const image = ctx.getImageData(0, from, w, to - from), d = image.data;
+        if (rule.keepNear) {
+            // 反過來：只留「這幾個顏色」和它旁邊 keepNear 個像素以內的（頭髮和頭髮的描邊），其他的擦掉——
+            // 頭那一片垂到肩膀的範圍裡，衣服擦掉之後還留著一條肩膀的描邊，手一動就會露出來
+            const rows = to - from, near = new Uint8Array(w * rows), R = rule.keepNear;
+            for (let i = 0; i < w * rows; i++) {
+                if (!d[i * 4 + 3]) continue;
+                for (const c of colors) {
+                    const dr = d[i * 4] - c[0], dg = d[i * 4 + 1] - c[1], db = d[i * 4 + 2] - c[2];
+                    if (dr * dr + dg * dg + db * db < tol2) { near[i] = 1; break; }
+                }
+            }
+            const wide = new Uint8Array(w * rows);
+            for (let y = 0; y < rows; y++) for (let x = 0; x < w; x++) {
+                if (!near[y * w + x]) continue;
+                for (let k = Math.max(0, x - R); k <= Math.min(w - 1, x + R); k++) wide[y * w + k] = 1;
+            }
+            for (let x = 0; x < w; x++) for (let y = 0; y < rows; y++) {
+                let keep = 0;
+                for (let k = Math.max(0, y - R); k <= Math.min(rows - 1, y + R) && !keep; k++) keep = wide[k * w + x];
+                if (!keep) d[(y * w + x) * 4 + 3] = 0;
+            }
+            ctx.putImageData(image, 0, from);
+            continue;
+        }
         for (let i = 0; i < d.length; i += 4) {
             if (!d[i + 3]) continue;
             for (const c of colors) {
