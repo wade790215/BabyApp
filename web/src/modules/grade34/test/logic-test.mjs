@@ -71,6 +71,18 @@ ROUTE_LEVELS.forEach((level, index) => {
     check(run(grid, { cmds: [{ c: 'F', n: 2 }], loop: 1 }).result === 'bump', '撞牆');
     check(run(grid, { cmds: [{ c: 'L', n: 1 }], loop: 1 }).result === 'short', '沒走到');
     check(run(parse(['>.G']), { cmds: [{ c: 'F', n: 1 }], loop: 2 }).result === 'goal', '整段重複走得到');
+    const one = (rows, text) => run(parse(rows), { cmds: text.split(' ').map(t => ({ c: t[0], n: Number(t[1] || 1) })), loop: 1 }).result;
+    check(one(['>oG'], 'F2') === 'fall', '走進洞會掉下去');
+    check(one(['>oG'], 'J') === 'goal', '跳過洞');
+    check(one(['>.oG'], 'J') === 'fall', '剛好落在洞上也會掉下去');
+    check(one(['>#.G'], 'J F') === 'bump' && one(['>D.G'], 'J F') === 'bump', '牆和門跳不過去');
+    check(one(['>DG'], 'F2') === 'locked', '沒鑰匙開不了門');
+    check(one(['>KDG'], 'F3') === 'goal', '撿了鑰匙就開得了門');
+    check(one(['>KDDG'], 'F4') === 'locked', '一把鑰匙只開一扇門');
+    check(one(['>...G'], 'U') === 'goal' && one(['>..', '##G'], 'U B U') === 'goal', '走到底、有牆右轉');
+    check(one(['>.G'], 'B F2') === 'goal' && one(['>.#', '#G#'], 'U A U') === 'short' && one(['>.#', '#G#'], 'U A F') === 'bump', '沒牆不轉、轉錯邊走不到');
+    check(one(['>.DG'], 'U') === 'short' && one(['>KDG'], 'U') === 'goal' && one(['>.oG'], 'U') === 'fall', '走到底：停在鎖著的門前、有鑰匙就開、遇洞照樣掉');
+    check(one(['>.KDG'], 'J F2') === 'goal' && one(['>K.DG'], 'J F2') === 'locked', '跳過鑰匙不算撿到');
 }
 
 console.log('測量港');

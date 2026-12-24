@@ -26,7 +26,7 @@ export const GAMES = [
     },
     {
         id: 'route', title: '機關迷宮', subject: '邏輯', color: T.sky,
-        blurb: '先把指令排好，再讓小熊照著走到蜂蜜罐。',
+        blurb: '先把指令排好，再讓小熊照著走到蜂蜜罐。後面小熊會跳過洞、撿鑰匙開門，還會自己看路。',
         note: '指令用得越少，星星越多',
         levels: ROUTE_LEVELS
     }
