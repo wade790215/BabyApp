@@ -829,7 +829,16 @@ export function create(parent, nav) {
         else if (!owned) say({ title: '這裡是你的營地', text: '按著畫面拖就可以走。按「出發」去島上闖關，每過一關新的，就會帶一樣東西回來擺。', seconds: 12 });
         else hush();
     };
-    screen.onDisable(() => { stopWalk(); steer.keys = {}; stickEnd(); steerBy(0, 0); drag = null; pan = null; });
+    screen.onDisable(() => {
+        stopWalk(); steer.keys = {}; stickEnd(); steerBy(0, 0);
+        if (drag) {      // 拖到一半離開：放回原本那一格
+            const t = drag.t;
+            t.c = drag.from.c; t.r = drag.from.r; t.x = t.c + 0.5; t.y = t.r + ITEM_FOOT;
+            t.node.setLift(0); put(t);
+            bagButton.setFace(T.panel, T.ink);
+        }
+        drag = null; pan = null;
+    });
 
     // 除錯：items（地上的擺設和它的格子）、hero、camera、near、mode、decorate(on)、tapCell(c, r)、tapThing(id)（走跟手指一樣的路）、
     // moveItem(id, c, r) → { ok, why }、stow(id)／takeOut(id)、arrive()（直接走到終點）、steer(x, y)、cellOf(id)、center(id)（螢幕座標）、
