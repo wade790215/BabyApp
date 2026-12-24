@@ -22,7 +22,7 @@ const STEP = 0.24;   // 走一格幾秒
 export function create(parent, nav) {
     const screen = ui.screen('G34Route', parent);
     background(screen);
-    const head = header(screen, () => nav.show('map', 'route'));
+    const head = header(screen, () => (state.custom ? nav.show('build') : nav.show('map', 'route')));
 
     // ----- 左邊：地圖 -----
     const board = ui.child('Board', screen);
@@ -136,7 +136,7 @@ export function create(parent, nav) {
         removeButton.setDisabled(state.cmds.length === 0 || state.busy);
         clearButton.setDisabled(state.cmds.length === 0 || state.busy);
         goButton.setDisabled(state.cmds.length === 0 || state.busy);
-        head.title.setText('機關迷宮　第 ' + (state.level + 1) + ' 關　' + state.data.title);
+        head.title.setText(state.custom ? '機關迷宮　她出的一關' : '機關迷宮　第 ' + (state.level + 1) + ' 關　' + state.data.title);
         head.info.setText('最少 ' + state.data.par + ' 塊');
     }
 
@@ -192,8 +192,10 @@ export function create(parent, nav) {
     }
 
     function startLevel(index) {
-        state.level = Math.max(0, Math.min(ROUTE_LEVELS.length - 1, index | 0));
-        state.data = ROUTE_LEVELS[state.level];
+        if (!state.custom) {
+            state.level = Math.max(0, Math.min(ROUTE_LEVELS.length - 1, index | 0));
+            state.data = ROUTE_LEVELS[state.level];
+        } else state.data = state.custom;
         state.cmds = [];
         state.loop = 1;
         state.busy = false;
@@ -337,6 +339,13 @@ export function create(parent, nav) {
     function finish() {
         const blocks = state.cmds.length;
         const stars = routeStars(blocks, state.data.par);
+        if (state.custom) {
+            // 她自己出的一關：不記星星，玩完回出題的那一頁
+            result.show({ title: '走到了！', stars, detail: '這是她自己出的一關。用了 ' + blocks + ' 塊指令，出題的人最少用 ' + state.data.par + ' 塊。', mapCaption: '回去', onMap: () => nav.show('build'), onRetry: () => startLevel(0), onNext: null });
+            state.busy = false;
+            renderProgram();
+            return;
+        }
         Save.record('route', state.level, stars);
         const hasNext = state.level + 1 < ROUTE_LEVELS.length;
         result.show({
@@ -351,7 +360,11 @@ export function create(parent, nav) {
         renderProgram();
     }
 
-    screen.open = index => startLevel(index === undefined ? state.level : index);
+    // open(第幾關)；或 open({ custom: 一關的資料 })＝玩她自己出的一關（screens/build.js），不記星星
+    screen.open = arg => {
+        state.custom = arg && typeof arg === 'object' ? arg.custom : null;
+        startLevel(state.custom || arg === undefined ? state.level : arg);
+    };
     screen.onDisable(() => { result.hide(); state.busy = false; state.running = -1; });
 
     // 除錯：state、pos（小熊在哪一格）；add('F')／tapSlot(i)／setLoop(n)／go() 走跟手指一樣的路

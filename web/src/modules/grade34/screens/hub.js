@@ -8,7 +8,7 @@ import { Save } from '../save.js';
 import { paintedNode } from '../avatar/painted.js';
 import { myLook } from '../avatar/mylook.js';
 
-const GREETINGS = ['今天想去哪一座島？', '點一下隊員，可以幫她換造型。', '卡住了就按提示，沒關係的！', '拿到三顆星的關卡，可以再挑戰別的解法。', '探險隊，出發！'];
+const GREETINGS = ['今天想去哪一座島？', '每一關第一次過，都會帶一樣東西回營地。', '點一下隊員，可以幫她換造型。', '卡住了就按提示，沒關係的！', '拿到三顆星的關卡，可以再挑戰別的解法。', '探險隊，出發！'];
 
 export function create(parent, nav) {
     const screen = ui.screen('G34Hub', parent);
@@ -17,10 +17,14 @@ export function create(parent, nav) {
     const bar = ui.rounded('TopBar', screen, T.bg, 0.9, 40);      // 標題後面墊一塊深色的，字才看得到
     ui.anchor(bar, [0.03, 0.735], [0.97, 0.985]);
 
+    // 回營地（首頁是營地，這一頁是「出發」挑島）
+    const toCamp = button('Camp', screen, '‹ 營地', T.panelLight, { fontSize: 36, textColor: T.ink });
+    ui.anchor(toCamp, [0.045, 0.85], [0.17, 0.955]);
+    toCamp.onPress(() => nav.show('camp'));
     const title = ui.text('Title', screen, '小熊探險隊', 92, T.ink, { bestFit: [30, 92], align: 'left' });
-    ui.anchor(title, [0.05, 0.8], [0.62, 0.97]);
+    ui.anchor(title, [0.19, 0.8], [0.62, 0.97]);
     const sub = ui.text('Sub', screen, '三、四年級', 38, T.dim, { bestFit: [16, 38], align: 'left' });
-    ui.anchor(sub, [0.05, 0.73], [0.62, 0.81]);
+    ui.anchor(sub, [0.19, 0.73], [0.62, 0.81]);
     const total = ui.text('Total', screen, '', 54, T.yellow, { bestFit: [20, 54], align: 'right' });
     ui.anchor(total, [0.62, 0.82], [0.95, 0.96]);
 

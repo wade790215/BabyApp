@@ -1,5 +1,5 @@
 // 三、四年級模組的進度：每個遊戲每一關拿過幾顆星。存在這台裝置（跟設定同一個地方，core/settings.js 的 prefs）。
-// 鑰匙 babyapp.g34.progress，內容 { 遊戲: { 關卡編號: { stars, plays } } }。讀不懂的內容當成空的、不改寫，等下一次過關才寫。
+// 鑰匙 babyapp.g34.progress，內容 { 遊戲: { 關卡編號: { stars, plays, at } } }（at＝第一次過關的時間）；營地那一邊在 babyapp.g34.world。讀不懂的內容當成空的、不改寫，等下一次過關才寫。
 // core 整理好共用的存檔之後，換掉這一支裡面的讀寫就好，外面的用法不用變。
 import { prefs } from '../../core/settings.js';
 import { Store } from '../../core/store.js';
@@ -15,7 +15,8 @@ const listeners = new Set();
 
 const KEY = 'babyapp.g34.progress';
 const LOOK_KEY = 'babyapp.g34.avatar';   // 探險隊員的造型（JSON；認不認得由 avatar/wardrobe.js 的 cleanLook 管）
-let data = null;
+const WORLD_KEY = 'babyapp.g34.world';   // 營地那一邊（擺在哪、圖鑑看過哪些、每天的事、排隊的進度），格式見 savemerge.js
+let data = null, world = null;
 
 // 網址加 ?unlock：每一關都開著（給大人試玩、挑關卡用）
 const unlockAll = typeof location !== 'undefined' && new URLSearchParams(location.search).has('unlock');
@@ -31,6 +32,18 @@ function load() {
     return data;
 }
 
+function loadWorld() {
+    if (world) return world;
+    let raw = null;
+    try { raw = JSON.parse(prefs.getString(WORLD_KEY, 'null')); } catch (e) { raw = null; }
+    world = cleanBundle({ world: raw }).world;
+    return world;
+}
+function saveWorld() {
+    prefs.set(WORLD_KEY, JSON.stringify(world));
+    pushFile();
+}
+
 function entry(game, level) {
     const g = load()[game];
     const e = g && g[level];
@@ -44,16 +57,72 @@ export const Save = {
         return n < 0 ? 0 : n > 3 ? 3 : n;
     },
 
-    /** 記一次過關。只留最好的星數。回傳 { best, improved }。 */
+    /**
+     * 記一次過關。只留最好的星數。回傳 { best, improved, before, first }：before＝這次之前最好幾顆，first＝第一次過這一關。
+     * 同一份也放在 Save.lastRecord（過關面板拿去寫「第一次過」「帶回了什麼」，拿了就清掉）。
+     */
     record(game, level, stars) {
         const all = load();
         if (!all[game] || typeof all[game] !== 'object') all[game] = {};
         const before = this.stars(game, level);
         const old = entry(game, level);
-        all[game][level] = { stars: Math.max(before, stars), plays: ((old && old.plays) | 0) + 1 };
+        const first = before === 0 && stars > 0;
+        all[game][level] = { stars: Math.max(before, stars), plays: ((old && old.plays) | 0) + 1, at: (old && old.at) || (stars > 0 ? Date.now() : 0) };
         prefs.set(KEY, JSON.stringify(all));
         pushFile();
-        return { best: all[game][level].stars, improved: stars > before };
+        const rec = { game, level, stars, best: all[game][level].stars, improved: stars > before, before, first };
+        this.lastRecord = rec;
+        return rec;
+    },
+    lastRecord: null,
+    takeRecord() { const r = this.lastRecord; this.lastRecord = null; return r; },
+
+    /** 第一次過這一關是什麼時候（毫秒；0＝不知道或還沒過）。 */
+    at(game, level) {
+        const e = entry(game, level);
+        return e && e.at > 0 ? Number(e.at) : 0;
+    },
+
+    // ----- 營地那一邊 -----
+    /** 整份（唯讀，別改它）。 */
+    world() { return loadWorld(); },
+    /** 這件發現在營地的哪裡：{ u, v, at }、{ bag: 1, at } 或 null（還沒放過）。 */
+    spot(id) { return loadWorld().camp[id] || null; },
+    placeItem(id, u, v) {
+        const w = loadWorld(), old = w.camp[id];
+        w.camp[id] = { u: Math.round(Math.max(0, Math.min(1, u)) * 1000) / 1000, v: Math.round(Math.max(0, Math.min(1, v)) * 1000) / 1000, at: Math.max(Date.now(), old ? old.at + 1 : 0) };
+        saveWorld();
+    },
+    bagItem(id) {
+        const w = loadWorld(), old = w.camp[id];
+        w.camp[id] = { bag: 1, at: Math.max(Date.now(), old ? old.at + 1 : 0) };
+        saveWorld();
+    },
+    seen(id) { return loadWorld().seen.indexOf(id) >= 0; },
+    markSeen(id) {
+        const w = loadWorld();
+        if (w.seen.indexOf(id) >= 0) return;
+        w.seen.push(id);
+        w.seen.sort();
+        saveWorld();
+    },
+    /** 那一天做過的事 { 哪一件: 參數 }。 */
+    day(key) { return loadWorld().days[key] || {}; },
+    noteDay(key, kind, param) {
+        const w = loadWorld();
+        if (!w.days[key]) w.days[key] = {};
+        if (kind in w.days[key]) return;
+        w.days[key][kind] = String(param === undefined ? '' : param);
+        world = cleanBundle({ world: w }).world;
+        saveWorld();
+    },
+    queue(name) { return loadWorld().queue[name] | 0; },
+    /** 排隊的進度只會往前：設成 n（比現在小就不動）。 */
+    setQueue(name, n) {
+        const w = loadWorld();
+        if ((w.queue[name] | 0) >= n) return;
+        w.queue[name] = n;
+        saveWorld();
     },
 
     /** 這個遊戲一共拿了幾顆星（count＝有幾關）。 */
@@ -89,6 +158,8 @@ export const Save = {
     /** 清掉全部進度。 */
     reset() {
         data = {};
+        world = null;
+        prefs.remove(WORLD_KEY);
         prefs.remove(KEY);
         prefs.remove(LOOK_KEY);
         prefs.remove(LOOK_AT_KEY);
@@ -96,7 +167,7 @@ export const Save = {
 
     /** 這台現在的整份進度（同步、匯出用）。 */
     bundle() {
-        return cleanBundle({ v: 1, progress: load(), look: this.look(), lookAt: Number(prefs.getString(LOOK_AT_KEY, '0')) || 0 });
+        return cleanBundle({ v: 2, progress: load(), look: this.look(), lookAt: Number(prefs.getString(LOOK_AT_KEY, '0')) || 0, world: loadWorld() });
     },
 
     /** 把另一份進度合進來（別台同步來的、匯入的）。回 { changed: 這台有沒有變 }。 */
@@ -106,6 +177,8 @@ export const Save = {
         if (changed) {
             data = merged.progress;
             prefs.set(KEY, JSON.stringify(data));
+            world = merged.world;
+            prefs.set(WORLD_KEY, JSON.stringify(world));
             if (merged.look) { prefs.set(LOOK_KEY, JSON.stringify(merged.look)); prefs.set(LOOK_AT_KEY, String(merged.lookAt)); }
             for (const fn of listeners) { try { fn(); } catch (e) { /* 畫面自己的事 */ } }
         }
@@ -147,7 +220,7 @@ function pushFile() {
     writing = (async () => {
         try {
             const mine = Save.bundle(), there = await readFile();
-            if (!there && Object.keys(mine.progress).length === 0 && !mine.look) return;
+            if (!there && Object.keys(mine.progress).length === 0 && !mine.look && Object.keys(mine.world.camp).length === 0 && Object.keys(mine.world.days).length === 0) return;
             if (there && sameBundle(mine, there)) return;
             await Store.write(FILE, new Blob([JSON.stringify(mine)], { type: 'application/json' }));
         } catch (e) {

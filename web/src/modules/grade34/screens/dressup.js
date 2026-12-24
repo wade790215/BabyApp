@@ -22,7 +22,7 @@ export function create(parent, nav) {
     backdrop(screen, 'room.jpg');
     const bar = ui.rounded('TopBar', screen, T.panel, 0.92, 30);      // 標題後面墊一條深色的，字在淡色的牆上才看得到
     ui.anchor(bar, [0.17, 0.885], [0.98, 0.975]);
-    const head = header(screen, () => nav.show('hub'));
+    const head = header(screen, () => nav.show('camp'));
 
     // ----- 左邊：隊員（站在閣樓的地板上） -----
     const hero = paintedNode(ui, 'Hero', screen, myLook());

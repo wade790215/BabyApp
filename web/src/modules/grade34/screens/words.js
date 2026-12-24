@@ -5,6 +5,7 @@ import * as ui from '../../../core/ui.js';
 import * as rt from '../../../core/runtime.js';
 import { VoiceService } from '../../../core/audio.js';
 import { prefs } from '../../../core/settings.js';
+import { Daily } from '../daily.js';
 import { T, background, button, header, toast, shake, celebrate, resultPanel } from '../theme.js';
 import { GLYPH_LEVELS } from '../games/glyphdata.js';
 import { parseWords, buildQuestion, weekStars, WEEK_MAX } from '../games/weekwords.js';
@@ -144,12 +145,14 @@ export function create(parent, nav) {
             if (state.index < state.order.length) { ask(); return; }
             const stars = weekStars(state.slips);
             celebrate(screen, [0.5, 0.5]);
+            const fromCamp = !!(Daily.mission && Daily.mission.kind === 'words');
+            if (fromCamp) { Daily.note('words', ''); Daily.mission = null; }
             result.show({
                 title: stars === 3 ? '全部都對！' : '練習完了！',
                 stars,
                 detail: state.missed.length ? '可以再多看幾次的字：' + state.missed.join('、') : state.order.length + ' 個字一次就選對。',
-                mapCaption: '回去',
-                onMap: showMenu,
+                mapCaption: fromCamp ? '回營地' : '回去',
+                onMap: fromCamp ? () => nav.show('camp') : showMenu,
                 onRetry: startQuiz,
                 onNext: null
             });

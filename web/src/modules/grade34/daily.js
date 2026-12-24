@@ -1,0 +1,178 @@
+// 「今天島上的事」有狀態的那一半：算出今天的三件、記哪幾件做過、接回遊戲的「任務」、瓶中信和盆栽排到哪。
+// 規則（挑哪三件）在 today.js；這支接存檔（save.js）和內容（finds、story、letters）。不 import games.js 和 theme.js（會繞一圈），
+// 遊戲的名字和關卡表由 index.js 開機時用 Daily.setup 塞進來。
+import { Save } from './save.js';
+import { dayKey, validDay, pickTasks, pickFrom, bottleIndex } from './today.js';
+import { findById, findFor, quizFinds, progressLine, factVisible } from './finds.js';
+import { STORIES, storyDone, justRevealed } from './story.js';
+import { LETTERS, LETTERS_CHECKED, PLANT } from './letters.js';
+
+const query = typeof location !== 'undefined' ? new URLSearchParams(location.search) : { has: () => false, get: () => null };
+let games = [];               // [{ id, title, levels: [{ title, items? }] }]
+let pretend = validDay(query.get('day')) ? query.get('day') : '';
+let wordsReady = () => false;
+// 可以用「只出兩題、不記星星」的遊戲（那幾支畫面的 open 收 { level, short }）；其他的訪客是陪牠玩一整關
+const SHORT_GAMES = ['scale', 'cubes', 'measure'];
+
+const game = id => games.find(g => g.id === id) || null;
+const stars = (g, l) => Save.stars(g, l);
+const count = id => { const g = game(id); return g ? g.levels.length : 0; };
+/** 真的連續過了幾關（?unlock 時 Save.cleared 會回 99，這裡自己數，故事和訪客才不會全開）。 */
+function cleared(id) {
+    let n = 0;
+    const max = count(id);
+    while (n < max && stars(id, n) > 0) n++;
+    return n;
+}
+
+export const Daily = {
+    /** 草稿也顯示（還沒有大人看過的事實）：網址加 ?draft 或 ?debug。 */
+    draft: query.has('draft') || query.has('debug'),
+    mission: null,            // 現在出門去做的那一件：{ kind, game, level0, short }
+
+    setup(list, options) {
+        games = list;
+        if (options && options.hasWords) wordsReady = options.hasWords;
+    },
+    get key() { return pretend || dayKey(new Date()); },
+    /** 假裝今天是別天（除錯；'' 是回到真的今天）。 */
+    pretend(day) { pretend = validDay(day) ? day : ''; return this.key; },
+    cleared,
+    gameTitle: id => (game(id) ? game(id).title : id),
+    levelTitle: (id, level0) => { const g = game(id); return g && g.levels[level0] ? g.levels[level0].title : ''; },
+    levelCount: count,
+
+    // ----- 今天的三件 -----
+    context() {
+        const day = this.key;
+        const open = [], under = [], visitors = [];
+        for (const g of games) {
+            const n = cleared(g.id);
+            if (n < g.levels.length) open.push({ game: g.id, level0: n, title: g.levels[n].title, gameTitle: g.title });
+            for (let i = 0; i < g.levels.length; i++) {
+                const s = stars(g.id, i);
+                if (s > 0 && s < 3) under.push({ game: g.id, level0: i, title: g.levels[i].title, stars: s });
+            }
+            if (STORIES[g.id] && storyDone(g.levels.length, n)) visitors.push({ game: g.id, name: STORIES[g.id].who.name });
+        }
+        // 推薦的一關：優先挑已經開始玩的島（有過關的），沒有就隨便一座
+        const started = open.filter(o => o.level0 > 0);
+        const speakGame = game('speak'), speakDone = cleared('speak');
+        let speak = null;
+        if (speakGame && speakDone > 0) {
+            const level0 = pickFrom(Array.from({ length: speakDone }, (_, i) => i), day + '|speaklevel');
+            const items = speakGame.levels[level0].items || [];
+            const item = pickFrom(items, day + '|speakline');
+            if (item) speak = { level0, en: item.en || item[0], title: speakGame.levels[level0].title };
+        }
+        const quizzes = quizFinds(stars, this.draft);
+        const quiz = pickFrom(quizzes, day + '|quiz');
+        return {
+            next: pickFrom(started.length ? started : open, day + '|next'),
+            again: pickFrom(under, day + '|again'),
+            visitor: pickFrom(visitors, day + '|visitor'),
+            speak,
+            quizId: quiz ? quiz.id : '',
+            hasWords: !!wordsReady(),
+            plant: Save.queue('care_plant') < PLANT.length - 1 || 'care' in Save.day(day),
+            bottle: Save.queue('bottle') < LETTERS.length || 'bottle' in Save.day(day)
+        };
+    },
+    /** 今天的三件：[{ kind, group, title, say, param, done }]。 */
+    tasks() {
+        const done = Save.day(this.key);
+        return pickTasks(this.key, this.context()).map(t => Object.assign(t, { done: t.kind in done }));
+    },
+    has(kind) { return this.tasks().some(t => t.kind === kind); },
+    done(kind) { return kind in Save.day(this.key); },
+    note(kind, param) { Save.noteDay(this.key, kind, param); },
+
+    /**
+     * 開始做一件事。回 { show: [畫面, 參數] }（要換畫面的）或 { panel: 名字, ... }（在營地開一個面板的）。
+     * 要出門的會記成任務，過關面板出來時對得上就打勾。
+     */
+    begin(task) {
+        this.mission = null;
+        if (task.kind === 'next' || task.kind === 'again') {
+            const parts = String(task.param).split(':'), level0 = Number(parts[1]) | 0;
+            this.mission = { kind: task.kind, game: parts[0], level0 };
+            return { show: [parts[0], level0] };
+        }
+        if (task.kind === 'visitor') {
+            const id = task.param, n = Math.max(1, cleared(id));
+            const level0 = pickFrom(Array.from({ length: n }, (_, i) => i), this.key + '|visit');
+            const short = SHORT_GAMES.indexOf(id) >= 0;
+            this.mission = { kind: 'visitor', game: id, level0, short };
+            return { show: [id, short ? { level: level0, short: 2 } : level0] };
+        }
+        if (task.kind === 'speak1') {
+            const level0 = Number(task.param) | 0;
+            this.mission = { kind: 'speak1', game: 'speak', level0 };
+            return { show: ['speak', level0] };
+        }
+        if (task.kind === 'words') { this.mission = { kind: 'words' }; return { show: ['words'] }; }
+        return { panel: task.kind, param: task.param };
+    },
+    /** 過關面板出來時叫：這次的結果對不對得上任務。對得上就打勾、回 true（面板的「地圖」鈕會變成「回營地」）。 */
+    finish(game, level0) {
+        const m = this.mission;
+        if (!m || (m.game && m.game !== game) || (m.game && !m.short && m.level0 !== level0)) return false;
+        this.note(m.kind, m.game ? m.game + ':' + m.level0 : '');
+        this.mission = null;
+        return true;
+    },
+
+    /** 過關面板要多寫的那幾行。rec 是 Save.record 回的（沒有就 null）。回 { lines, find, fog }。 */
+    resultNotes(rec) {
+        const out = { lines: [], find: null, fog: false };
+        if (!rec) return out;
+        const line = progressLine(rec);
+        if (line) out.lines.push(line);
+        if (rec.first) {
+            const find = findFor(rec.game, rec.level);
+            if (find) { out.find = find; out.lines.push((find.kind === 'wear' ? '更衣室多了「' : '帶回了「') + find.name + '」'); }
+            const n = count(rec.game);
+            if (n && rec.level < n && justRevealed(n, rec.level, Math.max(rec.level + 1, cleared(rec.game)))) { out.fog = true; out.lines.push('島上的霧散開了一點'); }
+        }
+        return out;
+    },
+
+    // ----- 瓶中信 -----
+    /** 今天的信：{ index, letter, read（今天讀過了）, showFact }；沒有信了回 null。 */
+    bottle() {
+        const today = Save.day(this.key).bottle, index = bottleIndex(Save.queue('bottle'), today);
+        const letter = LETTERS[index];
+        return letter ? { index, letter, read: today !== undefined, showFact: !!LETTERS_CHECKED || this.draft } : null;
+    },
+    readBottle() {
+        const b = this.bottle();
+        if (!b || b.read) return;
+        Save.noteDay(this.key, 'bottle', String(b.index));
+        Save.setQueue('bottle', b.index + 1);
+    },
+
+    // ----- 盆栽 -----
+    /** { stage, info, watered（今天澆過了）, grown（長到底了）, showFact } */
+    plant() {
+        const stage = Math.min(PLANT.length - 1, Save.queue('care_plant'));
+        return { stage, info: PLANT[stage], watered: this.done('care'), grown: stage >= PLANT.length - 1, showFact: !!LETTERS_CHECKED || this.draft };
+    },
+    /** 澆水：今天還沒澆、還沒長到底，就長一階。回新的樣子。 */
+    water() {
+        const p = this.plant();
+        if (!p.watered && !p.grown) {
+            Save.noteDay(this.key, 'care', String(p.stage + 1));
+            Save.setQueue('care_plant', p.stage + 1);
+        }
+        return this.plant();
+    },
+
+    // ----- 訪客 -----
+    /** 今天有訪客的話：{ game, who }。 */
+    visitor() {
+        const t = this.tasks().find(x => x.kind === 'visitor');
+        return t && STORIES[t.param] ? { game: t.param, who: STORIES[t.param].who, task: t } : null;
+    },
+
+    findById, factVisible
+};

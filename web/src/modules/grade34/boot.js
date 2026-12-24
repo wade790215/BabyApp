@@ -8,13 +8,15 @@ import * as rt from '../../core/runtime.js';
 import * as assets from '../../core/assets.js';
 import { Store } from '../../core/store.js';
 import { Sync } from '../../core/sync.js';
-import { T } from './theme.js';
+import { T, bindNav } from './theme.js';
+import { Daily } from './daily.js';
+import * as Finds from './finds.js';
 import { MODULE } from './index.js';
 import { Save } from './save.js';
 
 const query = new URLSearchParams(location.search);
 const errors = [];
-window.__g34 = { errors, Save };
+window.__g34 = { errors, Save, Daily, Finds };
 
 function report(message) {
     errors.push(message);
@@ -63,6 +65,7 @@ async function boot() {
             return true;
         }
     };
+    bindNav(nav);
     for (const name of Object.keys(MODULE.screens)) {
         try {
             screens[name] = MODULE.screens[name](safe, nav);
@@ -74,7 +77,7 @@ async function boot() {
     // 雲端同步：進度的檔進來只是合併（每關取星星多的），什麼畫面都可以收，所以一律說自己在「首頁」
     // 先開同步再接進度：同步要先聽著檔案櫃，進度那個檔一寫它才知道要傳
     Sync.start({ current: 'home' }).then(() => Save.attach()).catch(e => console.warn('[G34] 同步沒開起來', e));
-    Save.onChanged(() => { const now = screens[nav.current]; if (now && (nav.current === 'hub' || nav.current === 'sync') && now.open) now.open(); });
+    Save.onChanged(() => { const now = screens[nav.current]; if (!now) return; if (now.refresh) now.refresh(); else if ((nav.current === 'hub' || nav.current === 'sync' || nav.current === 'book') && now.open) now.open(); });
 
     resize();
     pixi.renderer.on('resize', resize);
@@ -86,7 +89,8 @@ async function boot() {
 
     ui.goLive();
     const jump = query.get('show');
-    if (jump && screens[jump] && jump !== 'hub') nav.show(jump, jump === 'map' ? query.get('game') || 'make' : Math.max(0, (parseInt(query.get('level'), 10) || 1) - 1));
+    const plain = ['camp', 'hub', 'book', 'build', 'dressup', 'sync', 'words'];      // 這幾頁不吃「第幾關」
+    if (jump && screens[jump]) nav.show(jump, plain.indexOf(jump) >= 0 ? undefined : jump === 'map' ? query.get('game') || 'make' : Math.max(0, (parseInt(query.get('level'), 10) || 1) - 1));
     else nav.show(MODULE.start);
 
     pixi.ticker.add(ticker => {

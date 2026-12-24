@@ -8,6 +8,11 @@ import { VoiceService } from '../../core/audio.js';
 import { paintedNode } from './avatar/painted.js';
 import { myLook } from './avatar/mylook.js';
 import { Save } from './save.js';
+import { Daily } from './daily.js';
+
+// 過關面板要回營地時用（boot.js 開機時塞進來；面板建的時候還沒有 nav）
+let navRef = null;
+export function bindNav(nav) { navRef = nav; }
 
 export const T = {
     bg: 0x1B2540,          // 整個畫面的底：深藍
@@ -160,6 +165,9 @@ export function celebrate(parent, at = [0.5, 0.55]) {
 /**
  * 過關的面板（蓋住整個畫面）。show({ title, stars, detail, onMap, onRetry, onNext, mapCaption })；onNext 沒給就沒有「下一關」。
  * 星星一顆一顆亮。
+ * 2026-12-24：面板自己去拿剛剛那一次 Save.record 的結果（Save.takeRecord），多寫一行「第一次過這關！」「上次 ★★ → 這次 ★★★」
+ * 「帶回了『浮石』」「島上的霧散開了一點」（只在變好的時候有字，退步不講），點那一行回營地；
+ * 這一關是「今天的事」派的任務的話，「地圖」鈕變成「回營地」。只出兩題的短任務（訪客、說一句）show 時帶 short: true、game、level。
  */
 export function resultPanel(screen) {
     const overlay = ui.stretch(ui.child('Result', screen));
@@ -174,37 +182,53 @@ export function resultPanel(screen) {
     const hero = paintedNode(ui, 'Hero', overlay, myLook());
     ui.anchor(hero, [0.05, 0.16], [0.25, 0.62]);
     const title = ui.text('Title', panel, '', 64, T.ink, { bestFit: [24, 64] });
-    ui.anchor(title, [0.06, 0.76], [0.94, 0.95]);
-    const stars = ui.text('Stars', panel, '', 130, T.yellow, { bestFit: [40, 130] });
-    ui.anchor(stars, [0.06, 0.47], [0.94, 0.77]);
-    const detail = ui.text('Detail', panel, '', 36, T.dim, { bestFit: [16, 36], wrap: true });
-    ui.anchor(detail, [0.08, 0.26], [0.92, 0.47]);
+    ui.anchor(title, [0.06, 0.8], [0.94, 0.96]);
+    const stars = ui.text('Stars', panel, '', 120, T.yellow, { bestFit: [40, 120] });
+    ui.anchor(stars, [0.06, 0.56], [0.94, 0.8]);
+    const detail = ui.text('Detail', panel, '', 34, T.dim, { bestFit: [15, 34], wrap: true });
+    ui.anchor(detail, [0.08, 0.41], [0.92, 0.56]);
+    // 多的那一行：平常藏著
+    const note = ui.rounded('Note', panel, T.panelLight, 1, 24);
+    ui.anchor(note, [0.08, 0.25], [0.92, 0.4]);
+    ui.addPulse(note, 1.03, 0.2);
+    const noteText = ui.text('Text', note, '', 32, T.yellow, { bestFit: [14, 32], wrap: true });
+    ui.inset(noteText, 10);
+    note.onTap(() => { note.pulse.play(); if (navRef) { overlay.setActive(false); VoiceService.playPage(); navRef.show('camp'); } });
     const toMap = button('ToMap', panel, '地圖', T.panelLight, { textColor: T.ink });
     ui.anchor(toMap, [0.06, 0.06], [0.32, 0.22]);
     const retry = button('Retry', panel, '再玩一次', T.panelLight, { textColor: T.ink });
     ui.anchor(retry, [0.36, 0.06], [0.64, 0.22]);
     const next = button('Next', panel, '下一關 ›', T.yellow);
     ui.anchor(next, [0.68, 0.06], [0.94, 0.22]);
-    let handlers = {};
-    toMap.onPress(() => { overlay.setActive(false); if (handlers.onMap) handlers.onMap(); });
+    let handlers = {}, toCamp = false, last = null;
+    toMap.onPress(() => { overlay.setActive(false); if (toCamp && navRef) navRef.show('camp'); else if (handlers.onMap) handlers.onMap(); });
     retry.onPress(() => { overlay.setActive(false); if (handlers.onRetry) handlers.onRetry(); });
     next.onPress(() => { overlay.setActive(false); if (handlers.onNext) handlers.onNext(); });
     overlay.setActive(false);
     return {
         node: overlay,
         get open() { return overlay.active; },
+        /** 除錯：這一次面板多寫了什麼 { lines, find, fog, toCamp } */
+        get last() { return last; },
         hide() { overlay.setActive(false); },
         show(options) {
             handlers = options;
+            const rec = Save.takeRecord();
+            const notes = Daily.resultNotes(rec);
+            toCamp = options.short ? Daily.finish(options.game, options.level) : rec ? Daily.finish(rec.game, rec.level) : false;
+            last = { lines: notes.lines, find: notes.find ? notes.find.id : '', fog: notes.fog, toCamp };
             title.setText(options.title || '過關！');
             detail.setText(options.detail || '');
+            note.setActive(notes.lines.length > 0);
+            noteText.setText(notes.lines.join('　') + (navRef && notes.find && notes.find.kind === 'deco' ? '　回營地看看 ›' : ''));
             next.setActive(!!options.onNext);
-            toMap.setCaption(options.mapCaption || '地圖');
-            stars.setText(starText(0));
+            toMap.setCaption(toCamp ? '回營地' : options.mapCaption || '地圖');
+            stars.setText(options.short ? '' : starText(0));
             overlay.setActive(true);
             overlay.toFront();
             hero.avatar.setLook(myLook());
             hero.avatar.play(options.stars >= 3 ? 'dance' : options.stars === 2 ? 'cheer' : 'wave');
+            if (options.short) return;
             overlay.start(function* () {
                 for (let i = 1; i <= options.stars; i++) {
                     yield 0.32;
@@ -214,4 +238,33 @@ export function resultPanel(screen) {
             });
         }
     };
+}
+
+/**
+ * 蓋住整個畫面的一張面板（營地的告示板、營火、圖鑑的大卡都用它）：暗底＋中間一塊，點旁邊暗掉的地方就關。
+ * 回 { node, panel, show(), hide(), open, onHide(fn) }；東西放在 panel 裡。
+ */
+export function sheet(screen, name, min = [0.14, 0.12], max = [0.86, 0.88], color = T.panel) {
+    const overlay = ui.stretch(ui.child(name, screen));
+    const dim = ui.solid('Dim', overlay, 0x000000, 0.6);
+    dim.setAnchors(0, 0, 1, 1);
+    dim.setOffsets(-900, -900, 900, 900);
+    const panel = ui.rounded('Panel', overlay, color, 1, 44);
+    ui.anchor(panel, min, max);
+    ui.addShadow(panel, 10);
+    panel.setRaycast(true);      // 點面板裡的空白不會關
+    let hidden = null;
+    const api = {
+        node: overlay, panel,
+        get open() { return overlay.active; },
+        show() { overlay.setActive(true); overlay.toFront(); },
+        hide() { if (!overlay.active) return; overlay.setActive(false); if (hidden) hidden(); },
+        onHide(fn) { hidden = fn; }
+    };
+    dim.onTap(() => api.hide());
+    const close = button('Close', panel, '✕', T.panelLight, { textColor: T.ink, fontSize: 34, radius: 20 });
+    ui.place(close, [1, 1], [1, 1], [-52, -52], [76, 76]);
+    close.onPress(() => api.hide());
+    overlay.setActive(false);
+    return api;
 }

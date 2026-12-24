@@ -2,6 +2,9 @@
 // 每個畫面是 create(parent, nav) → Node，Node 上有 open(arg)；nav.show(名字, 參數) 換畫面。
 // 這個模組只 import core（ui、runtime、audio、assets、settings），不碰 screens/ 和別的模組。
 // core 那邊的模組介面定下來之後，接的時候改這一支和 boot.js 就好，畫面不用動。
+import { create as camp } from './screens/camp.js';
+import { create as book } from './screens/book.js';
+import { create as build } from './screens/build.js';
 import { create as hub } from './screens/hub.js';
 import { create as map } from './screens/map.js';
 import { create as make } from './games/make.js';
@@ -15,10 +18,16 @@ import { create as speak } from './games/speak.js';
 import { create as sync } from './screens/sync.js';
 import { create as words } from './screens/words.js';
 import { create as dressup } from './screens/dressup.js';
+import { GAMES } from './games.js';
+import { Daily } from './daily.js';
+import { prefs } from '../../core/settings.js';
+
+// 每天的事要知道有哪些島、每一關叫什麼、這週有沒有生字（daily.js 自己不能 import games.js，會繞一圈）
+Daily.setup(GAMES, { hasWords: () => prefs.getString('babyapp.g34.words', '').trim().length > 0 });
 
 export const MODULE = {
     id: 'grade34',
     title: '三、四年級',
-    start: 'hub',
-    screens: { hub, map, make, measure, glyph, route, speak, sudoku, scale, cubes, words, dressup, sync }
+    start: 'camp',
+    screens: { camp, hub, map, book, build, make, measure, glyph, route, speak, sudoku, scale, cubes, words, dressup, sync }
 };

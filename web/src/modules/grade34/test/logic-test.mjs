@@ -14,6 +14,12 @@ import { CUBES_LEVELS, CUBES_ROUND, makeCubesRound, total, topView, frontView, r
 import { SPEAK_LEVELS, compare, bestMatch, displayWords, speakStars } from '../games/speaklogic.js';
 import { mergeBundles, sameBundle, cleanBundle, totalStars, exportText, importText } from '../savemerge.js';
 import { parseWords, buildQuestion, blanked, WEEK_MAX, WEEK_CHOICES } from '../games/weekwords.js';
+import { FINDS, FIND_LIMITS, ISLANDS, findFor, ownedFinds, nextFind, factVisible, quizFinds, progressLine, diary } from '../finds.js';
+import { STORIES, STORY_LIMIT, revealPoints, revealed, justRevealed, storyDone } from '../story.js';
+import { LETTERS, PLANT } from '../letters.js';
+import { dayKey, pickTasks, POOL, hash, bottleIndex } from '../today.js';
+import { clampSpot, scaleAt, freeSpot, depthOrder, nearSide } from '../campmodel.js';
+import { GAMES_COUNT } from './gamecount.mjs';
 
 let failed = 0, checks = 0;
 function check(ok, message) {
@@ -334,6 +340,159 @@ console.log('探險隊員的衣櫃');
     const fixed = cleanLook({ hair: '不存在', top: 'volcano', extra: 1 });
     check(fixed.hair === DEFAULT_LOOK.hair && fixed.top === 'volcano' && !('extra' in fixed), '認不得的造型換回預設、多的欄位丟掉');
     check(JSON.stringify(cleanLook(null)) === JSON.stringify(DEFAULT_LOOK), '沒有存過＝預設造型');
+}
+
+console.log('發現（每一關帶回來的東西）');
+{
+    const len = t => Array.from(t).length;
+    const ids = new Set();
+    for (const f of FINDS) {
+        check(!ids.has(f.id), f.id + ' 重複了');
+        ids.add(f.id);
+        check(len(f.name) >= 1 && len(f.name) <= FIND_LIMITS.name, f.id + ' 名字太長：' + f.name);
+        check(len(f.fact) >= 8 && len(f.fact) <= FIND_LIMITS.fact, f.id + ' 事實太長（' + len(f.fact) + '）：' + f.fact);
+        check(len(f.ask) >= 4 && len(f.ask) <= FIND_LIMITS.ask, f.id + ' 給大人問的話太長（' + len(f.ask) + '）');
+        check(f.kind === 'wear' ? !!f.wear && !f.icon : !!f.icon && !f.wear, f.id + ' 擺設要有圖、衣服要寫是哪一件');
+        if (f.quiz) check(f.quiz.choices.length === 3 && new Set(f.quiz.choices).size === 3 && f.quiz.a >= 0 && f.quiz.a < 3 && len(f.quiz.q) <= 24, f.id + ' 的考考你有三個不重複的選項');
+    }
+    for (const game of ISLANDS) check(FINDS.filter(f => f.game === game).length === GAMES_COUNT[game], game + ' 每一關剛好一筆發現（' + GAMES_COUNT[game] + ' 關）');
+    check(ISLANDS.length === Object.keys(GAMES_COUNT).length, '每座島都有發現');
+    // 衣服那幾筆跟衣櫃的解鎖條件對得上
+    let wears = 0;
+    for (const slot of SLOTS) for (const item of WARDROBE[slot.id]) {
+        if (!item.need) continue;
+        wears++;
+        const f = findFor(item.need.game, item.need.level - 1);
+        check(!!f && f.kind === 'wear' && f.wear.slot === slot.id && f.wear.id === item.id && f.name === item.name, '衣櫃的 ' + item.name + ' 在發現裡是同一關、同一件');
+    }
+    check(FINDS.filter(f => f.kind === 'wear').length === wears, '發現裡的衣服都是衣櫃裡要解鎖的那幾件');
+    const got = { 'make:0': 2, 'make:1': 1, 'glyph:0': 3 }, stars = (g, l) => got[g + ':' + l] || 0;
+    check(ownedFinds(stars).map(f => f.id).join() === 'make-1,make-2,glyph-1', '拿到哪些直接從星星算');
+    check(nextFind('make', stars).id === 'make-3' && nextFind('glyph', stars).id === 'glyph-2' && nextFind('cubes', stars).id === 'cubes-1', '下一個是還沒過的第一關');
+    check(nextFind('make', () => 3) === null, '都拿到了就沒有下一個');
+    check(!factVisible(FINDS[0], false) === !FINDS[0].checked && factVisible(FINDS[0], true), '沒看過的事實只有草稿模式看得到');
+    check(quizFinds(stars, true).every(f => f.quiz && stars(f.game, f.level - 1) > 0), '考考你只考拿到的');
+    check(progressLine({ first: true, before: 0, stars: 2 }) === '第一次過這關！', '第一次過');
+    check(progressLine({ first: false, before: 2, stars: 3 }) === '上次 ★★ → 這次 ★★★', '比上次多星星才講');
+    check(progressLine({ first: false, before: 3, stars: 1 }) === '' && progressLine({ first: false, before: 2, stars: 2 }) === '' && progressLine(null) === '', '退步、一樣都不講');
+    const d = diary(stars, (g, l) => ({ 'make:0': 500, 'make:1': 0, 'glyph:0': 900 })[g + ':' + l] || 0);
+    check(d.dated.map(e => e.find.id).join() === 'glyph-1,make-1' && d.old.map(e => e.find.id).join() === 'make-2', '日記照時間排，不知道時間的收在最後');
+}
+
+console.log('島的故事');
+for (const game of ISLANDS) {
+    const story = STORIES[game], n = GAMES_COUNT[game];
+    check(!!story && story.lines.length === 4 && story.lines.every(l => Array.from(l).length <= STORY_LIMIT), game + ' 的故事四段、每段 ' + STORY_LIMIT + ' 字內');
+    check(!!story.who && !!story.who.name && !!story.who.icon && !!story.who.hello, game + ' 有揭曉的島民');
+    const pts = revealPoints(n);
+    check(pts.length === 4 && pts.every((p, i) => p >= 1 && p <= n && (i === 0 || p > pts[i - 1])) && pts[3] === n, game + ' 的揭露點遞增、最後一段是全部過關：' + pts.join());
+    check(revealed(n, 0) === 0 && revealed(n, n) === 4 && storyDone(n, n) && !storyDone(n, n - 1), game + ' 沒過不揭、全過揭完');
+    check(justRevealed(n, pts[0] - 1, pts[0]) && !justRevealed(n, pts[0], pts[0]), game + ' 剛好跨過揭露點才算');
+}
+
+console.log('每天的事');
+{
+    const full = { next: { game: 'make', level0: 3, title: '乘法登場', gameTitle: '數字火山' }, again: { game: 'route', level0: 1, title: '轉個彎', stars: 2 }, visitor: { game: 'scale', name: '松鼠老闆' }, speak: { level0: 0, en: 'Hi!' }, quizId: 'make-1', hasWords: true, plant: true, bottle: true };
+    check(dayKey(new Date(2026, 11, 4)) === '2026-12-04', '日期的鑰匙是當地的 YYYY-MM-DD');
+    const seen = {};
+    for (let i = 0; i < 60; i++) {
+        const day = dayKey(new Date(2026, 11, 1 + i));
+        const tasks = pickTasks(day, full);
+        check(tasks.length === 3 && new Set(tasks.map(t => t.kind)).size === 3, day + ' 挑三件不重複');
+        check(JSON.stringify(tasks) === JSON.stringify(pickTasks(day, full)), day + ' 同一天挑出來的一樣');
+        check(tasks.map(t => t.group).sort().join() === 'camp,go,think', day + ' 三類各一件');
+        for (const t of tasks) seen[t.kind] = 1;
+    }
+    check(POOL.every(t => seen[t.kind]), '連續 60 天每一種都出現過：' + Object.keys(seen).join());
+    const thin = { next: full.next, bottle: true };
+    const few = pickTasks('2026-12-24', thin);
+    check(few.length === 2 && few.every(t => t.kind === 'next' || t.kind === 'bottle'), '只挑現在能做的');
+    check(pickTasks('2026-12-24', { hasWords: true, plant: true, bottle: true }).length === 3, '某一類沒有就從別類補');
+    check(pickTasks('2026-12-24', {}).length === 0, '什麼都不能做就沒有');
+    check(bottleIndex(3, undefined) === 3 && bottleIndex(4, '3') === 3, '瓶中信同一天再打開是同一封');
+    check(hash('a') === hash('a') && hash('a') !== hash('b'), '雜湊是固定的');
+    check(LETTERS.length >= 10 && LETTERS.every(l => l.choices.length === 3 && new Set(l.choices).size === 3 && Array.from(l.text).length <= 45 && Array.from(l.fact).length <= 40) && new Set(LETTERS.map(l => l.id)).size === LETTERS.length, '瓶中信：三個選項、字數夠短、id 不重複');
+    check(PLANT.length === 6 && PLANT.every(p => p.icon && p.name && Array.from(p.fact).length <= 40), '盆栽六階，每階一句');
+    // 這支檔不可以去讀「昨天有沒有來」
+    const src = fs.readFileSync(new URL('../today.js', import.meta.url), 'utf8').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+    check(!/streak|yesterday|連續/.test(src), 'today.js 裡沒有連續天數這種東西');
+}
+
+console.log('營地的位置');
+{
+    const random = seeded(77);
+    for (let i = 0; i < 200; i++) {
+        const s = clampSpot(random() * 4 - 2, random() * 4 - 2);
+        if (!(s.u >= 0 && s.u <= 1 && s.v >= 0 && s.v <= 1)) { check(false, 'clampSpot 跑出框'); break; }
+    }
+    check(clampSpot(NaN, undefined).u === 0, '壞掉的數字當成 0');
+    check(scaleAt(0) === 1 && scaleAt(1) < scaleAt(0.5) && scaleAt(1) > 0.6, '越後面越小，但不會小到點不到');
+    const placed = [];
+    let ok = true;
+    for (let i = 0; i < 12; i++) {
+        const s = freeSpot(placed);
+        if (placed.some(p => Math.hypot(p.u - s.u, (p.v - s.v) * 0.5) < 0.1)) ok = false;
+        if (!(s.u >= 0 && s.u <= 1 && s.v >= 0 && s.v <= 1)) ok = false;
+        placed.push(s);
+    }
+    check(ok, '地上有十幾件時，新的空位不會疊在別件身上');
+    const crowded = [];
+    for (let i = 0; i < 400; i++) crowded.push({ u: (i % 25) / 24, v: Math.floor(i / 25) / 15 });
+    const squeezed = freeSpot(crowded);
+    check(squeezed.u >= 0 && squeezed.u <= 1 && squeezed.v >= 0 && squeezed.v <= 1, '真的沒位子也給得出一個框裡的位置');
+    const order = depthOrder([{ id: 'a', v: 0.1 }, { id: 'c', v: 0.9 }, { id: 'b', v: 0.9 }, { id: 'd', v: 0.5 }]);
+    check(order.map(o => o.id).join() === 'b,c,d,a', '遠的先畫，一樣遠照 id');
+    check(nearSide({ u: 0.1 }, { u: 0.5, v: 0.3 }).u < 0.5 && nearSide({ u: 0.9 }, { u: 0.5, v: 0.3 }).u > 0.5, '走到離她比較近的那一側');
+}
+
+console.log('存檔第二版（營地、圖鑑、每天的事）');
+{
+    const v1 = { v: 1, progress: { make: { 0: { stars: 3, plays: 2 } } }, look: null, lookAt: 0 };
+    const up = cleanBundle(v1);
+    check(up.v === 2 && up.progress.make[0].at === 0 && Object.keys(up.world.camp).length === 0 && up.world.seen.length === 0 && Object.keys(up.world.days).length === 0, '第一版的檔洗成第二版：world 是空的、at 是 0');
+    const random = seeded(4242);
+    const pick = list => list[Math.floor(random() * list.length)];
+    const games = ['make', 'glyph', 'route'], ids = ['make-1', 'make-3', 'glyph-1', 'route-1', 'route-5'], days = ['2026-12-01', '2026-12-20', '2026-12-24', '2027-01-15', '2027-02-20'], kinds = ['next', 'bottle', 'quizme', 'care'];
+    const make = () => {
+        const b = { v: 2, progress: {}, look: random() < 0.5 ? { top: pick(['tee', 'vest']) } : null, lookAt: Math.floor(random() * 4) * 100, world: { camp: {}, seen: [], days: {}, queue: {} } };
+        for (let i = 0; i < 5; i++) { const g = pick(games); (b.progress[g] = b.progress[g] || {})[Math.floor(random() * 4)] = { stars: 1 + Math.floor(random() * 3), plays: 1 + Math.floor(random() * 5), at: pick([0, 1000, 2000, 3000]) }; }
+        for (let i = 0; i < 3; i++) b.world.camp[pick(ids)] = random() < 0.25 ? { bag: 1, at: pick([10, 20, 30]) } : { u: Math.round(random() * 10) / 10, v: Math.round(random() * 10) / 10, at: pick([10, 20, 30]) };
+        for (let i = 0; i < 3; i++) b.world.seen.push(pick(ids));
+        for (let i = 0; i < 3; i++) { const d = pick(days); (b.world.days[d] = b.world.days[d] || {})[pick(kinds)] = pick(['', '1', '2', 'make:3']); }
+        if (random() < 0.7) b.world.queue.bottle = Math.floor(random() * 9);
+        if (random() < 0.4) b.world.queue.care_plant = Math.floor(random() * 5);
+        return b;
+    };
+    let commute = true, assoc = true, idem = true, stable = true, earliest = true;
+    for (let i = 0; i < 200; i++) {
+        const a = make(), b = make(), c = make();
+        const ab = mergeBundles(a, b);
+        if (!sameBundle(ab, mergeBundles(b, a))) commute = false;
+        if (!sameBundle(mergeBundles(ab, c), mergeBundles(a, mergeBundles(b, c)))) assoc = false;
+        if (!sameBundle(mergeBundles(ab, ab), ab) || !sameBundle(mergeBundles(ab, a), ab)) idem = false;
+        if (JSON.stringify(cleanBundle(ab)) !== JSON.stringify(cleanBundle(JSON.parse(JSON.stringify(ab))))) stable = false;
+        for (const g of Object.keys(a.progress)) for (const l of Object.keys(a.progress[g])) {
+            const x = a.progress[g][l].at, y = b.progress[g] && b.progress[g][l] ? b.progress[g][l].at : 0, m = ab.progress[g][l].at;
+            if (m !== (x && y ? Math.min(x, y) : x || y)) earliest = false;
+        }
+    }
+    check(commute, '兩份誰先誰後結果一樣（200 組）');
+    check(assoc, '三份怎麼分組結果一樣（200 組）');
+    check(idem, '合幾次都一樣（200 組）');
+    check(stable, '洗過的再洗一次不變');
+    check(earliest, '第一次過關的時間取最早的、0 當成不知道');
+    const tie = mergeBundles({ world: { camp: { 'make-1': { u: 0.2, v: 0.2, at: 50 } } } }, { world: { camp: { 'make-1': { u: 0.8, v: 0.1, at: 50 } } } });
+    const tie2 = mergeBundles({ world: { camp: { 'make-1': { u: 0.8, v: 0.1, at: 50 } } } }, { world: { camp: { 'make-1': { u: 0.2, v: 0.2, at: 50 } } } });
+    check(JSON.stringify(tie.world.camp) === JSON.stringify(tie2.world.camp), '同一件、時間一樣、位置不一樣：結果跟順序無關');
+    const later = mergeBundles({ world: { camp: { 'make-1': { u: 0.2, v: 0.2, at: 50 } } } }, { world: { camp: { 'make-1': { bag: 1, at: 60 } } } });
+    check(later.world.camp['make-1'].bag === 1, '同一件用比較晚搬的那一次');
+    const old = mergeBundles({ world: { days: { '2026-11-01': { bottle: '0' }, '2026-12-20': { next: 'a' } } } }, { world: { days: { '2026-12-24': { next: 'b' }, '2026-12-20': { next: 'b', care: '1' } } } });
+    check(!('2026-11-01' in old.world.days) && old.world.days['2026-12-20'].next === 'a' && old.world.days['2026-12-20'].care === '1' && old.world.days['2026-12-24'].next === 'b', '每天的事取聯集、同一件留字典序小的、太舊的丟掉');
+    check(mergeBundles({ world: { queue: { bottle: 3 } } }, { world: { queue: { bottle: 5 } } }).world.queue.bottle === 5, '排隊的進度取大的');
+    const dirty = cleanBundle({ world: { camp: { 'BAD ID': { u: 1, v: 1 }, 'make-1': { u: 9, v: -3, at: 'x' }, 'make-2': 'no' }, seen: ['make-1', 'make-1', 7, 'bad id'], days: { nope: { a: 1 }, '2026-12-24': { 'bad kind!': 1, next: 5 } }, queue: { bottle: -4, care_plant: 99999, 'bad!': 3 } } });
+    check(Object.keys(dirty.world.camp).join() === 'make-1' && dirty.world.camp['make-1'].u === 1 && dirty.world.camp['make-1'].v === 0 && dirty.world.camp['make-1'].at === 0, '營地：認不得的丟掉、位置夾在 0～1');
+    check(dirty.world.seen.join() === 'make-1' && Object.keys(dirty.world.days).join() === '2026-12-24' && dirty.world.days['2026-12-24'].next === '5' && Object.keys(dirty.world.days['2026-12-24']).length === 1, '看過的不重複、每天的事只留看得懂的');
+    check(!('bottle' in dirty.world.queue) && dirty.world.queue.care_plant === 9999 && Object.keys(dirty.world.queue).length === 1, '排隊的進度夾在範圍裡');
 }
 
 console.log(failed === 0 ? '全部通過（' + checks + ' 項）' : failed + ' 項沒過（共 ' + checks + ' 項）');

@@ -130,6 +130,12 @@ export function createQuiz(parent, nav, spec) {
 
     function next() {
         if (state.index + 1 < state.round.length) { state.index++; showQuestion(); return; }
+        if (state.short) {
+            // 營地訪客帶來的兩題：不記星星
+            state.busy = false;
+            result.show({ short: true, game: spec.id, level: state.level, title: '謝謝你陪我玩！', stars: 3, detail: '這兩題是訪客帶來的，不算星星。', mapCaption: '回營地', onMap: () => nav.show('camp'), onRetry: () => startLevel(state.level), onNext: null });
+            return;
+        }
         const stars = quizStars(state.slips);
         Save.record(spec.id, state.level, stars);
         const hasNext = state.level + 1 < spec.levels.length;
@@ -173,6 +179,7 @@ export function createQuiz(parent, nav, spec) {
     function startLevel(index) {
         state.level = Math.max(0, Math.min(spec.levels.length - 1, index | 0));
         state.round = spec.round(state.level);
+        if (state.short) state.round = state.round.slice(0, state.short);
         state.index = 0;
         state.slips = 0;
         result.hide();
@@ -180,7 +187,12 @@ export function createQuiz(parent, nav, spec) {
         showQuestion();
     }
 
-    screen.open = index => startLevel(index === undefined ? state.level : index);
+    // open(第幾關)；或 open({ level, short: 幾題 })＝只出前幾題、不記星星（營地的訪客）
+    screen.open = arg => {
+        const brief = arg && typeof arg === 'object';
+        state.short = brief ? arg.short | 0 : 0;
+        startLevel(brief ? arg.level : arg === undefined ? state.level : arg);
+    };
     screen.onDisable(() => { result.hide(); state.busy = false; });
 
     // 除錯：state、current()；press／submit／pick 走跟手指一樣的路；solve() 把這一題答對
