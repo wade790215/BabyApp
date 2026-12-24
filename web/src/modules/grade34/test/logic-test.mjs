@@ -8,6 +8,9 @@ import { SLOTS, WARDROBE, DEFAULT_LOOK, cleanLook, isUnlocked, findItem } from '
 import { SOURCES } from '../avatar/paintedspec.js';
 import fs from 'node:fs';
 import { MEASURE_LEVELS, MEASURE_ROUND, makeRound, checkFill, sameNumber, blankIds, measureStars } from '../games/measurelogic.js';
+import { SUDOKU_LEVELS, generate as makeSudoku, boxOf, countSolutions, clash, easiestCell } from '../games/sudokulogic.js';
+import { SCALE_LEVELS, SCALE_ROUND, makeScaleRound, sideWeight } from '../games/scalelogic.js';
+import { CUBES_LEVELS, CUBES_ROUND, makeCubesRound, total, topView, frontView, rightView } from '../games/cubeslogic.js';
 import { parseWords, buildQuestion, blanked, WEEK_MAX, WEEK_CHOICES } from '../games/weekwords.js';
 
 let failed = 0, checks = 0;
@@ -114,6 +117,87 @@ MEASURE_LEVELS.forEach((spec, index) => {
     check(new Set(round.map(q => JSON.stringify([q.prompt, q.frame || q.choices]))).size === round.length, name + ' 一關裡不重複');
 });
 check(MEASURE_LEVELS.slice(0, 9).every(l => l.grade === 3) && MEASURE_LEVELS.slice(9).every(l => l.grade === 4), '前九關三年級、後九關四年級');
+
+console.log('數獨塔');
+SUDOKU_LEVELS.forEach((level, index) => {
+    const name = '第 ' + (index + 1) + ' 關「' + level.title + '」';
+    let bad = '';
+    for (let n = 0; n < 25 && !bad; n++) {
+        const made = makeSudoku(level.size, level.givens, seeded(9000 + index * 100 + n));
+        const size = level.size, { bw, bh } = boxOf(size);
+        const groups = [];
+        for (let i = 0; i < size; i++) {
+            groups.push(Array.from({ length: size }, (_, k) => made.solution[i * size + k]));
+            groups.push(Array.from({ length: size }, (_, k) => made.solution[k * size + i]));
+        }
+        for (let by = 0; by < size; by += bh) for (let bx = 0; bx < size; bx += bw) {
+            const g = [];
+            for (let j = 0; j < bh; j++) for (let i = 0; i < bw; i++) g.push(made.solution[(by + j) * size + bx + i]);
+            groups.push(g);
+        }
+        if (!groups.every(g => new Set(g).size === size && g.every(v => v >= 1 && v <= size))) bad = '答案不合規則';
+        else if (!made.puzzle.every((v, i) => v === 0 || v === made.solution[i])) bad = '題目和答案對不上';
+        else if (countSolutions(made.puzzle, size, 2) !== 1) bad = '答案不只一種';
+        else if (made.puzzle.filter(Boolean).length > level.givens + 4) bad = '留的格子比設定多太多（' + made.puzzle.filter(Boolean).length + '）';
+        else if (easiestCell(made.puzzle, size) < 0) bad = '沒有空格';
+    }
+    check(!bad, name + ' ' + bad);
+});
+check(clash([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 4, 3, 1) === 'row' && clash([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 4, 12, 1) === 'col' && clash([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 4, 5, 1) === 'box' && clash([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 4, 15, 1) === null, '撞到橫排、直排、宮');
+
+console.log('天平島');
+SCALE_LEVELS.forEach((level, index) => {
+    const name = '第 ' + (index + 1) + ' 關「' + level.title + '」';
+    const r = seeded(11000 + index);
+    let bad = '';
+    for (let n = 0; n < 300 && !bad; n++) {
+        const q = level.make(r);
+        if (!q.scales.every(s => sideWeight(s.left, q.weights) === sideWeight(s.right, q.weights))) bad = '天平不平';
+        else if (!q.scales.every(s => [s.left, s.right].every(side => side.reduce((c, t) => c + (t.n || 1), 0) <= 10))) bad = '一邊放太多';
+        else if (q.mode === 'number' && !(Number.isInteger(q.answer) && q.answer >= 1 && q.answer <= 99)) bad = '答案不是 1～99 的整數';
+        else if (q.mode === 'choice' && !(q.answer >= 0 && q.answer < q.choices.length)) bad = '選項的答案超出範圍';
+        else if (!q.hint || !q.prompt) bad = '少題目或提示';
+    }
+    check(!bad, name + ' ' + bad);
+    check(makeScaleRound(index, seeded(12000 + index)).length === SCALE_ROUND, name + ' 一關 ' + SCALE_ROUND + ' 題');
+});
+{
+    const r = seeded(5);
+    for (let n = 0; n < 200; n++) {
+        const q = SCALE_LEVELS[3].make(r), [a, b] = [q.scales[0].left[0].f, q.scales[0].right[0].f];
+        const heavy = q.weights[a] > q.weights[b] ? 0 : 1, asksLight = q.prompt.includes('輕');
+        if ((asksLight ? 1 - heavy : heavy) !== q.answer) { check(false, '誰比較重的答案錯了'); break; }
+    }
+}
+
+console.log('積木山');
+CUBES_LEVELS.forEach((level, index) => {
+    const name = '第 ' + (index + 1) + ' 關「' + level.title + '」';
+    const r = seeded(13000 + index);
+    let bad = '';
+    for (let n = 0; n < 300 && !bad; n++) {
+        const q = level.make(r), h = q.h;
+        if (!h.every((row, y) => row.every((v, x) => v >= 0 && v <= 3 && (y === 0 || v >= h[y - 1][x])))) bad = '後排比前排矮';
+        else if (q.mode === 'number' && !(Number.isInteger(q.answer) && q.answer >= 1 && q.answer <= 99)) bad = '答案不是 1～99 的整數（' + q.answer + '）';
+        else if (q.mode === 'choice') {
+            if (q.choices.length !== 4) bad = '選項不是四個';
+            else if (new Set(q.choices.map(c => JSON.stringify(c))).size !== 4) bad = '選項重複';
+            else {
+                const want = q.prompt.includes('上面') ? topView(h) : q.prompt.includes('前面') ? frontView(h) : rightView(h);
+                if (JSON.stringify(q.choices[q.answer]) !== JSON.stringify(want)) bad = '答案那張圖不對';
+            }
+        }
+    }
+    check(!bad, name + ' ' + bad);
+    check(makeCubesRound(index, seeded(14000 + index)).length === CUBES_ROUND, name + ' 一關 ' + CUBES_ROUND + ' 題');
+});
+{
+    const h = [[1, 0], [2, 1]];
+    check(total(h) === 4, '數積木');
+    check(JSON.stringify(topView(h).cells) === '[[true,true],[true,false]]', '從上面看（後排在上）');
+    check(JSON.stringify(frontView(h).cells) === '[[true,false],[true,true]]', '從前面看');
+    check(JSON.stringify(rightView(h).cells) === '[[false,true],[true,true]]', '從右邊看（前排在左）');
+}
 
 console.log('部件拼字');
 const allChars = new Set();

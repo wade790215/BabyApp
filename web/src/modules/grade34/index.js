@@ -8,6 +8,9 @@ import { create as make } from './games/make.js';
 import { create as glyph } from './games/glyph.js';
 import { create as route } from './games/route.js';
 import { create as measure } from './games/measure.js';
+import { create as sudoku } from './games/sudoku.js';
+import { create as scale } from './games/scale.js';
+import { create as cubes } from './games/cubes.js';
 import { create as words } from './screens/words.js';
 import { create as dressup } from './screens/dressup.js';
 
@@ -15,5 +18,5 @@ export const MODULE = {
     id: 'grade34',
     title: '三、四年級',
     start: 'hub',
-    screens: { hub, map, make, measure, glyph, route, words, dressup }
+    screens: { hub, map, make, measure, glyph, route, sudoku, scale, cubes, words, dressup }
 };

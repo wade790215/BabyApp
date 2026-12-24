@@ -26,21 +26,26 @@ export function create(parent, nav) {
 
     const cards = [];
     GAMES.forEach((game, i) => {
-        const pitch = 0.9 / GAMES.length, x0 = 0.05 + i * pitch + pitch * 0.045;
+        // 五個以上排兩排（上排多一張），卡片變矮、不放說明那一行
+        const rows = GAMES.length > 4 ? 2 : 1, perRow = Math.ceil(GAMES.length / rows);
+        const row = Math.floor(i / perRow), inRow = row === rows - 1 ? GAMES.length - perRow * row : perRow, col = i - row * perRow;
+        const pitch = 0.9 / perRow, x0 = 0.05 + (perRow - inRow) * pitch / 2 + col * pitch + pitch * 0.045;
+        const y1 = 0.71 - row * 0.235, y0 = rows === 1 ? 0.24 : y1 - 0.215;
         const card = ui.rounded('Card_' + game.id, screen, T.panel, 1, 44);
-        ui.anchor(card, [x0, 0.24], [x0 + pitch * 0.91, 0.7]);
+        ui.anchor(card, [x0, y0], [x0 + pitch * 0.91, y1]);
         ui.addShadow(card, 8);
         ui.addPulse(card, 1.04, 0.25);
         const band = ui.rounded('Band', card, game.color, 1, 44);
-        ui.anchor(band, [0, 0.56], [1, 1]);
+        ui.anchor(band, [0, rows === 1 ? 0.56 : 0.3], [1, 1]);
         const subject = ui.text('Subject', band, game.subject, 34, T.dark, { bestFit: [14, 34] });
         ui.anchor(subject, [0.06, 0.62], [0.94, 0.92]);
         const name = ui.text('Name', band, game.title, 68, T.dark, { bestFit: [24, 68] });
         ui.anchor(name, [0.06, 0.1], [0.94, 0.66]);
         const blurb = ui.text('Blurb', card, game.blurb, 30, T.ink, { bestFit: [14, 30], wrap: true });
         ui.anchor(blurb, [0.08, 0.22], [0.92, 0.54]);
+        blurb.setActive(rows === 1);
         const stars = ui.text('Stars', card, '', 36, T.yellow, { bestFit: [14, 36] });
-        ui.anchor(stars, [0.08, 0.04], [0.92, 0.2]);
+        ui.anchor(stars, [0.08, 0.04], [0.92, rows === 1 ? 0.2 : 0.28]);
         card.onTap(() => {
             card.pulse.play();
             VoiceService.playPage();

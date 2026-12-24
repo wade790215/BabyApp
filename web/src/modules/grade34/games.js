@@ -4,6 +4,9 @@ import { MAKE_LEVELS } from './games/makelogic.js';
 import { GLYPH_LEVELS } from './games/glyphdata.js';
 import { ROUTE_LEVELS } from './games/routelogic.js';
 import { MEASURE_LEVELS } from './games/measurelogic.js';
+import { SUDOKU_LEVELS } from './games/sudokulogic.js';
+import { SCALE_LEVELS } from './games/scalelogic.js';
+import { CUBES_LEVELS } from './games/cubeslogic.js';
 
 export const GAMES = [
     {
@@ -29,6 +32,25 @@ export const GAMES = [
         blurb: '先把指令排好，再讓小熊照著走到蜂蜜罐。後面小熊會跳過洞、撿鑰匙開門，還會自己看路。',
         note: '指令用得越少，星星越多',
         levels: ROUTE_LEVELS
+    },
+    // 下面三個是課本以外的：推理和空間
+    {
+        id: 'sudoku', title: '數獨塔', subject: '推理', color: T.rose,
+        blurb: '每一排、每一列、每一宮的數字都不能重複。',
+        note: '1～6 關：4×4　7～12 關：6×6　放錯和提示越少，星星越多',
+        levels: SUDOKU_LEVELS
+    },
+    {
+        id: 'scale', title: '天平島', subject: '推理', color: T.orange,
+        blurb: '天平兩邊一樣重。換一換、拿掉一樣的，推出誰多重。',
+        note: '不用算式也能解：換、拿掉一樣的、平分',
+        levels: SCALE_LEVELS
+    },
+    {
+        id: 'cubes', title: '積木山', subject: '空間', color: T.teal,
+        blurb: '數積木，想像從上面、前面、右邊看的樣子。',
+        note: '被擋住的積木也要算；後面那一排不會比前面矮',
+        levels: CUBES_LEVELS
     }
 ];
 

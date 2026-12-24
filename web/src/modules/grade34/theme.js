@@ -22,7 +22,10 @@ export const T = {
     sky: 0x6FCBFF,         // 機關迷宮
     lilac: 0xC3A6FF,       // 測量港
     cream: 0xFFF3D6,       // 數字牌、部件牌
-    honey: 0xF8D144        // 小熊的毛色
+    honey: 0xF8D144,       // 小熊的毛色
+    rose: 0xFF9EC4,        // 數獨塔
+    orange: 0xFFA94D,      // 天平島
+    teal: 0x58D8D0         // 積木山
 };
 
 /** 蓋滿整個螢幕的底色（畫面是貼在安全區裡的，所以往外多鋪一大圈）。 */
