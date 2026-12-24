@@ -1,7 +1,7 @@
 # 共用清單：好用的資源、素材、做法，和踩過的坑
 
 <!-- 公版：這個檔是 claude-shared 的 sync.py 產生的，不要在這裡改（要改去公版 repo 改，再跑 sync.py）。專案自己的事寫在 docs/PROJECT_SETTINGS.md。 -->
-<!-- 公版版本：ba05813（2026-12-24） -->
+<!-- 公版版本：2506292（2026-12-24） -->
 
 > 每個專案查到、試過、踩過的，記在這一份，所有接了公版的專案都看得到。
 > 什麼時候要記、記完要做什麼，見 `docs/DEVELOPMENT_WORKFLOW.md` 的「共用清單」一節。
@@ -38,6 +38,19 @@
   - 哪個專案用過：PaperRogue（同上，查過條款）。
   - 注意：同一個作者的其他包有些不是 CC0（不准原樣轉賣），要逐包看。
 
+- **Kronbits 1000 Particles pack**（2026-12-24）
+  - 用途：2D 粒子貼圖（煙、塵這類），當粒子或貼片的貼圖。
+  - 來源：https://kronbits.itch.io/particle-pack
+  - 授權：CC0；同一頁寫「They are under CC0 license.」「no credit needed」，個人與商用都可。核對狀態：作者頁由兩個 agent 各自打開看過。
+  - 哪個專案用過：PaperRogue，只查過、還沒用。
+  - 注意：免費（自訂價格可填 0）。1000 張、每張 512×512，一個壓縮檔約 92 MB；帶透明的 PNG 是從預覽圖的說明推的，頁面沒有規格欄。是單張不是序列圖。裡面有哪些種類、畫法合不合要下載看圖才知道。頁面標沒有用生成式 AI。
+- **Brackeys VFX Bundle**（2026-12-24）
+  - 用途：粒子貼圖、序列圖的合集。
+  - 來源：https://brackeysgames.itch.io/brackeys-vfx-bundle
+  - 授權：CC0；同一頁寫「released under a Creative Commons Zero」，不用標示。核對狀態：作者頁由兩個 agent 各自打開看過。
+  - 哪個專案用過：PaperRogue，只查過、還沒用。
+  - 注意：免費，約 26 MB。**是別人作品重新打包的合集**（Picster、Kenney、Thomas Iché、CodeManu），頁面請使用者去看原作者；各部分原本的授權沒有分開核對過，要放進販售的產品前回原作者頁查。張數與格式頁面沒寫，要下載才知道。頁面標沒有用生成式 AI。
+
 ### 有條件
 
 - **Mixamo**（2026-12-23）
@@ -52,18 +65,41 @@
   - 授權：轉檔 repo 的說明引原單位「研究與商業專案都可用」，但原單位的網站當天連不上，只有這一個入口，沒有第二個來源核對。
   - 哪個專案用過：PaperRogue（只查過，沒用）。
 
+- **PVFX Foundry（453 Free Pixel-Art VFX）**（2026-12-24）
+  - 用途：像素風的特效序列圖（煙、火花等 453 個效果，2640 張透明 PNG 加時序的 JSON）。
+  - 來源：https://nerijs.itch.io/pvfx-foundry-thirteen （網址寫 thirteen，頁面標題是 453 Free Pixel-Art VFX，兩個對不上，可能改過名）
+  - 授權：頁面寫「CC0 1.0 Public Domain」「No attribution is required.」，商用可。核對狀態：作者頁由兩個 agent 各自打開看過。
+  - 哪個專案用過：PaperRogue，只查過、還沒用。
+  - 注意：放在有條件是因為兩件事：是像素風，不是像素風的專案多半不合；頁面標「AI Assisted」（作者說圖是參數化程式畫的、不是擴散模型生成，程式由 AI 協助寫），上架的平台對 AI 內容有規定的話要自己對。免費，約 50 MB。
+- **Paper Cutout Action VFX Vol. 1**（2026-12-24）
+  - 用途：剪紙風的特效序列動畫，32 個（8 種效果各 4 種變化，每個 24 格；有紙片爆開、撕紙煙團、打擊星、碎片噴出這類）。
+  - 來源：https://www.fab.com/listings/839b4eef-f79f-42f5-9b03-5bb5e0d71b5d
+  - 授權：不是 CC0。商品頁寫「Royalty-free for commercial and personal projects, with no attribution required」「No resale or redistribution as an asset pack」。核對狀態：商品頁由兩個 agent 各自打開看過；**完整條款在下載包裡，沒核對到**，能不能跟著網頁版產品一起散布要買了看條款才知道。
+  - 哪個專案用過：PaperRogue，只查過、還沒用。
+  - 注意：付費（2026-12-24 看到的標價約 99 新台幣，未含稅）。每格 768×768，有 PNG 序列和 5×5 的圖集（3840×3840）。畫法只看過文字描述，要看圖才知道。
+- **Kenney Particle Pack、Kenney Smoke Particles**（2026-12-24）
+  - 用途：粒子、光暈、煙、爆炸、閃光的單張貼圖。
+  - 來源：https://kenney.nl/assets/particle-pack 、https://kenney.nl/assets/smoke-particles
+  - 授權：**沒核對到**。官方站擋自動讀取，兩個 agent 都打不開。線索只有別人轉包的 repo（https://github.com/Calinou/kenney-particle-pack ，寫 CC0 1.0，80 張，不是官方、也不確定等於完整包）。要用之前人自己打開官方頁看。
+  - 哪個專案用過：PaperRogue，只查過、還沒用。
+
 ### 查過不能用
 
-下面三條都是 PaperRogue 找骨架動作來源時查的，沒有留下網址，要用之前照名稱重查。
+沒有留網址的，要用之前照名稱重查。日期是 2026-12-23 的三條是 PaperRogue 找骨架動作來源時查的。
 
 - **Bandai Namco Research Motion Dataset**（2026-12-23）：動作捕捉資料。CC BY-NC，不能商用。
 - **Ubisoft LaFAN1**（2026-12-23）：動作捕捉資料。CC BY-NC-ND，不能商用、不能改作。
+- **Impact FX（RagnaPixel）、OpenGameArt 上的 2DFX Impact spritesheets、CodeManu 的 Free VFX asset pack**（2026-12-24）：打擊特效序列圖。這三個**不是確定不能用，是沒查成**——前兩個搜尋摘要說是要標示作者的授權（CC BY），第三個摘要說 CC0，但頁面都沒打開或被擋；記在這裡是免得下次當成沒人看過。
 - **Spine 官方執行庫**（2026-12-23）：2D 骨架動畫的播放程式庫。要求自己持有編輯器授權才能用。
 
 ## 做法
 
 試過、確定有用的做事方式（流程、技巧、寫法）。每條寫：**做法**、用在什麼時候、為什麼有用、哪個專案用過。已經寫成公版規則的不用再記在這裡。
 
+- **找不到合風格的現成特效包時，拿中性的白色粒子貼圖在程式裡染色、疊材質**（2026-12-24）
+  - 用在：專案有特定畫風（紙片、手繪），而免費可商用的特效包幾乎都是像素風或寫實風的時候。
+  - 為什麼：2026-12-24 找過一輪，沒有免費、CC0、又明確是紙片風的序列圖包；專案自己有生圖流程的話，碎片這類有形狀的東西自己做通常比找的合。**這條是找的時候的判斷，還沒實際做過**，做過的專案請回來改這一條。
+  - 哪個專案用過：PaperRogue（只是判斷，還沒做）。
 - **授權條款查完，另開一個 agent 獨立打開條款頁核對**（2026-12-23）
   - 用在：要決定一份素材或資料「能不能商用」的時候。
   - 為什麼：查的那一個容易照搜尋結果的摘要寫，或把別的版本的條款當成這一版的；第二個只拿到網址和結論、自己打開看，抓得到這種錯。連不上的頁面要寫「沒核對到」，不要當成核對過。
