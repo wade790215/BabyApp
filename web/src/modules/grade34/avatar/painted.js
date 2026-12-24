@@ -14,6 +14,7 @@ import { cleanLook, findItem } from './wardrobe.js';
 export const PAINTED_HEIGHT = 356;
 const SOURCE_HEIGHT = 1066;          // 圖上從頭頂到腳底大約幾像素
 const LINE = 0x5A3A2A;
+const SHOULDER_LIFT = [10, 30];      // 手舉到最高時肩膀關節往裡、往上移多少（原圖像素）
 const REST = { armL: [0.3, 0], armR: [0.3, 0], legL: [0, 0], legR: [0, 0], head: 0, lean: 0, y: 0, squash: 0 };
 const lerp = (a, b, t) => a + (b - a) * t;
 const clamp01 = t => (t < 0 ? 0 : t > 1 ? 1 : t);
@@ -206,7 +207,12 @@ export function createPaintedAvatar(initial) {
         arms.forEach((arm, i) => {
             arm.shoulder.rotation = up[i];
             const c = Math.cos(up[i]), s = Math.sin(up[i]);
-            arm.fore.position.set(arm.home[0] + arm.reach[0] * c - arm.reach[1] * s, arm.home[1] + arm.reach[0] * s + arm.reach[1] * c);
+            // 手舉起來肩膀會跟著聳上去：關節往上、往裡收一點，手臂下緣才會從上衣的肩角伸出去，
+            // 不然袖子靠腋下那一截會掉在肩角下面，像多長了一片翅膀
+            const raise = clamp01((Math.abs(up[i]) - 0.35) / 1.2), side = i ? -1 : 1;
+            const hx = arm.home[0] + side * SHOULDER_LIFT[0] * raise, hy = arm.home[1] - SHOULDER_LIFT[1] * raise;
+            arm.shoulder.position.set(hx, hy);
+            arm.fore.position.set(hx + arm.reach[0] * c - arm.reach[1] * s, hy + arm.reach[0] * s + arm.reach[1] * c);
             arm.fore.rotation = up[i] + bend[i];
         });
         // 腿：[往外張, 抬起來 0～1]；抬腿＝整條腿變短（小腿和鞋不跟著扁）、膝蓋往外一點

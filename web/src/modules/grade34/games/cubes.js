@@ -1,5 +1,5 @@
 // 積木山（積木視圖）的畫面。出題在 cubeslogic.js，共用的版面在 quiz.js。
-// 積木是用一疊正方形畫出立體感的（往右上錯開幾層當厚度）：core/ui 沒有畫斜面的積木，這樣不用碰 core。
+// 積木的正面是正方形，上面和右面是長方形推斜（Pixi 的 skew）：core/ui 沒有畫斜面的積木，這樣不用碰 core。
 // 畫的順序：後排先畫、同一排左邊先畫、同一疊下面先畫，前面的自然蓋住後面的。
 import * as ui from '../../../core/ui.js';
 import { T } from '../theme.js';
@@ -7,6 +7,7 @@ import { createQuiz } from './quiz.js';
 import { CUBES_LEVELS, makeCubesRound } from './cubeslogic.js';
 
 const FACE = 0xFFD98A, EDGE = 0x8A6420, SIDE = 0xC98F2E, TOP = 0xFFF1C9;
+const SLANT = Math.SQRT2;  // Pixi 的 skew 推 45 度會把那一邊壓成 0.707 倍，先放大回來，斜面才接得上隔壁的積木
 const DEPTH = 0.42;     // 往後一排，往右上錯開多少（一個積木邊長的幾成）
 
 function drawFigure(q, figure, keep, narrow) {
@@ -20,10 +21,10 @@ function drawFigure(q, figure, keep, narrow) {
                 const px = -width / 2 + x * S + y * D + S / 2, py = -height / 2 + z * S + y * D + S / 2;
                 // 上面和右面：長方形推斜成平行四邊形（Pixi 的 skew）
                 const topFace = keep(ui.solid('Top', figure, TOP));
-                ui.place(topFace, [0.5, 0.5], [0.5, 0.5], [px + D / 2, py + S / 2 + D / 2], [S, D]);
+                ui.place(topFace, [0.5, 0.5], [0.5, 0.5], [px + D / 2, py + S / 2 + D / 2], [S, D * SLANT]);
                 topFace.skew.set(-Math.PI / 4, 0);
                 const sideFace = keep(ui.solid('Side', figure, SIDE));
-                ui.place(sideFace, [0.5, 0.5], [0.5, 0.5], [px + S / 2 + D / 2, py + D / 2], [D, S]);
+                ui.place(sideFace, [0.5, 0.5], [0.5, 0.5], [px + S / 2 + D / 2, py + D / 2], [D * SLANT, S]);
                 sideFace.skew.set(0, -Math.PI / 4);
                 const edge = keep(ui.solid('Edge', figure, EDGE));
                 ui.place(edge, [0.5, 0.5], [0.5, 0.5], [px, py], [S, S]);

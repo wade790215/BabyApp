@@ -18,7 +18,8 @@ export const JOINTS = {
 };
 
 const E = JOINTS.elbow, K = JOINTS.knee, S = JOINTS.shoulder;
-const SHOULDER_R = 32;      // 身體和上臂在肩膀各多留這麼大一圈原圖，疊在一起；手怎麼轉都不會露出縫
+const SHOULDER_R = 32;      // 上臂在肩膀多留這麼大一圈原圖，墊在身體後面；手怎麼轉，袖子和身體中間都不會露出縫
+                            // （身體那一片不留：留了的話手一舉，那一圈會從肩角旁邊凸出來）
 const url = name => new URL('../art/' + name, import.meta.url).href;
 
 // 兩張圖都一樣的片：頭、腿
@@ -91,7 +92,7 @@ function topLook(file, hem, options = {}) {
     const fill = wide ? [{ poly: gap, at }, { poly: mirror(gap), at }] : undefined;
     return {
         url: url(file), palette: { bottom: CORAL, skin: SKIN },
-        parts: Object.assign({ top: { poly: body, circles: [[S[0], S[1], SHOULDER_R], [CX * 2 - S[0], S[1], SHOULDER_R]], fill, drop: [{ colors: ['bottom'], below: 585, tol: options.coralTol || 42 }, { colors: ['skin'], above: 372, tol: 22 }] } }, arms(upper, lower))
+        parts: Object.assign({ top: { poly: body, fill, drop: [{ colors: ['bottom'], below: 585, tol: options.coralTol || 42 }, { colors: ['skin'], above: 372, tol: 22 }] } }, arms(upper, lower))
     };
 }
 
