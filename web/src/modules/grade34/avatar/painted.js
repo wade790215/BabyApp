@@ -14,7 +14,8 @@ import { cleanLook, findItem } from './wardrobe.js';
 export const PAINTED_HEIGHT = 356;
 const SOURCE_HEIGHT = 1066;          // 圖上從頭頂到腳底大約幾像素
 const LINE = 0x5A3A2A;
-const SHOULDER_LIFT = [10, 30];      // 手舉到最高時肩膀關節往裡、往上移多少（原圖像素）
+const SLEEVE_TUCK = 0.5;             // 手舉到最高時，短袖那一圈布橫向縮成幾成（往手臂收）
+const SHOULDER_LIFT = [0, 10];      // 手舉到最高時肩膀關節往裡、往上移多少（原圖像素）
 const REST = { armL: [0.3, 0], armR: [0.3, 0], legL: [0, 0], legR: [0, 0], head: 0, lean: 0, y: 0, squash: 0 };
 const lerp = (a, b, t) => a + (b - a) * t;
 const clamp01 = t => (t < 0 ? 0 : t > 1 ? 1 : t);
@@ -91,6 +92,7 @@ export function createPaintedAvatar(initial) {
         const shoulderAt = i ? mirrorX(J.shoulder) : J.shoulder, elbowAt = i ? mirrorX(J.elbow) : J.elbow;
         const shoulder = at(make(torso), shoulderAt, J.waist);
         slot('upper' + side, shoulder, shoulderAt);
+        slot('sleeve' + side, shoulder, shoulderAt);      // 短袖的袖子布（只有短袖的上衣有這一片）
         return { side, shoulder, shoulderAt, elbowAt, home: [shoulderAt[0] - J.waist[0], shoulderAt[1] - J.waist[1]], reach: [elbowAt[0] - shoulderAt[0], elbowAt[1] - shoulderAt[1]] };
     });
     slot('bottom', torso, J.waist);
@@ -117,7 +119,7 @@ export function createPaintedAvatar(initial) {
     let ticket = 0;
     function refresh() {
         const mine = ++ticket;
-        const names = Object.keys(slots).filter(name => specOf(name));
+        const names = Object.keys(slots).filter(name => specOf(name) && specOf(name).parts[name]);
         const hairTo = (findItem('hairColor', look.hairColor) || {}).tint, skinTo = (findItem('skin', look.skin) || {}).tint;
         return Promise.all(names.map(name => loadCutout(specOf(name)))).then(cuts => {
             if (mine !== ticket || view.destroyed) return;      // 等圖的時候又換了造型，或這一隻已經被拿掉了（更衣室的格子）
@@ -130,6 +132,7 @@ export function createPaintedAvatar(initial) {
                 const key = (name === 'head' ? look.hairColor : '') + '/' + look.skin;
                 s.sprite.texture = textureOf(tintPart(part, key, rules));
                 s.sprite.position.set(part.x - s.pivot[0], part.y - s.pivot[1]);
+                s.homeX = part.x - s.pivot[0];
             });
             state.skin = skinTo === undefined ? hex(SKIN_REF[0]) : skinTo;
             neckG.clear();
@@ -209,9 +212,12 @@ export function createPaintedAvatar(initial) {
             const c = Math.cos(up[i]), s = Math.sin(up[i]);
             // 手舉起來肩膀會跟著聳上去：關節往上、往裡收一點，手臂下緣才會從上衣的肩角伸出去，
             // 不然袖子靠腋下那一截會掉在肩角下面，像多長了一片翅膀
-            const raise = clamp01((Math.abs(up[i]) - 0.35) / 1.2), side = i ? -1 : 1;
+            const raise = clamp01((Math.abs(up[i]) - 0.15) / 1.0), side = i ? -1 : 1;
             const hx = arm.home[0] + side * SHOULDER_LIFT[0] * raise, hy = arm.home[1] - SHOULDER_LIFT[1] * raise;
             arm.shoulder.position.set(hx, hy);
+            const sleeve = slots['sleeve' + arm.side], tuck = 1 - (1 - SLEEVE_TUCK) * raise;
+            sleeve.sprite.scale.x = tuck;
+            sleeve.sprite.position.x = (sleeve.homeX || 0) * tuck;
             arm.fore.position.set(hx + arm.reach[0] * c - arm.reach[1] * s, hy + arm.reach[0] * s + arm.reach[1] * c);
             arm.fore.rotation = up[i] + bend[i];
         });

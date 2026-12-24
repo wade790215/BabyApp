@@ -11,7 +11,7 @@ export const JOINTS = {
     ground: 1140, center: CX,
     waist: [CX, 700],
     neck: [CX, 322],
-    shoulder: [358, 392], elbow: [303, 548],      // 肩膀＝袖子接身體那一段的正中間（放太低，手一舉肩膀上面會開一個缺口）
+    shoulder: [336, 396], elbow: [303, 548],      // 肩膀＝手臂中心線的最上面（藏在上衣的肩角後面一點）。放在袖子和身體的接縫上的話，手一舉整隻手會甩到外面去
     hip: [403, 700], knee: [398, 890],
     armRest: 0.30,          // 圖上手臂本來就往外張這麼多（弧度）
     eyes: [[406, 236], [492, 236]], mouth: [449, 290]
@@ -75,10 +75,14 @@ function topLook(file, hem, options = {}) {
     const wide = !!options.wide, flare = options.flare || 0;
     const body = wide
         ? [[398, 322], [416, 331], [448, 339], [480, 331], [498, 322], [548, 350], [552, 440], [566 + flare, hem - 46], [556 + flare, hem], [448, hem + 6], [340 - flare, hem], [330 - flare, hem - 46], [344, 440], [348, 350]]
-        : [[412, 336], [420, 316], [476, 316], [484, 336], [545, 364], [541, 412], [546, 492], [556 + flare, hem], [448, hem + 12], [340 - flare, hem], [350, 492], [355, 412], [351, 364]];
+        : [[412, 336], [420, 316], [476, 316], [484, 336], [534, 360], [533, 430], [546, 492], [556 + flare, hem], [448, hem + 12], [340 - flare, hem], [350, 492], [363, 430], [362, 360]];
     const upper = wide
         ? { poly: [[236, 330], [346, 350], [342, 440], [334, 540], [331, 562], [240, 534]], circles: [[E[0] - 4, E[1], 30], [S[0], S[1], SHOULDER_R]] }
-        : { poly: [[240, 330], [352, 362], [357, 412], [352, 492], [337, 558], [246, 530]], circles: [[E[0], E[1], 22], [S[0], S[1], SHOULDER_R]] };
+        : options.short
+            // 短袖：手臂只留中間那一條（袖口比手臂寬的那一圈布另外一片 sleeve，手舉起來時往手臂收，才不會變成一片翅膀）
+            ? { poly: [[304, 352], [366, 358], [367, 430], [352, 492], [337, 558], [246, 530], [292, 478], [296, 420]], circles: [[E[0], E[1], 22], [S[0], S[1], 26]] }
+            : { poly: [[240, 330], [366, 358], [367, 430], [352, 492], [337, 558], [246, 530]], circles: [[E[0], E[1], 22], [S[0], S[1], SHOULDER_R]] };
+    const cloth = options.short ? { poly: [[240, 330], [366, 358], [367, 430], [352, 500], [240, 500]], drop: [{ colors: ['skin'], tol: 30 }] } : null;
     const lower = wide
         ? { poly: [[331, 562], [240, 534], [190, 640], [200, 770], [300, 770], [322, 640], [328, 600]], circles: [[E[0] - 4, E[1], 30]] }
         : { poly: [[337, 558], [246, 530], [190, 640], [200, 765], [305, 765], [318, 640]], circles: [[E[0], E[1], 22]] };
@@ -92,7 +96,8 @@ function topLook(file, hem, options = {}) {
     const fill = wide ? [{ poly: gap, at }, { poly: mirror(gap), at }] : undefined;
     return {
         url: url(file), palette: { bottom: CORAL, skin: SKIN },
-        parts: Object.assign({ top: { poly: body, fill, drop: [{ colors: ['bottom'], below: 585, tol: options.coralTol || 42 }, { colors: ['skin'], above: 372, tol: 22 }] } }, arms(upper, lower))
+        parts: Object.assign({ top: { poly: body, fill, drop: [{ colors: ['bottom'], below: 585, tol: options.coralTol || 42 }, { colors: ['skin'], above: 372, tol: 22 }] } }, arms(upper, lower),
+            cloth ? { sleeveL: cloth, sleeveR: { poly: mirror(cloth.poly), drop: cloth.drop } } : {})
     };
 }
 
@@ -122,8 +127,8 @@ const cap = hatLook(topLook('gear_cap.jpg', 616), brim(320, 50, 576, 226, [96, 1
 export const SOURCES = {
     hair: { braids: BASE, bob: hairLook('hair_bob.jpg'), long: hairLook('hair_long.jpg', LONG_POLY) },
     top: {
-        tee: topLook('top_tee.jpg', 612), stripe: topLook('top_stripe.jpg', 628), hoodie: topLook('top_sweat.jpg', 646, { wide: true }),
-        vest: topLook('top_vest.jpg', 640), star: cap, volcano, forest, maze
+        tee: topLook('top_tee.jpg', 612, { short: true }), stripe: topLook('top_stripe.jpg', 628), hoodie: topLook('top_sweat.jpg', 646, { wide: true }),
+        vest: topLook('top_vest.jpg', 640, { short: true }), star: cap, volcano, forest, maze
     },
     bottom: { skirt: bottomLook('bottom_pleat.jpg'), denim: bottomLook('bottom_denim.jpg'), shorts: navy, green },
     shoes: { sneaker: BASE, boots: navy, rain: green },
