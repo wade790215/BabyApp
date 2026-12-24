@@ -27,6 +27,21 @@ export const D = {
 };
 export const many = (g, fn) => { g.beginPath(); batching = true; fn(); batching = false; g.fill(); };
 
+// 會動的動物和東西（骨架第三批，2026-12-24）：畫法裡每一塊用 J(名字, 畫) 標它是哪一片。平常照樣全部畫；doll-rig 拆片的時候只畫指定的那一片，
+// 所以畫法只有一份。J 不能包 J；一片可以分好幾段標（同一個名字），但是中間不能夾會跟它疊到的別的片。
+let only = null, shut = false;
+const seen = new Set();
+export const J = (name, draw) => { seen.add(name); if (only === null || only === name) draw(); };
+/** 只畫 name 那一片（closed＝眼睛閉起來）。回這次遇到的每一個名字。 */
+export const onlyPart = (name, draw, closed = false) => { only = name; shut = closed; seen.clear(); try { draw(); } finally { only = null; shut = false; } return [...seen]; };
+export const eyesShut = () => shut;
+/** 動物的眼睛：小熊那種深色圓點；閉起來是一道往下彎的線（只有拆片的時候會畫到，給眨眼用）。 */
+export const eyeDot = (g, ink, x, y, s = 1) => {
+  const col = ink(BEAR_COLORS.ink, 'print');
+  if (!shut) { g.fillStyle = col; D.ell(g, x, y, 0.085 * s, 0.105 * s); return; }
+  g.save(); g.strokeStyle = col; g.lineWidth = 0.05 * s; g.lineCap = 'round'; g.beginPath(); g.moveTo(x - 0.1 * s, y + 0.01 * s); g.quadraticCurveTo(x, y - 0.09 * s, x + 0.1 * s, y + 0.01 * s); g.stroke(); g.restore();
+};
+
 // 每一片的「紙層」效果有多重：finish＝整片的小斑點和內側的暗邊；layer＝每一塊顏色的亮邊、短影子、暗面（P.layer 的選項）。
 // shoot.js 依畫法（STYLES）在畫之前設好。
 export const STYLE = { finish: true, layer: {} };
@@ -139,14 +154,18 @@ export const slide = () => piece((g, ink) => {
   g.fillStyle = ink(C.cream, 'print'); D.ell(g, -1.75, 4.75, 0.22, 0.22);
 }, 6.2, 5.7, '溜滑梯', 50);
 
-export const swing = () => piece((g, ink) => {
-  g.fillStyle = ink(C.roof); D.poly(g, [[-3.0, 0], [-2.55, 0], [-1.95, 4.3], [-2.35, 4.3]]); D.poly(g, [[3.0, 0], [2.55, 0], [1.95, 4.3], [2.35, 4.3]]);
-  g.fillStyle = ink(C.roof); D.rect(g, -2.6, 4.1, 5.2, 0.4, 0.15);
-  for (const [sx, col] of [[-0.95, C.teal], [0.95, C.sun]]) {
+export const SWING_S = 0.8;                                                                                         // 骨架那一份縮成幾倍畫（原尺寸太寬，放不進一張零件圖）
+export const drawSwing = (g, ink) => {
+  J('frame', () => {
+    g.fillStyle = ink(C.roof); D.poly(g, [[-3.0, 0], [-2.55, 0], [-1.95, 4.3], [-2.35, 4.3]]); D.poly(g, [[3.0, 0], [2.55, 0], [1.95, 4.3], [2.35, 4.3]]);
+    g.fillStyle = ink(C.roof); D.rect(g, -2.6, 4.1, 5.2, 0.4, 0.15);
+  });
+  for (const [name, sx, col] of [['seatA', -0.95, C.teal], ['seatB', 0.95, C.sun]]) J(name, () => {
     g.fillStyle = ink(C.trunk); D.rect(g, sx - 0.07, 1.25, 0.14, 2.9);
     g.fillStyle = ink(col); D.ell(g, sx, 1.2, 0.62, 0.2);
-  }
-}, 6.3, 4.7, '鞦韆', 50);
+  });
+};
+export const swing = () => withDoll(piece(drawSwing, 6.3, 4.7, '鞦韆', 50), { id: 'swing', s: 1 / SWING_S });
 
 export const bus = (s = 1) => piece((g, ink) => {
   g.scale(s, s);
@@ -230,6 +249,7 @@ const FRIEND_NAMES = { rabbit: '兔子', cat: '貓', elephant: '大象老師', .
 /**
  * 記下這張卡是哪一隻角色（骨架用，2026-12-24）：App 有這一隻的零件圖的話，就照這個大小把會動的那一隻擺在同一個位置，不用這張整張的圖。
  * doll：{ id 哪一隻（dolls.js；坐著、騎車、睡覺的身體不一樣，是另一隻：bearseat、bearride、bearsleep）, s 放大幾倍, wear 穿戴, face 臉, pose 姿勢 }；
+ * 動物和東西（animals.js）多一個 up：整隻離地多高（桌上的恐龍玩具、飛著的蝴蝶）。
  * null＝這個樣子沒有骨架，照舊用整張圖。
  */
 export const withDoll = (card, doll) => { if (doll) card.doll = doll; return card; };

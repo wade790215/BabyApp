@@ -1,4 +1,5 @@
 // 有骨架的角色（2026-12-24）：場景裡的小熊、爸爸、老師、同學…，頭、手、腳、耳朵、尾巴各自繞關節動，會眨眼、呼吸、講話動嘴。
+// 動物和鞦韆這種東西也是同一套，只是動作不用 dollmoves.js 的那一套手腳，是跟著骨架表走的（rig.osc）。
 // 每一隻的零件圖和骨架表是 tools/doll-rig.py 做的（modules/{組}/dollrig.js；由呼叫的人傳進來，core 不認得任何一隻），
 // 每個動作各關節轉多少在 dollmoves.js。App 那隻可以換裝、可以拖的小熊是另一支（mascot.js），不是這裡。
 //
@@ -7,6 +8,8 @@
 //   d.show(spec)                         換成這一隻、這個樣子；spec 是位置表的 doll：{ id, u, v, k, wear, face, pose }。null＝收起來。回圖載好的 Promise
 //   d.place(x, y, k)                     腳底在 parent 的哪裡（左下角為原點）、一個設計單位多大
 //   d.play(名字, 幾秒, { dir, side })     做一個動作（dollmoves.js 的 MOVES）；做到一半再叫，從現在的姿勢接過去
+//   d.anchor(dx, dy)                     整隻被外面搬開多少（跳起來、飛起來、走過去）：留在原地的那幾片（水面、荷葉、腳下的地）往回移一樣多
+//   d.rooted                             有東西固定在地上（鞦韆的架子、水面）：外面不要把整張圖轉歪
 //   d.gait(第幾步, 跳著走?)              走路：走的那幾幀每一幀叫一次，不叫就自己站好
 //   d.mood(眼睛, 嘴)                     自己指定表情（不給＝照平常）
 //   d.talk(音量 0～1)                    講話動嘴，每一幀叫
@@ -21,7 +24,7 @@ import * as ui from './ui.js';
 import * as rt from './runtime.js';
 import * as assets from './assets.js';
 import { AppSettings } from './settings.js';
-import { MOVES, MOVE_FACE, MOVE_MOUTH, AXES, EAR_SECONDS, add, idle, earFlick, gait, leap, limit } from './dollmoves.js';
+import { MOVES, MOVE_FACE, MOVE_MOUTH, AXES, EAR_SECONDS, add, idle, earFlick, gait, leap, limit, oscillate, actOut } from './dollmoves.js';
 
 // 都是起始值，等使用者和小孩看過再調
 const SHEET_SIZE = 1024;
@@ -31,6 +34,7 @@ const BLEND = 0.12;               // 換動作的時候從現在的姿勢接過�
 const GAIT_IN = 0.1, GAIT_OUT = 0.15;
 const TALK_OPEN = [0.15, 0.55], TALK_CLOSE = [0.08, 0.40], TALK_HOLD = 0.07;   // 嘴開合的門檻：跟 mascot.js 同一組
 const SAD_TILT = -4;
+const CALM = 0.3, CALM_TIME = 0.15;          // 做動作的時候，沒事的那些小動作收到幾成、花多久收放
 
 const RAD = Math.PI / 180;
 const slices = new WeakMap();     // 一張零件圖 → 切好的每一片（同一隻同時出現兩次也只切一次）
@@ -78,7 +82,8 @@ export function createDoll(parent, rigs, options = {}) {
 
     const seed = options.seed == null ? Math.random() : options.seed, tilt = options.tilt || 1;
     let rig = null, id = null, path = null, sheet = null;
-    let sprites = [], joints = {}, slots = {}, gates = [];
+    let sprites = [], joints = {}, slots = {}, gates = [], stays = [];
+    let away = [0, 0], calm = 1;
     let face = '', wear = [], stance = '';
     let leaning = {};                  // 每個姿勢（骨架表的 poses）現在擺到幾成
     let moodEyes = null, moodMouth = null;
@@ -95,7 +100,7 @@ export function createDoll(parent, rigs, options = {}) {
 
     function clear() {
         root.removeChildren().forEach(c => c.destroy({ children: true }));
-        sprites = []; joints = {}; slots = {}; gates = [];
+        sprites = []; joints = {}; slots = {}; gates = []; stays = [];
         last = {}; from = null; blend = 0; clip = null; stride = 0; leaning = {};      // blend 要一起歸零：動作剛開始就換成另一隻的話，沒有舊的姿勢可以接
     }
 
@@ -124,9 +129,11 @@ export function createDoll(parent, rigs, options = {}) {
                 joints[n.joint] = { group, at: n.at };
             }
             if (n.shift) group.position.set(n.shift[0], n.shift[1]);        // 只是挪位置（坐在椅子上墊高）
+            if (n.stay) stays.push(group);
             if (n.wear || n.face || n.pose || n.not) gates.push({ group, wear: n.wear, face: n.face, pose: n.pose, not: n.not });
             if (n.slot) {
-                const kinds = slots[n.slot] = {};
+                const kinds = {};
+                (slots[n.slot] || (slots[n.slot] = [])).push(kinds);               // 兩隻小鳥有兩雙眼睛
                 for (const kind of Object.keys(n.parts)) kinds[kind] = sprite(n.parts[kind], group);
             } else for (const name of n.parts || []) sprite(name, group);
             if (n.kids) build(n.kids, group);
@@ -181,6 +188,7 @@ export function createDoll(parent, rigs, options = {}) {
             rig = rigs[id];
             root.pivot.set(rig.base[0], rig.base[1]);
             build(rig.tree, root);
+            stay();
             sadness = face === 'sad' ? 1 : 0;
             ready = load();
             pose(0);
@@ -192,14 +200,21 @@ export function createDoll(parent, rigs, options = {}) {
     function place(x, y, k) {
         root.position.set(x, -y);
         root.scale.set(k, k * tilt);
+        stay();
+    }
+
+    function stay() {
+        const k = root.scale.x;
+        for (const group of stays) group.position.set(-away[0] / k, away[1] / (k * tilt));
     }
 
     // ---------- 每一幀 ----------
 
-    function choose(kinds, want) {
-        if (!kinds) return;
-        const pick = kinds[want] ? want : Object.keys(kinds)[0];
-        for (const kind of Object.keys(kinds)) kinds[kind].visible = kind === pick;
+    function choose(list, want) {
+        for (const kinds of list || []) {
+            const pick = kinds[want] ? want : Object.keys(kinds)[0];
+            for (const kind of Object.keys(kinds)) kinds[kind].visible = kind === pick;
+        }
     }
 
     /** 眨眼（每個人都有）、抖耳朵（「會動的背景」開著才有）。 */
@@ -236,17 +251,25 @@ export function createDoll(parent, rigs, options = {}) {
         stride = stepping ? Math.min(1, stride + dt / GAIT_IN) : Math.max(0, stride - dt / GAIT_OUT);
         stepping = false;
         sadness += ((face === 'sad' ? 1 : 0) - sadness) * Math.min(1, dt / 0.08);
-        if (lively) idle(out, clock, seed, clip ? 0.3 : 1);
+        calm += ((clip ? CALM : 1) - calm) * Math.min(1, dt / CALM_TIME);
+        if (lively) { if (rig.osc) oscillate(out, rig.osc.idle, clock + seed * 40, calm); else idle(out, clock, seed, calm); }
         if (ear.side) earFlick(out, ear.side, ear.t);
-        if (stride > 0) (leaping ? leap : gait)(out, step, stride);
+        if (stride > 0) {
+            if (rig.osc) oscillate(out, (leaping && rig.osc.leap) || rig.osc.walk, step, stride);
+            else (leaping ? leap : gait)(out, step, stride);
+        }
         if (sadness > 0.001) add(out, 'head', 'r', SAD_TILT * sadness);
         for (const name of Object.keys(rig.poses || {})) {
-            const k = leaning[name] = (leaning[name] || 0) + ((stance === name ? 1 : 0) - (leaning[name] || 0)) * Math.min(1, dt / 0.08);
-            if (k > 0.001) for (const joint of Object.keys(rig.poses[name])) { add(out, joint, 'r', rig.poses[name][joint][0] * k); add(out, joint, 'y', rig.poses[name][joint][1] * k); }
+            const k = leaning[name] = (leaning[name] || 0) + ((stance === name ? 1 : 0) - (leaning[name] || 0)) * Math.min(1, dt / (rig.poseTime || 0.08));
+            if (k > 0.001) for (const joint of Object.keys(rig.poses[name])) {
+                const [r, y, x] = rig.poses[name][joint];
+                add(out, joint, 'r', r * k); add(out, joint, 'y', y * k); add(out, joint, 'x', (x || 0) * k);
+            }
         }
         if (clip) {
             clip.t += dt;
-            if (clip.t >= clip.total) clip = null;
+            if (clip.t >= clip.total + clip.linger) clip = null;
+            else if (clip.list) actOut(out, clip.list, clip.t, clip.total, clip.linger, clip.from);
             else MOVES[clip.name](out, clip.t, clip.total, clip.o);
         }
         for (const joint of rig.still || []) delete out[joint];              // 握著把手的手不跟著動
@@ -275,11 +298,15 @@ export function createDoll(parent, rigs, options = {}) {
         node, show, place,
         speed: 1,
         get shown() { return node.active && !!rig; },
+        get rooted() { return !!rig && (!!rig.rooted || stays.length > 0); },
+        anchor(dx, dy) { away = [dx, dy]; if (stays.length) stay(); },
         play(name, seconds, o = {}) {
-            if (!rig || !MOVES[name]) return false;
+            const list = rig && rig.osc ? rig.osc[name] || rig.osc.act : null;
+            if (!rig || (!rig.osc && !MOVES[name])) return false;
+            const swung = clip && list && clip.list === list ? clip.from + clip.t : 0;      // 還在做同一個動作（鞦韆還在盪）又點：接著原本的方向，不從頭來
             from = last;
             blend = 1;
-            clip = { name, t: 0, total: Math.max(0.1, seconds), o };
+            clip = { name, list, t: 0, total: Math.max(0.1, seconds), linger: rig.linger || 0, from: swung, o };
             return true;
         },
         gait(at, hop) { step = at; stepping = true; leaping = !!hop; },

@@ -102,8 +102,8 @@ async function shoot(placeId) {
   const dollOf = (id, alt = '') => {
     const p = H.pieces.find((o) => o.thing === id && (o.alt || '') === alt);
     if (!p || !p.doll || p.yaw) return null;
-    const [bx, by] = H.proj(p.x, 0, p.z), unit = H.proj(p.x + 1, 0, p.z)[0] - bx, { s, wear, face, pose, ...rest } = p.doll;
-    return { ...rest, u: +(bx / W).toFixed(4), v: +(1 - by / HH).toFixed(4), k: +(unit * s * DOLL_UNIT.k / W).toFixed(7), ...(wear && wear.length ? { wear } : {}), ...(face ? { face } : {}), ...(pose ? { pose } : {}) };
+    const [bx, by] = H.proj(p.x, 0, p.z), unit = H.proj(p.x + 1, 0, p.z)[0] - bx, { s, up = 0, wear, face, pose, ...rest } = p.doll, tilt = Math.cos(VIEW.pitch * Math.PI / 180);
+    return { ...rest, u: +(bx / W).toFixed(4), v: +(1 - (by - up * unit * tilt) / HH).toFixed(4), k: +(unit * s * DOLL_UNIT.k / W).toFixed(7), ...(wear && wear.length ? { wear } : {}), ...(face ? { face } : {}), ...(pose ? { pose } : {}) };
   };
   if (DOLLS) {
     const found = {};

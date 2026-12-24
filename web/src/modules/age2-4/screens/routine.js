@@ -151,6 +151,7 @@ export function create(parent, app) {
         t.dy = dy;
         t.body.setPos(t.home.x + dx, t.home.y + dy);
         if (t.shadow) t.shadow.setPos(dx, ground);
+        if (t.lively) t.doll.anchor(dx, dy);
     }
 
     /** 立著的紙卡在畫面上是壓扁的；要轉的東西先還原成正的再轉，轉完再壓回去。 */
@@ -187,8 +188,8 @@ export function create(parent, app) {
         return Promise.all([ready, t.art.setImage(on ? null : artPath(entry.art), ART_SIZE)]);
     }
 
-    /** 有骨架的東西做這個動作時，整張圖還搖幾成（沒有骨架的照舊是 1）。 */
-    const soft = (t, act) => (t.lively ? SOFT[act] : 1);
+    /** 有骨架的東西做這個動作時，整張圖還搖幾成（沒有骨架的照舊是 1）。有東西固定在地上的（鞦韆的架子、小鳥腳下的地）整張圖都不轉。 */
+    const soft = (t, act) => (!t.lively ? 1 : t.doll.rooted && act !== 'bounce' ? 0 : SOFT[act] == null ? 1 : SOFT[act]);
 
     /** 關節的動作（沒有骨架就不做）。to：對著哪一樣東西做（抱抱要知道對方在哪一邊）。 */
     function act2(t, name, seconds, to) {
@@ -386,13 +387,14 @@ export function create(parent, app) {
         /** 飛起來：往上升 height 個自己的高度、一路左右擺 sway 度，停 hold 秒再降回原位。比 hop 慢很多。 */
         *fly(t, o, c) {
             const height = t.body.h * (o.height == null ? 1 : o.height), sway = o.sway == null ? 6 : o.sway;
-            const up = 0.5 / c.speed, hold = (o.hold == null ? 0.6 : o.hold) / c.speed, down = 0.6 / c.speed, total = up + hold + down;
+            const up = 0.5 / c.speed, hold = (o.hold == null ? 0.6 : o.hold) / c.speed, down = 0.6 / c.speed, total = up + hold + down, deg = sway * soft(t, 'fly');
+            act2(t, 'fly', total);
             yield* over(total, p => {
                 const s = p * total;
                 const k = s < up ? ease(s / up) : s < up + hold ? 1 : 1 - ease((s - up - hold) / down);
                 move(t, 0, height * k);
-                t.body.setRot(sway * Math.sin(p * Math.PI * 4) * Math.min(1, k * 2));
-                if (t.shadow) { t.shadow.alpha = 1 - 0.5 * k; t.shadow.setScale(1 - 0.2 * k); }
+                t.body.setRot(deg * Math.sin(p * Math.PI * 4) * Math.min(1, k * 2));
+                if (t.shadow && !(t.lively && t.doll.rooted)) { t.shadow.alpha = 1 - 0.5 * k; t.shadow.setScale(1 - 0.2 * k); }     // 腳下那塊地留在原地的（小鳥）：地的影子也留著
             });
         },
 

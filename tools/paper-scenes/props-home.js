@@ -1,7 +1,7 @@
 // 小熊的家（首頁的場景，2026-12-14 草圖）：客廳的牆和家具。每一樣可以點的家具是一個玩法的入口：
 // 書櫃＝卡片、畫架＝畫畫、衣櫃＝換裝、玩具箱＝摸一摸、鐵琴＝兒歌、門＝出去（其他玩法）。
 // 畫的規則跟 props.js 開頭寫的一樣：外形只描最外面一圈（被圍住的洞會被填成白紙）、每一塊要碰到、同色不重疊的用 many()。
-import { C, D, many, piece } from './props.js';
+import { C, D, J, many, piece, withDoll } from './props.js';
 
 const R = 90;
 const CREAM = '#fbf0d6', WHITE = '#fffaf0', INK = '#3a2412';
@@ -479,13 +479,20 @@ export const nightlight = ({ on = false } = {}) => piece((g, ink) => {
 }, 2.0, 2.4, '夜燈', R);
 
 /** 小兔娃娃（點了：扭一下）：坐在地上的布兔子，長耳朵、粉紅的耳朵裡、小小的笑臉。 */
-export const plushBunny = () => piece((g, ink) => {
-  g.fillStyle = ink('#f4eef8'); many(g, () => { D.ell(g, -0.28, 2.25, 0.18, 0.55, 0.12); D.ell(g, 0.28, 2.25, 0.18, 0.55, -0.12); });   // 耳朵
-  g.fillStyle = ink('#f4eef8'); many(g, () => { D.ell(g, 0, 0.5, 0.62, 0.52); D.ell(g, -0.48, 0.14, 0.24, 0.16); D.ell(g, 0.48, 0.14, 0.24, 0.16); });   // 身體、腳
-  g.fillStyle = ink('#f4eef8'); D.ell(g, 0, 1.35, 0.55, 0.48);                                                           // 頭
-  g.fillStyle = ink('#ffc4d6', 'print'); many(g, () => { D.ell(g, -0.28, 2.25, 0.08, 0.38, 0.12); D.ell(g, 0.28, 2.25, 0.08, 0.38, -0.12); });
-  g.fillStyle = ink(INK, 'print'); many(g, () => { D.ell(g, -0.18, 1.4, 0.05, 0.05); D.ell(g, 0.18, 1.4, 0.05, 0.05); });
-  g.fillStyle = ink('#ff9dbb', 'print'); D.ell(g, 0, 1.25, 0.07, 0.05);
-  g.fillStyle = ink('#ffc4d6', 'print'); D.ell(g, 0, 0.5, 0.3, 0.26);                                                     // 肚子
-  g.fillStyle = ink('#8fc6ee'); D.rect(g, -0.4, 0.88, 0.8, 0.16, 0.08);                                                    // 領巾
-}, 1.7, 2.9, '小兔娃娃', R);
+export const drawPlush = (g, ink) => {
+  J('body', () => {
+    g.fillStyle = ink('#f4eef8'); many(g, () => { D.ell(g, 0, 0.5, 0.62, 0.52); D.ell(g, -0.48, 0.14, 0.24, 0.16); D.ell(g, 0.48, 0.14, 0.24, 0.16); });   // 身體、腳
+    g.fillStyle = ink('#ffc4d6', 'print'); D.ell(g, 0, 0.5, 0.3, 0.26);                                              // 肚子
+  });
+  for (const k of [-1, 1]) J(k < 0 ? 'earL' : 'earR', () => {
+    g.fillStyle = ink('#f4eef8'); D.ell(g, 0.28 * k, 2.25, 0.18, 0.55, -0.12 * k);
+    g.fillStyle = ink('#ffc4d6', 'print'); D.ell(g, 0.28 * k, 2.25, 0.08, 0.38, -0.12 * k);
+  });
+  J('head', () => {
+    g.fillStyle = ink('#f4eef8'); D.ell(g, 0, 1.35, 0.55, 0.48);
+    g.fillStyle = ink(INK, 'print'); many(g, () => { D.ell(g, -0.18, 1.4, 0.05, 0.05); D.ell(g, 0.18, 1.4, 0.05, 0.05); });
+    g.fillStyle = ink('#ff9dbb', 'print'); D.ell(g, 0, 1.25, 0.07, 0.05);
+  });
+  J('scarf', () => { g.fillStyle = ink('#8fc6ee'); D.rect(g, -0.4, 0.88, 0.8, 0.16, 0.08); });                       // 領巾
+};
+export const plushBunny = () => withDoll(piece(drawPlush, 1.7, 2.9, '小兔娃娃', R), { id: 'plush', s: 1 });

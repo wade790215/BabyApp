@@ -3,7 +3,7 @@
 // 另外兩件事（照顧小熊的房間踩過的）：一張卡裡被圍起來的洞會被填成白紙；many() 裡圓和多邊形重疊的地方會被挖空。
 // 每一樣可以點的東西最短邊要 110 個版面單位以上（鏡頭 across 21 時大約是 1.5 寬、1.9 高），所以矮的東西都畫得比實際大。
 import * as P2 from './lib/paperkit-2d.js';
-import { C, D, many, piece, bearInks, friendInkSet, withDoll } from './props.js';
+import { C, D, J, many, piece, bearInks, eyeDot, friendInkSet, withDoll } from './props.js';
 import { BEAR_COLORS, drawEar, drawHead, drawEye, drawMouth } from './bear.js';
 import { FRIENDS, CLASSMATES, drawSleepHead } from './friends.js';
 const INK = BEAR_COLORS.ink;   // 眼睛的顏色跟小熊同一個
@@ -92,46 +92,61 @@ export const shovel = () => piece((g, ink) => {
 
 // ---- 看小動物 --------------------------------------------------------------------------------------------------------
 // 學校養的兔子（四隻腳趴著的，跟穿衣服的兔子朋友不一樣）
-export const bunnyPet = () => piece((g, ink) => {
+export const drawBunny = (g, ink) => {
   const fur = '#d9b08a', dark = '#c29670';
-  g.fillStyle = ink('#fffaf0'); D.ell(g, -1.05, 0.95, 0.3, 0.3);                                                    // 尾巴
-  g.fillStyle = ink(dark); many(g, () => { D.ell(g, 0.66, 2.5, 0.19, 0.62, 0.12); D.ell(g, 1.12, 2.44, 0.19, 0.62, -0.2); });   // 耳朵
-  g.fillStyle = ink(C.pink, 'print'); many(g, () => { D.ell(g, 0.66, 2.5, 0.08, 0.4, 0.12); D.ell(g, 1.12, 2.44, 0.08, 0.4, -0.2); });
-  g.fillStyle = ink(fur); D.ell(g, -0.2, 0.85, 1.0, 0.72);                                                          // 身體
-  g.fillStyle = ink(dark); many(g, () => { D.ell(g, -0.65, 0.16, 0.45, 0.17); D.ell(g, 0.5, 0.16, 0.38, 0.17); });  // 腳
-  g.fillStyle = ink(fur); D.ell(g, 0.85, 1.5, 0.76, 0.68);                                                          // 頭（大頭，跟小熊同一種比例）
-  g.fillStyle = ink('#fffaf0', 'print'); D.ell(g, 1.2, 1.32, 0.3, 0.22);
-  g.fillStyle = ink(INK, 'print'); D.ell(g, 0.98, 1.64, 0.085, 0.105);
-  g.fillStyle = ink(C.pink, 'print'); D.ell(g, 1.47, 1.38, 0.075, 0.06); D.ell(g, 0.7, 1.3, 0.15, 0.1);
-}, 3.0, 3.3, '小兔子');
+  J('tail', () => { g.fillStyle = ink('#fffaf0'); D.ell(g, -1.05, 0.95, 0.3, 0.3); });
+  for (const [name, x, y, rot] of [['earBack', 0.66, 2.5, 0.12], ['earFront', 1.12, 2.44, -0.2]]) J(name, () => {
+    g.fillStyle = ink(dark); D.ell(g, x, y, 0.19, 0.62, rot);
+    g.fillStyle = ink(C.pink, 'print'); D.ell(g, x, y, 0.08, 0.4, rot);
+  });
+  J('body', () => {
+    g.fillStyle = ink(fur); D.ell(g, -0.2, 0.85, 1.0, 0.72);
+    g.fillStyle = ink(dark); many(g, () => { D.ell(g, -0.65, 0.16, 0.45, 0.17); D.ell(g, 0.5, 0.16, 0.38, 0.17); });   // 腳
+  });
+  J('head', () => {
+    g.fillStyle = ink(fur); D.ell(g, 0.85, 1.5, 0.76, 0.68);                                                         // 頭（大頭，跟小熊同一種比例）
+    g.fillStyle = ink('#fffaf0', 'print'); D.ell(g, 1.2, 1.32, 0.3, 0.22);
+    g.fillStyle = ink(C.pink, 'print'); D.ell(g, 1.47, 1.38, 0.075, 0.06); D.ell(g, 0.7, 1.3, 0.15, 0.1);
+  });
+  J('eye', () => eyeDot(g, ink, 0.98, 1.64));
+};
+export const bunnyPet = () => withDoll(piece(drawBunny, 3.0, 3.3, '小兔子'), { id: 'bunnypet', s: 1 });
 
-export const sheep = () => piece((g, ink) => {
+export const drawSheep = (g, ink) => {
   const wool = '#fffaf0', face = '#6b5a52';
-  g.fillStyle = ink(face); many(g, () => { D.rect(g, -0.85, 0, 0.3, 0.8, 0.1); D.rect(g, -0.35, 0, 0.3, 0.8, 0.1); D.rect(g, 0.35, 0, 0.3, 0.8, 0.1); D.rect(g, 0.8, 0, 0.3, 0.8, 0.1); });
-  g.fillStyle = ink(wool); D.ell(g, 0, 1.3, 1.3, 0.85);                                                             // 一團一團的毛
-  g.fillStyle = ink(wool); many(g, () => { D.ell(g, -1.05, 1.05, 0.5, 0.5); D.ell(g, -1.0, 1.7, 0.5, 0.45); D.ell(g, -0.3, 2.05, 0.55, 0.42); D.ell(g, 0.5, 2.0, 0.55, 0.42); });
-  g.fillStyle = ink('#f1e7d2', 'print'); many(g, () => { D.ell(g, -0.5, 1.2, 0.3, 0.16); D.ell(g, 0.35, 1.5, 0.3, 0.16); D.ell(g, -0.1, 0.85, 0.3, 0.14); });
-  g.fillStyle = ink(face); D.ell(g, 0.94, 2.1, 0.32, 0.15, 0.5);                                                    // 耳朵
-  g.fillStyle = ink(face); D.ell(g, 1.42, 1.6, 0.6, 0.68);                                                          // 臉
-  g.fillStyle = ink(wool); D.ell(g, 1.32, 2.22, 0.48, 0.28);                                                         // 頭上的一撮毛
-  g.fillStyle = ink('#fffaf0', 'print'); D.ell(g, 1.52, 1.74, 0.15, 0.17);
-  g.fillStyle = ink(INK, 'print'); D.ell(g, 1.55, 1.72, 0.085, 0.105);
-  g.fillStyle = ink(C.pink, 'print'); D.ell(g, 1.74, 1.36, 0.14, 0.09);
-}, 4.0, 2.6, '小羊');
+  J('body', () => {
+    g.fillStyle = ink(face); many(g, () => { D.rect(g, -0.85, 0, 0.3, 0.8, 0.1); D.rect(g, -0.35, 0, 0.3, 0.8, 0.1); D.rect(g, 0.35, 0, 0.3, 0.8, 0.1); D.rect(g, 0.8, 0, 0.3, 0.8, 0.1); });
+    g.fillStyle = ink(wool); D.ell(g, 0, 1.3, 1.3, 0.85);                                                            // 一團一團的毛
+    g.fillStyle = ink(wool); many(g, () => { D.ell(g, -1.05, 1.05, 0.5, 0.5); D.ell(g, -1.0, 1.7, 0.5, 0.45); D.ell(g, -0.3, 2.05, 0.55, 0.42); D.ell(g, 0.5, 2.0, 0.55, 0.42); });
+    g.fillStyle = ink('#f1e7d2', 'print'); many(g, () => { D.ell(g, -0.5, 1.2, 0.3, 0.16); D.ell(g, 0.35, 1.5, 0.3, 0.16); D.ell(g, -0.1, 0.85, 0.3, 0.14); });
+  });
+  J('ear', () => { g.fillStyle = ink(face); D.ell(g, 0.94, 2.1, 0.32, 0.15, 0.5); });
+  J('head', () => {
+    g.fillStyle = ink(face); D.ell(g, 1.42, 1.6, 0.6, 0.68);                                                         // 臉
+    g.fillStyle = ink(wool); D.ell(g, 1.32, 2.22, 0.48, 0.28);                                                       // 頭上的一撮毛
+    g.fillStyle = ink('#fffaf0', 'print'); D.ell(g, 1.52, 1.74, 0.15, 0.17);                                         // 眼白（臉很深，閉眼的那道線也要有它襯著）
+    g.fillStyle = ink(C.pink, 'print'); D.ell(g, 1.74, 1.36, 0.14, 0.09);
+  });
+  J('eye', () => eyeDot(g, ink, 1.55, 1.72));
+};
+export const sheep = () => withDoll(piece(drawSheep, 4.0, 2.6, '小羊'), { id: 'sheep', s: 1 });
 
-export const chicken = () => piece((g, ink) => {
+export const drawChicken = (g, ink) => {
   const body = '#e89a5a', dark = '#cf7d3e';
-  g.fillStyle = ink(C.sun); many(g, () => { D.rect(g, -0.28, 0, 0.14, 0.5, 0.04); D.rect(g, 0.16, 0, 0.14, 0.5, 0.04); D.rect(g, -0.4, 0, 0.42, 0.12, 0.05); D.rect(g, 0.04, 0, 0.42, 0.12, 0.05); });
-  g.fillStyle = ink(dark); D.poly(g, [[-0.5, 1.25], [-1.3, 2.05], [-1.05, 0.95]]);                                  // 尾巴
-  g.fillStyle = ink(C.roof); many(g, () => { D.ell(g, 0.48, 2.5, 0.17, 0.22); D.ell(g, 0.78, 2.48, 0.17, 0.22); }); // 雞冠
-  g.fillStyle = ink(body); D.ell(g, -0.05, 1.05, 0.95, 0.75);
-  g.fillStyle = ink(body); D.ell(g, 0.62, 1.92, 0.57, 0.56);
-  g.fillStyle = ink(C.sun); D.poly(g, [[1.1, 2.04], [1.58, 1.88], [1.1, 1.74]]);                                   // 嘴
-  g.fillStyle = ink(C.roof); D.ell(g, 1.04, 1.5, 0.13, 0.2);
-  g.fillStyle = ink('#f6d9b0', 'print'); D.ell(g, -0.2, 1.05, 0.52, 0.36, 0.2);                                     // 翅膀
-  g.fillStyle = ink(INK, 'print'); D.ell(g, 0.76, 2.02, 0.085, 0.105);
-  g.fillStyle = ink(C.pink, 'print'); D.ell(g, 0.56, 1.76, 0.14, 0.09);
-}, 3.2, 3.0, '小雞');
+  J('legs', () => { g.fillStyle = ink(C.sun); many(g, () => { D.rect(g, -0.28, 0, 0.14, 0.5, 0.04); D.rect(g, 0.16, 0, 0.14, 0.5, 0.04); D.rect(g, -0.4, 0, 0.42, 0.12, 0.05); D.rect(g, 0.04, 0, 0.42, 0.12, 0.05); }); });
+  J('tail', () => { g.fillStyle = ink(dark); D.poly(g, [[-0.5, 1.25], [-1.3, 2.05], [-1.05, 0.95]]); });
+  J('body', () => { g.fillStyle = ink(body); D.ell(g, -0.05, 1.05, 0.95, 0.75); });
+  J('head', () => {
+    g.fillStyle = ink(C.roof); many(g, () => { D.ell(g, 0.48, 2.5, 0.17, 0.22); D.ell(g, 0.78, 2.48, 0.17, 0.22); });   // 雞冠
+    g.fillStyle = ink(body); D.ell(g, 0.62, 1.92, 0.57, 0.56);
+    g.fillStyle = ink(C.sun); D.poly(g, [[1.1, 2.04], [1.58, 1.88], [1.1, 1.74]]);                                   // 嘴
+    g.fillStyle = ink(C.roof); D.ell(g, 1.04, 1.5, 0.13, 0.2);
+    g.fillStyle = ink(C.pink, 'print'); D.ell(g, 0.56, 1.76, 0.14, 0.09);
+  });
+  J('eye', () => eyeDot(g, ink, 0.76, 2.02));
+  J('wing', () => { g.fillStyle = ink('#f6d9b0', 'print'); D.ell(g, -0.2, 1.05, 0.52, 0.36, 0.2); });
+};
+export const chicken = () => withDoll(piece(drawChicken, 3.2, 3.0, '小雞'), { id: 'chicken', s: 1 });
 
 // 三樣吃的（都畫得很大，一點就飛去給那隻動物吃）
 export const carrot = () => piece((g, ink) => {

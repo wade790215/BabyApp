@@ -8,12 +8,14 @@
 //   { parts: [片名], wear: '名字' }                  穿戴：場景說有穿才顯示；face: '名字'＝那張臉才顯示（難過的眉毛）；
 //                                                    pose: '名字'＝那個姿勢才顯示、not: '名字'＝那個姿勢就收起來（手背在後面的時候換成身體後面那兩隻手）
 // poses：{ 姿勢: { 關節: [轉幾度, 往下移多少] } }；still：不跟著動作動的關節（騎車的時候手握著把手）。
+// 動物和鞦韆（四隻腳、翅膀，每一種關節都不一樣）在 animals.js，最後面一起放進 DOLLS。
 // 坐在椅子上（…seat）、騎滑步車（bearride）、睡覺（…sleep）的身體不一樣，是另外一隻、另外一張零件圖。
 import { BEAR_COLORS, BEAR_JOINTS, drawEar, drawHead, drawEye, drawMouth, drawBrows, drawTorso, drawFold, drawArm, drawLeg,
     drawVest, drawDress, drawBow, drawPackBack, drawPackStraps, drawCap, drawHelmet, drawBikeHelmet, drawBikeFront, drawSole, PAPER_POSES } from './bear.js';
 import { CLASSMATE_IDS, friendLayers } from './friends.js';
 import { bearInks, bearAcc, friendInkSet, DAD, MOM, C as COLOR, chair, SEAT_UP, DOLL_UNIT } from './props.js';
 import { sleeperBed, sleeperHead, sleeperQuilt } from './props-day.js';
+import { ANIMALS } from './animals.js';
 
 const plain = c => c;
 const NECK = BEAR_JOINTS.neck, HIP = [512, 858], SHOULDER = BEAR_JOINTS.shoulderL, HIP_L = [430, 838];
@@ -143,5 +145,6 @@ export const DOLLS = {
     bearseat: () => bearDoll({ extras: true, seat: '#8fc7c2' }),
     ...Object.fromEntries(['cat', 'frog', 'raccoon', 'penguin', 'lion'].map(id => [id + 'seat', () => friendDoll(id, COLOR.pink)])),
     bearride: () => bearDoll({ extras: true, ride: true }),
-    ...Object.fromEntries(['bear', 'rabbit', 'koala', 'pig', 'cow', 'dog'].map(id => [id + 'sleep', () => sleeping(id)]))
+    ...Object.fromEntries(['bear', 'rabbit', 'koala', 'pig', 'cow', 'dog'].map(id => [id + 'sleep', () => sleeping(id)])),
+    ...ANIMALS
 };

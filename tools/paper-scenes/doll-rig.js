@@ -6,9 +6,10 @@ import { drawFriend } from './friends.js';
 import { bearInks, bearAcc, friendInkSet, DAD, MOM, C, chair, SEAT_UP, DOLL_UNIT } from './props.js';
 import { sleeperBed, sleeperHead, sleeperQuilt } from './props-day.js';
 import { DOLLS } from './dolls.js';
-import { MOVES, MOVE_FACE, moveAt, gait, leap, idle, limit } from '/src/core/dollmoves.js';
+import { MOVES, MOVE_FACE, moveAt, gait, leap, idle, limit, oscillate, actOut } from '/src/core/dollmoves.js';
 
-const Q = 0.6;                              // 零件圖是設計座標的幾倍（場景裡最大的角色大約 0.56）
+let Q = 0.6;                                // 零件圖是設計座標的幾倍（場景裡最大的角色大約 0.56）
+const Q_BASE = Q;                            // 某一隻要細一點的寫 fine（幾倍；場景裡放得比較大的恐龍骨架）
 const PAD = 220, FULL = 1024 + PAD * 2;     // 畫一片的時候四周多留多少（耳朵、尾巴會超出 1024）
 const GAP = 10, SHEET_MAX = 1024;
 const GRADE = 'contrast(0.86) brightness(1.12) saturate(1.08)';   // 跟場景的平塗畫法同一道色調（shoot.js 的 SOFT.grade）
@@ -69,7 +70,8 @@ function assemble(g, doll, pieces, pose, look = {}) {
 }
 
 /** 整隻直接畫（沒有拆）的樣子。 */
-function whole(g, id, look) {
+function whole(g, id, look, doll) {
+    if (doll.whole) { doll.whole(look)(g); return; }
     const world = draw => { g.save(); g.translate(...DOLL_UNIT.base); g.scale(1 / DOLL_UNIT.k, -1 / DOLL_UNIT.k); draw(g, c => c); g.restore(); };
     const kind = id.replace(/(seat|ride|sleep)$/, ''), how = id.slice(kind.length), wear = look.wear || [], P = bearAcc(c => c, {});
     if (how === 'sleep') { for (const part of [sleeperBed, sleeperHead, sleeperQuilt]) world((h, ink) => part(h, ink, kind)); return; }
@@ -98,7 +100,7 @@ function seams(doll) {
     const walk = (list, parents, flip) => {
         for (const n of list) {
             const m = flip !== !!n.mirror, chain = n.joint ? [...parents, { joint: n.joint, at: n.at, mirror: m }] : n.shift ? [...parents, { shift: n.shift }] : parents;
-            if (n.joint && !['torso', 'tail', 'eyes', 'quilt', 'snooze', 'armBL', 'armBR'].includes(n.joint)) out.push({ joint: n.joint, at: n.at, mirror: m, parents, r: n.joint === 'head' ? 40 : 12 });
+            if (n.joint && !['torso', 'tail', 'eyes', 'quilt', 'snooze', 'armBL', 'armBR', 'whole'].includes(n.joint)) out.push({ joint: n.joint, at: n.at, mirror: m, parents, r: n.joint === 'head' ? 40 : 12 });
             if (n.kids) walk(n.kids, chain, m);
         }
     };
@@ -147,6 +149,7 @@ const STRIP = { hug: { dir: 1 }, wave: {} }, SECONDS = { wave: 1.15, hug: 1.6, h
 
 async function make(id) {
     const doll = DOLLS[id](), problems = [], pieces = {}, list = [];
+    Q = Q_BASE * (doll.fine || 1);
     for (const [name, draw] of Object.entries(doll.parts)) {
         const c = drawn(draw), b = bounds(c);
         if (!b) { problems.push(name + '：畫出來是空的'); continue; }
@@ -157,13 +160,18 @@ async function make(id) {
         list.push({ name, w, h });
     }
     const smile = doll.smile ? { eyes: 'happy', mouth: 'happy' } : {};
-    const looks = id === 'bear' ? [{}, { wear: ['cap', 'pack'] }, { wear: ['cap', 'pack'], face: 'sad', mouth: 'sad' }, { wear: ['helmet'] }, { wear: ['shell'] }, { wear: ['cap'], pose: 'behind' }]
+    const looks = doll.looks ? doll.looks : id === 'bear' ? [{}, { wear: ['cap', 'pack'] }, { wear: ['cap', 'pack'], face: 'sad', mouth: 'sad' }, { wear: ['helmet'] }, { wear: ['shell'] }, { wear: ['cap'], pose: 'behind' }]
         : id === 'bearseat' ? [{}, { wear: ['cap'] }] : id === 'bearride' ? [smile, { ...smile, wear: ['shell'] }] : [{}];
-    const stanceOf = look => Object.fromEntries(Object.entries((doll.poses || {})[look.pose] || {}).map(([joint, [r, y]]) => [joint, { r, x: 0, y, sx: 0, sy: 0 }]));
+    const stanceOf = look => Object.fromEntries(Object.entries((doll.poses || {})[look.pose] || {}).map(([joint, [r, y, x = 0]]) => [joint, { r, x, y, sx: 0, sy: 0 }]));
+    if (doll.stray) {
+        if (bounds(drawn(doll.stray))) problems.push('有沒標到名字的筆畫（props 裡要用 J 包起來）');
+        const left = doll.unused(canvas(8, 8).getContext('2d'));
+        if (left.length) problems.push('畫法裡有、骨架沒用到的片：' + left.join('、'));
+    }
     const diffs = [];
     for (const look of looks) {
         const pose = look.face === 'sad' ? { head: { r: -4, x: 0, y: 0, sx: 0, sy: 0 } } : stanceOf(look);
-        const d = difference(drawn(g => assemble(g, doll, pieces, pose, look)), drawn(g => whole(g, id, look)));
+        const d = difference(drawn(g => assemble(g, doll, pieces, pose, look)), drawn(g => whole(g, id, look, doll)));
         diffs.push(d.toFixed(2));
         if (d > DIFF_MAX) problems.push(`疊回去跟整隻直接畫的差 ${d.toFixed(2)}（> ${DIFF_MAX}）${JSON.stringify(look)}`);
     }
@@ -171,24 +179,38 @@ async function make(id) {
     const spots = seams(doll), bad = new Set(), rest = drawn(g => assemble(g, doll, pieces, {}, {})), solid = spots.filter(s => !openSeams(rest, [s], {}).length);
     const freeze = pose => { for (const joint of doll.still || []) delete pose[joint]; return pose; };
     const test = (pose, label) => { freeze(pose); for (const b of openSeams(drawn(g => assemble(g, doll, pieces, limit(pose, doll.limits), {})), solid, pose)) bad.add(label + '：' + b); };
-    for (const name of Object.keys(MOVES)) for (const dir of [1, -1]) for (let i = 0; i <= 10; i++) { const T = SECONDS[name], pose = moveAt(name, T * i / 10, T, { dir, side: dir > 0 ? 'R' : 'L' }); idle(pose, i * 0.31, 0.2); test(pose, name); }
-    for (let i = 0; i < 16; i++) { const pose = {}; gait(pose, i / 8); idle(pose, i * 0.31, 0.2); test(pose, 'gait'); const hop = {}; leap(hop, i / 8); test(hop, 'leap'); }
+    if (doll.osc) {
+        for (const [name, list] of Object.entries(doll.osc)) for (let i = 0; i <= 40; i++) {
+            const pose = {}, walking = name === 'walk' || name === 'leap';
+            if (name === 'idle' || walking) oscillate(pose, list, walking ? i / 20 : i * 0.23); else actOut(pose, list, 1.2 * i / 40, 1.2);
+            if (name !== 'idle') oscillate(pose, doll.osc.idle, i * 0.31, 0.3);
+            test(pose, name);
+        }
+    } else for (const name of Object.keys(MOVES)) for (const dir of [1, -1]) for (let i = 0; i <= 10; i++) { const T = SECONDS[name], pose = moveAt(name, T * i / 10, T, { dir, side: dir > 0 ? 'R' : 'L' }); idle(pose, i * 0.31, 0.2); test(pose, name); }
+    if (!doll.osc) for (let i = 0; i < 16; i++) { const pose = {}; gait(pose, i / 8); idle(pose, i * 0.31, 0.2); test(pose, 'gait'); const hop = {}; leap(hop, i / 8); test(hop, 'leap'); }
     for (const [joint, range] of Object.entries(doll.limits)) for (const r of range) test({ [joint]: { r, x: 0, y: 0, sx: 0, sy: 0 } }, joint + ' ' + r + '°');
     for (const b of bad) problems.push('露洞 ' + b);
 
     const sheet = pack(list);
     if (!sheet) problems.push('排不進 ' + SHEET_MAX);
     // 對照圖：整隻、疊回去、每個動作中間幾格、走路
-    const frames = [['整隻', {}, looks[looks.length > 1 ? 1 : 0], true], ['疊回去', {}, looks[looks.length > 1 ? 1 : 0]]];
-    const mid = { wave: [0.3, 0.45, 0.6], hug: [0.5], hop: [0.14, 0.42], bounce: [0.5], wiggle: [0.12], eat: [0.4], whee: [0.5] };
+    const first = looks[looks.length > 1 && !doll.looks ? 1 : 0], frames = [['整隻', {}, first, true], ['疊回去', {}, first]];
+    const mid = doll.osc ? {} : { wave: [0.3, 0.45, 0.6], hug: [0.5], hop: [0.14, 0.42], bounce: [0.5], wiggle: [0.12], eat: [0.4], whee: [0.5] };
     for (const [name, at] of Object.entries(mid)) for (const p of at) frames.push([name + ' ' + p, freeze(moveAt(name, SECONDS[name] * p, SECONDS[name], STRIP[name] || {})), { eyes: MOVE_FACE[name], mouth: MOVE_FACE[name], wear: looks[looks.length > 1 ? 1 : 0].wear }]);
-    for (const s of [0.5, 1.5]) { const pose = {}; gait(pose, s); frames.push(['走 ' + s, freeze(pose), { eyes: 'dot', mouth: 'talk1' }]); }
-    for (const look of looks.slice(id === 'bear' ? 3 : 2)) frames.push([look.pose || (look.wear || []).join(), stanceOf(look), look]);
+    if (doll.osc) {
+        for (const [name, list] of Object.entries(doll.osc)) for (const t of name === 'idle' ? [0.9, 2.3] : name === 'walk' || name === 'leap' ? [0.5, 1.5] : [0.35, 0.55, 0.75]) {
+            const pose = {};
+            if (name === 'idle' || name === 'walk' || name === 'leap') oscillate(pose, list, t); else actOut(pose, list, t, 1.2);
+            frames.push([name + ' ' + t, pose, {}]);
+        }
+        frames.push(['閉眼', {}, { eyes: 'sleep' }]);
+    } else for (const s of [0.5, 1.5]) { const pose = {}; gait(pose, s); frames.push(['走 ' + s, freeze(pose), { eyes: 'dot', mouth: 'talk1' }]); }
+    for (const look of doll.looks ? looks.slice(1) : looks.slice(id === 'bear' ? 3 : 2)) frames.push([look.pose || (look.wear || []).join(), stanceOf(look), look]);
     if (id === 'bear') frames.push(['難過', { head: { r: -4, x: 0, y: 0, sx: 0, sy: 0 } }, { face: 'sad', mouth: 'sad' }]);
     const CELL = 300, strip = canvas(CELL * frames.length, CELL + 24), sg = strip.getContext('2d');
     sg.fillStyle = '#d9ecc8'; sg.fillRect(0, 0, strip.width, strip.height);
     frames.forEach(([label, pose, look, direct], i) => {
-        const img = drawn(g => (direct ? whole(g, id, look) : assemble(g, doll, pieces, pose, look)));
+        const img = drawn(g => (direct ? whole(g, id, look, doll) : assemble(g, doll, pieces, pose, look)));
         sg.filter = GRADE; sg.drawImage(img, PAD * Q * 0.35, 20, img.width - PAD * Q * 0.7, img.height - 40, i * CELL, 0, CELL, CELL); sg.filter = 'none';
         sg.fillStyle = '#424c61'; sg.font = '16px sans-serif'; sg.fillText(label, i * CELL + 8, CELL + 18);
     });
@@ -208,7 +230,7 @@ async function make(id) {
         size = blob.size;
         if (WRITE) {
             await post('/sheet/doll_' + id + '.webp', blob);
-            await post('/rig/' + id, JSON.stringify({ sheet: 'doll_' + id, size: [sheet.w, sheet.h], base: [512, 941], limits: doll.limits, ...(doll.poses ? { poses: doll.poses } : {}), ...(doll.still ? { still: doll.still } : {}), ...(doll.smile ? { smile: true } : {}), points: doll.points, parts, tree: doll.tree }));
+            await post('/rig/' + id, JSON.stringify({ sheet: 'doll_' + id, size: [sheet.w, sheet.h], base: [512, 941], limits: doll.limits, ...(doll.poses ? { poses: doll.poses } : {}), ...(doll.still ? { still: doll.still } : {}), ...(doll.smile ? { smile: true } : {}), ...Object.fromEntries(['osc', 'rooted', 'linger', 'poseTime'].filter(k => doll[k]).map(k => [k, doll[k]])), points: doll.points, parts, tree: doll.tree }));
         }
     }
     const text = `${id.padEnd(9)} ${list.length} 片，零件圖 ${sheet ? sheet.w + '×' + sheet.h : '—'}、${Math.round(size / 1024)} KB，疊回去差 ${diffs.join('／')}`

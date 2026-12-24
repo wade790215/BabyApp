@@ -86,6 +86,31 @@ export function leap(out, step, k = 1) {
     add(out, 'tail', 'r', 10 * air * k);
 }
 
+// ---------- 動物和東西 ----------
+// 每一種的關節都不一樣，所以動作是跟著骨架表走的（rig.osc；怎麼寫在 tools/paper-scenes/animals.js 開頭），這裡只會照著算。
+
+/**
+ * 照 list 把每個關節擺到第 t 秒（走路的話 t 是第幾步）的樣子。k 是幅度 0～1。
+ * 一筆：j 關節、a 軸、at 偏多少、by 來回多少、hz 每秒幾次、ph 從哪裡開始、up 只往一邊、sharp 越大＝越偶爾才動一下。
+ */
+export function oscillate(out, list, t, k = 1) {
+    for (const e of list || []) {
+        let s = 0;
+        if (e.by) {
+            // up：|sin|，所以 hz 是一秒「往那邊去」幾次（不是來回幾次）
+            s = Math.sin((t * e.hz * (e.up ? 0.5 : 1) + (e.ph || 0)) * TAU);
+            if (e.up) s = Math.abs(s);
+            if (e.sharp) s = (s < 0 ? -1 : 1) * Math.pow(Math.abs(s), e.sharp);
+        }
+        add(out, e.j, e.a, ((e.at || 0) + (e.by || 0) * s) * k);
+    }
+}
+
+/** 點了之後做 total 秒：開頭很快擺進去、結尾慢慢停（linger 秒是多出來的收尾，一共 total + linger 秒）。from：從擺到第幾秒的地方接著擺。 */
+export function actOut(out, list, t, total, linger = 0, from = 0) {
+    oscillate(out, list, from + t, hold(t, total + linger, 0.12, 0.2 + linger));
+}
+
 // ---------- 點了之後的動作 ----------
 // 每一個：(out, t, total, o) — t 是開始了幾秒、total 是這次一共幾秒；開始和結束的那一刻都要回到 0。
 // o.dir：對方在哪一邊（1 右、-1 左）；o.side：用哪一隻手。

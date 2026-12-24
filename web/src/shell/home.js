@@ -247,6 +247,7 @@ export function create(parent, app) {
         t.dy = dy;
         t.body.setPos(t.home.x + dx, t.home.y + dy);
         if (t.shadow) t.shadow.setPos(dx, dy);
+        if (t.lively) t.doll.anchor(dx, dy);
     }
 
     /** 把圖抬離地面（版面單位）：影子留在地上，飛得越高越淡、越小。 */
@@ -254,7 +255,8 @@ export function create(parent, app) {
         t.dx = dx;
         t.dy = dy;
         t.body.setPos(t.home.x + dx, t.home.y + dy);
-        if (!t.shadow) return;
+        if (t.lively) t.doll.anchor(dx, dy);
+        if (!t.shadow || (t.lively && t.doll.rooted)) return;             // 腳下那塊地留在原地的（小鳥）：地的影子也留著
         const k = rt.clamp01(dy / Math.max(1, t.piece.h * sceneH));
         t.shadow.setPos(dx, 0);
         t.shadow.alpha = 1 - 0.6 * k;
@@ -426,7 +428,7 @@ export function create(parent, app) {
         },
 
         *wiggle(t) {
-            const deg = WIGGLE_DEG * (t.lively ? 0.25 : 1);
+            const deg = WIGGLE_DEG * (!t.lively ? 1 : t.doll.rooted ? 0 : 0.25);
             if (t.lively) t.doll.play('wiggle', 0.7);
             yield* over(0.6, p => t.body.setRot(deg * Math.sin(p * 3 * Math.PI * 2) * (1 - p)));
         },
@@ -473,6 +475,7 @@ export function create(parent, app) {
         // 飛起來（rise＝飛多高，自己的高的幾倍）、在上面飄一下（hold 秒）、再回來。影子留在地上
         *fly(t, o) {
             const h = t.piece.h * sceneH * (o.rise == null ? 1 : o.rise), w = t.piece.w * sceneW * 0.3;
+            if (t.lively) t.doll.play('fly', 0.95 + (o.hold == null ? 0.7 : o.hold));
             yield* over(0.45, p => hover(t, Math.sin(p * Math.PI) * w * 0.5, h * ease(p)));
             yield* over(o.hold == null ? 0.7 : o.hold, p => hover(t, Math.sin(p * Math.PI * 2) * w, h * (1 + 0.08 * Math.sin(p * Math.PI * 3))));
             yield* over(0.5, p => hover(t, 0, h * (1 - ease(p))));
@@ -481,6 +484,7 @@ export function create(parent, app) {
         // 原地跳幾下（hops，預設 2；rise＝跳多高，自己的高的幾倍）
         *hop(t, o) {
             const n = o.hops || 2, h = t.piece.h * sceneH * (o.rise == null ? 0.3 : o.rise);
+            if (t.lively) t.doll.play('hop', 0.3 * n);
             yield* over(0.3 * n, p => {
                 const up = p >= 1 ? 0 : Math.sin(((p * n) % 1) * Math.PI);
                 hover(t, 0, h * up);
@@ -511,6 +515,7 @@ export function create(parent, app) {
             const k = mix(a, b, ease(p));
             move(t, dx * k, dy * k + Math.abs(Math.sin(p * seconds / STEP_SECONDS * Math.PI)) * step * Math.min(1, (1 - p) * 6));
             t.body.setRot(turn * k);
+            if (!rolling && t.lively && p < 1) t.doll.gait(p * seconds / STEP_SECONDS);
             // 跑的：往圖朝的反方向跑的那一趟左右翻過來
             const heading = (b - a) * dx >= 0 ? 1 : -1;
             pose(t, mix(1, far, k) * (!rolling && o.faces && heading !== o.faces ? -1 : 1), mix(1, far, k));
@@ -1182,7 +1187,7 @@ export function create(parent, app) {
         for (const t of cur.things.values()) {
             const fn = IDLE[t.data.idle];
             if (!fn || !t.node.active) continue;
-            if (t.lively && t.data.idle === 'breathe') continue;                       // 有骨架的自己會呼吸
+            if (t.lively) continue;                                                    // 有骨架的自己會動（呼吸、搖尾巴、拍翅膀；core/doll.js 一樣看「會動的背景」）
             if (on) fn(t, idleClock + t.phase, t.data.idleAmp == null ? 1 : t.data.idleAmp);
             else { t.art.setPos(0, 0); t.art.setRot(0); t.art.setScale(1, 1); }      // 剛關掉：歸位一次
         }

@@ -1,7 +1,7 @@
 // 骨架的動作有沒有寫對（純 Node，不開瀏覽器）：node tools/doll-test.mjs
 // 每個動作開始和結束都回到休息姿勢（不然會跳一下）、沒有超過關節的範圍太多、走路不會兩隻腳同時離地；
 // 骨架表裡每一隻的關節、片、嘴眼都對得上。畫出來好不好看、會不會露洞是 tools/doll-rig.py 檢查的。
-import { MOVES, MOVE_FACE, moveAt, gait, leap, idle, limit, earFlick, EAR_SECONDS } from '../web/src/core/dollmoves.js';
+import { MOVES, MOVE_FACE, moveAt, gait, leap, idle, limit, earFlick, EAR_SECONDS, oscillate, actOut, AXES } from '../web/src/core/dollmoves.js';
 import { DollRig } from '../web/src/modules/age2-4/dollrig.js';
 import { readFileSync } from 'node:fs';
 import { RoutineRig } from '../web/src/modules/age2-4/routinerig.js';
@@ -46,8 +46,28 @@ for (const [id, rig] of Object.entries(DollRig)) {
     walk(rig.tree);
     ok(new Set(joints).size === joints.length, `${id} 有同名的關節`);
     // 坐著的（…seat）沒有腿，睡覺的（…sleep）只有頭和被子
-    const need = /sleep$/.test(id) ? ['quilt', 'snooze'] : ['torso', 'head', 'armL', 'armR'].concat(/seat$/.test(id) ? [] : ['legL', 'legR']);
+    const need = rig.osc ? [] : /sleep$/.test(id) ? ['quilt', 'snooze'] : ['torso', 'head', 'armL', 'armR'].concat(/seat$/.test(id) ? [] : ['legL', 'legR']);
     for (const name of need) ok(joints.includes(name), `${id} 沒有 ${name}`);
+    // 動物和東西：動作寫在骨架表裡（osc）。關節都存在、點了之後開始和結束都在休息姿勢、沒事的時候不會轉過頭、轉的角度沒有被範圍夾掉一大截
+    if (rig.osc) {
+        ok(!!rig.osc.idle && !!rig.osc.act, `${id} 要有 idle 和 act`);
+        for (const [name, list] of Object.entries(rig.osc)) {
+            const moving = name === 'idle' || name === 'walk' || name === 'leap', fade = rig.linger || 0;
+            for (const e of list) { ok(joints.includes(e.j), `${id} 的 ${name} 用到沒有的關節 ${e.j}`); ok(AXES.includes(e.a), `${id} 的 ${name} 沒有這個軸 ${e.a}`); }
+            for (const total of moving ? [8] : [0.6, 1.65]) for (let i = 0; i <= 120; i++) {
+                const pose = {}, t = (total + (moving ? 0 : fade)) * i / 120;
+                if (moving) oscillate(pose, list, t); else actOut(pose, list, t, total, fade);
+                if (!moving && (i === 0 || i === 120)) ok(biggest(pose) < 0.6, `${id} 的 ${name} 開始或結束不在休息姿勢`);
+                for (const [joint, j] of Object.entries(pose)) {
+                    ok(Object.values(j).every(Number.isFinite), `${id} 的 ${name} 的 ${joint} 算出來不是數字`);
+                    const range = rig.limits[joint];
+                    if (range) ok(j.r >= range[0] - 1 && j.r <= range[1] + 1, `${id} 的 ${name} 把 ${joint} 轉到 ${j.r.toFixed(1)}，範圍是 ${range}`);
+                    ok(j.sx > -0.9 && j.sy > -0.9, `${id} 的 ${name} 把 ${joint} 壓到不見了`);
+                }
+            }
+        }
+        for (const shape of Object.values(rig.poses || {})) for (const joint of Object.keys(shape)) ok(joints.includes(joint), `${id} 的姿勢用到沒有的關節 ${joint}`);
+    }
     for (const name of joints) ok(!!rig.limits[name], `${id} 的 ${name} 沒有範圍`);
     for (const name of used) ok(!!rig.parts[name], `${id} 的骨架用到 ${name}，沒有這一片`);
     // 零件圖的大小要跟骨架表一樣（圖和表不是同一次畫的話，切出來會是碎塊）
