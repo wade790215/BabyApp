@@ -20,6 +20,8 @@ import { LETTERS, PLANT } from '../letters.js';
 import { dayKey, pickTasks, POOL, hash, bottleIndex } from '../today.js';
 import { clampSpot, scaleAt, freeSpot, depthOrder, nearSide } from '../campmodel.js';
 import { GAMES_COUNT } from './gamecount.mjs';
+import { CAMP_MAP, LEGEND, TILE } from '../campmap.js';
+import * as Grid from '../campgrid.js';
 
 let failed = 0, checks = 0;
 function check(ok, message) {
@@ -493,6 +495,117 @@ console.log('存檔第二版（營地、圖鑑、每天的事）');
     check(Object.keys(dirty.world.camp).join() === 'make-1' && dirty.world.camp['make-1'].u === 1 && dirty.world.camp['make-1'].v === 0 && dirty.world.camp['make-1'].at === 0, '營地：認不得的丟掉、位置夾在 0～1');
     check(dirty.world.seen.join() === 'make-1' && Object.keys(dirty.world.days).join() === '2026-12-24' && dirty.world.days['2026-12-24'].next === '5' && Object.keys(dirty.world.days['2026-12-24']).length === 1, '看過的不重複、每天的事只留看得懂的');
     check(!('bottle' in dirty.world.queue) && dirty.world.queue.care_plant === 9999 && Object.keys(dirty.world.queue).length === 1, '排隊的進度夾在範圍裡');
+}
+
+console.log('格子營地');
+{
+    const map = Grid.parseMap(CAMP_MAP), K = (c, r) => c + ',' + r;
+    check(CAMP_MAP.rows.every(l => l.length === map.cols && l.split('').every(ch => LEGEND[ch])), '地圖每一列一樣長、圖例都認得');
+    check(map.yard.c >= 0 && map.yard.r >= 0 && map.yard.c + map.yard.cols <= map.cols && map.yard.r + map.yard.rows <= map.rows, '能擺的那塊框在地圖裡');
+    check(map.yard.c === 1 && map.yard.r === 1 && map.yard.cols === 26 && map.yard.rows === 15, 'yard 的範圍沒有被改（改了所有擺設會跑掉）');
+    const home = { x: map.home.c + 0.5, y: map.home.r + 0.5 };
+    check(!Grid.isBlocked(map, map.home.c, map.home.r), '進營地站的那一格能站');
+    for (const id of Object.keys(map.places)) {
+        const p = map.places[id], cl = p.cells;
+        let clean = true;
+        for (let r = cl[1]; r < cl[1] + cl[3]; r++) for (let c = cl[0]; c < cl[0] + cl[2]; c++) {
+            const g = LEGEND[CAMP_MAP.rows[r][c]];
+            if (!Grid.inMap(map, c, r) || g.walk === false) clean = false;
+        }
+        check(clean, id + ' 佔的格子在地圖裡、沒壓在水或樹上');
+        check(!Grid.isBlocked(map, p.stand[0], p.stand[1]) && !!Grid.findPath(map, {}, home, { c: p.stand[0], r: p.stand[1] }), id + ' 站的那一格能站、從 home 走得到');
+        check(!Grid.placeable(map, p.stand[0], p.stand[1]) && !Grid.placeable(map, cl[0], cl[1]), id + ' 和它門口那一格不能擺東西');
+    }
+    let round = true, free = 0;
+    for (let r = map.yard.r; r < map.yard.r + map.yard.rows; r++) for (let c = map.yard.c; c < map.yard.c + map.yard.cols; c++) {
+        const s = Grid.spotOfCell(map, c, r), back = Grid.cellOfSpot(map, s.u, s.v);
+        if (back.c !== c || back.r !== r || s.u < 0 || s.u > 1 || s.v < 0 || s.v > 1) round = false;
+        if (Grid.placeable(map, c, r)) free++;
+    }
+    check(round, 'yard 裡每一格：格子 → (u, v) 三位小數 → 格子，轉得回來');
+    check(free >= 200, '能擺的格子夠多（' + free + ' 格）');
+    check(Grid.cellOfSpot(map, 0, 0).r === map.yard.r + map.yard.rows - 1 && Grid.cellOfSpot(map, 1, 1).r === map.yard.r && Grid.cellOfSpot(map, 9, -3).c === map.yard.c + map.yard.cols - 1, 'v=0 是最前面；超出去的夾在框裡');
+
+    const random = seeded(909);
+    const shuffle = list => { const a = list.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; } return a; };
+    let same = true, legal = true, unique = true;
+    for (let n = 0; n < 200; n++) {
+        const entries = [];
+        for (let i = 0; i < 30; i++) entries.push({ id: 'make-' + i, u: Math.round(random() * 12) / 12, v: Math.round(random() * 8) / 8, at: Math.floor(random() * 4) * 10 });
+        const a = Grid.resolveItems(map, entries), b = Grid.resolveItems(map, shuffle(entries));
+        if (JSON.stringify(Object.keys(a.cells).sort().map(id => [id, a.cells[id]])) !== JSON.stringify(Object.keys(b.cells).sort().map(id => [id, b.cells[id]]))) same = false;
+        const used = {};
+        for (const id of Object.keys(a.cells)) {
+            const cell = a.cells[id];
+            if (!Grid.placeable(map, cell.c, cell.r)) legal = false;
+            if (used[K(cell.c, cell.r)]) unique = false;
+            used[K(cell.c, cell.r)] = 1;
+        }
+        if (Object.keys(a.cells).length !== entries.length) legal = false;
+    }
+    check(same, '撞格子怎麼挪：輸入打亂順序結果一樣（200 組）');
+    check(legal, '每一件都落在能擺的格子上（舊的 (u, v) 隨便填也一樣）');
+    check(unique, '沒有兩件在同一格');
+    const want = Grid.spotOfCell(map, 5, 3);
+    const clash = Grid.resolveItems(map, [{ id: 'a', u: want.u, v: want.v, at: 10 }, { id: 'b', u: want.u, v: want.v, at: 20 }]);
+    check(clash.cells.b.c === 5 && clash.cells.b.r === 3 && (clash.cells.a.c !== 5 || clash.cells.a.r !== 3) && clash.moved.join() === 'a', '同一格：比較晚擺的留下來，另一件挪到旁邊');
+    const n1 = Grid.nearestFree(map, 12, 5, {}), n2 = Grid.nearestFree(map, 12, 5, {});
+    check(n1.c === n2.c && n1.r === n2.r && Grid.placeable(map, n1.c, n1.r), '找最近的空格：同樣的輸入每次一樣');
+
+    let stepsOk = true;
+    for (let n = 0; n < 60; n++) {
+        const goal = Grid.nearestWalk(map, {}, Math.floor(random() * map.cols), Math.floor(random() * map.rows));
+        const path = Grid.findPath(map, {}, home, goal);
+        if (!path) { stepsOk = false; break; }
+        let px = Math.floor(home.x), py = Math.floor(home.y);
+        for (const s of path) {
+            const c = Math.floor(s.x), r = Math.floor(s.y);
+            if (Grid.isBlocked(map, c, r) || Math.max(Math.abs(c - px), Math.abs(r - py)) > 1) stepsOk = false;
+            if (c !== px && r !== py && (Grid.isBlocked(map, c, py) || Grid.isBlocked(map, px, r))) stepsOk = false;
+            px = c; py = r;
+        }
+        const smooth = Grid.smoothPath(map, {}, home, path);
+        if (!smooth.length || smooth[smooth.length - 1].x !== path[path.length - 1].x || smooth.length > path.length) stepsOk = false;
+    }
+    check(stepsOk, '尋路：每一步都是相鄰的格、不走進擋路的格、斜著走不切角；拉直之後終點一樣');
+    const ring = {};
+    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) if (dc || dr) ring[K(6 + dc, 4 + dr)] = 'x' + dc + dr;
+    check(Grid.findPath(map, ring, home, { c: 6, r: 4 }) === null && !!Grid.findPath(map, ring, home, { c: 6, r: 4 }, { soft: true }), '被擺設圍住：平常找不到路，放寬之後找得到');
+    check(Grid.findPath(map, {}, home, { c: 0, r: 0 }) === null && Grid.findPath(map, {}, home, { c: 99, r: 99 }) === null, '要去的格子擋住或在外面：回 null');
+    const st = Grid.standFor(map, {}, { c: 6, r: 4 }, home);
+    check(!!st && Math.abs(st.c - 6) + Math.abs(st.r - 4) === 1, '跟一樣東西互動＝站在它上下左右的一格');
+
+    let pos = { x: home.x, y: home.y }, inside = true;
+    for (let i = 0; i < 10000; i++) {
+        const a = random() * Math.PI * 2;
+        pos = Grid.slide(map, {}, pos, Math.cos(a) * 0.12, Math.sin(a) * 0.12);
+        if (Grid.footBlocked(map, {}, pos.x, pos.y)) { inside = false; break; }
+    }
+    check(inside, '搖桿亂走一萬步，腳從來沒有踩進擋路的格');
+    const stuck = {}; stuck[K(map.home.c, map.home.r)] = 'make-1';
+    const out = Grid.slide(map, stuck, home, 0.1, 0);
+    check(out.x > home.x, '腳下剛好被放了一件擺設：還是走得出來');
+    const wall = Grid.slide(map, {}, { x: 1.3, y: 5.5 }, -0.2, 0.1);
+    check(wall.x === 1.3 && wall.y === 5.6, '撞到樹：那一軸不動，另一軸照走（沿著滑）');
+
+    const road = {};
+    check(Grid.whyNot(map, {}, 6, 4) === '' && Grid.whyNot(map, {}, 0, 0) === 'out' && Grid.whyNot(map, {}, 4, 2) === 'ground' && Grid.whyNot(map, {}, 12, 7) === 'ground', '能不能放：草地可以、外面不行、灌木不行、門口不行');
+    road[K(6, 4)] = 'make-1';
+    check(Grid.whyNot(map, road, 6, 4) === 'full', '已經有東西的格子不能放');
+    const fence = {};
+    for (const cell of [[3, 7], [5, 7], [3, 8], [5, 8], [3, 9], [5, 9], [4, 9]]) fence[K(cell[0], cell[1])] = 'x' + cell.join('_');
+    check(Grid.keepsReach(map, {}, 6, 4) && !Grid.keepsReach(map, fence, 4, 9 - 0) === !Grid.keepsReach(map, fence, 4, 9), '在大草地上放一件不會把路切斷');
+    const almost = Object.assign({}, fence); delete almost[K(4, 9)];
+    check(Grid.keepsReach(map, almost, 6, 4) && Grid.whyNot(map, almost, 4, 9) === 'path', '把盆栽門口最後一個缺口堵起來：不能放（會把路擋住）');
+
+    check(Grid.facingOf(5, 1, 'down') === 'right' && Grid.facingOf(-5, 1, 'down') === 'left' && Grid.facingOf(1, -5, 'down') === 'up' && Grid.facingOf(1, 5, 'up') === 'down', '面向照走的方向');
+    check(Grid.facingOf(5, 4.8, 'up') === 'up' && Grid.facingOf(4.8, 5, 'left') === 'left' && Grid.facingOf(0, 0, 'left') === 'left', '兩個方向差不多、或沒在動：不換');
+    const cam = Grid.clampCamera(-500, 99999, 1400, 1000, map.w, map.h), small = Grid.clampCamera(10, 10, 5000, 5000, map.w, map.h);
+    check(cam.x === 700 && cam.y === map.h - 500 && small.x === map.w / 2 && small.y === map.h / 2, '鏡頭不會跑出地圖；地圖比畫面小就置中');
+    const chunks = Grid.chunksInView({ x: 700, y: 500 }, { w: 1400, h: 1000 }, { cols: 8, rows: 8 }, map);
+    check(chunks.length >= 4 && chunks.length <= 12 && chunks.every(ch => ch.i >= 0 && ch.j >= 0 && ch.i < 4 && ch.j < 3), '只畫看得到的地面塊');
+    check(Grid.hash2(3, 4, 1) === Grid.hash2(3, 4, 1) && Grid.hash2(3, 4, 1) !== Grid.hash2(4, 3, 1) && Grid.hash2(3, 4, 1) >= 0 && Grid.hash2(3, 4, 1) < 1, '地面的亂數每次一樣');
+    check(TILE.w === 100 && TILE.h === 80 && map.props.length > 30, '地圖上有樹');
 }
 
 console.log(failed === 0 ? '全部通過（' + checks + ' 項）' : failed + ' 項沒過（共 ' + checks + ' 項）');
