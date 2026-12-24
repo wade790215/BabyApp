@@ -1,7 +1,7 @@
 # 共用清單：好用的資源、素材、做法，和踩過的坑
 
 <!-- 公版：這個檔是 claude-shared 的 sync.py 產生的，不要在這裡改（要改去公版 repo 改，再跑 sync.py）。專案自己的事寫在 docs/PROJECT_SETTINGS.md。 -->
-<!-- 公版版本：a7f0f6f（2026-12-24） -->
+<!-- 公版版本：fd6d380（2026-12-24） -->
 
 > 每個專案查到、試過、踩過的，記在這一份，所有接了公版的專案都看得到。
 > 什麼時候要記、記完要做什麼，見 `docs/DEVELOPMENT_WORKFLOW.md` 的「共用清單」一節。
@@ -45,6 +45,24 @@
   - 授權：商品頁只寫摘要，完整條款通常在下載包裡，買之前看不到全文。
   - 能不能自動讀取：商品頁可以。
   - 哪個專案用過：PaperRogue（只查過）。
+- **ambientCG**（2026-12-24）
+  - 有什麼：立體材質用的整套貼圖（顏色、法線、粗糙度），紙、紙板、木頭、布、金屬等。
+  - 來源：https://ambientcg.com
+  - 授權：全站 CC0 1.0，不用標示、可商用、可以把原檔放進產品。授權頁 https://docs.ambientcg.com/license 由兩個 agent 各自打開看過。
+  - 能不能自動讀取：單一素材的頁面和授權頁可以；**分類清單頁讀不到**，要人自己看縮圖挑。
+  - 哪個專案用過：PaperRogue（只查過）。
+- **Poly Haven**（2026-12-24）
+  - 有什麼：貼圖、3D 模型、環境光圖。
+  - 來源：https://polyhaven.com
+  - 授權：全站 CC0，不用標示。授權頁 https://polyhaven.com/license 由兩個 agent 各自打開看過。
+  - 能不能自動讀取：授權頁和單一素材頁可以；**素材清單讀不到**，要人自己進站搜尋。
+  - 哪個專案用過：PaperRogue（只查過）。
+- **TextureCan**（2026-12-24）
+  - 有什麼：立體材質用的貼圖，頁面會寫明能不能無縫拼接。
+  - 來源：https://www.texturecan.com
+  - 授權：全站 CC0 1.0，不用標示、可商用。條款頁 https://texturecan.com/terms/ 由一個 agent 打開看過（第一個沒找到這一頁）。
+  - 能不能自動讀取：可以。
+  - 哪個專案用過：PaperRogue（只查過）。
 - **Quaternius、KayKit**（2026-12-23）：兩位作者自己的站，主要是 3D 模型和骨架動作，多半 CC0 但要逐包看。網址和細節見下面「素材」一節。能自動讀取。
 
 ## 素材
@@ -79,6 +97,19 @@
   - 哪個專案用過：PaperRogue，只查過、還沒用。
   - 注意：免費，約 26 MB。**是別人作品重新打包的合集**（Picster、Kenney、Thomas Iché、CodeManu），頁面請使用者去看原作者；各部分原本的授權沒有分開核對過，要放進販售的產品前回原作者頁查。張數與格式頁面沒寫，要下載才知道。頁面標沒有用生成式 AI。
 
+- **ambientCG 的紙和紙板材質：Paper 001、Paper 002、Cardboard 001、Cardboard 002**（2026-12-24）
+  - 用途：紙張、牛皮紙、紙板的材質貼圖；疊在 2D 圖上做紙的質感時只用其中的顏色圖。
+  - 來源：https://ambientcg.com/view?id=Paper001 、https://ambientcg.com/view?id=Paper002 、https://ambientcg.com/view?id=Cardboard001 、https://ambientcg.com/view?id=Cardboard002
+  - 授權：CC0 1.0（全站）；授權頁寫「All ambientCG assets are provided under the Creative Commons CC0 1.0 Universal License.」核對狀態：授權頁和四個素材頁由兩個 agent 各自打開看過。
+  - 哪個專案用過：PaperRogue，只查過、還沒用。
+  - 注意：免費。Paper 002 只有 JPG，其餘 JPG 和 PNG 都有；1K 起跳（Paper 到 4K、Cardboard 到 8K），網頁用的話拿 1K 或 2K 的 JPG。**頁面沒有寫能不能無縫拼接**，只有一個 Tiling Preview 分頁，要人自己看。每一張實際長什麼樣沒有人看過圖；同一類可能還有別的編號，分類清單頁 agent 讀不到。
+- **TextureCan 的 Paper 0012（撕邊紙板）**（2026-12-24）
+  - 用途：有撕邊的紙板貼圖。同站還有摺痕、皺紙的幾張（Paper 0004、0005、0024，沒打開過）。
+  - 來源：https://www.texturecan.com/details/138/
+  - 授權：CC0 1.0（全站）；條款頁 https://texturecan.com/terms/ 寫「No credit or attribution is required」，可商用。核對狀態：條款頁只有一個 agent 打開看過。
+  - 哪個專案用過：PaperRogue，只查過、還沒用。
+  - 注意：頁面寫明「seamless and tileable」，1K／2K／4K；檔案格式頁面沒寫。圖沒有人看過。
+
 ### 有條件
 
 - **Mixamo**（2026-12-23）
@@ -111,6 +142,13 @@
   - 授權：**沒核對到**。官方站擋自動讀取，兩個 agent 都打不開。線索只有別人轉包的 repo（https://github.com/Calinou/kenney-particle-pack ，寫 CC0 1.0，80 張，不是官方、也不確定等於完整包）。要用之前人自己打開官方頁看。
   - 哪個專案用過：PaperRogue，只查過、還沒用。
 
+- **Odds & Ents 的 Paper Texture Backgrounds Asset Pack**（2026-12-24）
+  - 用途：整張紙的背景圖 13 張。
+  - 來源：https://oddsandents.itch.io/paper-texture-pack
+  - 授權：作者自訂的條款，不是標準授權：可商用、可以改，「You may NOT resell them as they are as stock art」。沒寫能不能跟著產品一起散布，所以放在有條件。核對狀態：作者頁由兩個 agent 各自打開看過。
+  - 哪個專案用過：PaperRogue，只查過、還沒用。
+  - 注意：自訂價格、可以免費領。JPG，300 dpi，整包約 45 MB。能不能無縫拼接頁面沒寫。頁面標沒有用生成式 AI。
+
 ### 查過不能用
 
 沒有留網址的，要用之前照名稱重查。日期是 2026-12-23 的三條是 PaperRogue 找骨架動作來源時查的。
@@ -118,6 +156,7 @@
 - **Bandai Namco Research Motion Dataset**（2026-12-23）：動作捕捉資料。CC BY-NC，不能商用。
 - **Ubisoft LaFAN1**（2026-12-23）：動作捕捉資料。CC BY-NC-ND，不能商用、不能改作。
 - **Impact FX（RagnaPixel）、OpenGameArt 上的 2DFX Impact spritesheets、CodeManu 的 Free VFX asset pack**（2026-12-24）：打擊特效序列圖。這三個**不是確定不能用，是沒查成**——前兩個搜尋摘要說是要標示作者的授權（CC BY），第三個摘要說 CC0，但頁面都沒打開或被擋；記在這裡是免得下次當成沒人看過。
+- **Meshy 的紙板貼圖、AITextured 的 Folded Paper、OpenGameArt 上 plaggy 的 CC0 PBR paper textures**（2026-12-24）：紙類貼圖。**沒查成**，只看到搜尋摘要或頁面被擋；摘要說第一個和第三個是 CC0、第二個是自家的授權（不是 CC0）。
 - **Spine 官方執行庫**（2026-12-23）：2D 骨架動畫的播放程式庫。要求自己持有編輯器授權才能用。
 
 ## 做法
