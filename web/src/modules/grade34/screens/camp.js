@@ -26,6 +26,9 @@ const ITEM_FILL = 0.68;
 const FRESH_MAX = 6;         // 一次最多幾樣新的落在地上，再多的先進背包（舊存檔第一次開營地會一次拿到很多）
 const HERO_SIZE = [215, 300];
 const HERO_HOME = { u: 0.32, v: 0.4 };
+const STICK_RADIUS = 95;     // 搖桿的半徑（畫面座標）
+const STICK_DEAD = 0.18;      // 推不到這麼多不算
+const STEER_DEPTH = 0.6;      // 往前往後走比左右慢一點（地面是斜著看的）
 const WALK_SPEED = 380;      // 場景單位／秒
 const DRAG_LIFT = 60;        // 拖的時候圖浮在手指上方多高
 const BAG_PAGE = 8;
@@ -122,7 +125,56 @@ export function create(parent, nav) {
         hero.then = then || null;
         if (!hero.walking) { hero.walking = true; hero.node.avatar.play('walk'); }
     }
+    const anySheetOpen = () => bagSheet.open || askSheet.open || todaySheet.open || fireSheet.open;
+    // 直接控制：按著草地往哪邊拖，她就一直往哪邊走（像搖桿，圓圈出現在按下去的地方）；鍵盤的方向鍵／WASD 也可以。
+    // 點一下草地還是「走到那裡」。兩種同時有的話，搖桿優先（一推搖桿就取消原本要去的地方）。
+    const steer = { x: 0, y: 0, keys: {}, stick: null };
+    const pad = ui.circle('Stick', screen, 0xFFFFFF, 0.22);
+    pad.setAnchors(0, 0, 0, 0); pad.setPivot(0.5, 0.5); pad.setSizeDelta(STICK_RADIUS * 2, STICK_RADIUS * 2);
+    const knob = ui.circle('Knob', pad, 0xFFFFFF, 0.7);
+    knob.setAnchors(0.5, 0.5, 0.5, 0.5); knob.setPivot(0.5, 0.5); knob.setSizeDelta(STICK_RADIUS * 0.8, STICK_RADIUS * 0.8);
+    pad.setActive(false);
+    function steerBy(x, y) {      // x 往右為正、y 往遠處（畫面上方）為正，長度 0～1
+        steer.x = x; steer.y = y;
+        if ((x || y) && hero.target) { hero.target = null; hero.then = null; }
+    }
+    function stickMove(e) {
+        if (!steer.stick) return;
+        const dx = e.global.x - steer.stick.x, dy = e.global.y - steer.stick.y, d = Math.hypot(dx, dy);
+        const reach = Math.min(d, steer.stick.r), k = d > 0 ? reach / d : 0;
+        knob.setPos(dx * k / steer.stick.scale, -dy * k / steer.stick.scale);
+        if (d < steer.stick.r * STICK_DEAD) steerBy(0, 0);
+        else steerBy(dx / d * reach / steer.stick.r, -dy / d * reach / steer.stick.r);
+    }
+    function stickEnd() { steer.stick = null; pad.setActive(false); steerBy(0, 0); }
+    const KEYS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1], a: [-1, 0], d: [1, 0], w: [0, 1], s: [0, -1] };
+    const keyDir = () => {
+        let x = 0, y = 0;
+        for (const k in steer.keys) if (steer.keys[k]) { x += KEYS[k][0]; y += KEYS[k][1]; }
+        const d = Math.hypot(x, y);
+        steerBy(d ? x / d : 0, d ? y / d : 0);
+    };
+    const onKey = down => ev => {
+        const k = ev.key && ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
+        if (!KEYS[k] || !screen.activeInHierarchy || anySheetOpen()) return;
+        if (down) ev.preventDefault();
+        steer.keys[k] = down;
+        keyDir();
+    };
+    window.addEventListener('keydown', onKey(true));
+    window.addEventListener('keyup', onKey(false));
+    window.addEventListener('blur', () => { steer.keys = {}; stickEnd(); });
     hero.node.onUpdate(dt => {
+        if (steer.x || steer.y) {
+            hush();
+            const next = clampSpot(hero.u + steer.x * WALK_SPEED * dt / GW, hero.v + steer.y * WALK_SPEED * STEER_DEPTH * dt / GH);
+            const moved = next.u !== hero.u || next.v !== hero.v;
+            hero.u = next.u; hero.v = next.v;
+            if (!hero.walking) { hero.walking = true; hero.node.avatar.play('walk'); }
+            if (moved) { put(hero); resort(); }
+            return;
+        }
+        if (hero.walking && !hero.target) { hero.walking = false; hero.node.avatar.play('idle'); }
         if (!hero.target) return;
         const dx = (hero.target.u - hero.u) * GW, dy = (hero.target.v - hero.v) * GH, d = Math.hypot(dx, dy), step = WALK_SPEED * dt;
         if (d <= step || d < 1) {
@@ -140,10 +192,19 @@ export function create(parent, nav) {
         hero.v += dy / d * step / GH;
         put(hero); resort();
     });
-    ground.onTap(e => {
-        const spot = spotOf(e.global);
-        hush();
-        walkTo(spot.u, spot.v);
+    ui.draggable(ground, {
+        onTap: e => { const spot = spotOf(e.global); hush(); walkTo(spot.u, spot.v); },
+        onBegin: e => {
+            const p = screen.fromWorld(e.global), r = screen.rect, a = screen.fromWorld({ x: e.global.x + 100, y: e.global.y });
+            const scale = Math.abs(a.x - p.x) / 100 || 1;      // 螢幕 1 像素＝畫面座標幾個單位
+            steer.stick = { x: e.global.x, y: e.global.y, r: STICK_RADIUS / scale, scale: 1 / scale };
+            pad.setPos(p.x - r.xMin, p.y - r.yMin);
+            knob.setPos(0, 0);
+            pad.setActive(true);
+        },
+        onDrag: stickMove,
+        onEnd: stickEnd,
+        onCancel: stickEnd
     });
 
     // ----- 講話的泡泡（畫面上面中間） -----
@@ -567,7 +628,7 @@ export function create(parent, nav) {
         else if (!owned) say({ title: '這裡是你的營地', text: '按「出發」去島上闖關，每過一關新的，就會帶一樣東西回來擺。', seconds: 12 });
         else hush();
     };
-    screen.onDisable(() => { hero.target = null; hero.walking = false; });
+    screen.onDisable(() => { hero.target = null; hero.walking = false; steer.keys = {}; stickEnd(); });
 
     // 除錯：items（地上的擺設）、hero、tapGround(u, v)、tapItem(id)、moveItem(id, u, v)（走跟拖一樣的路）、stow(id)／takeOut(id)（背包）、
     // openToday()／openFire()／openBag()／startTask(kind)、ask（現在那一題）、answer(對不對)、bubble（最後講的話）、fixed、center(id)（螢幕座標）、layout().problems
@@ -582,6 +643,8 @@ export function create(parent, nav) {
         get asking() { return asking ? { title: asking.options.title, text: asking.options.text, solved: asking.solved, wrong: asking.wrong, fact: asking.options.fact } : null; },
         get fixed() { return { bottle: bottleNode.active, visitor: visitorNode.active, plant: Daily.plant() }; },
         tapGround(u, v) { hush(); walkTo(u, v); },
+        steer(x, y) { steerBy(x, y); },
+        get steering() { return { x: steer.x, y: steer.y, stick: !!steer.stick }; },
         tapItem(id) { const t = itemOf(id); if (t) tellItem(t); return !!t; },
         moveItem(id, u, v) { const t = itemOf(id); if (!t) return false; t.u = u; t.v = v; settle(t); return true; },
         stow(id) { const t = itemOf(id); if (t) stow(t); return !!t; },
