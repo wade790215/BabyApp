@@ -53,7 +53,7 @@ core 還沒有「選年齡 → 載入那一組」，所以這裡先自己帶一�
 
 - **沒有錢、沒有商店、沒有總數。** 拿到什麼只看「第一次過了哪一關」，而且是從星星算出來的（`finds.js` 的 `ownedFinds`），存檔裡沒有地方記「拿了幾個」，重玩、刷三星、每天的事都不會多拿。改這一塊的時候守住這一條。
 - **發現**（`finds.js` 純函式、`finddata.js` 純資料）：142 關一關一筆——136 件擺設＋6 件衣服（就是衣櫃裡要解鎖的那 6 件，測試會對）。每筆：名字、圖（一個表情符號）、一句事實、一句給大人問的話、可以不寫的「考考你」。**事實是草稿，大人看過一座島，在 `finddata.js` 最下面的 `CHECKED` 填日期，那座島的事實才會出現**；沒填的照樣帶得回來，只是那一句不顯示。加一關的時候 `finddata.js` 那座島也要加一列，不然測試不過。
-- **營地** `screens/camp.js`：場景是一張 1600×900 的畫貼著底邊放滿；地面是場景裡的一塊框，東西的位置是框裡的 (u, v)（`campmodel.js`：越後面越小、照深度排前後、`freeSpot` 找空位）。點草地隊員走過去（正面橫著走，沒有轉身）；擺設用 `ui.draggable`，拖的時候圖浮在手指上方、影子留在落點；拖到「背包」上＝收起來，背包裡點一下放回來。地上最多 40 件。位置存在 `Save` 的 world.camp。固定的東西：帳篷（進更衣室）、路牌（今天的事）、營火（給大人）、盆栽、瓶子、訪客、遠方的石頭迷宮（自己出一關）。
+- **營地** `screens/camp.js`（2026-12-24 改成格子地圖，規格 `docs/specs/2026-12-24-格子營地.md`）：一張 28×20 格（一格 100×80）、比畫面大的地圖，鏡頭跟著隊員。地圖是 `campmap.js` 的幾行字（`.` 草、`=` 土、`~` 水、`T` 樹…，固定物在 `places`）；走路、尋路、吸格子、能不能擺都是 `campgrid.js` 的純函式（Node 測得到）；地面和樹、石頭、帳篷、告示板、石頭迷宮是 `screens/campground.js` 用 canvas 當場畫的（不用圖檔；地面 8×8 格一塊）。**平常**：按著拖＝搖桿（方向鍵／WASD 也行）、點空地＝繞路走過去、點一樣東西＝走到旁邊再互動；靠近東西腳下亮一圈、畫面下面寫名字（空白鍵／Enter 也能互動）；往上走是背面、往左會翻面（`painted.js` 的 `setFacing`，背面是把臉換成髮色的零成本做法，`?noback` 關掉）；被樹或帳篷擋住時那一樣變半透明。**按「佈置」**：拖擺設吸格子（綠＝可以放、紅＝不行：有東西、不是草地、會擋住去固定物的路），拖到「背包」上＝收起來，拖空地＝移鏡頭，點一件再點一格也能搬。擺設一件佔一格、會擋路，地上最多 80 件。位置還是存在 `Save` 的 world.camp（存檔沒升版：(u,v) 現在是院子那一塊 `yard` 裡的比例，舊位置自動吸到最近的空格、只顯示不寫回）。固定的東西：帳篷（更衣室）、告示板（今天的事）、營火（給大人）、盆栽、瓶子、訪客、右上的石頭迷宮（自己出一關）。`campmodel.js` 是舊版一張圖的營地用的，現在只有測試在用。
 - **圖** `avatar/itemart.js`：現在是表情符號加一團影子（不花產圖額度）。要換成手繪圖集，改這一支裡面就好。
 - **圖鑑** `screens/book.js`：八座島各一頁＋探險日記。每頁只多露一張剪影（下一個帶得回來的），不寫一共幾張。
 - **營火**（給大人）：最近帶回來的三樣，各一句可以問的話。沒有任何數字。
@@ -62,7 +62,7 @@ core 還沒有「選年齡 → 載入那一組」，所以這裡先自己帶一�
 - **跟自己比**：過關面板只在「第一次過」或「比上次多星星」時多一行（`finds.js` 的 `progressLine`），退步不講。每關多記第一次過關的時間（`at`），日記用。
 - **自己出一關** `screens/build.js`：6×4 格放牆、起點、蜂蜜罐，檢查走不走得到（6 塊以內），再給別人玩（不記星星、只存這台）。
 - **存檔升到第二版**（`savemerge.js` 開頭寫了每個欄位怎麼合併）：`progress` 每關多 `at`；多一包 `world: { camp, seen, days, queue }`，這台存在 `babyapp.g34.world`，同步還是同一個檔 `g34/progress.json`。舊檔自動當成空的 world。**還在跑舊版程式的裝置同步時會把 world 洗掉**，新版那台會再寫回去；所以改版後兩台都要開一次拿到新版。
-- 除錯：`__g34.screens.camp.game`（`items`、`hero`、`bubble`、`bag`、`sheets`、`today`、`fixed`、`tapGround(u,v)`、`tapItem(id)`、`moveItem(id,u,v)`、`stow(id)`／`takeOut(id)`、`openToday()`／`openFire()`／`openBag()`、`startTask(kind)`、`asking`／`answer(對不對)`、`layout().problems`）、`__g34.screens.book.game`（`cards`、`rows`、`story`、`open(id)`、`flip()`、`showTab(id)`）、`__g34.screens.build.game`、`__g34.Daily`（`key`、`tasks()`、`pretend(日期)`、`bottle()`、`plant()`、`visitor()`）、`__g34.Finds`、`__g34.screens.map.debug.secret`。
+- 除錯：`__g34.screens.camp.game`（`items`、`hero`、`bubble`、`bag`、`sheets`、`today`、`fixed`、`camera`、`near`、`mode`／`decorate(on)`、`tapCell(c,r)`、`tapThing(id)`、`arrive()`（直接走到終點）、`steer(x,y)`、`cellOf(id)`、`moveItem(id,c,r)`（回 `{ ok, why }`）、`center(id)`、`ground`、`stow(id)`／`takeOut(id)`、`openToday()`／`openFire()`／`openBag()`、`startTask(kind)`、`asking`／`answer(對不對)`、`layout().problems`）、`__g34.screens.book.game`（`cards`、`rows`、`story`、`open(id)`、`flip()`、`showTab(id)`）、`__g34.screens.build.game`、`__g34.Daily`（`key`、`tasks()`、`pretend(日期)`、`bottle()`、`plant()`、`visitor()`）、`__g34.Finds`、`__g34.screens.map.debug.secret`。
 - 2026-12-24 在電腦的瀏覽器驗過（`__g34.errors` 都是空的）：空的存檔開機在營地；記一關 → 過關面板多一行 → 回營地東西落下來；搬了存得住；點東西隊員走過去冒事實；背包；告示板三件；考考你答錯再答對；瓶中信同一天再開是同一封；盆栽一天長一階；訪客的兩題不記星星；圖鑑的卡、剪影、翻面、日記；地圖的霧；出題檢查和試玩。**沒驗過的**：任何實機（拖起來順不順、手機上點不點得到、表情符號在 iPad 上的樣子）、兩台真的同步營地的位置、好不好看。
 
 ## 這個模組自己的規矩
@@ -84,7 +84,7 @@ save.js         進度（prefs 的 babyapp.g34.progress）
 games.js        八個遊戲的登錄（名字、顏色、關卡表）
 screens/        camp（營地＝首頁）、hub（「出發」：每個遊戲一張卡）、map（關卡地圖）、book（圖鑑）、build（自己出一關迷宮）、dressup、words、sync
 games/          八個遊戲的畫面＋各自不碰畫面的規則檔
-finds.js finddata.js story.js letters.js today.js daily.js campmodel.js   營地那一邊的內容和規則（見「營地」那一節）
+finds.js finddata.js story.js letters.js today.js daily.js campmap.js campgrid.js campmodel.js   營地那一邊的內容和規則（見「營地」那一節）
 test/           Node 測試
 ```
 

@@ -67,6 +67,8 @@ const ACTIONS = {
 };
 ACTIONS.sad = (inner => t => Object.assign(inner(t), { done: t > 1.6 }))(ACTIONS.sad);
 
+const NO_BACK = typeof location !== 'undefined' && /[?&]noback\b/.test(location.search);
+
 export function createPaintedAvatar(initial) {
     let look = cleanLook(initial);
     const J = JOINTS;
@@ -123,7 +125,7 @@ export function createPaintedAvatar(initial) {
     }
 
     const pose = JSON.parse(JSON.stringify(REST));
-    const state = { action: 'idle', time: 0, loop: true, flip: 1, sway: 0, blink: 0, nextBlink: 2.5, face: '', ready: false, elbowR: 26, link: { sweepL: 0.3, sweepR: 0.3, sway: 0, head: 0 }, skin: hex(SKIN_REF[0]), counts: { blink: 0, play: 0, loads: 0 } };
+    const state = { action: 'idle', time: 0, loop: true, flip: 1, side: 1, back: false, sway: 0, blink: 0, nextBlink: 2.5, face: '', ready: false, elbowR: 26, link: { sweepL: 0.3, sweepR: 0.3, sway: 0, head: 0 }, skin: hex(SKIN_REF[0]), counts: { blink: 0, play: 0, loads: 0 } };
 
     // 哪一片用哪一張圖、要不要調色
     const role = name => (name === 'head' ? 'hair' : name === 'hat' ? 'hat' : name === 'bottom' ? 'bottom' : /^shin/.test(name) ? 'shoes' : /^thigh/.test(name) ? null : 'top');
@@ -143,12 +145,15 @@ export function createPaintedAvatar(initial) {
                 const s = slots[name], part = cuts[i].parts[name];
                 const rules = [];
                 if (name === 'head' && hairTo !== undefined) rules.push({ refs: HAIR_REF, base: HAIR_REF[0], to: rgb(hairTo), tol: 30 });
-                if (skinTo !== undefined && name !== 'hat' && name !== 'top' && name !== 'bottom') rules.push({ refs: SKIN_REF, base: SKIN_REF[0], to: rgb(skinTo), tol: 20 });
-                const key = (name === 'head' ? look.hairColor : '') + '/' + look.skin;
+                // 背面（營地往上走）：沒有背面的圖，頭那一片把臉的膚色換成髮色，五官再用髮色蓋掉（drawFace）
+                if (name === 'head' && state.back) rules.push({ refs: SKIN_REF, base: SKIN_REF[0], to: hairTo === undefined ? HAIR_REF[0] : rgb(hairTo), tol: 20 });
+                else if (skinTo !== undefined && name !== 'hat' && name !== 'top' && name !== 'bottom') rules.push({ refs: SKIN_REF, base: SKIN_REF[0], to: rgb(skinTo), tol: 20 });
+                const key = (name === 'head' ? look.hairColor + (state.back ? '/back' : '') : '') + '/' + look.skin;
                 s.sprite.texture = textureOf(tintPart(part, key, rules));
                 s.sprite.position.set(part.x - s.pivot[0], part.y - s.pivot[1]);
             });
             state.skin = skinTo === undefined ? hex(SKIN_REF[0]) : skinTo;
+            state.hair = hairTo === undefined ? hex(HAIR_REF[0]) : hairTo;
             state.elbowR = elbowRadius(SOURCES.top[look.top]);
             neckG.clear();
             neckG.ellipse(J.neck[0] - J.waist[0], J.neck[1] + 22 - J.waist[1], 40, 28).fill(state.skin);
@@ -163,6 +168,12 @@ export function createPaintedAvatar(initial) {
         const g = faceG;
         g.clear();
         const rel = p => [p[0] - J.neck[0], p[1] - J.neck[1]];
+        if (state.back) {
+            for (const eye of J.eyes) { const [x, y] = rel(eye); g.ellipse(x, y, 30, 30).fill(state.hair); }
+            const [mx, my] = rel(J.mouth);
+            g.ellipse(mx, my - 10, 62, 44).fill(state.hair);
+            return;
+        }
         if (eyes === 'happy' || eyes === 'closed') {
             for (const eye of J.eyes) {
                 const [x, y] = rel(eye);
@@ -269,21 +280,28 @@ export function createPaintedAvatar(initial) {
         const air = Math.min(1, Math.max(0, -pose.y / 40));
         shadowG.scale.set(1 - air * 0.35);
         shadowG.alpha = 1 - air * 0.5;
-        root.scale.x = state.flip * PAINTED_HEIGHT / SOURCE_HEIGHT;
+        root.scale.x = state.flip * state.side * PAINTED_HEIGHT / SOURCE_HEIGHT;
 
         // 表情和眨眼
         state.nextBlink -= dt;
         if (state.nextBlink <= 0) { state.blink = 0.13; state.nextBlink = 2.4 + Math.random() * 3; state.counts.blink++; }
         if (state.blink > 0) state.blink -= dt;
         const eyes = target.eyes || (state.blink > 0 ? 'closed' : 'open'), mouth = target.mouth || 'smile';
-        const face = eyes + '/' + mouth + '/' + state.skin;
+        const face = eyes + '/' + mouth + '/' + state.skin + (state.back ? '/back/' + state.hair : '');
         if (face !== state.face) { state.face = face; drawFace(eyes, mouth); }
+    }
+
+    /** 面向哪邊：'left' 左右翻過來、'up' 背面（臉換成頭髮）、'down'／'right' 原本的樣子。網址加 ?noback＝不要背面。 */
+    function setFacing(dir) {
+        state.side = dir === 'left' ? -1 : 1;
+        const back = dir === 'up' && !NO_BACK;
+        if (back !== state.back) { state.back = back; state.face = ''; refresh(); }
     }
 
     refresh();
     update(0.016);
     return {
-        view, update, play, setLook,
+        view, update, play, setLook, setFacing,
         get look() { return Object.assign({}, look); },
         get action() { return state.action; },
         get ready() { return state.ready; },

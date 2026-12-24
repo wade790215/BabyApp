@@ -1,88 +1,73 @@
-// 探險隊的營地（新的首頁，2026-12-24）：隊員站在帳篷前面，過關帶回來的「發現」擺在草地上。
-// 點草地＝隊員走過去；點一樣東西＝她走到旁邊、冒出那樣東西的一句事實；按著拖＝搬去別的地方（放手就存）；拖到「背包」上＝收起來。
-// 帳篷進更衣室、路牌是告示板（今天島上的事）、營火是給大人接話的、右上「出發」去挑島、「圖鑑」看帶回來的每一樣。
+// 探險隊的營地（首頁）：一張比畫面大的格子地圖，隊員上下左右都能走、鏡頭跟著她；過關帶回來的「發現」擺在地上，一件佔一格。
+// 平常：按著拖＝搖桿、點空地＝走過去、點一樣東西＝她走到旁邊再互動（擺設冒一句事實；帳篷進更衣室、告示板是今天的事、營火給大人、
+// 盆栽、瓶子、訪客、石頭迷宮＝自己出一關）。按「佈置」：拖擺設＝搬（吸格子，紅的不能放），拖到「背包」上＝收起來，拖空地＝移鏡頭。
 // 沒有錢、沒有商店：拿到什麼只看第一次過了哪一關（finds.js），每天的事不給東西（daily.js）。
-// 位置怎麼算在 campmodel.js（純函式），存在 Save 的 world.camp。規格 docs/specs/2026-12-24-探險隊營地與學習動機.md。
+// 地圖在 campmap.js、規則在 campgrid.js（純函式）、地面和佈景怎麼畫在 campground.js。位置存在 Save 的 world.camp（yard 裡的比例，見 campgrid 的 spotOfCell）。
+// 規格 docs/specs/2026-12-24-格子營地.md（舊的一張圖的營地：docs/specs/2026-12-24-探險隊營地與學習動機.md）。
 import * as ui from '../../../core/ui.js';
 import * as rt from '../../../core/runtime.js';
 import { Graphics } from '../../../../vendor/pixi.min.mjs';
 import { VoiceService } from '../../../core/audio.js';
-import { T, background, backdrop, button, sheet, shake } from '../theme.js';
+import { T, background, button, sheet, shake } from '../theme.js';
 import { Save } from '../save.js';
 import { Daily } from '../daily.js';
 import { findById, ownedFinds, factVisible, diary } from '../finds.js';
-import { clampSpot, scaleAt, freeSpot, depthOrder, nearSide, GROUND_MAX } from '../campmodel.js';
+import { CAMP_MAP } from '../campmap.js';
+import { parseMap, GROUND_MAX, isBlocked, placeable, spotOfCell, nearestFree, nearestWalk, resolveItems, whyNot, findPath, smoothPath, standFor, slide, footBlocked, facingOf, clampCamera } from '../campgrid.js';
+import { createGround, propNode } from './campground.js';
 import { paintedNode } from '../avatar/painted.js';
 import { myLook } from '../avatar/mylook.js';
 import { iconNode } from '../avatar/itemart.js';
 
-// 場景是一張 1600×900 的畫（art/camp.jpg），貼著畫面底邊、放滿（比 16:9 寬的手機裁掉天空、4:3 的平板裁掉左右）
-const SCENE = [1600, 900];
-// 地面：場景裡的一塊框（左右留在 4:3 也看得到的範圍裡）。裡面用 (u, v)，見 campmodel.js
-const GROUND = { min: [0.14, 0.035], max: [0.86, 0.27] };
-const GW = SCENE[0] * (GROUND.max[0] - GROUND.min[0]), GH = SCENE[1] * (GROUND.max[1] - GROUND.min[1]);
-const ITEM_BOX = 156;        // 擺設的框（點得到的範圍）；圖佔框的 ITEM_FILL
-const ITEM_FILL = 0.68;
-const FRESH_MAX = 6;         // 一次最多幾樣新的落在地上，再多的先進背包（舊存檔第一次開營地會一次拿到很多）
-const HERO_SIZE = [215, 300];
-const HERO_HOME = { u: 0.32, v: 0.4 };
+const ITEM_BOX = 120;        // 擺設的框（點得到的範圍）；圖佔框的 ITEM_FILL
+const ITEM_FILL = 0.74;
+const ITEM_FOOT = 0.72;      // 擺設站在格子裡多下面（0＝上緣、1＝下緣）
+const FRESH_MAX = 6;         // 一次最多幾樣新的落在地上，再多的先進背包
+const FRESH_FROM = [12, 9];  // 新帶回來的從哪一格往外找空位（帳篷前面）
+const HERO_SIZE = [150, 210];
 const STICK_RADIUS = 95;     // 搖桿的半徑（畫面座標）
-const STICK_DEAD = 0.18;      // 推不到這麼多不算
-const STEER_DEPTH = 0.6;      // 往前往後走比左右慢一點（地面是斜著看的）
-const WALK_SPEED = 380;      // 場景單位／秒
+const STICK_DEAD = 0.18;     // 推不到這麼多不算
+const STEER_DEPTH = 0.8;     // 往前往後走比左右慢一點（地面是斜著看的）
+const WALK_SPEED = 380;      // 單位／秒
+const NEAR = 1.45;           // 離多近（格）東西會亮起來
+const CAM_LEAD = 40;         // 鏡頭往她走的方向多看一點
+const CAM_EASE = 6;
 const DRAG_LIFT = 60;        // 拖的時候圖浮在手指上方多高
+const EDGE_SCROLL = 0.12;    // 佈置時拖到離畫面邊多近，鏡頭自己捲
 const BAG_PAGE = 8;
-const FIXED = {              // 固定在地上的東西站哪
-    fire: { u: 0.7, v: 0.62 }, plant: { u: 0.565, v: 0.86 }, bottle: { u: 0.95, v: 0.06 }, visitor: { u: 0.85, v: 0.5 }
-};
-const GREETINGS = ['今天想去哪一座島？', '點帳篷可以換造型。', '東西按著就可以搬去別的地方。', '路牌上寫著今天島上的事。', '卡住了就按提示，沒關係的！', '探險隊，出發！'];
+const WHY = { full: '那一格已經有東西了。', ground: '那裡不能放東西。', path: '放在那裡會把路擋住。', out: '那裡太遠了，放不到。' };
+const GREETINGS = ['今天想去哪一座島？', '走到帳篷可以換造型。', '按「佈置」，東西就可以搬去別的地方。', '告示板上寫著今天島上的事。', '卡住了就按提示，沒關係的！', '探險隊，出發！'];
 
 const shuffled = list => { const a = list.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; } return a; };
+const K = (c, r) => c + ',' + r;
 
 export function create(parent, nav) {
     const screen = ui.screen('G34Camp', parent);
-    background(screen, 0xBFD9E6);
+    background(screen, 0x9ED37F);
+    const map = parseMap(CAMP_MAP), TW = map.tile.w, TH = map.tile.h;
     const stage = ui.stretch(ui.child('Stage', screen));
-    const scene = ui.child('Scene', stage);
-    scene.setAnchors(0.5, 0, 0.5, 0);
-    scene.setPivot(0.5, 0);
-    scene.setSizeDelta(SCENE[0], SCENE[1]);
-    stage.layoutFn = n => scene.setScale(Math.max(n._w / SCENE[0], n._h / SCENE[1]));
-    backdrop(scene, 'camp.jpg');
+    // World：左上角是地圖的 (0, 0)，往右往下；鏡頭＝把它整個移開
+    const world = ui.child('World', stage);
+    world.setAnchors(0, 0, 0, 0); world.setPivot(0, 1); world.setSizeDelta(map.w, map.h);
+    const ground = createGround(ui, world, map);
+    const marksNode = ui.child('Marks', world);
+    marksNode.setAnchors(0, 0, 0, 0); marksNode.setPivot(0, 1); marksNode.setSizeDelta(map.w, map.h); marksNode.setPos(0, map.h);
+    const marks = new Graphics();
+    marksNode.addChild(marks);
+    const field = ui.child('Things', world);      // 照腳底排前後的那一層
+    field.setAnchors(0, 0, 0, 0); field.setPivot(0, 0); field.setSizeDelta(map.w, map.h); field.setPos(0, 0);
 
-    // 後到前：接「點草地」的那一片 → 帳篷、路牌的熱區 → 擺設和隊員（照深度排）
-    const ground = ui.child('Ground', scene);
-    ui.anchor(ground, GROUND.min, GROUND.max);
-    const tent = ui.child('Tent', scene);
-    ui.anchor(tent, [0.185, 0.17], [0.42, 0.48]);
-    const sign = ui.child('Sign', scene);
-    ui.anchor(sign, [0.425, 0.2], [0.505, 0.4]);
-    const chip = (name, min, max, caption) => {
-        const c = ui.rounded(name, scene, T.bg, 0.86, 20);
-        ui.anchor(c, min, max);
-        const t = ui.text('Text', c, caption, 26, T.yellow, { bestFit: [12, 26] });
-        ui.inset(t, 4);
-        return c;
-    };
-    chip('TentChip', [0.25, 0.49], [0.35, 0.535], '換造型');
-    chip('SignChip', [0.41, 0.405], [0.52, 0.45], '今天的事');
-    // 右邊遠遠的那座石頭迷宮：自己出一關機關迷宮給大人玩
-    const ruins = ui.child('Ruins', scene);
-    ui.anchor(ruins, [0.74, 0.3], [0.88, 0.46]);
-    ruins.onTap(() => { VoiceService.playPage(); nav.show('build'); });
-    chip('RuinsChip', [0.745, 0.465], [0.868, 0.51], '自己出一關');
-    const field = ui.child('Field', scene);
-    ui.anchor(field, GROUND.min, GROUND.max);
+    let mode = 'walk';          // 'walk' | 'decorate'
+    let selected = null;        // 佈置時點起來的那一件
+    let drag = null;            // 佈置時正在拖的 { t, from, cell, why }
+    let pan = null;             // 佈置時拖空地移鏡頭
+    let near = null;            // 現在亮著的那一樣
+    const cam = { x: 0, y: 0 };
+    const view = () => ({ w: stage._w || 1600, h: stage._h || 900 });
 
-    // ----- 地上的東西（擺設、隊員、固定的）共用的擺法 -----
-    const things = [];          // { id, kind: 'item'|'hero'|'fix', u, v, node, size, lift }
-    function put(t) {
-        t.node.setPos(t.u * GW, t.v * GH);
-        t.node.setScale(scaleAt(t.v) * (t.held ? 1.08 : 1));
-    }
-    function resort() {
-        depthOrder(things).forEach((t, i) => t.node.setSiblingIndex(i));
-    }
+    // ----- 地圖上的每一樣東西：{ id, kind: 'prop'|'fix'|'item'|'hero', x, y（格子單位，腳底）, node, size } -----
+    const things = [];
+    function put(t) { t.node.setPos(t.x * TW, map.h - t.y * TH); }
     function addThing(t) {
         t.node.setAnchors(0, 0, 0, 0);
         t.node.setPivot(0.5, 0);
@@ -94,59 +79,92 @@ export function create(parent, nav) {
     function dropThing(t) {
         const i = things.indexOf(t);
         if (i >= 0) things.splice(i, 1);
+        if (near === t) near = null;
+        if (selected === t) selected = null;
         t.node.remove();
     }
-    const spotOf = global => {
-        const p = field.fromWorld(global), r = field.rect;
-        return clampSpot((p.x - r.xMin) / r.width, (p.y - r.yMin) / r.height);
-    };
+    const byDepth = (a, b) => a.y - b.y || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+    let heroSlot = -1;
+    function resortAll() {
+        things.slice().sort(byDepth).forEach((t, i) => { t.node.setSiblingIndex(i); if (t === hero) heroSlot = i; });
+    }
     const bounce = node => node.start(function* () {
         let t = 0;
-        const base = node.scaleX;
-        while (t < 0.3) { t += rt.time.dt; const p = t / 0.3; node.setScale(base * (1 + Math.sin(p * Math.PI) * 0.14)); yield; }
-        node.setScale(base);
+        while (t < 0.3) { t += rt.time.dt; const p = t / 0.3; node.setScale(1 + Math.sin(p * Math.PI) * 0.14); yield; }
+        node.setScale(1);
     });
+    /** 現在佔著格子的：擺設，和出現了的瓶子、訪客。without＝不算這一件（正在拖的）。 */
+    function occ(without) {
+        const o = {};
+        for (const t of things) {
+            if (t.kind === 'item' && t !== without) o[K(t.c, t.r)] = t.id;
+            else if (t.kind === 'fix' && t.place.optional && t.node.active) { const cl = t.place.cells; o[K(cl[0], cl[1])] = '@' + t.id; }
+        }
+        return o;
+    }
+    const pointAt = global => {
+        const p = world.fromWorld(global), r = world.rect;
+        return { x: (p.x - r.xMin) / TW, y: (map.h - (p.y - r.yMin)) / TH };
+    };
+    /** 手指下面最前面的那一樣（樹和石頭不算）。 */
+    function pickAt(global, kind) {
+        const list = things.filter(t => t.kind !== 'prop' && t.node.active && (!kind || t.kind === kind)).sort(byDepth);
+        for (let i = list.length - 1; i >= 0; i--) if (list[i].node.containsWorld(global)) return list[i];
+        return null;
+    }
+
+    for (const p of map.props) {
+        const node = propNode(ui, 'Prop_' + p.c + '_' + p.r, field, p.kind, p.variant);
+        addThing({ id: 'prop_' + p.c + '_' + p.r, kind: 'prop', x: p.c + 0.5, y: p.r + 0.9, c: p.c, r: p.r, size: node.hitSize, node });
+    }
 
     // ----- 隊員 -----
-    const hero = addThing({ id: 'hero', kind: 'hero', u: HERO_HOME.u, v: HERO_HOME.v, size: HERO_SIZE, node: paintedNode(ui, 'Hero', field, myLook()) });
-    hero.target = null;
-    hero.then = null;
-    hero.node.setRaycast(true);
+    const hero = addThing({ id: 'hero', kind: 'hero', x: map.home.c + 0.5, y: map.home.r + 0.5, size: HERO_SIZE, node: paintedNode(ui, 'Hero', field, myLook()) });
+    Object.assign(hero, { path: null, then: null, walking: false, facing: 'down' });
+    const avatar = hero.node.avatar;
     let greeting = -1;
-    hero.node.onTap(() => {
+    function greet() {
         greeting = (greeting + 1) % GREETINGS.length;
-        hero.node.avatar.play('cheer');
+        face('down');
+        avatar.play('cheer');
         VoiceService.playBloop(1.3);
         say({ text: GREETINGS[greeting], seconds: 5 });
-    });
-    function walkTo(u, v, then) {
-        const spot = clampSpot(u, v);
-        hero.target = spot;
+    }
+    function face(dir) {
+        if (hero.facing === dir) return;
+        hero.facing = dir;
+        if (avatar.setFacing) avatar.setFacing(dir);
+    }
+    function setWalking(on) {
+        if (hero.walking === on) return;
+        hero.walking = on;
+        avatar.play(on ? 'walk' : 'idle');
+    }
+    function stopWalk() { hero.path = null; hero.then = null; setWalking(false); }
+    /** 走到某一格（繞過擋路的）；到了叫 then。走不到就原地叫 then。ready＝已經算好的路。 */
+    function goTo(cell, then, ready) {
+        const o = occ();
+        let soft = null, path = ready || findPath(map, o, hero, cell);
+        if (!path) { soft = { soft: true }; path = findPath(map, o, hero, cell, soft); }
+        if (!path) { stopWalk(); if (then) then(); return false; }
+        hero.path = smoothPath(map, o, hero, path, soft || (footBlocked(map, o, hero.x, hero.y) ? { soft: true } : null));
         hero.then = then || null;
-        if (!hero.walking) { hero.walking = true; hero.node.avatar.play('walk'); }
+        return true;
     }
-    const anySheetOpen = () => bagSheet.open || askSheet.open || todaySheet.open || fireSheet.open;
-    // 直接控制：按著草地往哪邊拖，她就一直往哪邊走（像搖桿，圓圈出現在按下去的地方）；鍵盤的方向鍵／WASD 也可以。
-    // 點一下草地還是「走到那裡」。兩種同時有的話，搖桿優先（一推搖桿就取消原本要去的地方）。
+    function walkToPoint(pt) {
+        let cell = { c: Math.max(0, Math.min(map.cols - 1, Math.floor(pt.x))), r: Math.max(0, Math.min(map.rows - 1, Math.floor(pt.y))) };
+        if (isBlocked(map, cell.c, cell.r, occ())) cell = nearestWalk(map, occ(), cell.c, cell.r);
+        if (cell) goTo(cell);
+    }
+    const lookAt = t => face(facingOf((t.x - hero.x) * TW, (t.y - 0.3 - hero.y) * TH, hero.facing));
+
+    // 搖桿和鍵盤
     const steer = { x: 0, y: 0, keys: {}, stick: null };
-    const pad = ui.circle('Stick', screen, 0xFFFFFF, 0.22);
-    pad.setAnchors(0, 0, 0, 0); pad.setPivot(0.5, 0.5); pad.setSizeDelta(STICK_RADIUS * 2, STICK_RADIUS * 2);
-    const knob = ui.circle('Knob', pad, 0xFFFFFF, 0.7);
-    knob.setAnchors(0.5, 0.5, 0.5, 0.5); knob.setPivot(0.5, 0.5); knob.setSizeDelta(STICK_RADIUS * 0.8, STICK_RADIUS * 0.8);
-    pad.setActive(false);
-    function steerBy(x, y) {      // x 往右為正、y 往遠處（畫面上方）為正，長度 0～1
+    const anySheetOpen = () => bagSheet.open || askSheet.open || todaySheet.open || fireSheet.open;
+    function steerBy(x, y) {      // x 往右為正、y 往畫面上方為正，長度 0～1
         steer.x = x; steer.y = y;
-        if ((x || y) && hero.target) { hero.target = null; hero.then = null; }
+        if ((x || y) && hero.path) { hero.path = null; hero.then = null; }
     }
-    function stickMove(e) {
-        if (!steer.stick) return;
-        const dx = e.global.x - steer.stick.x, dy = e.global.y - steer.stick.y, d = Math.hypot(dx, dy);
-        const reach = Math.min(d, steer.stick.r), k = d > 0 ? reach / d : 0;
-        knob.setPos(dx * k / steer.stick.scale, -dy * k / steer.stick.scale);
-        if (d < steer.stick.r * STICK_DEAD) steerBy(0, 0);
-        else steerBy(dx / d * reach / steer.stick.r, -dy / d * reach / steer.stick.r);
-    }
-    function stickEnd() { steer.stick = null; pad.setActive(false); steerBy(0, 0); }
     const KEYS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1], a: [-1, 0], d: [1, 0], w: [0, 1], s: [0, -1] };
     const keyDir = () => {
         let x = 0, y = 0;
@@ -156,55 +174,201 @@ export function create(parent, nav) {
     };
     const onKey = down => ev => {
         const k = ev.key && ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
-        if (!KEYS[k] || !screen.activeInHierarchy || anySheetOpen()) return;
+        if (!screen.activeInHierarchy || anySheetOpen()) return;
+        if (down && (k === ' ' || k === 'Enter') && near && mode === 'walk') { ev.preventDefault(); tapThing(near); return; }
+        if (!KEYS[k] || mode !== 'walk') return;
         if (down) ev.preventDefault();
         steer.keys[k] = down;
         keyDir();
     };
     window.addEventListener('keydown', onKey(true));
     window.addEventListener('keyup', onKey(false));
-    window.addEventListener('blur', () => { steer.keys = {}; stickEnd(); });
+
+    function applyCamera() {
+        const v = view(), c = clampCamera(cam.x, cam.y, v.w, v.h, map.w, map.h);
+        cam.x = c.x; cam.y = c.y;
+        world.setPos(v.w / 2 - cam.x, v.h / 2 + cam.y);
+    }
+    function followHero(dt, snap) {
+        const lead = hero.walking ? CAM_LEAD : 0;
+        const tx = hero.x * TW + (hero.facing === 'left' ? -lead : hero.facing === 'right' ? lead : 0);
+        const ty = hero.y * TH - 70 + (hero.facing === 'up' ? -lead : hero.facing === 'down' ? lead : 0);
+        const k = snap ? 1 : 1 - Math.exp(-dt * CAM_EASE);
+        cam.x += (tx - cam.x) * k; cam.y += (ty - cam.y) * k;
+    }
+    function drawMarks() {
+        marks.clear();
+        if (mode === 'decorate') {
+            const focus = drag ? drag.cell : selected ? { c: selected.c, r: selected.r } : null;
+            if (focus) {
+                for (let r = focus.r - 2; r <= focus.r + 3; r++) marks.moveTo((focus.c - 2) * TW, r * TH).lineTo((focus.c + 3) * TW, r * TH);
+                for (let c = focus.c - 2; c <= focus.c + 3; c++) marks.moveTo(c * TW, (focus.r - 2) * TH).lineTo(c * TW, (focus.r + 3) * TH);
+                marks.stroke({ color: 0xffffff, width: 2, alpha: 0.3 });
+            }
+            if (drag) marks.roundRect(drag.cell.c * TW + 5, drag.cell.r * TH + 5, TW - 10, TH - 10, 16).fill({ color: drag.why ? 0xff6b5e : 0x58d8a5, alpha: 0.6 });
+            if (selected && !drag) marks.ellipse((selected.c + 0.5) * TW, (selected.r + ITEM_FOOT) * TH, 58, 24).stroke({ color: 0xffd166, width: 6, alpha: 0.95 });
+        } else if (near) {
+            const pulse = 0.55 + Math.sin(rt.time.now * 4) * 0.25;
+            marks.ellipse(near.x * TW, near.y * TH - 4, Math.min(150, near.size[0] * 0.5), Math.min(50, near.size[0] * 0.2)).stroke({ color: 0xffd166, width: 6, alpha: pulse });
+        }
+    }
+    function findNear() {
+        let best = null, bd = NEAR;
+        for (const t of things) {
+            if ((t.kind !== 'item' && t.kind !== 'fix') || !t.node.active) continue;
+            const half = t.kind === 'fix' ? t.place.cells[2] / 2 : 0.5;
+            const d = Math.hypot(Math.max(0, Math.abs(t.x - hero.x) - half + 0.5), (t.y - 0.4 - hero.y) * 1.15);
+            if (d < bd) { bd = d; best = t; }
+        }
+        return best;
+    }
+    function showNear(t) {
+        near = t;
+        chip.setActive(!!t && mode === 'walk');
+        if (!t) return;
+        chipText.setText('點一下：' + (t.kind === 'item' ? t.find.name : t.id === 'visitor' && Daily.visitor() ? Daily.visitor().who.name : t.place.label));
+    }
+
     hero.node.onUpdate(dt => {
-        if (steer.x || steer.y) {
-            hush();
-            const next = clampSpot(hero.u + steer.x * WALK_SPEED * dt / GW, hero.v + steer.y * WALK_SPEED * STEER_DEPTH * dt / GH);
-            const moved = next.u !== hero.u || next.v !== hero.v;
-            hero.u = next.u; hero.v = next.v;
-            if (!hero.walking) { hero.walking = true; hero.node.avatar.play('walk'); }
-            if (moved) { put(hero); resort(); }
-            return;
+        let moved = false;
+        if (mode === 'walk') {
+            if (steer.x || steer.y) {
+                hush();
+                const vx = steer.x * WALK_SPEED, vy = -steer.y * WALK_SPEED * STEER_DEPTH;
+                const next = slide(map, occ(), hero, vx * dt / TW, vy * dt / TH);
+                moved = next.x !== hero.x || next.y !== hero.y;
+                hero.x = next.x; hero.y = next.y;
+                face(facingOf(vx, vy, hero.facing));
+                setWalking(true);
+            } else if (hero.path && hero.path.length) {
+                const to = hero.path[0], dx = (to.x - hero.x) * TW, dy = (to.y - hero.y) * TH, d = Math.hypot(dx, dy), step = WALK_SPEED * dt;
+                setWalking(true);
+                if (d <= step || d < 1) {
+                    hero.x = to.x; hero.y = to.y;
+                    hero.path.shift();
+                    if (!hero.path.length) { const then = hero.then; stopWalk(); if (then) then(); }
+                } else {
+                    hero.x += dx / d * step / TW; hero.y += dy / d * step / TH;
+                    face(facingOf(dx, dy, hero.facing));
+                }
+                moved = true;
+            } else if (hero.walking) stopWalk();
+            followHero(dt);
+        } else if (drag && drag.edge) {
+            cam.x += drag.edge.x * 700 * dt; cam.y += drag.edge.y * 700 * dt;
         }
-        if (hero.walking && !hero.target) { hero.walking = false; hero.node.avatar.play('idle'); }
-        if (!hero.target) return;
-        const dx = (hero.target.u - hero.u) * GW, dy = (hero.target.v - hero.v) * GH, d = Math.hypot(dx, dy), step = WALK_SPEED * dt;
-        if (d <= step || d < 1) {
-            hero.u = hero.target.u; hero.v = hero.target.v;
-            hero.target = null;
-            hero.walking = false;
-            hero.node.avatar.play('idle');
-            const then = hero.then;
-            hero.then = null;
-            put(hero); resort();
-            if (then) then();
-            return;
+        if (moved) {
+            put(hero);
+            let slot = 0;
+            for (const t of things) if (t !== hero && byDepth(t, hero) < 0) slot++;
+            if (slot !== heroSlot) resortAll();
         }
-        hero.u += dx / d * step / GW;
-        hero.v += dy / d * step / GH;
-        put(hero); resort();
+        applyCamera();
+        ground.update(cam, view(), 1);
+        // 擋住她的樹、帳篷變透明
+        const bodyY = hero.y * TH - 90;
+        for (const t of things) {
+            if (!t.node.fade) continue;
+            const hides = t.y > hero.y && Math.abs(t.x - hero.x) * TW < t.size[0] * 0.5 + 20 && bodyY > t.y * TH - t.size[1] && bodyY < t.y * TH;
+            t.node.fade(hides ? 0.45 : 1);
+        }
+        const n = mode === 'walk' ? findNear() : null;
+        if (n !== near) showNear(n);
+        chip.setActive(!!near && mode === 'walk' && !anySheetOpen());
+        drawMarks();
     });
-    ui.draggable(ground, {
-        onTap: e => { const spot = spotOf(e.global); hush(); walkTo(spot.u, spot.v); },
+
+    // ----- 手指：一層蓋滿畫面的節點接所有的點和拖（地圖上的東西不各自接） -----
+    // 靠近一樣東西時，畫面下面中間寫它的名字（放在地圖上會蓋到隊員）
+    const chip = ui.rounded('NearChip', screen, T.bg, 0.86, 24);
+    ui.anchor(chip, [0.36, 0.025], [0.64, 0.095]);
+    const chipText = ui.text('Text', chip, '', 30, T.yellow, { bestFit: [14, 30] });
+    ui.inset(chipText, 6);
+    chip.setActive(false);
+    const touch = ui.stretch(ui.child('Touch', screen));      // 排在字牌前面，字牌才不會擋到手指
+    const pad = ui.circle('Stick', screen, 0xFFFFFF, 0.22);
+    pad.setAnchors(0, 0, 0, 0); pad.setPivot(0.5, 0.5); pad.setSizeDelta(STICK_RADIUS * 2, STICK_RADIUS * 2);
+    const knob = ui.circle('Knob', pad, 0xFFFFFF, 0.7);
+    knob.setAnchors(0.5, 0.5, 0.5, 0.5); knob.setPivot(0.5, 0.5); knob.setSizeDelta(STICK_RADIUS * 0.8, STICK_RADIUS * 0.8);
+    pad.setActive(false);
+    const pxScale = global => {      // 螢幕 1 像素＝畫面座標幾個單位
+        const p = screen.fromWorld(global), a = screen.fromWorld({ x: global.x + 100, y: global.y });
+        return Math.abs(a.x - p.x) / 100 || 1;
+    };
+    function stickEnd() { steer.stick = null; pad.setActive(false); if (!Object.keys(steer.keys).some(k => steer.keys[k])) steerBy(0, 0); }
+    window.addEventListener('blur', () => { steer.keys = {}; stickEnd(); steerBy(0, 0); });
+    function tapThing(t) {
+        if (t.kind === 'hero') { greet(); return; }
+        VoiceService.playTap();
+        if (t.kind === 'item') tellItem(t);
+        else goPlace(t.id);
+    }
+    function dragTo(e) {
+        const pt = pointAt(e.global), t = drag.t;
+        const cell = { c: Math.max(0, Math.min(map.cols - 1, Math.floor(pt.x))), r: Math.max(0, Math.min(map.rows - 1, Math.floor(pt.y))) };
+        drag.cell = cell;
+        drag.why = whyNot(map, occ(t), cell.c, cell.r);
+        t.x = cell.c + 0.5; t.y = cell.r + ITEM_FOOT;
+        put(t);
+        const over = bagButton.containsWorld(e.global);
+        drag.overBag = over;
+        bagButton.setFace(over ? T.yellow : T.panel, over ? T.dark : T.ink);
+        const p = screen.fromWorld(e.global), r = screen.rect, u = (p.x - r.xMin) / r.width, v = (p.y - r.yMin) / r.height;
+        drag.edge = { x: u < EDGE_SCROLL ? -1 : u > 1 - EDGE_SCROLL ? 1 : 0, y: v < EDGE_SCROLL ? 1 : v > 1 - EDGE_SCROLL && !over ? -1 : 0 };
+    }
+    function dragEnd() {
+        const d = drag, t = d.t;
+        drag = null;
+        t.node.setLift(0);
+        bagButton.setFace(T.panel, T.ink);
+        if (d.overBag) { stow(t); return; }
+        if (d.why) {
+            t.c = d.from.c; t.r = d.from.r; t.x = t.c + 0.5; t.y = t.r + ITEM_FOOT;
+            put(t); resortAll(); shake(t.node);
+            VoiceService.playBloop(0.7);
+            say({ text: WHY[d.why], seconds: 4 });
+            return;
+        }
+        settle(t, d.cell);
+    }
+    ui.draggable(touch, {
+        onTap: e => {
+            const pt = pointAt(e.global);
+            if (mode === 'decorate') {
+                const t = pickAt(e.global, 'item');
+                if (t) { selected = selected === t ? null : t; VoiceService.playTap(); return; }
+                if (selected) moveItem(selected, Math.floor(pt.x), Math.floor(pt.y));
+                return;
+            }
+            const t = pickAt(e.global);
+            hush();
+            if (t) tapThing(t); else walkToPoint(pt);
+        },
         onBegin: e => {
-            const p = screen.fromWorld(e.global), r = screen.rect, a = screen.fromWorld({ x: e.global.x + 100, y: e.global.y });
-            const scale = Math.abs(a.x - p.x) / 100 || 1;      // 螢幕 1 像素＝畫面座標幾個單位
+            if (mode === 'decorate') {
+                const t = pickAt(e.global, 'item');
+                if (t) { drag = { t, from: { c: t.c, r: t.r }, cell: { c: t.c, r: t.r }, why: '' }; selected = null; t.node.setLift(DRAG_LIFT); hush(); VoiceService.playTap(); t.node.setSiblingIndex(things.length); }
+                else pan = { x: e.global.x, y: e.global.y, cx: cam.x, cy: cam.y, k: pxScale(e.global) };
+                return;
+            }
+            const p = screen.fromWorld(e.global), r = screen.rect, scale = pxScale(e.global);
             steer.stick = { x: e.global.x, y: e.global.y, r: STICK_RADIUS / scale, scale: 1 / scale };
             pad.setPos(p.x - r.xMin, p.y - r.yMin);
             knob.setPos(0, 0);
             pad.setActive(true);
         },
-        onDrag: stickMove,
-        onEnd: stickEnd,
-        onCancel: stickEnd
+        onDrag: e => {
+            if (drag) { dragTo(e); return; }
+            if (pan) { cam.x = pan.cx - (e.global.x - pan.x) * pan.k; cam.y = pan.cy - (e.global.y - pan.y) * pan.k; return; }
+            if (!steer.stick) return;
+            const dx = e.global.x - steer.stick.x, dy = e.global.y - steer.stick.y, d = Math.hypot(dx, dy);
+            const reach = Math.min(d, steer.stick.r), k = d > 0 ? reach / d : 0;
+            knob.setPos(dx * k / steer.stick.scale, -dy * k / steer.stick.scale);
+            if (d < steer.stick.r * STICK_DEAD) steerBy(0, 0);
+            else steerBy(dx / d * reach / steer.stick.r, -dy / d * reach / steer.stick.r);
+        },
+        onEnd: () => { if (drag) dragEnd(); pan = null; stickEnd(); },
+        onCancel: () => { if (drag) { drag.why = drag.why || 'out'; drag.overBag = false; dragEnd(); } pan = null; stickEnd(); }
     });
 
     // ----- 講話的泡泡（畫面上面中間） -----
@@ -256,36 +420,46 @@ export function create(parent, nav) {
     const bagButton = button('Bag', screen, '背包', T.panel, { fontSize: 38, textColor: T.ink });
     ui.anchor(bagButton, [0.48, 0.87], [0.625, 0.975]);
     bagButton.onPress(() => openBag());
+    const decoButton = button('Decorate', screen, '佈置', T.panel, { fontSize: 38, textColor: T.ink });
+    ui.anchor(decoButton, [0.32, 0.87], [0.465, 0.975]);
+    decoButton.onPress(() => { VoiceService.playPage(); setMode(mode === 'decorate' ? 'walk' : 'decorate'); });
+
+
+    function setMode(next) {
+        mode = next;
+        const on = mode === 'decorate';
+        selected = null; drag = null; pan = null;
+        stopWalk(); stickEnd(); steer.keys = {}; steerBy(0, 0);
+        hush();
+        decoButton.setCaption(on ? '完成 ✓' : '佈置');
+        decoButton.setFace(on ? T.yellow : T.panel, on ? T.dark : T.ink);
+        go.setActive(!on); bookButton.setActive(!on);
+        titleText.setText(on ? '佈置中' : '探險隊營地');
+        chip.setActive(false);
+        if (on) say({ text: '按著東西拖去別的地方。綠色的格子可以放；拖到「背包」上就收起來。', seconds: 8 });
+    }
 
     // ----- 擺設 -----
     const itemOf = id => things.find(t => t.kind === 'item' && t.id === id) || null;
     const items = () => things.filter(t => t.kind === 'item');
     function tellItem(t) {
         const find = t.find, shown = factVisible(find, Daily.draft);
-        const side = nearSide(hero, t);
-        walkTo(side.u, side.v, () => {
+        const at = standFor(map, occ(), { c: t.c, r: t.r }, hero);
+        const arrived = () => {
+            lookAt(t);
             bounce(t.node);
             VoiceService.playBloop(1.1);
             Save.markSeen(find.id);
             refreshDot();
             say({ title: find.name, text: shown ? find.fact : '（這一樣的小知識，等大人看過就會出現。）', action: { caption: '看圖鑑 ›', fn: () => nav.show('book', { find: find.id }) }, seconds: 12 });
-        });
+        };
+        if (at) goTo(at, arrived, at.path); else arrived();
     }
-    function addItem(find, spot, fresh) {
-        const node = iconNode(ui, 'Item_' + find.id, field, find.icon, { fill: ITEM_FILL });
-        const t = addThing({ id: find.id, kind: 'item', find, u: spot.u, v: spot.v, size: [ITEM_BOX, ITEM_BOX], node });
-        ui.draggable(node, {
-            onTap: () => tellItem(t),
-            onBegin: () => { t.held = true; node.setLift(DRAG_LIFT); hush(); VoiceService.playTap(); put(t); },
-            onDrag: e => { const s = spotOf(e.global); t.u = s.u; t.v = s.v; put(t); resort(); bagButton.setFace(bagButton.containsWorld(e.global) ? T.yellow : T.panel, bagButton.containsWorld(e.global) ? T.dark : T.ink); },
-            onEnd: e => {
-                t.held = false;
-                node.setLift(0);
-                bagButton.setFace(T.panel, T.ink);
-                if (!e.cancelled && bagButton.containsWorld(e.global)) { stow(t); return; }
-                settle(t);
-            }
-        }, 10);
+    function addItem(find, cell, fresh) {
+        const node = iconNode(ui, 'Item_' + find.id, field, find.icon, { fill: ITEM_FILL, resolution: 1 });
+        const t = addThing({ id: find.id, kind: 'item', find, c: cell.c, r: cell.r, x: cell.c + 0.5, y: cell.r + ITEM_FOOT, size: [ITEM_BOX, ITEM_BOX], node });
+        const phase = cell.c * 1.7 + cell.r;
+        node.onUpdate(() => { node.glyph.rotation = mode === 'decorate' && (!drag || drag.t !== t) ? Math.sin(rt.time.now * 5 + phase) * 0.05 : 0; });
         if (fresh) {
             // 新帶回來的：從上面落下來一次
             node.start(function* () {
@@ -299,13 +473,20 @@ export function create(parent, nav) {
         }
         return t;
     }
-    function settle(t) {
-        const s = clampSpot(t.u, t.v);
-        t.u = s.u; t.v = s.v;
-        put(t); resort();
+    function settle(t, cell) {
+        t.c = cell.c; t.r = cell.r; t.x = cell.c + 0.5; t.y = cell.r + ITEM_FOOT;
+        put(t); resortAll();
         bounce(t.node);
         VoiceService.playBloop(0.8);
-        Save.placeItem(t.id, t.u, t.v);
+        const spot = spotOfCell(map, cell.c, cell.r);
+        Save.placeItem(t.id, spot.u, spot.v);
+    }
+    /** 把一件搬到某一格（佈置模式點兩下、除錯都走這裡）。回 { ok, why }。 */
+    function moveItem(t, c, r) {
+        const why = c === t.c && r === t.r ? '' : whyNot(map, occ(t), c, r);
+        if (why) { shake(t.node); VoiceService.playBloop(0.7); say({ text: WHY[why], seconds: 4 }); return { ok: false, why }; }
+        settle(t, { c, r });
+        return { ok: true, why: '' };
     }
     function stow(t) {
         Save.bagItem(t.id);
@@ -314,32 +495,39 @@ export function create(parent, nav) {
         refreshBag();
         say({ text: '「' + t.find.name + '」收進背包了。想拿出來就按「背包」。', seconds: 5 });
     }
-    /** 照存檔把地上的擺設排好：新拿到的自動放在帳篷前面的空位（地上滿了就進背包）。回這次新放的。 */
+    /** 照存檔把地上的擺設排好：每件站哪一格用 resolveItems 算（撞到的會挪開）；新拿到的放在帳篷前面的空格（地上滿了就進背包）。回這次新放的。 */
     function syncItems() {
         const owned = ownedFinds((g, l) => Save.stars(g, l)).filter(f => f.kind === 'deco');
         const ownedIds = {};
         for (const f of owned) ownedIds[f.id] = true;
-        for (const t of items()) if (!ownedIds[t.id] || !Save.spot(t.id) || Save.spot(t.id).bag) dropThing(t);
-        const fresh = [];
-        let stowed = 0;
-        const placed = () => items().map(t => ({ u: t.u, v: t.v })).concat([FIXED.fire, FIXED.plant]);
-        for (const find of owned) {
-            let spot = Save.spot(find.id);
-            const had = itemOf(find.id);
-            if (spot && spot.bag) continue;
-            if (!spot) {
-                if (items().length >= GROUND_MAX || fresh.length >= FRESH_MAX) { Save.bagItem(find.id); stowed++; continue; }
-                const free = freeSpot(placed());
-                Save.placeItem(find.id, free.u, free.v);
-                spot = Save.spot(find.id);
-                fresh.push(find);
-                addItem(find, spot, fresh.length);
-                continue;
-            }
-            if (had) { had.u = spot.u; had.v = spot.v; put(had); }
-            else addItem(find, spot, 0);
+        const once = {};
+        for (const t of items()) {
+            if (!ownedIds[t.id] || !Save.spot(t.id) || Save.spot(t.id).bag || once[t.id]) dropThing(t);
+            once[t.id] = true;
         }
-        resort();
+        const entries = [];
+        for (const f of owned) { const s = Save.spot(f.id); if (s && !s.bag) entries.push({ id: f.id, u: s.u, v: s.v, at: s.at }); }
+        const solved = resolveItems(map, entries), taken = solved.taken;
+        const fresh = [];
+        let stowed = 0, count = entries.length;
+        for (const find of owned) {
+            if (Save.spot(find.id)) continue;
+            const cell = count < GROUND_MAX && fresh.length < FRESH_MAX ? nearestFree(map, FRESH_FROM[0], FRESH_FROM[1], taken) : null;
+            if (!cell) { Save.bagItem(find.id); stowed++; continue; }
+            taken[K(cell.c, cell.r)] = find.id;
+            const spot = spotOfCell(map, cell.c, cell.r);
+            Save.placeItem(find.id, spot.u, spot.v);
+            count++;
+            fresh.push(find);
+            addItem(find, cell, fresh.length);
+        }
+        for (const e of entries) {
+            const cell = solved.cells[e.id], had = itemOf(e.id);
+            if (!cell) { if (had) dropThing(had); continue; }
+            if (!had) addItem(findById(e.id), cell, 0);
+            else if (!drag || drag.t !== had) { had.c = cell.c; had.r = cell.r; had.x = cell.c + 0.5; had.y = cell.r + ITEM_FOOT; put(had); }
+        }
+        resortAll();
         fresh.stowed = stowed;
         return fresh;
     }
@@ -365,12 +553,16 @@ export function create(parent, nav) {
         bagButton.setCaption(n ? '背包 ' + n : '背包');
     }
     function takeOut(find) {
-        if (items().length >= GROUND_MAX) { bagNote.setText('地上放滿了，先把一樣拖進背包。'); return false; }
-        const free = freeSpot(items().map(t => ({ u: t.u, v: t.v })).concat([FIXED.fire, FIXED.plant]));
-        Save.placeItem(find.id, free.u, free.v);
-        addItem(find, Save.spot(find.id), 1);
-        resort();
+        if (items().length >= GROUND_MAX) { bagNote.setText('地上放滿了，先收幾樣進背包。'); return false; }
+        const from = mode === 'decorate' ? { c: Math.floor(cam.x / TW), r: Math.floor(cam.y / TH) } : { c: Math.floor(hero.x), r: Math.floor(hero.y) + 1 };
+        const cell = nearestFree(map, from.c, from.r, occ());
+        if (!cell) { bagNote.setText('地上沒有空位了。'); return false; }
+        const spot = spotOfCell(map, cell.c, cell.r);
+        Save.placeItem(find.id, spot.u, spot.v);
+        const t = addItem(find, cell, 1);
+        resortAll();
         refreshBag();
+        if (mode === 'decorate') selected = t;
         return true;
     }
     function renderBag() {
@@ -391,7 +583,7 @@ export function create(parent, nav) {
         });
         bagPrev.setActive(pages > 1);
         bagNext.setActive(pages > 1);
-        bagNote.setText(list.length ? '點一樣，就放回營地。' : '背包是空的。把東西拖到「背包」上就能收起來。');
+        bagNote.setText(list.length ? '點一樣，就放回營地。' : '背包是空的。按「佈置」，把東西拖到「背包」上就能收起來。');
     }
     bagPrev.onPress(() => { bagPage--; renderBag(); });
     bagNext.onPress(() => { bagPage++; renderBag(); });
@@ -473,9 +665,6 @@ export function create(parent, nav) {
         todayNote.setText(tasks.length ? '想做哪一件都可以，不做也沒關係；沒做的不會不見。' : '今天島上很安靜。去挑一座島闖關吧！');
         todaySheet.show();
     }
-    sign.onTap(() => { VoiceService.playPage(); openToday(); });
-    tent.onTap(() => { VoiceService.playPage(); walkTo(0.27, 0.62, () => nav.show('dressup')); });
-
     function openBottle() {
         const b = Daily.bottle();
         if (!b) { say({ text: '瓶子裡的信都讀完了。', seconds: 4 }); return; }
@@ -533,35 +722,45 @@ export function create(parent, nav) {
     fireMore.onPress(() => { fireOffset += 3; renderFire(); });
     function openFire() { hush(); fireOffset = 0; renderFire(); fireSheet.show(); }
 
-    // ----- 固定在地上的：營火、盆栽、瓶子、訪客 -----
-    const fire = addThing({ id: 'fire', kind: 'fix', u: FIXED.fire.u, v: FIXED.fire.v, size: [150, 150], node: iconNode(ui, 'Fire', field, '🔥', { fill: 0.8 }) });
-    fire.node.setRaycast(true);
-    fire.node.onTap(() => { VoiceService.playPage(); const s = nearSide(hero, fire, 0.09); walkTo(s.u, s.v, openFire); });
-    fire.node.onUpdate(() => { fire.node.glyph.rotation = Math.sin(rt.time.now * 5) * 0.05; });
-    const fireChip = ui.rounded('Chip', fire.node, T.bg, 0.86, 18);
-    ui.place(fireChip, [0.5, 1], [0.5, 1], [0, 6], [150, 40]);
-    const fireChipText = ui.text('Text', fireChip, '大人聊聊', 24, T.yellow, { bestFit: [12, 24] });
-    ui.inset(fireChipText, 3);
 
-    const plant = addThing({ id: 'plant', kind: 'fix', u: FIXED.plant.u, v: FIXED.plant.v, size: [140, 140], node: iconNode(ui, 'Plant', field, '🌰', { fill: 0.72 }) });
-    plant.node.setRaycast(true);
-    function tendPlant() {
-        const s = nearSide(hero, plant, 0.08);
-        walkTo(s.u, s.v, () => {
-            const before = Daily.plant();
-            const now = before.watered || before.grown ? before : Daily.water();
-            plant.node.setIcon(now.info.icon);
-            bounce(plant.node);
-            VoiceService.playBloop(1.2);
-            const grew = now.stage > before.stage;
-            say({
-                title: '小盆栽：' + now.info.name,
-                text: (grew ? '澆水了！' : now.grown ? '它長大了，不用再澆水。' : '今天澆過水了，明天再來看看。') + (now.showFact ? now.info.fact : ''),
-                seconds: 10
-            });
-        });
+    // ----- 固定在地圖上的：帳篷、告示板、營火、盆栽、瓶子、訪客、石頭迷宮（位置在 campmap.js 的 places） -----
+    function addFixed(id, node, size) {
+        const p = map.places[id], cl = p.cells;
+        return addThing({ id, kind: 'fix', place: p, x: cl[0] + cl[2] / 2, y: cl[1] + cl[3] - 0.12, size: size || node.hitSize, node });
     }
-    plant.node.onTap(tendPlant);
+    const acts = {};
+    /** 走到那樣東西前面、轉過去、做它的事。 */
+    function goPlace(id) {
+        const p = map.places[id];
+        hush();
+        goTo({ c: p.stand[0], r: p.stand[1] }, () => { face(p.face); if (acts[id]) acts[id](); });
+    }
+    addFixed('tent', propNode(ui, 'Tent', field, 'tent'));
+    acts.tent = () => { VoiceService.playPage(); nav.show('dressup'); };
+    addFixed('sign', propNode(ui, 'Sign', field, 'sign'));
+    acts.sign = () => { VoiceService.playPage(); openToday(); };
+    addFixed('ruins', propNode(ui, 'Ruins', field, 'ruins'));
+    acts.ruins = () => { VoiceService.playPage(); nav.show('build'); };
+
+    const fire = addFixed('fire', iconNode(ui, 'Fire', field, '🔥', { fill: 0.8 }), [120, 130]);
+    fire.node.onUpdate(() => { fire.node.glyph.rotation = Math.sin(rt.time.now * 5) * 0.05; });
+    acts.fire = () => { VoiceService.playPage(); openFire(); };
+
+    const plant = addFixed('plant', iconNode(ui, 'Plant', field, '🌰', { fill: 0.74 }), [120, 120]);
+    acts.plant = () => {
+        const before = Daily.plant();
+        const now = before.watered || before.grown ? before : Daily.water();
+        plant.node.setIcon(now.info.icon);
+        bounce(plant.node);
+        VoiceService.playBloop(1.2);
+        const grew = now.stage > before.stage;
+        say({
+            title: '小盆栽：' + now.info.name,
+            text: (grew ? '澆水了！' : now.grown ? '它長大了，不用再澆水。' : '今天澆過水了，明天再來看看。') + (now.showFact ? now.info.fact : ''),
+            seconds: 10
+        });
+    };
+    const tendPlant = () => goPlace('plant');
 
     const bottleNode = ui.child('Bottle', field);
     const bottleArt = new Graphics();
@@ -575,22 +774,19 @@ export function create(parent, nav) {
             .roundRect(-10 * s, y - 94 * s, 20 * s, 13 * s, 4 * s).fill(0xb98552)
             .roundRect(-12 * s, y - 50 * s, 24 * s, 34 * s, 4 * s).fill(0xfff3d6);
     };
-    const bottle = addThing({ id: 'bottle', kind: 'fix', u: FIXED.bottle.u, v: FIXED.bottle.v, size: [130, 130], node: bottleNode });
-    bottleNode.setRaycast(true);
+    addFixed('bottle', bottleNode, [110, 110]);
     bottleNode.onUpdate(() => { bottleArt.rotation = Math.sin(rt.time.now * 1.6) * 0.12; });
-    bottleNode.onTap(() => { VoiceService.playPage(); const s = nearSide(hero, bottle, 0.08); walkTo(s.u, s.v, openBottle); });
+    acts.bottle = () => { VoiceService.playPage(); openBottle(); };
 
     const visitorNode = iconNode(ui, 'Visitor', field, '🐢', { fill: 0.85 });
-    const visitor = addThing({ id: 'visitor', kind: 'fix', u: FIXED.visitor.u, v: FIXED.visitor.v, size: [200, 200], node: visitorNode });
-    visitorNode.setRaycast(true);
+    addFixed('visitor', visitorNode, [150, 160]);
     visitorNode.onUpdate(() => { visitorNode.glyph.rotation = Math.sin(rt.time.now * 2.2) * 0.06; });
-    visitorNode.onTap(() => {
+    acts.visitor = () => {
         const v = Daily.visitor();
         if (!v) return;
         VoiceService.playBloop(1.2);
-        const s = nearSide(hero, visitor, 0.1);
-        walkTo(s.u, s.v, () => say({ title: v.who.name, text: v.who.hello, action: { caption: '好啊 ›', fn: () => startTask(v.task) }, seconds: 12 }));
-    });
+        say({ title: v.who.name, text: v.who.hello, action: { caption: '好啊 ›', fn: () => startTask(v.task) }, seconds: 12 });
+    };
 
     function refreshFixed() {
         const tasks = Daily.tasks();
@@ -609,32 +805,44 @@ export function create(parent, nav) {
         if (fresh.length) announce(fresh);
     };
     function announce(fresh) {
-        say({ title: '帶回來了！', text: fresh.map(f => '「' + f.name + '」').join('、') + '放在帳篷前面了。按著它，可以搬去你喜歡的地方。' + (fresh.stowed ? '其他 ' + fresh.stowed + ' 樣先放在背包裡。' : ''), seconds: 12 });
+        say({ title: '帶回來了！', text: fresh.map(f => '「' + f.name + '」').join('、') + '放在帳篷前面了。想搬去別的地方就按「佈置」。' + (fresh.stowed ? '其他 ' + fresh.stowed + ' 樣先放在背包裡。' : ''), seconds: 12 });
     }
     screen.open = () => {
-        hero.node.avatar.setLook(myLook());
-        hero.u = HERO_HOME.u; hero.v = HERO_HOME.v;
-        hero.target = null; hero.then = null; hero.walking = false;
+        avatar.setLook(myLook());
+        setMode('walk');
+        hero.x = map.home.c + 0.5; hero.y = map.home.r + 0.5;
+        hero.facing = '';
+        face('down');
         put(hero);
-        hero.node.avatar.play('wave');
+        avatar.play('wave');
         for (const s of [bagSheet, askSheet, todaySheet, fireSheet]) s.hide();
         const fresh = syncItems();
         refreshFixed();
         refreshBag();
         refreshDot();
-        resort();
+        resortAll();
+        followHero(0, true);
+        applyCamera();
+        ground.update(cam, view(), 12);
         const owned = ownedFinds((g, l) => Save.stars(g, l)).length;
         if (fresh.length) announce(fresh);
-        else if (!owned) say({ title: '這裡是你的營地', text: '按「出發」去島上闖關，每過一關新的，就會帶一樣東西回來擺。', seconds: 12 });
+        else if (!owned) say({ title: '這裡是你的營地', text: '按著畫面拖就可以走。按「出發」去島上闖關，每過一關新的，就會帶一樣東西回來擺。', seconds: 12 });
         else hush();
     };
-    screen.onDisable(() => { hero.target = null; hero.walking = false; steer.keys = {}; stickEnd(); });
+    screen.onDisable(() => { stopWalk(); steer.keys = {}; stickEnd(); steerBy(0, 0); drag = null; pan = null; });
 
-    // 除錯：items（地上的擺設）、hero、tapGround(u, v)、tapItem(id)、moveItem(id, u, v)（走跟拖一樣的路）、stow(id)／takeOut(id)（背包）、
-    // openToday()／openFire()／openBag()／startTask(kind)、ask（現在那一題）、answer(對不對)、bubble（最後講的話）、fixed、center(id)（螢幕座標）、layout().problems
+    // 除錯：items（地上的擺設和它的格子）、hero、camera、near、mode、decorate(on)、tapCell(c, r)、tapThing(id)（走跟手指一樣的路）、
+    // moveItem(id, c, r) → { ok, why }、stow(id)／takeOut(id)、arrive()（直接走到終點）、steer(x, y)、cellOf(id)、center(id)（螢幕座標）、
+    // openToday()／openFire()／openBag()／startTask(kind)、asking／answer(對不對)、bubble、fixed、ground（畫好幾塊）、layout().problems
     screen.game = {
-        get items() { return items().map(t => ({ id: t.id, u: t.u, v: t.v, node: t.node })); },
-        get hero() { return { u: hero.u, v: hero.v, walking: !!hero.target, avatar: hero.node.avatar }; },
+        map,
+        get items() { return items().map(t => ({ id: t.id, c: t.c, r: t.r, node: t.node })); },
+        get hero() { return { x: hero.x, y: hero.y, facing: hero.facing, walking: hero.walking, path: hero.path ? hero.path.length : 0, avatar }; },
+        get camera() { return { x: cam.x, y: cam.y, view: view() }; },
+        get near() { return near ? near.id : null; },
+        get mode() { return mode; },
+        get selected() { return selected ? selected.id : null; },
+        get ground() { return ground.progress; },
         get bubble() { return bubble.active ? lastSay : null; },
         get bag() { return bagged().map(f => f.id); },
         get sheets() { return { bag: bagSheet.open, ask: askSheet.open, today: todaySheet.open, fire: fireSheet.open }; },
@@ -642,28 +850,41 @@ export function create(parent, nav) {
         get fireCards() { return fireNodes.map(n => n.findId); },
         get asking() { return asking ? { title: asking.options.title, text: asking.options.text, solved: asking.solved, wrong: asking.wrong, fact: asking.options.fact } : null; },
         get fixed() { return { bottle: bottleNode.active, visitor: visitorNode.active, plant: Daily.plant() }; },
-        tapGround(u, v) { hush(); walkTo(u, v); },
+        decorate(on) { setMode(on ? 'decorate' : 'walk'); },
+        tapCell(c, r) { hush(); walkToPoint({ x: c + 0.5, y: r + 0.5 }); },
+        tapThing(id) { const t = things.find(x => x.id === id && x.kind !== 'prop'); if (t) tapThing(t); return !!t; },
         steer(x, y) { steerBy(x, y); },
         get steering() { return { x: steer.x, y: steer.y, stick: !!steer.stick }; },
-        tapItem(id) { const t = itemOf(id); if (t) tellItem(t); return !!t; },
-        moveItem(id, u, v) { const t = itemOf(id); if (!t) return false; t.u = u; t.v = v; settle(t); return true; },
+        cellOf(id) { const t = itemOf(id); return t ? { c: t.c, r: t.r } : null; },
+        moveItem(id, c, r) { const t = itemOf(id); return t ? moveItem(t, c, r) : { ok: false, why: 'none' }; },
         stow(id) { const t = itemOf(id); if (t) stow(t); return !!t; },
-        takeOut(id) { const f = findById(id); return !!f && takeOut(f); },
-        arrive() { if (hero.target) { hero.u = hero.target.u; hero.v = hero.target.v; } },
+        takeOut(id) { const f = findById(id), s = Save.spot(id); return !!f && !!s && !!s.bag && !itemOf(id) && takeOut(f); },
+        arrive() {
+            if (!hero.path || !hero.path.length) return false;
+            const last = hero.path[hero.path.length - 1], then = hero.then;
+            hero.x = last.x; hero.y = last.y;
+            stopWalk(); put(hero); resortAll();
+            if (then) then();
+            return true;
+        },
         openToday, openFire, openBag, tendPlant, openBottle, openQuiz,
         startTask(kind) { const t = Daily.tasks().find(x => x.kind === kind); if (t) startTask(t); return !!t; },
         answer(right) { const n = askNodes.find(b => !!b.right === !!right && b.alpha > 0.5); if (n) n.emit('pointertap', { stopPropagation() {} }); return !!n; },
-        center(id) { const t = things.find(x => x.id === id); if (!t) return null; const p = t.node.toWorld(0, t.size[1] * 0.4); return { x: p.x, y: p.y }; },
+        center(id) { const t = things.find(x => x.id === id); if (!t) return null; const p = t.node.toGlobal({ x: 0, y: -t.size[1] * 0.4 }); return { x: p.x, y: p.y }; },
         layout() {
-            const problems = [];
+            const problems = [], seen = {}, o = occ();
             for (const t of items()) {
-                const box = ITEM_BOX * scaleAt(t.v);
-                if (box < 110) problems.push(t.id + ' 的點擊框只有 ' + Math.round(box));
-                if (t.u < 0 || t.u > 1 || t.v < 0 || t.v > 1) problems.push(t.id + ' 跑出地面');
-                const top = t.node.toWorld(0, ITEM_BOX * ITEM_FILL);
-                for (const b of [go, bookButton, bagButton]) if (b.containsWorld(top)) problems.push(t.id + ' 壓到右上的鈕');
+                if (!placeable(map, t.c, t.r)) problems.push(t.id + ' 在不能擺的格子 ' + t.c + ',' + t.r);
+                if (seen[K(t.c, t.r)]) problems.push(t.id + ' 和 ' + seen[K(t.c, t.r)] + ' 在同一格');
+                seen[K(t.c, t.r)] = t.id;
             }
-            return { problems, ground: { w: GW, h: GH }, count: items().length };
+            if (ITEM_BOX < 110) problems.push('擺設的點擊框只有 ' + ITEM_BOX);
+            for (const id of Object.keys(map.places)) {
+                const s = map.places[id].stand;
+                if (!findPath(map, o, { x: map.home.c + 0.5, y: map.home.r + 0.5 }, { c: s[0], r: s[1] })) problems.push('走不到 ' + id);
+            }
+            if (footBlocked(map, o, hero.x, hero.y)) problems.push('隊員站在擋路的格子裡');
+            return { problems, count: items().length, cells: map.cols + '×' + map.rows };
         }
     };
     return screen;
