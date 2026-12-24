@@ -34,7 +34,9 @@ const ACTIONS = {
         const hop = Math.abs(Math.sin(t * 7)), w = Math.sin(t * 14) * 0.22;
         return { armL: [2.45, 0.45 + w], armR: [2.45, 0.45 - w], y: -hop * 34, squash: (1 - hop) * 0.04, legL: [0.08 * hop, 0.2 * hop], legR: [0.08 * hop, 0.2 * hop], eyes: 'happy', mouth: 'open', done: t > 1.8 };
     },
-    wave(t) { return { armR: [2.25, 0.75 + Math.sin(t * 12) * 0.45], armL: [0.22, 0.12], head: 0.07, lean: 0.03, eyes: 'happy', mouth: 'open', done: t > 1.7 }; },
+    // 揮手：上臂往旁邊抬到肩膀的高度（幾乎不動），只有前臂繞著手肘左右擺、手在頭的旁邊——
+    // 原本是整隻手舉到頭頂、手肘往頭彎，手會伸進頭髮裡，像在抓頭（2026-12-24 使用者說「很不像人」）
+    wave(t) { const s = Math.sin(t * 9.5); return { armR: [1.72 + s * 0.05, 1.12 + s * 0.42], armL: [0.22, 0.12], head: 0.07, lean: 0.03, eyes: 'happy', mouth: 'open', done: t > 1.7 }; },
     nod(t) { return { head: Math.sin(t * 16) * 0.07, armL: [0.2, 0.08], armR: [0.2, 0.08], done: t > 0.5 }; },
     think(t) { return { armR: [0.55, 2.35], armL: [0.35, 0.9], head: -0.1 + Math.sin(t * 1.6) * 0.02, lean: -0.02, mouth: 'flat', done: t > 2.6 }; },
     sad() { return { armL: [0.1, 0.02], armR: [0.1, 0.02], head: 0.06, y: 5, squash: 0.02, eyes: 'closed', mouth: 'sad' }; },

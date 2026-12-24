@@ -16,6 +16,8 @@ export const JOINT_SHOTS = {
     elbow: { cols: 2, crop: [-185, -285, 185, -140], shots: TOPS.map(top => [look({ top }), { armL: [0.5, 0.9], armR: [0.9, 1.6] }]) },
     // 肩膀：每件上衣，左手平舉、右手舉到頂
     shoulder: { cols: 4, crop: [-200, -395, 200, -185], shots: TOPS.map(top => [look({ top }), { armL: [1.6, 0], armR: [2.7, 0] }]) },
+    // 揮手的三格（擺到最外、中間、最裡）：數字要跟 painted.js 的 ACTIONS.wave 一樣
+    wave: { cols: 6, crop: [-120, -400, 200, -150], shots: ['tee', 'stripe', 'hoodie', 'vest'].flatMap(top => [-1, 0, 1].map(s => [look({ top }), { armR: [1.72 + s * 0.05, 1.12 + s * 0.42], armL: [0.22, 0.12], head: 0.07, lean: 0.03 }])) },
     // 腿：四種下身 × 抬腿、張開
     leg: {
         cols: 4, crop: [-110, -160, 110, 12], shots: ['skirt', 'denim', 'shorts', 'green'].flatMap(bottom => [
