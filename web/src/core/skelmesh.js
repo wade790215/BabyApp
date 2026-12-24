@@ -25,8 +25,10 @@
 // 2026-12-24 換成核心 v3.2（最終版）之後要知道的（細節以 core/skel2d.js 檔頭為準）：
 // - 平滑式預設就是「保證不翻面」：autoWeights 替每道關節算一個安全彎角，骨頭的 maxBend 會被夾到它以內，setBend 給超過的角度時核心安靜地停在上限
 //   （不翻面、不丟錯，只是彎不到）。片子越寬、帶子越短，安全彎角越小。skel.limits 查每道關節實際的上限（度）。
-// - autoWeights 要明確給帶寬（band）：不給的話核心用 0.9×圖寬，跟 gridForPart 切的帶子對不上，相鄰兩道關節的帶子疊在一起就丟錯。
-//   這裡兩邊都用 gridForPart 算好的那一個（core.band），保證一致。
+// - 帶寬（band）要給在 gridForPart 的 opts.band（整張網格一個數，px）。之前換核心後建不起來，是舊寫法把 band 寫在每道關節上
+//   （joints: [{ y, band }]）、opts.band 沒給：網格記下的 mesh.band 落回預設的 0.9×圖寬，autoWeights 拿它算，相鄰兩道關節的帶子疊在一起就丟錯。
+//   autoWeights 自己沒給 band 時用的就是 mesh.band，所以下面傳 core.band 只是明寫，拿掉結果一樣。
+//   要小心的是 gridForPart 的 opts.band：拿掉不會丟錯，只會安靜換成預設帶寬的另一種形狀（量過：盆栽上限變 24.8°、花 10.5°），沒有檢查抓得到。
 // - 選項名稱打錯會丟錯；autoWeights 之後、skin 之前一定要先 sk.update()；姿勢不是有限數字或超出保證範圍時 skin 在寫任何頂點之前丟錯。
 // - 錯誤怎麼處理：建網格時丟錯＝退回整張圖（ready 一直是 false，skel.failed 是原因，console 印一次）；每一格 skin 丟錯＝這一格沿用上一格的頂點
 //   （核心保證丟錯時 out 沒被動過）、不上傳、skel.errors 加一，console 只印第一次（skel.lastError 是最後一次的訊息）。
@@ -93,7 +95,7 @@ export function skelImage(name, parent, path, options = {}) {
             last = f;
         }
         const sk = makeSkeleton({ bones });
-        // 帶寬：gridForPart 照這個切帶子（會夾到相鄰兩道關節的距離以內），autoWeights 一定要拿同一個（core.band），不然核心用 0.9×圖寬、帶子疊在一起就丟錯
+        // 帶寬：給在 gridForPart 的 opts.band（會夾到相鄰兩道關節的距離以內），這個不可以拿掉（見檔頭）；autoWeights 的 band 傳同一個（core.band），只是明寫
         const core = gridForPart({ r: [0, 0, IMG_W, IH], p: [IMG_W / 2, 0], k: 1 },
             { img: [IMG_W, IH], at: [0, 0], cols: COLS, style: 'smooth', band: s.band * IH, joints: s.joints.map(f => f * IH) });
         autoWeights(core, bones.map(b => b.name), { sk, style: 'smooth', inner: 'fold', ramp: RAMP, maxBend: MAX_BEND, band: core.band });
