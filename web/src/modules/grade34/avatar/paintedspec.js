@@ -11,13 +11,14 @@ export const JOINTS = {
     ground: 1140, center: CX,
     waist: [CX, 700],
     neck: [CX, 322],
-    shoulder: [345, 428], elbow: [303, 548],
+    shoulder: [358, 392], elbow: [303, 548],      // 肩膀＝袖子接身體那一段的正中間（放太低，手一舉肩膀上面會開一個缺口）
     hip: [403, 700], knee: [398, 890],
     armRest: 0.30,          // 圖上手臂本來就往外張這麼多（弧度）
     eyes: [[406, 236], [492, 236]], mouth: [449, 290]
 };
 
-const E = JOINTS.elbow, K = JOINTS.knee;
+const E = JOINTS.elbow, K = JOINTS.knee, S = JOINTS.shoulder;
+const SHOULDER_R = 32;      // 身體和上臂在肩膀各多留這麼大一圈原圖，疊在一起；手怎麼轉都不會露出縫
 const url = name => new URL('../art/' + name, import.meta.url).href;
 
 // 兩張圖都一樣的片：頭、腿
@@ -75,8 +76,8 @@ function topLook(file, hem, options = {}) {
         ? [[398, 322], [416, 331], [448, 339], [480, 331], [498, 322], [548, 350], [552, 440], [566 + flare, hem - 46], [556 + flare, hem], [448, hem + 6], [340 - flare, hem], [330 - flare, hem - 46], [344, 440], [348, 350]]
         : [[412, 336], [420, 316], [476, 316], [484, 336], [545, 364], [541, 412], [546, 492], [556 + flare, hem], [448, hem + 12], [340 - flare, hem], [350, 492], [355, 412], [351, 364]];
     const upper = wide
-        ? { poly: [[236, 330], [346, 350], [342, 440], [334, 540], [331, 562], [240, 534]], circles: [[E[0] - 4, E[1], 30]] }
-        : { poly: [[240, 330], [352, 362], [357, 412], [352, 492], [337, 558], [246, 530]], circles: [[E[0], E[1], 22]] };
+        ? { poly: [[236, 330], [346, 350], [342, 440], [334, 540], [331, 562], [240, 534]], circles: [[E[0] - 4, E[1], 30], [S[0], S[1], SHOULDER_R]] }
+        : { poly: [[240, 330], [352, 362], [357, 412], [352, 492], [337, 558], [246, 530]], circles: [[E[0], E[1], 22], [S[0], S[1], SHOULDER_R]] };
     const lower = wide
         ? { poly: [[331, 562], [240, 534], [190, 640], [200, 770], [300, 770], [322, 640], [328, 600]], circles: [[E[0] - 4, E[1], 30]] }
         : { poly: [[337, 558], [246, 530], [190, 640], [200, 765], [305, 765], [318, 640]], circles: [[E[0], E[1], 22]] };
@@ -90,7 +91,7 @@ function topLook(file, hem, options = {}) {
     const fill = wide ? [{ poly: gap, at }, { poly: mirror(gap), at }] : undefined;
     return {
         url: url(file), palette: { bottom: CORAL, skin: SKIN },
-        parts: Object.assign({ top: { poly: body, fill, drop: [{ colors: ['bottom'], below: 585, tol: options.coralTol || 42 }, { colors: ['skin'], above: 372, tol: 22 }] } }, arms(upper, lower))
+        parts: Object.assign({ top: { poly: body, circles: [[S[0], S[1], SHOULDER_R], [CX * 2 - S[0], S[1], SHOULDER_R]], fill, drop: [{ colors: ['bottom'], below: 585, tol: options.coralTol || 42 }, { colors: ['skin'], above: 372, tol: 22 }] } }, arms(upper, lower))
     };
 }
 

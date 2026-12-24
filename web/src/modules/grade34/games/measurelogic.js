@@ -9,6 +9,9 @@
 // figure：{ kind: 'bars', items: [{ n, d }] }（平分成 d 格、塗 n 格的紙帶）
 //         { kind: 'line', from, to, ticks, marker }（數線：兩端的數、分幾格、問號在第幾格）
 //         { kind: 'rect', w, h, wLabel, hLabel }（長方形和兩邊的長度）
+//         { kind: 'chart', labels, values, max }（長條圖）
+// 範圍照教育部學習扶助的「基本學習內容」（docs/research/2026-12-24-教育部學習扶助基本學習內容.md）：
+// 單位只從大的換成小的、三年級的時間不跨小時進位。
 
 export const MEASURE_ROUND = 6;   // 一關幾題
 
@@ -148,8 +151,9 @@ function elapsed(r) {
         return fillQ('從 ' + h + ' 時 ' + m1 + ' 分到 ' + h + ' 時 ' + m2 + ' 分，經過了幾分鐘？', ['經過', B(0), '分鐘'], [m2 - m1], { hint: '同一個小時裡面，分鐘直接相減。' });
     }
     if (kind === 2) {
-        const h = int(r, 1, 10), m = step(r, 20, 55, 5), add = step(r, Math.max(10, 60 - m), 50, 5);
-        return fillQ('現在是 ' + h + ' 時 ' + m + ' 分，再過 ' + add + ' 分鐘是幾時幾分？', [B(0), '時', B(1), '分'], [h + 1, m + add - 60], { hint: '滿 60 分就進 1 小時。' });
+        // 三年級不跨小時（基本學習內容 NC-3-17-2：不進退位）
+        const h = int(r, 1, 11), m = step(r, 5, 35, 5), add = step(r, 10, 55 - m, 5);
+        return fillQ('現在是 ' + h + ' 時 ' + m + ' 分，再過 ' + add + ' 分鐘是幾時幾分？', [B(0), '時', B(1), '分'], [h, m + add], { hint: '還在同一個小時裡面，分鐘直接加上去。' });
     }
     const h = int(r, 1, 3), m = step(r, 5, 55, 5);
     return fillQ('換換看。', [h + ' 小時 ' + m + ' 分＝', B(0), '分'], [h * 60 + m], { hint });
@@ -164,8 +168,9 @@ const UNITS = [
 function unitQuestion(r, u) {
     const a = int(r, 1, 9), rest = step(r, u.lo, u.hi, u.by);
     const hint = '1 ' + u.big + '＝' + u.k + ' ' + u.small + '。';
-    if (r() < 0.5) return fillQ('換換看。', [a + ' ' + u.big + ' ' + rest + ' ' + u.small + '＝', B(0), u.small], [a * u.k + rest], { hint });
-    return fillQ('換換看。', [(a * u.k + rest) + ' ' + u.small + '＝', B(0), u.big, B(1), u.small], [a, rest], { hint });
+    // 只從大單位換成小單位（基本學習內容的範圍）
+    if (r() < 0.65) return fillQ('換換看。', [a + ' ' + u.big + ' ' + rest + ' ' + u.small + '＝', B(0), u.small], [a * u.k + rest], { hint });
+    return fillQ('換換看。', [a + ' ' + u.big + '＝', B(0), u.small], [a * u.k], { hint });
 }
 const units = r => unitQuestion(r, one(r, UNITS));
 
@@ -377,7 +382,26 @@ function order(r) {
     return fillQ('算算看。', [a + '×' + b + '－' + c + '×' + d + '＝', B(0)], [a * b - c * d], { hint });
 }
 
-/** 關卡：1～9 三年級、10～18 四年級。source＝對到均一哪一章（給大人看的）。 */
+const FRUITS = ['蘋果', '香蕉', '葡萄', '西瓜', '芒果', '鳳梨'];
+function barChart(r) {
+    const labels = mix(r, FRUITS).slice(0, 4);
+    const values = mix(r, [2, 3, 4, 5, 6, 7, 8, 9, 10]).slice(0, 4);
+    const figure = { kind: 'chart', labels, values, max: 10 };
+    const lead = '這是四年一班「最喜歡的水果」長條圖。';
+    const hint = '看每一根長條的頂端，對到左邊的哪一個數。';
+    const top = values.indexOf(Math.max(...values)), low = values.indexOf(Math.min(...values));
+    const kind = int(r, 0, 5);
+    if (kind === 0) return { mode: 'choice', prompt: lead + '最多人喜歡的是哪一種？', choices: labels, answer: top, figure, hint: '找最高的那一根長條。' };
+    if (kind === 1) return { mode: 'choice', prompt: lead + '最少人喜歡的是哪一種？', choices: labels, answer: low, figure, hint: '找最矮的那一根長條。' };
+    if (kind === 2) return fillQ(lead + '最多的和最少的相差幾人？', ['相差', B(0), '人'], [values[top] - values[low]], { figure, hint });
+    if (kind === 5) return fillQ(lead + '四種水果合起來一共有幾人？', ['一共', B(0), '人'], [values[0] + values[1] + values[2] + values[3]], { figure, hint });
+    let [i, j] = mix(r, [0, 1, 2, 3]);
+    if (kind === 3) return fillQ(lead + '喜歡' + labels[i] + '和喜歡' + labels[j] + '的合起來有幾人？', ['合起來', B(0), '人'], [values[i] + values[j]], { figure, hint });
+    if (values[i] < values[j]) [i, j] = [j, i];
+    return fillQ(lead + '喜歡' + labels[i] + '的比喜歡' + labels[j] + '的多幾人？', ['多', B(0), '人'], [values[i] - values[j]], { figure, hint });
+}
+
+/** 關卡：1～9 三年級、10 以後四年級。source＝對到均一哪一章（給大人看的）。 */
 export const MEASURE_LEVELS = [
     { title: '幾分之幾', grade: 3, source: '分數：認識分數', make: fractionRead },
     { title: '分數比大小', grade: 3, source: '分數：比大小', make: fractionCompare },
@@ -396,7 +420,8 @@ export const MEASURE_LEVELS = [
     { title: '面積', grade: 4, source: '周長與面積', make: area },
     { title: '公里', grade: 4, source: '長度：公里', make: kilometers },
     { title: '時間進階', grade: 4, source: '時間：24 時制、跨日', make: time24 },
-    { title: '先算哪一個', grade: 4, source: '四則計算規律', make: order }
+    { title: '先算哪一個', grade: 4, source: '四則計算規律', make: order },
+    { title: '長條圖', grade: 4, source: '統計圖：報讀長條圖', make: barChart }
 ];
 
 /** 兩題是不是同一題（一關裡不要重複）。 */

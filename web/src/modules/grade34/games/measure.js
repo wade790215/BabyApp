@@ -90,6 +90,26 @@ export function create(parent, nav) {
             ui.place(dot, [mx, 0.5], [mx, 0.5], [0, 0], [26, 26]);
             const mark = keep(ui.text('Question', figure, '？', 46, T.yellow));
             ui.place(mark, [mx, 0.5], [mx, 0.5], [0, 50], [80, 56]);
+        } else if (spec.kind === 'chart') {
+            const L = 0.24, R = 0.78, Y0 = 0.2, Y1 = 0.97;
+            for (let v = 0; v <= spec.max; v++) {
+                const y = Y0 + (Y1 - Y0) * v / spec.max;
+                const grid = keep(ui.solid('Grid' + v, figure, T.ink, v === 0 ? 1 : v % 2 ? 0.14 : 0.3));
+                ui.anchor(grid, [L, y], [R, y], [0, -1.5], [0, 1.5]);
+                if (v % 2 === 0) {
+                    const n = keep(ui.text('Scale' + v, figure, String(v), 26, T.dim, { align: 'right' }));
+                    ui.place(n, [L, y], [L, y], [-40, 0], [60, 30]);
+                }
+            }
+            const unit = keep(ui.text('Unit', figure, '（人）', 24, T.dim));
+            ui.place(unit, [L, Y1], [L, Y1], [-100, 0], [80, 30]);
+            spec.values.forEach((value, i) => {
+                const x = L + (R - L) * (i + 0.5) / spec.values.length, half = (R - L) / spec.values.length * 0.28;
+                const bar = keep(ui.solid('Bar' + i, figure, [T.coral, T.yellow, T.mint, T.sky][i % 4]));
+                ui.anchor(bar, [x - half, Y0], [x + half, Y0 + (Y1 - Y0) * value / spec.max]);
+                const label = keep(ui.text('Label' + i, figure, spec.labels[i], 30, T.ink));
+                ui.place(label, [x, Y0], [x, Y0], [0, -22], [150, 36]);
+            });
         } else if (spec.kind === 'rect') {
             const k = Math.min(300 / spec.w, 118 / spec.h);
             const w = Math.max(60, spec.w * k), h = Math.max(40, spec.h * k);
@@ -194,7 +214,10 @@ export function create(parent, nav) {
         state.dimmed = [];
         state.inputs = q.mode === 'fill' ? q.blanks.map(() => '') : [];
         state.active = 0;
-        ui.anchor(prompt, [0.05, q.figure ? 0.71 : 0.55], [0.95, 0.87]);
+        // 長條圖要高一點，題目那一行讓出位置
+        const tall = !!q.figure && q.figure.kind === 'chart';
+        ui.anchor(prompt, [0.05, tall ? 0.79 : q.figure ? 0.71 : 0.55], [0.95, 0.87]);
+        ui.anchor(figure, [0.12, 0.52], [0.88, tall ? 0.78 : 0.7]);
         // 四選一沒有數字鍵，選項那一排可以放寬到提示鈕旁邊
         ui.anchor(answerRow, [0.03, 0.27], [q.mode === 'choice' ? 0.86 : 0.63, 0.5]);
         prompt.setText(q.prompt);

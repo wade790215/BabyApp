@@ -15,7 +15,7 @@ export const GAMES = [
     {
         id: 'measure', title: '測量港', subject: '數學', color: T.lilac,
         blurb: '分數、小數、時間、長度和面積，一題一題闖。',
-        note: '1～9 關：分數、小數、時間、單位（三年級）　10～18 關：概數、等值分數、周長面積（四年級）',
+        note: '1～9 關：分數、小數、時間、單位（三年級）　10～19 關：概數、等值分數、周長面積、長條圖（四年級）',
         levels: MEASURE_LEVELS
     },
     {
