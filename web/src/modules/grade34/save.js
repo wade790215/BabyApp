@@ -2,6 +2,16 @@
 // 鑰匙 babyapp.g34.progress，內容 { 遊戲: { 關卡編號: { stars, plays } } }。讀不懂的內容當成空的、不改寫，等下一次過關才寫。
 // core 整理好共用的存檔之後，換掉這一支裡面的讀寫就好，外面的用法不用變。
 import { prefs } from '../../core/settings.js';
+import { Store } from '../../core/store.js';
+import { mergeBundles, sameBundle, cleanBundle } from './savemerge.js';
+
+// 雲端同步：進度另外抄一份到檔案櫃的 g34/progress.json，core/sync.js 會把它跟家人照片一起同步。
+// 這台的進度還是以 localStorage 為準，那個檔只是拿來搬的：別台的檔進來就合併（每關取星星多的，savemerge.js），
+// 合併完跟檔不一樣再寫回去，所以兩台各玩各的也不會互相蓋掉。
+const FILE = 'g34/progress.json';
+const LOOK_AT_KEY = 'babyapp.g34.avatar.at';
+let attached = false, writing = null, queued = false;
+const listeners = new Set();
 
 const KEY = 'babyapp.g34.progress';
 const LOOK_KEY = 'babyapp.g34.avatar';   // 探險隊員的造型（JSON；認不認得由 avatar/wardrobe.js 的 cleanLook 管）
@@ -42,6 +52,7 @@ export const Save = {
         const old = entry(game, level);
         all[game][level] = { stars: Math.max(before, stars), plays: ((old && old.plays) | 0) + 1 };
         prefs.set(KEY, JSON.stringify(all));
+        pushFile();
         return { best: all[game][level].stars, improved: stars > before };
     },
 
@@ -71,6 +82,8 @@ export const Save = {
     },
     setLook(look) {
         prefs.set(LOOK_KEY, JSON.stringify(look));
+        prefs.set(LOOK_AT_KEY, String(Date.now()));
+        pushFile();
     },
 
     /** 清掉全部進度。 */
@@ -78,5 +91,70 @@ export const Save = {
         data = {};
         prefs.remove(KEY);
         prefs.remove(LOOK_KEY);
+        prefs.remove(LOOK_AT_KEY);
+    },
+
+    /** 這台現在的整份進度（同步、匯出用）。 */
+    bundle() {
+        return cleanBundle({ v: 1, progress: load(), look: this.look(), lookAt: Number(prefs.getString(LOOK_AT_KEY, '0')) || 0 });
+    },
+
+    /** 把另一份進度合進來（別台同步來的、匯入的）。回 { changed: 這台有沒有變 }。 */
+    absorb(other) {
+        const mine = this.bundle(), merged = mergeBundles(mine, other);
+        const changed = !sameBundle(mine, merged);
+        if (changed) {
+            data = merged.progress;
+            prefs.set(KEY, JSON.stringify(data));
+            if (merged.look) { prefs.set(LOOK_KEY, JSON.stringify(merged.look)); prefs.set(LOOK_AT_KEY, String(merged.lookAt)); }
+            for (const fn of listeners) { try { fn(); } catch (e) { /* 畫面自己的事 */ } }
+        }
+        pushFile();
+        return { changed };
+    },
+
+    /** 進度因為同步或匯入變了就叫 fn()。 */
+    onChanged(fn) { listeners.add(fn); },
+
+    /** 開機時叫一次（檔案櫃開好之後）：把檔案櫃裡那一份合進來，之後別台傳來的也會合。 */
+    async attach() {
+        if (attached || !Store.available) return;
+        attached = true;
+        Store.onChanged((name, what, from) => {
+            if (name === FILE && what === 'write' && from === 'sync') pullFile();
+        });
+        await pullFile();
     }
 };
+
+async function readFile() {
+    try {
+        const blob = await Store.read(FILE);
+        return blob ? JSON.parse(await blob.text()) : null;
+    } catch (e) {
+        return null;
+    }
+}
+async function pullFile() {
+    const other = await readFile();
+    if (other) Save.absorb(other);
+    else pushFile();
+}
+/** 把這台的進度寫進檔案櫃（跟檔裡的一樣就不寫，免得一直觸發上傳）。一次只寫一個，中間又變了就再寫一次。 */
+function pushFile() {
+    if (!attached || !Store.available) return;
+    if (writing) { queued = true; return; }
+    writing = (async () => {
+        try {
+            const mine = Save.bundle(), there = await readFile();
+            if (!there && Object.keys(mine.progress).length === 0 && !mine.look) return;
+            if (there && sameBundle(mine, there)) return;
+            await Store.write(FILE, new Blob([JSON.stringify(mine)], { type: 'application/json' }));
+        } catch (e) {
+            console.warn('[G34] 進度寫不進檔案櫃', e);
+        }
+    })().then(() => {
+        writing = null;
+        if (queued) { queued = false; pushFile(); }
+    });
+}

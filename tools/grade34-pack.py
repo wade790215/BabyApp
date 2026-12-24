@@ -43,6 +43,9 @@ TREES = [
 FILES = [
     (os.path.join('assets', 'manifest.json'), os.path.join('assets', 'manifest.json')),
     ('_headers', '_headers'),
+    # 雲端同步的後端（Pages 的進階模式；只處理 /api/*，要在後台綁 R2 儲存桶 SYNC_BUCKET 才會動）
+    ('_worker.js', '_worker.js'),
+    ('_routes.json', '_routes.json'),
 ]
 # 模組資料夾裡不放進網站的
 SKIP_DIRS = {'test', '__pycache__'}

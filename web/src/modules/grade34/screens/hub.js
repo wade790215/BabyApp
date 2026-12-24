@@ -63,13 +63,17 @@ export function create(parent, nav) {
     hero.setRaycast(true);
     hero.onTap(() => { VoiceService.playPage(); nav.show('dressup'); });
     const bubble = ui.rounded('Bubble', screen, T.panelLight, 1, 30);
-    ui.anchor(bubble, [0.235, 0.05], [0.69, 0.17]);
+    ui.anchor(bubble, [0.235, 0.05], [0.555, 0.17]);
     const say = ui.text('Say', bubble, '', 34, T.ink, { bestFit: [14, 34], wrap: true });
     ui.inset(say, 14);
     // 大人輸入學校這週教的字，變成練習題
     const week = button('Week', screen, '這週的生字 ›', T.yellow, { fontSize: 36 });
     ui.anchor(week, [0.71, 0.05], [0.95, 0.17]);
     week.onPress(() => nav.show('words'));
+    // 給大人的：進度同步到別台、匯出匯入
+    const syncButton = button('Sync', screen, '同步', T.panelLight, { fontSize: 34, textColor: T.ink });
+    ui.anchor(syncButton, [0.57, 0.05], [0.695, 0.17]);
+    syncButton.onPress(() => nav.show('sync'));
 
     let greeting = 0;
     bear.onTap(() => {

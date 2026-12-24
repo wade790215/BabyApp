@@ -12,6 +12,7 @@ import { create as sudoku } from './games/sudoku.js';
 import { create as scale } from './games/scale.js';
 import { create as cubes } from './games/cubes.js';
 import { create as speak } from './games/speak.js';
+import { create as sync } from './screens/sync.js';
 import { create as words } from './screens/words.js';
 import { create as dressup } from './screens/dressup.js';
 
@@ -19,5 +20,5 @@ export const MODULE = {
     id: 'grade34',
     title: '三、四年級',
     start: 'hub',
-    screens: { hub, map, make, measure, glyph, route, speak, sudoku, scale, cubes, words, dressup }
+    screens: { hub, map, make, measure, glyph, route, speak, sudoku, scale, cubes, words, dressup, sync }
 };

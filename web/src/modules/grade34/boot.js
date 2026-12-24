@@ -7,6 +7,7 @@ import * as ui from '../../core/ui.js';
 import * as rt from '../../core/runtime.js';
 import * as assets from '../../core/assets.js';
 import { Store } from '../../core/store.js';
+import { Sync } from '../../core/sync.js';
 import { T } from './theme.js';
 import { MODULE } from './index.js';
 import { Save } from './save.js';
@@ -69,7 +70,11 @@ async function boot() {
             report('畫面 ' + name + ' 建不起來：' + (e && e.stack ? e.stack : e));
         }
     }
-    Object.assign(window.__g34, { pixi, nav, screens, root });
+    Object.assign(window.__g34, { pixi, nav, screens, root, Sync, Store });
+    // 雲端同步：進度的檔進來只是合併（每關取星星多的），什麼畫面都可以收，所以一律說自己在「首頁」
+    // 先開同步再接進度：同步要先聽著檔案櫃，進度那個檔一寫它才知道要傳
+    Sync.start({ current: 'home' }).then(() => Save.attach()).catch(e => console.warn('[G34] 同步沒開起來', e));
+    Save.onChanged(() => { const now = screens[nav.current]; if (now && (nav.current === 'hub' || nav.current === 'sync') && now.open) now.open(); });
 
     resize();
     pixi.renderer.on('resize', resize);

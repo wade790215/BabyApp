@@ -20,7 +20,8 @@ import { Store } from './store.js';
 import { VoiceService } from './audio.js';
 import * as C from './synccrypto.js';
 
-const FOLDERS = ['family/', 'recordings/', 'custom/'];
+// g34/ 是三、四年級模組的進度（modules/grade34/save.js 寫的一個 JSON 檔）
+const FOLDERS = ['family/', 'recordings/', 'custom/', 'g34/'];
 const inFolders = name => typeof name === 'string' && FOLDERS.some(folder => name.startsWith(folder))
     && !name.includes('..') && !name.includes('\\');
 
@@ -44,7 +45,7 @@ const UPLOADS_AT_ONCE = 2;
 const MAX_ROUNDS = 3;               // 清單被別台搶先改了，最多重來幾次
 const STAGED_MS = 12 * 60 * 60 * 1000; // 傳上去了、清單還沒寫到的檔，這段時間內不用重傳（要比清孤兒的一天短）
 
-const TYPE_BY_EXT = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', wav: 'audio/wav' };
+const TYPE_BY_EXT = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', wav: 'audio/wav', json: 'application/json' };
 const guessType = name => TYPE_BY_EXT[name.split('.').pop().toLowerCase()] || 'application/octet-stream';
 
 /** 讓一次同步停下來的原因：'offline' 連不上、'gone' 家庭不在了、'badauth' 憑證不對。 */
