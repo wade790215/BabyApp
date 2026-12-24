@@ -307,6 +307,12 @@ async function main() {
         await sleep(JUMP_WAIT);
         return s;
     };
+    // 有骨架的角色（core/doll.js）：零件圖都載好、動作做完有回到休息的樣子（手放下來、不再走）
+    const dollsRest = async (where, owner) => {
+        const list = `Object.entries(${owner}.dolls || {})`;
+        if (!(await until(() => run(`${list}.every(([, d]) => d.ready && !d.clip && !d.walking)`), 6000)))
+            bad(where + ' 的骨架沒載好或停不下來：' + JSON.stringify(await run(`${list}.filter(([, d]) => !d.ready || d.clip || d.walking).map(([k, d]) => [k, d.id, d.ready, d.clip, d.walking])`)));
+    };
     while (part('rooms') && queue.length) {
         const id = queue.shift();
         if (!(await goRoom(id))) { bad('到不了「' + id + '」這一間'); continue; }
@@ -314,6 +320,7 @@ async function main() {
         say('首頁／' + id + '：' + Object.keys(room.entrances).length + ' 個入口、' + room.toys.length + ' 樣小東西');
         if (room.missing.length) bad(id + ' 位置表有、資料沒有：' + room.missing.join('、'));
         for (const p of room.problems) bad(id + ' 版面：' + p);
+        await dollsRest('首頁／' + id, '__babyapp.app.screens.home.room');
         const out = report.rooms[id] = { entrances: {}, toys: [...new Set([...room.toys, ...room.slots])].sort(),   // 換人站的位置（slots）這次有沒有站人是隨機的，一律列進去
             still: room.still, arrows: room.arrows, mood: await call('mood') };
         arrowsOf[id] = room.arrows;
@@ -435,6 +442,7 @@ async function main() {
             if (here.missing.length) bad(id + '／' + places[i] + ' 位置表有、資料沒有：' + here.missing.join('、'));
             for (const thing of here.tappable) { await run(R + '.tap(' + JSON.stringify(thing) + ')'); await sleep(90); }
             await sleep(600);
+            await dollsRest(id + '／' + places[i], R);
             await checkErrors(id + '／' + places[i]);
         }
         say('流程／' + id + '：' + places.length + ' 站');

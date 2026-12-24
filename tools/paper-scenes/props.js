@@ -228,6 +228,13 @@ const FRIEND_ACC = {
 export const friendInkSet = (kind, ink) => (FRIEND_ACC[kind] ? { colors: friendInks(ink, FRIENDS[kind]), acc: FRIEND_ACC[kind](ink) } : classmateInks(kind, ink));
 const FRIEND_NAMES = { rabbit: '兔子', cat: '貓', elephant: '大象老師', ...Object.fromEntries(CLASSMATES.concat(GUESTS).map((row) => [row.id, row.animal])) };
 /**
+ * 記下這張卡是哪一隻角色（骨架用，2026-12-24）：App 有這一隻的零件圖的話，就照這個大小把會動的那一隻擺在同一個位置，不用這張整張的圖。
+ * doll：{ id 哪一隻（dolls.js）, s 放大幾倍, wear 穿戴, face 臉 }；null＝這個樣子還沒有骨架（坐著、騎車…），照舊用整張圖。
+ */
+const withDoll = (card, doll) => { if (doll) card.doll = doll; return card; };
+/** 一個設計單位（bear.js 的座標）是幾個世界單位；腳底在設計座標的哪裡。shoot.js 算骨架位置用。 */
+export const DOLL_UNIT = { k: 3.25 / 851, base: [512, 941] };
+/**
  * 一個朋友一張卡。kind：rabbit／cat／elephant，或 friends.js 的 CLASSMATE_IDS 裡任何一個同學（十五個都能畫）；
  * pose：stand／wave／seat（PAPER_POSES 的名字）；seat：坐在小椅子上（給椅背的顏色，或 true 用預設的；椅子畫在同一張卡裡）。
  * 幼稚園「每次進來換人站」的位置（shots.js 的 cast）就是叫這個：make: (k) => props.friend(k)。
@@ -235,11 +242,11 @@ const FRIEND_NAMES = { rabbit: '兔子', cat: '貓', elephant: '大象老師', .
 export const friend = (kind, { seat = null, pose = null, chairColor = C.pink, k = 1 } = {}) => {   // k：再放大幾倍（首頁街上的貓）
   const F = FRIENDS[kind], name = FRIEND_NAMES[kind] || kind;
   if (!F) throw new Error('props.friend：沒有這個朋友 ' + kind);
-  return piece((g, ink) => {
+  return withDoll(piece((g, ink) => {
     g.scale(F.s * k, F.s * k);
     if (seat) { chair(g, ink, seat === true ? chairColor : seat); g.translate(0, SEAT_UP + 0.16); }
     inBearSpace(g, () => drawFriend(g, kind, { pose: seat ? 'seat' : pose || 'stand', ...friendInkSet(kind, ink) }));
-  }, F.w * k, (seat ? F.h + 0.6 : F.h) * k, seat ? '坐著的' + name : name);
+  }, F.w * k, (seat ? F.h + 0.6 : F.h) * k, seat ? '坐著的' + name : name), seat || (pose && pose !== 'stand') ? null : { id: kind, s: F.s * k });
 };
 export const rabbit = (o = {}) => friend('rabbit', o);
 export const cat = (o = {}) => friend('cat', o);
@@ -263,10 +270,8 @@ export const bearInks = (ink, fur = BEAR_COLORS.fur, deep = BEAR_COLORS.deep) =>
   get cream() { return ink(BEAR_COLORS.cream, 'print'); }, get ink() { return ink(BEAR_COLORS.ink, 'print'); }, get blush() { return ink(BEAR_COLORS.blush, 'print'); },
 });
 export const BIKE = { shell: '#ef7a63', vent: '#fff3dc', tire: '#5a626c', frame: '#5aa9d6', grip: '#3d4650', plate: '#fff3dc', star: '#f2bf3d' };   // 安全帽和滑步車的顏色（props-street.js 停著的那一台也用）
-export const bear = ({ s = 1, fur = BEAR_COLORS.fur, dark = BEAR_COLORS.deep, pack = false, hat = false, helmet = false, bikeHelmet = false, ride = false, vest = null, dress = null, bow = null, face = 'smile', pose = null, seat = null, name = '小熊' } = {}) => piece((g, ink) => {
-  g.scale(s, s);
-  if (seat) { chair(g, ink, seat === true ? '#8fc7c2' : seat); g.translate(0, SEAT_UP + 0.16); }                    // 坐著的腳掌比站著的腳底低一點，往上墊回來
-  const A = {                                                                                                      // 身上的東西的顏色
+/** 小熊一家身上的東西的顏色（書包、帽子、背心、洋裝、車…）。骨架的零件圖（dolls.js）也用這一份。 */
+export const bearAcc = (ink, { vest = null, dress = null, bow = null } = {}) => ({
     get pack() { return ink(C.sky); }, get buckle() { return ink(C.sun, 'print'); },
     get cap() { return ink(C.teal); }, get capDark() { return ink(C.tealDark); },
     get vest() { return ink(vest); }, get button() { return ink(vest ? C.cream : C.sun, 'print'); },
@@ -275,7 +280,11 @@ export const bear = ({ s = 1, fur = BEAR_COLORS.fur, dark = BEAR_COLORS.deep, pa
     get shell() { return ink(BIKE.shell); }, get vent() { return ink(BIKE.vent, 'print'); },
     get tire() { return ink(BIKE.tire); }, get frame() { return ink(BIKE.frame); }, get grip() { return ink(BIKE.grip); },
     get plate() { return ink(BIKE.plate); }, get star() { return ink(BIKE.star, 'print'); },
-  };
+  });
+export const bear = ({ s = 1, fur = BEAR_COLORS.fur, dark = BEAR_COLORS.deep, pack = false, hat = false, helmet = false, bikeHelmet = false, ride = false, vest = null, dress = null, bow = null, face = 'smile', pose = null, seat = null, name = '小熊', doll = 'bear' } = {}) => withDoll(piece((g, ink) => {
+  g.scale(s, s);
+  if (seat) { chair(g, ink, seat === true ? '#8fc7c2' : seat); g.translate(0, SEAT_UP + 0.16); }                    // 坐著的腳掌比站著的腳底低一點，往上墊回來
+  const A = bearAcc(ink, { vest, dress, bow });
   inBearSpace(g, () => drawBear(g, {
     pose: PAPER_POSES[seat ? 'seat' : ride ? 'ride' : face === 'sad' ? 'sad' : pose || 'stand'], colors: bearInks(ink, fur, dark),
     extra: {
@@ -285,16 +294,18 @@ export const bear = ({ s = 1, fur = BEAR_COLORS.fur, dark = BEAR_COLORS.deep, pa
       head: bikeHelmet ? (c) => drawBikeHelmet(c, A) : helmet ? (c) => drawHelmet(c, A) : hat ? (c) => drawCap(c, A) : bow ? (c) => drawBow(c, A) : null,
     },
   }));
-}, 2.6 * s, (seat ? 4.25 : 3.7) * s, name);
+}, 2.6 * s, (seat ? 4.25 : 3.7) * s, name), seat || pose || ride || helmet || bikeHelmet ? null
+  : { id: doll, s, wear: [pack ? 'pack' : '', hat ? 'cap' : ''].filter(Boolean), face: face === 'sad' ? 'sad' : '' });
 
-export const dad = (o = {}) => bear({ s: 1.32, fur: '#eeb93c', dark: '#d79a2a', vest: C.teal, name: '爸爸熊', ...o });
+export const DAD = { fur: '#eeb93c', dark: '#d79a2a', vest: C.teal };
+export const dad = (o = {}) => bear({ s: 1.32, fur: DAD.fur, dark: DAD.dark, vest: DAD.vest, name: '爸爸熊', doll: 'dad', ...o });
 /**
  * 媽媽（2026-12-13，使用者要的；去公園、去博物館的大人是她，上幼稚園、玩滑步車還是爸爸）：跟爸爸同一套畫法，小一點點、
  * 毛色淺一階（淡麥色，不是小熊的亮黃）、一件紫色的洋裝、耳朵旁邊一個珊瑚色的蝴蝶結。顏色在 MOM。
  */
 // 2026-12-13 加深過一次：原本淡麥色 #f2c877／洋裝 #a58fd3，在淡色背景上比爸爸弱很多。現在是焦糖色（比爸爸的金黃偏橘、比小熊的亮黃深）、洋裝飽和一點。
 export const MOM = { fur: '#e9a95a', dark: '#cf8a3c', dress: '#8e68d8', hem: '#bda6ee', bow: '#f0604c', knot: '#cf4636' };
-export const mom = (o = {}) => bear({ s: 1.28, fur: MOM.fur, dark: MOM.dark, dress: MOM.dress, bow: MOM.bow, name: '媽媽熊', ...o });
+export const mom = (o = {}) => bear({ s: 1.28, fur: MOM.fur, dark: MOM.dark, dress: MOM.dress, bow: MOM.bow, name: '媽媽熊', doll: 'mom', ...o });
 
 // ---- 教室裡面 ------------------------------------------------------------------------------------------------------
 // 後面那一大面牆是一張很寬的紙卡（窗戶、時鐘、掛畫都印／貼在上面），立在地板後面。

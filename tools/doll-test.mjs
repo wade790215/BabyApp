@@ -1,0 +1,64 @@
+// 骨架的動作有沒有寫對（純 Node，不開瀏覽器）：node tools/doll-test.mjs
+// 每個動作開始和結束都回到休息姿勢（不然會跳一下）、沒有超過關節的範圍太多、走路不會兩隻腳同時離地；
+// 骨架表裡每一隻的關節、片、嘴眼都對得上。畫出來好不好看、會不會露洞是 tools/doll-rig.py 檢查的。
+import { MOVES, MOVE_FACE, moveAt, gait, idle, limit, earFlick, EAR_SECONDS } from '../web/src/core/dollmoves.js';
+import { DollRig } from '../web/src/modules/age2-4/dollrig.js';
+import { RoutineRig } from '../web/src/modules/age2-4/routinerig.js';
+
+let fails = 0, count = 0;
+const ok = (good, text) => { count++; if (!good) { fails++; console.log('✗ ' + text); } };
+const biggest = pose => Math.max(0, ...Object.values(pose).map(j => Math.max(Math.abs(j.r), Math.abs(j.x), Math.abs(j.y), Math.abs(j.sx) * 100, Math.abs(j.sy) * 100)));
+const limits = DollRig.bear.limits;
+
+for (const name of Object.keys(MOVES)) for (const total of [0.44, 0.64, 1.15, 1.6, 2.7]) for (const o of [{ dir: 1 }, { dir: -1, side: 'L' }]) {
+    ok(biggest(moveAt(name, 0, total, o)) < 0.6, `${name}（${total} 秒）一開始就不在休息姿勢`);
+    ok(biggest(moveAt(name, total, total, o)) < 0.6, `${name}（${total} 秒）結束的時候沒有回到休息姿勢：${biggest(moveAt(name, total, total, o)).toFixed(2)}`);
+    let before = null, jump = 0, moved = 0;
+    for (let t = 0; t <= total; t += 1 / 60) {
+        const pose = moveAt(name, t, total, o);
+        for (const [joint, j] of Object.entries(pose)) {
+            ok(Object.values(j).every(Number.isFinite), `${name} 的 ${joint} 算出來不是數字`);
+            if (limits[joint]) ok(j.r >= limits[joint][0] - 1 && j.r <= limits[joint][1] + 1, `${name} 的 ${joint} 轉到 ${j.r.toFixed(1)}，範圍是 ${limits[joint]}`);
+            if (before && before[joint]) jump = Math.max(jump, Math.abs(j.r - before[joint].r));
+            moved = Math.max(moved, Math.abs(j.r), Math.abs(j.y));
+        }
+        before = pose;
+    }
+    if (total >= 0.64) ok(jump < 16, `${name}（${total} 秒）一幀跳了 ${jump.toFixed(1)} 度`);
+    ok(moved > 3, `${name} 幾乎沒有在動`);
+    ok(['happy', undefined].includes(MOVE_FACE[name]), `${name} 的臉 ${MOVE_FACE[name]} 沒有圖`);
+}
+for (let i = 0; i <= 80; i++) {
+    const pose = {}; gait(pose, i / 20);
+    const up = ['legL', 'legR'].filter(l => pose[l] && pose[l].y < -0.5);
+    ok(up.length <= 1, `走到第 ${i / 20} 步時兩隻腳都離地`);
+    if (i % 20 === 0) ok(up.length === 0, `第 ${i / 20} 步落地的時候腳還沒放下`);
+}
+for (let i = 0; i < 200; i++) { const pose = {}; idle(pose, i * 0.13, 0.37); ok(biggest(limit(pose, limits)) <= 6, '沒事的時候動太多'); }
+const flick = {}; earFlick(flick, 'L', EAR_SECONDS); ok(biggest(flick) < 0.01, '抖耳朵結束沒有回到原位');
+
+for (const [id, rig] of Object.entries(DollRig)) {
+    const joints = [], used = [];
+    const walk = list => { for (const n of list) { if (n.joint) joints.push(n.joint); used.push(...(Array.isArray(n.parts) ? n.parts : Object.values(n.parts || {}))); if (n.kids) walk(n.kids); } };
+    walk(rig.tree);
+    ok(new Set(joints).size === joints.length, `${id} 有同名的關節`);
+    for (const name of ['torso', 'head', 'armL', 'armR', 'legL', 'legR']) ok(joints.includes(name), `${id} 沒有 ${name}`);
+    for (const name of joints) ok(!!rig.limits[name], `${id} 的 ${name} 沒有範圍`);
+    for (const name of used) ok(!!rig.parts[name], `${id} 的骨架用到 ${name}，沒有這一片`);
+    for (const name of Object.keys(rig.parts)) {
+        ok(used.includes(name), `${id} 的 ${name} 沒有掛在骨架上`);
+        const [x, y, w, h] = rig.parts[name].frame;
+        ok(x >= 0 && y >= 0 && x + w <= rig.size[0] && y + h <= rig.size[1], `${id} 的 ${name} 超出零件圖`);
+    }
+}
+let placed = 0;
+for (const [routine, places] of Object.entries(RoutineRig)) for (const [place, entry] of Object.entries(places)) for (const piece of entry.pieces || []) {
+    for (const [label, e] of [['', piece], ...Object.entries(piece.alts || {}), ...Object.entries(piece.cast || {})]) {
+        if (!e.doll) continue;
+        placed++;
+        ok(!!DollRig[e.doll.id], `${routine}/${place}/${piece.id} ${label} 用到沒有骨架的 ${e.doll.id}`);
+        ok(Math.abs(e.doll.u - e.u) < e.w && Math.abs(e.doll.v - e.v) < 0.02, `${routine}/${place}/${piece.id} ${label} 的腳底跟圖對不上`);
+    }
+}
+console.log(`${Object.keys(DollRig).length} 隻、場景裡 ${placed} 個樣子有骨架，檢查 ${count} 項，${fails ? fails + ' 項沒過' : '都過了'}。`);
+process.exit(fails ? 1 : 0);

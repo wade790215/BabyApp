@@ -7,6 +7,7 @@
     python tools/paper-scenes.py --serve                   # 只開伺服器不開瀏覽器（Claude 的內建瀏覽器用）
     python tools/paper-scenes.py kindergarten --show       # 用看得到的預設瀏覽器開（除錯用；會多一個分頁）
     python tools/paper-scenes.py home --forget street      # 不要了的地點：從位置表拿掉、圖刪掉（先從 shots.js 拿掉）
+    python tools/paper-scenes.py kindergarten gate --dolls # 只補位置表的骨架欄位（角色站哪、多大），圖不重畫（見 tools/doll-rig.py）
     python tools/web-manifest.py                           # 畫完要跑這個
 
 一個地點會寫出：
@@ -59,6 +60,29 @@ def write_rig(rig):
         f.write(RIG_HEAD + json.dumps(rig, ensure_ascii=False, indent=2) + ';\n')
 
 
+def put_dolls(routine, place, found):
+    """把骨架欄位補進位置表（--dolls）：這一片、它的其他樣子（alts）、輪流站的人（cast）各自的 doll；沒有骨架的把舊的拿掉。"""
+    rig = read_rig()
+    entry = rig.get(routine, {}).get(place)
+    if not entry:
+        return False
+
+    def put(target, doll):
+        target.pop('doll', None)
+        if doll:
+            target['doll'] = doll
+    for piece in entry['pieces']:
+        mine = found.get(piece['id'])
+        if not mine:
+            continue
+        put(piece, mine.get('doll'))
+        for group in ('alts', 'cast'):
+            for name, target in piece.get(group, {}).items():
+                put(target, mine.get(group, {}).get(name))
+    write_rig(rig)
+    return True
+
+
 class Handler(http.server.SimpleHTTPRequestHandler):
     extensions_map = dict(http.server.SimpleHTTPRequestHandler.extensions_map, **{
         '.mjs': 'text/javascript', '.js': 'text/javascript', '.json': 'application/json', '.webp': 'image/webp',
@@ -106,6 +130,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             rig.setdefault(m.group(1), {})[m.group(2)] = place
             write_rig(rig)
             return self.reply(200, 'rig')
+        m = re.match(r'^/dolls/([a-z0-9]{1,40})/([a-z0-9]{1,40})$', self.path)
+        if m:
+            return self.reply(200, 'ok') if put_dolls(m.group(1), m.group(2), json.loads(data.decode('utf-8'))) else self.reply(400, 'place')
         if self.path == '/report':
             report = json.loads(data.decode('utf-8'))
             state['reports'].append(report)
@@ -158,6 +185,7 @@ def main():
     args = sys.argv[1:]
     serve_only = '--serve' in args
     show = '--show' in args
+    dolls = '--dolls' in args
     forget = '--forget' in args
     args = [a for a in args if not a.startswith('--')]
     if forget and args:
@@ -178,7 +206,7 @@ def main():
         print('tools/paper-scenes/shots.js 裡找不到情境：' + routine)
         return 1
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    url = 'http://localhost:%d/shoot.html?routine=%s&places=%s' % (PORT, routine, ','.join(places))
+    url = 'http://localhost:%d/shoot.html?routine=%s&places=%s' % (PORT, routine, ','.join(places)) + ('&dolls' if dolls else '')
     print(('用瀏覽器畫：' if show else '在背景畫：') + url, flush=True)
     close = open_page(url, show=show)
     if getattr(close, 'pid', None):

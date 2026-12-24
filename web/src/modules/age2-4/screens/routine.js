@@ -18,6 +18,9 @@
 //
 // 佈景（2026-12-13）：資料寫 still: true 的東西照樣站在場景上，但不接點擊（點它等於點到後面的東西或背景）、不彈、不出聲——
 // 一個地點能點的東西太多會把注意力拉走，所以純裝飾的降成佈景；別的東西的動作照樣可以帶到它（with、target、then）。
+// 骨架（2026-12-24）：位置表那一筆有 doll 而且那一隻的零件圖在，就用會動的那一隻（core/doll.js：手腳耳朵尾巴各自動、會眨眼、講話動嘴），
+// 沒有就照舊用整張圖。有骨架的東西，下面的動作照樣移動整隻，但是「整張圖搖、壓扁」的幅度收小（soft），搖的部分交給關節。
+//
 // 過一下才換的 toggle（資料的 wait／back，2026-12-13）：計時掛在那樣東西自己的節點上，換地點、離開畫面跟著一起停；
 // 時間到了如果小熊正在講話，先等牠講完（最多多等 FLIP_PATIENCE 秒），換過去的那一句才聽得到。
 import * as ui from '../../../core/ui.js';
@@ -28,6 +31,8 @@ import { DeckLibrary, Prompts } from '../../../core/data.js';
 import { Routines } from '../routines.js';
 import { RoutineRig } from '../routinerig.js';
 import { castPiece, leadKeys, planCast as pickCast } from '../../../core/cast.js';
+import { canDoll, createDoll, dollImage } from '../../../core/doll.js';
+import { DollRig } from '../dollrig.js';
 
 // 都是起始值，等使用者和小孩看過再調
 const MIN_HIT = 160;          // 點得到的範圍最少這麼大（版面單位；圖比較小的往外補）
@@ -39,8 +44,11 @@ const SWAP_STAGGER = 0.05;    //         一片接一片隔多久
 const QUIET = { speed: 0.6, pitch: 0.85, gain: 0.5 };   // 安靜的地點：動作幾倍速、音高、音量
 const DIM_COLOR = 0x1B2748, DIM_ALPHA = 0.45, DIM_TIME = 0.8;
 const TALK_STRETCH = 0.05;    // 紙小熊講話時身體最多拉高多少
+const TALK_STRETCH_DOLL = 0.015;   // 有骨架的會動嘴，身體只要一點點
+const SOFT = { bounce: 0.4, lean: 0.5, wave: 0, wiggle: 0.25 };   // 有骨架的：整張圖搖、壓扁剩幾成
 const FACE_MIN = 1.2;         // 換臉至少維持幾秒（語音關掉的時候也看得到）
 const STACK_RESET = 1.5;      // 積木倒了之後幾秒回到原本那一堆
+const WAVE_SECONDS = 1.15;     // 有骨架的揮手揮幾秒
 const HOP = 0.25, LEAN_DEG = 10, LEAN_SHIFT = 0.15, WAVE_DEG = 6, WIGGLE_DEG = 8;
 const SAND = 0xE3C98C;
 const FLIP_PATIENCE = 3;      // 過一下才換的 toggle：時間到了小熊還在講話，最多再等幾秒
@@ -127,6 +135,7 @@ export function create(parent, app) {
         t.node.setOffsets(-padX, 0, padX, padY);
         const a = span(p), b = span(now);
         t.body.setOffsets((b[0] - a[0]) * sceneW + padX, (b[1] - a[1]) * sceneH, (b[2] - a[2]) * sceneW - padX, (b[3] - a[3]) * sceneH - padY);
+        if (t.lively) t.doll.place((now.doll.u - b[0]) * sceneW, (now.doll.v - b[1]) * sceneH, now.doll.k * sceneW);
         t.home = { x: t.body.posX, y: t.body.posY };
         if (t.dx || t.dy) t.body.setPos(t.home.x + t.dx, t.home.y + t.dy);
     }
@@ -168,23 +177,46 @@ export function create(parent, app) {
         return ui.convert(t.body, r.xMin + r.width * u, r.yMin + r.height * v, to);
     }
 
+    /** 這一樣東西現在用哪張圖：有骨架的用會動的那一隻，沒有的用整張圖。回圖載好的 Promise。 */
+    function paint(t, entry) {
+        const on = canDoll(DollRig, entry.doll);
+        if (on && !t.doll) t.doll = createDoll(t.turn, DollRig, { tilt: t.tilt });
+        t.lively = on;
+        const ready = on || t.doll ? t.doll.show(on ? entry.doll : null) : null;
+        if (on && t.quiet) t.doll.speed = QUIET.speed;
+        return Promise.all([ready, t.art.setImage(on ? null : artPath(entry.art), ART_SIZE)]);
+    }
+
+    /** 有骨架的東西做這個動作時，整張圖還搖幾成（沒有骨架的照舊是 1）。 */
+    const soft = (t, act) => (t.lively ? SOFT[act] : 1);
+
+    /** 關節的動作（沒有骨架就不做）。to：對著哪一樣東西做（抱抱要知道對方在哪一邊）。 */
+    function act2(t, name, seconds, to) {
+        if (!t || !t.lively) return;
+        t.doll.play(name, seconds, { dir: to ? Math.sign(to.piece.u - t.piece.u) || 1 : 1 });
+    }
+
     /** 換成另一張圖（alt = null 是原本那張）。speak：換過去時有台詞就說。 */
     function showAlt(t, alt, speak) {
         const entry = alt ? t.piece.alts && t.piece.alts[alt] : t.piece;
         if (!entry) return false;
         t.alt = alt || null;
         t.timer = null;          // 不管是誰換的，排著的「過一下才換」都作廢（過完馬路燈被換回紅的，就不用再自己變一次）
-        t.art.setImage(artPath(entry.art), ART_SIZE);
+        paint(t, entry);
         fit(t);
         const line = speak && t.data.lines && t.data.lines[alt || 'off'];
         if (line) voice({ line }, t);
         return true;
     }
 
+    /** 先載好：有骨架的載零件圖（同一隻的每個樣子是同一張），沒有的載整張圖。 */
+    const preloadArt = entry => (canDoll(DollRig, entry.doll) ? assets.texture(...dollImage(DollRig, entry.doll)) : assets.texture(artPath(entry.art), ART_SIZE));
+
     /** who：這個位置這次站誰（位置表那一筆有 cast 才有）。站進來的人用自己的圖和框，其他（前後順序、影子）照那個位置的。 */
-    function makeThing(slot, data, who) {
+    function makeThing(slot, data, who, tilt, quiet) {
         const piece = castPiece(slot, who);
-        const t = { id: piece.id, piece, data, who: piece === slot ? null : who, busy: false, step: 0, alt: null, toy: null, timer: null, hold: 0, dx: 0, dy: 0, home: { x: 0, y: 0 }, shadow: null };
+        const t = { id: piece.id, piece, data, who: piece === slot ? null : who, busy: false, step: 0, alt: null, toy: null, timer: null, hold: 0, dx: 0, dy: 0, home: { x: 0, y: 0 }, shadow: null,
+            doll: null, lively: false, tilt, quiet };
         const loads = [];
         if (piece.shadow) {
             t.shadow = ui.image('Shadow_' + piece.id, shadows, null, { maxSize: SHADOW_SIZE });
@@ -201,8 +233,8 @@ export function create(parent, app) {
         t.flat = ui.stretch(ui.child('Flat', t.body));
         t.turn = ui.stretch(ui.child('Turn', t.flat));
         t.art = ui.stretch(ui.image('Art', t.turn, null, { maxSize: ART_SIZE }));
-        loads.push(t.art.setImage(artPath(piece.art), ART_SIZE));
-        for (const alt of Object.values(piece.alts || {})) loads.push(assets.texture(artPath(alt.art), ART_SIZE));   // 換圖的時候不用等
+        loads.push(paint(t, piece));
+        for (const alt of Object.values(piece.alts || {})) loads.push(preloadArt(alt));   // 換圖的時候不用等
         fit(t);
         if (!data.still) t.node.onDown(e => tap(t.id, e.global));     // 佈景不接點擊：節點沒有人聽，手指會點到後面的東西
         return { t, loads };
@@ -324,19 +356,22 @@ export function create(parent, app) {
 
     const ACTS = {
         *bounce(t, o, c) {
-            const a = o.amount == null ? 1 : o.amount;
+            const a = (o.amount == null ? 1 : o.amount) * soft(t, 'bounce');
+            act2(t, 'bounce', 0.6 / c.speed);
             yield* over(0.1 / c.speed, p => pose(t, 1 + 0.06 * a * p, 1 - 0.15 * a * p));
             yield* over(0.14 / c.speed, p => pose(t, mix(1 + 0.06 * a, 1 - 0.04 * a, p), mix(1 - 0.15 * a, 1 + 0.1 * a, p)));
             yield* over(0.2 / c.speed, p => pose(t, mix(1 - 0.04 * a, 1, ease(p)), mix(1 + 0.1 * a, 1, ease(p))));
         },
 
         *wiggle(t, o, c) {
-            const swings = o.long ? 5 : 3, seconds = (o.long ? 1.6 : 0.7) / c.speed;
-            yield* over(seconds, p => t.body.setRot(WIGGLE_DEG * Math.sin(p * swings * Math.PI * 2) * (1 - p)));
+            const swings = o.long ? 5 : 3, seconds = (o.long ? 1.6 : 0.7) / c.speed, deg = WIGGLE_DEG * soft(t, 'wiggle');
+            act2(t, 'wiggle', seconds);
+            yield* over(seconds, p => t.body.setRot(deg * Math.sin(p * swings * Math.PI * 2) * (1 - p)));
         },
 
         *hop(t, o, c) {
             const height = t.body.h * (o.height == null ? HOP : o.height);
+            act2(t, 'hop', 0.64 / c.speed);
             yield* over(0.09 / c.speed, p => pose(t, 1 + 0.07 * p, 1 - 0.12 * p));
             yield* over(0.36 / c.speed, p => {
                 const up = 4 * p * (1 - p);
@@ -362,25 +397,32 @@ export function create(parent, app) {
         },
 
         *turn(t, o, c) {
+            act2(t, 'bounce', 0.7 / c.speed);
             yield* over(0.5 / c.speed, p => pose(t, Math.cos(p * Math.PI * 2), 1));
         },
 
         *lean(t, o, c, partner) {
             const dir = partner ? (Math.sign(partner.piece.u - t.piece.u) || 1) : 1;
             const set = (x, k, sign, amount) => {
-                x.body.setRot(-sign * LEAN_DEG * amount * k);
+                x.body.setRot(-sign * LEAN_DEG * soft(x, 'lean') * amount * k);
                 move(x, sign * x.body.w * LEAN_SHIFT * amount * k, 0);
             };
             const both = k => { set(t, k, dir, 1); if (partner) set(partner, k, -dir, 0.6); };
+            act2(t, 'hug', 1.6 / c.speed, partner);
+            if (partner) act2(partner, 'hug', 1.6 / c.speed, t);
             yield* over(0.3 / c.speed, p => both(ease(p)));
             yield 1 / c.speed;
             yield* over(0.3 / c.speed, p => both(1 - ease(p)));
         },
 
         *wave(t, o, c, partner) {
+            // 有骨架的真的抬手揮；揮的時間比整張圖搖的久一點，這時候再點會從現在的手勢接過去
+            const mine = WAVE_DEG * soft(t, 'wave'), theirs = partner ? WAVE_DEG * soft(partner, 'wave') : 0;
+            act2(t, 'wave', WAVE_SECONDS / c.speed);
+            if (partner) act2(partner, 'wave', WAVE_SECONDS / c.speed);
             yield* over(0.75 / c.speed, p => {
-                t.body.setRot(WAVE_DEG * Math.sin(Math.min(1, p / 0.8) * 4 * Math.PI * 2));
-                if (partner) partner.body.setRot(p < 0.2 ? 0 : WAVE_DEG * Math.sin((p - 0.2) / 0.8 * 4 * Math.PI * 2));
+                t.body.setRot(mine * Math.sin(Math.min(1, p / 0.8) * 4 * Math.PI * 2));
+                if (partner) partner.body.setRot(p < 0.2 ? 0 : theirs * Math.sin((p - 0.2) / 0.8 * 4 * Math.PI * 2));
             });
         },
 
@@ -502,6 +544,8 @@ export function create(parent, app) {
             const go = (a, b) => over(time, p => {
                 const k = mix(a, b, ease(p)), bob = Math.abs(Math.sin(p * steps * Math.PI));
                 move(who, dx * k, dy * k + who.body.h * lift * bob, dy * k);
+                if (who.lively && p < 1) who.doll.gait(p * steps);
+                if (along && along.lively && p < 1) along.doll.gait(p * steps);
                 if (along) move(along, dx * k, dy * k + along.body.h * lift * bob, dy * k);
             });
             yield* go(0, 1);
@@ -548,6 +592,7 @@ export function create(parent, app) {
             yield* over(0.8 / c.speed, p => {                                   // 走回原位
                 const k = 1 - ease(p);
                 move(who, x1 * k, y1 * k + who.body.h * 0.04 * Math.abs(Math.sin(p * 4 * Math.PI)), y1 * k);
+                if (who.lively && p < 1) who.doll.gait(p * 4);
                 shade(1 - k);
             });
         },
@@ -686,7 +731,9 @@ export function create(parent, app) {
     screen.onUpdate(() => {
         if (talking && !VoiceService.isSpeaking) talking = false;
         const talker = routine && things.get(routine.talker);
-        if (talker && !talker.busy && !transitioning) pose(talker, 1, 1 + (talking ? TALK_STRETCH * VoiceService.mouthLevel : 0));
+        const loud = talking ? VoiceService.mouthLevel : 0;
+        if (talker && talker.lively) talker.doll.talk(loud);
+        if (talker && !talker.busy && !transitioning) pose(talker, 1, 1 + (talker.lively ? TALK_STRETCH_DOLL : TALK_STRETCH) * loud);
         if (face && !VoiceService.isSpeaking && rt.time.now >= face.until) {
             if (things.get(face.thing.id) === face.thing) showAlt(face.thing, null, false);
             face = null;
@@ -718,7 +765,7 @@ export function create(parent, app) {
         }
         for (const piece of pieces) {
             if (!target.things[piece.id]) missing.push(target.id + '/' + piece.id + '（沒寫點了怎樣）');
-            const made = makeThing(piece, target.things[piece.id] || {}, plan[piece.id]);
+            const made = makeThing(piece, target.things[piece.id] || {}, plan[piece.id], table.tilt, !!target.quiet);
             things.set(piece.id, made.t);
             loads.push(...made.loads);
         }
@@ -757,7 +804,7 @@ export function create(parent, app) {
     function warm(target) {
         const table = RoutineRig[routine.id][target.id], plan = castFor(target);
         assets.texture(artPath(table.bg), BG_SIZE);
-        for (const piece of table.pieces) assets.texture(artPath((plan[piece.id] ? piece.cast[plan[piece.id]] : piece).art), ART_SIZE);
+        for (const piece of table.pieces) preloadArt(plan[piece.id] ? piece.cast[plan[piece.id]] : piece);
         VoiceService.preload(...linesOf(target, plan));
     }
 
@@ -930,6 +977,8 @@ export function create(parent, app) {
         get lastSound() { return lastSound; },
         /** 最近一次念的整串台詞名字（lead 接 line／say；聲音檔還沒做也看得到想念什麼）。 */
         get lastScript() { return lastScript; },
+        /** 用骨架的那幾隻現在的樣子（core/doll.js 的 info）。 */
+        get dolls() { return Object.fromEntries(ordered().filter(t => t.lively).map(t => [t.id, t.doll.info])); },
         /** 這個地點每個位置現在站誰（位置表有 cast 的才有）。 */
         get cast() { return Object.fromEntries(ordered().filter(t => t.who).map(t => [t.id, t.who])); },
         /** 這個地點每個位置可以站哪些人。 */

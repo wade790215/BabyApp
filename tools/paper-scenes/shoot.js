@@ -10,9 +10,10 @@
 // marks 是畫進背景、但要知道它在哪的東西（放工具的櫃子：它的每一格會寫進位置表的 slots）；bear 是 App 的小熊要站的框，原樣寫進位置表。
 import { createHarness2D } from './harness-2d.js';
 import { Shots } from './shots.js';
-import { setStyle } from './props.js';
+import { setStyle, DOLL_UNIT } from './props.js';
 
 const q = new URLSearchParams(location.search), routine = q.get('routine'), places = (q.get('places') || '').split(',').filter(Boolean), index = Number(q.get('i')) || 0;
+const DOLLS = q.has('dolls');                                              // 只補位置表的骨架欄位（--dolls），圖一張都不重畫
 const LOOK = q.has('look'), W = 2048, HH = 1152, UNIT = W / 1600;          // 輸出的大小；UNIT＝App 的一個畫布單位是幾個像素
 const MIN_ART = 110, MIN_HIT = 160, SAFE = [0.15, 0.85];                   // 畫布單位；安全區是 4:3 的平板裁掉兩邊之後還看得到的範圍
 // 三個角的鈕。地點可以寫 corners: ['top-right', …]＝只有這幾個角有鈕（首頁的房間：不是每一間都有左右箭頭）；沒寫就是三個都檢查
@@ -68,7 +69,7 @@ async function shoot(placeId) {
   let hero = null;
   for (const t of things.values()) {
     if (!t.make || t.x == null) throw new Error(`${placeId} 的 ${t.id}：沒寫 make／x／z，世界裡也沒有同名的東西`);
-    const stand = (make, alt) => { const [pts, paint] = make(); const p = H.piece(pts, paint, { x: t.x - ox, z: t.z - oz, yaw: t.yaw || 0, float: !!t.float, sharp: true }); p.thing = t.id; if (alt) p.alt = alt; return p; };
+    const stand = (make, alt) => { const card = make(), [pts, paint] = card; const p = H.piece(pts, paint, { x: t.x - ox, z: t.z - oz, yaw: t.yaw || 0, float: !!t.float, sharp: true }); p.thing = t.id; p.doll = card.doll || null; if (alt) p.alt = alt; return p; };
     if (t.cast) {                                                          // 輪流站的位置：第一個當主圖，其餘的跟 alts 一樣先藏著、各自單獨畫
       if (t.alts) throw new Error(`${placeId} 的 ${t.id}：cast 和 alts 不能同時寫`);
       if (!Array.isArray(t.cast) || !t.cast.length || new Set(t.cast).size !== t.cast.length) throw new Error(`${placeId} 的 ${t.id}：cast 要是一串不重複的名字`);
@@ -82,6 +83,28 @@ async function shoot(placeId) {
   H.setHero(hero || H.pieces[0], { parts: [] }); H.start();
   window.__papercraft.step(0.05);
   for (const p of H.pieces) p.spring.reset(1);                              // 每一張卡都立好（不等它慢慢翻起來）
+
+  // 骨架（2026-12-24）：這張卡是哪一隻角色（props.js 的 withDoll），腳底站在畫面的哪裡、一個設計單位佔場景寬多少。
+  // 立著的紙卡在畫面上只有等比縮放加垂直壓扁（tilt），所以這三個數字就夠，App 照著把會動的那一隻擺在同一個位置。
+  const dollOf = (id, alt = '') => {
+    const p = H.pieces.find((o) => o.thing === id && (o.alt || '') === alt);
+    if (!p || !p.doll || p.yaw) return null;
+    const [bx, by] = H.proj(p.x, 0, p.z), unit = H.proj(p.x + 1, 0, p.z)[0] - bx, { s, wear, face, ...rest } = p.doll;
+    return { ...rest, u: +(bx / W).toFixed(4), v: +(1 - by / HH).toFixed(4), k: +(unit * s * DOLL_UNIT.k / W).toFixed(7), ...(wear && wear.length ? { wear } : {}), ...(face ? { face } : {}) };
+  };
+  if (DOLLS) {
+    const found = {};
+    let n = 0;
+    for (const t of things.values()) {
+      const kinds = t.cast ? t.cast.map((kind, i) => [kind, dollOf(t.id, i ? kind : '')]) : [], alts = Object.keys(t.alts || {}).map((alt) => [alt, dollOf(t.id, alt)]);
+      found[t.id] = { doll: dollOf(t.id), alts: Object.fromEntries(alts), cast: Object.fromEntries(kinds) };
+      n += (t.cast ? kinds : [['', found[t.id].doll], ...alts]).filter(([, d]) => d).length;
+    }
+    await post(`/dolls/${routine}/${placeId}`, JSON.stringify(found), 'application/json');
+    const text = `${routine} / ${placeId}：${n} 個樣子有骨架（只補位置表，圖沒有動）`;
+    say(text); await post('/report', JSON.stringify({ place: placeId, ok: true, text }), 'application/json');
+    return;
+  }
 
   const cv = H.canvas, g = cv.getContext('2d', { willReadFrequently: true });
   const copy = (x = 0, y = 0, w = cv.width, h = cv.height) => { const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(cv, x, y, w, h, 0, 0, w, h); return c; };
@@ -169,12 +192,12 @@ async function shoot(placeId) {
   const rig = { bg: `routine_${routine}_${placeId}_bg`, tilt: +Math.cos(VIEW.pitch * Math.PI / 180).toFixed(4), pieces: [], ...(slots.length ? { slots } : {}), ...(shot.bear ? { bear: shot.bear } : {}) };   // tilt：立著的紙卡在畫面上被壓扁成幾倍高（轉的東西要先還原再轉）
   await save(rig.bg, bg, 0.86);
   for (const o of out) {
-    const entry = ({ art, u, v, w, h }) => ({ art, u, v, w, h });
+    const entry = ({ art, u, v, w, h }, alt = '') => { const doll = dollOf(o.id, alt); return { art, u, v, w, h, ...(doll ? { doll } : {}) }; };
     await save(o.main.art, o.main.img, 0.92);
     if (o.shadow) await save(o.shadow.art, half(o.shadow.img), 0.8);          // 影子本來就是糊的，存一半大
-    const alts = {}; for (const [alt, r] of Object.entries(o.alts)) { await save(r.art, r.img, 0.92); alts[alt] = entry(r); }
-    const cast = {}; for (const [kind, r] of Object.entries(o.cast || {})) { if (r !== o.main) await save(r.art, r.img, 0.92); cast[kind] = entry(r); }
-    rig.pieces.push({ id: o.id, ...entry(o.main), order: o.order, ...(o.shadow ? { shadow: entry(o.shadow) } : {}), ...(Object.keys(alts).length ? { alts } : {}), ...(o.cast ? { cast } : {}) });
+    const alts = {}; for (const [alt, r] of Object.entries(o.alts)) { await save(r.art, r.img, 0.92); alts[alt] = entry(r, alt); }
+    const cast = {}; for (const [kind, r] of Object.entries(o.cast || {})) { if (r !== o.main) await save(r.art, r.img, 0.92); cast[kind] = entry(r, r === o.main ? '' : kind); }
+    rig.pieces.push({ id: o.id, ...entry(o.main), order: o.order, ...(o.shadow ? { shadow: entry(o.shadow, '-') } : {}), ...(Object.keys(alts).length ? { alts } : {}), ...(o.cast ? { cast } : {}) });
   }
   await post(`/check/${routine}_${placeId}.png`, await blobOf(comp, 'image/png'));
   if (!problems.length) { for (const [path, b] of pending) await post(path, b); await post(`/rig/${routine}/${placeId}`, JSON.stringify(rig), 'application/json'); }

@@ -33,6 +33,7 @@ import { Store } from '../core/store.js';
 import { Backup } from '../core/backup.js';
 import { colorOf } from '../core/veil.js';
 import { castPiece, planCast, leadKeys } from '../core/cast.js';
+import { canDoll, createDoll, dollImage } from '../core/doll.js';
 
 const C = ui.Colors;
 
@@ -69,6 +70,7 @@ const IDLE_DRIFT = 0.03;      // 雲自己飄：左右各飄場景寬的幾分�
 const EVENT_DELAY = [0.8, 1.6];           // 回到房間之後過多久放小事件
 const WIGGLE_DEG = 7;
 const WAVE_DEG = 6;           // 揮手（整個人左右擺）擺幾度
+const WAVE_SECONDS = 1.15;    // 有骨架的人是真的抬手揮，揮幾秒
 const WALK_IN = 1.4;          // 走進這一間的人（資料的 comeFrom）走幾秒；CAST_FADE＝一開始花幾秒淡出來
 const CAST_FADE = 0.2;
 const WALK_IN_BOB = 0.04;     // 走進來的時候每一步抬多高（自己的高為單位）
@@ -117,6 +119,7 @@ function findEntrance(rooms, screen, arg) {
 export function create(parent, app) {
     // 有哪幾間、每一樣東西在哪、有哪些小事件，都是現在這個年齡組交過來的（modules/{組}/index.js 的 home）
     const { rooms: HomeRooms, events: HomeEvents, rig: rigs } = app.group.home;
+    const dolls = app.group.dolls || null;      // 角色的骨架（core/doll.js）；沒有就全部用整張圖
     const screen = ui.screen('HomeScreen', parent);
     const roomData = id => HomeRooms.find(r => r.id === id) || null;
     /** 這一間做好了沒（資料有、位置表也有）。還沒畫的房間，通到它的門和箭頭只會彈一下／不出現。 */
@@ -229,6 +232,7 @@ export function create(parent, app) {
         t.node.setOffsets(-padX, 0, padX, padY);
         const a = span(p), b = span(now);
         t.body.setOffsets((b[0] - a[0]) * sceneW + padX, (b[1] - a[1]) * sceneH, (b[2] - a[2]) * sceneW - padX, (b[3] - a[3]) * sceneH - padY);
+        if (t.lively) t.doll.place((now.doll.u - b[0]) * sceneW, (now.doll.v - b[1]) * sceneH, now.doll.k * sceneW);
         t.home = { x: t.body.posX, y: t.body.posY };
         if (t.dx || t.dy) t.body.setPos(t.home.x + t.dx, t.home.y + t.dy);
     }
@@ -273,20 +277,31 @@ export function create(parent, app) {
         return ui.convert(t.body, r.xMin + r.width * u, r.yMin + r.height * v, to);
     }
 
+    /** 這一樣東西現在用哪張圖：有骨架的（位置表的 doll）用會動的那一隻，沒有的用整張圖。 */
+    function paint(t, entry) {
+        const on = canDoll(dolls, entry.doll);
+        if (on && !t.doll) t.doll = createDoll(t.body, dolls, { tilt: t.R.rig.tilt });
+        t.lively = on;
+        if (t.doll) t.doll.show(on ? entry.doll : null);
+        t.art.setImage(on ? null : artPath(entry.art), ART_SIZE);
+    }
+    /** 這一筆要先載好的圖：[路徑, 最長邊]。 */
+    const imageOf = entry => (canDoll(dolls, entry.doll) ? dollImage(dolls, entry.doll) : [artPath(entry.art), ART_SIZE]);
+
     /** 換成另一張圖（alt = null 是原本那張）。 */
     function showAlt(t, alt) {
         const entry = alt ? t.piece.alts && t.piece.alts[alt] : t.piece;
         if (!entry) return false;
         t.alt = alt || null;
         t.timer = null;          // 不管是誰換的，排著的「過一下自己換回來」都作廢
-        t.art.setImage(artPath(entry.art), ART_SIZE);
+        paint(t, entry);
         fit(t);
         return true;
     }
 
     function makeThing(R, piece, data, layer) {
         const t = { id: piece.id, R, piece, data, busy: false, alt: null, timer: null, act: null, dx: 0, dy: 0, home: { x: 0, y: 0 }, shadow: null,
-            slot: null, who: null, coming: false };
+            slot: null, who: null, coming: false, doll: null, lively: false };
         const paths = [];
         if (piece.shadow) {
             t.shadow = ui.image('Shadow_' + piece.id, R.shadows, null, { maxSize: SHADOW_SIZE });
@@ -307,15 +322,17 @@ export function create(parent, app) {
         t.phase = 0;
         for (let i = 0; i < piece.id.length; i++) t.phase = (t.phase * 31 + piece.id.charCodeAt(i) + R.id.length * 7) % 628;
         t.phase /= 100;
-        t.art.setImage(artPath(piece.art), ART_SIZE);
-        paths.push([artPath(piece.art), ART_SIZE]);
-        for (const alt of Object.values(piece.alts || {})) paths.push([artPath(alt.art), ART_SIZE]);   // 換圖的時候不用等
-        // 每次來換人站的位置（位置表的 cast）：池子裡每一個人的圖都跟著這一間留著，換人不用等；誰站進來是 restage 挑的，先藏著
+        // 每次來換人站的位置（位置表的 cast）：先藏著，誰站進來是 restage 挑的。沒有骨架的，池子裡每一個人的圖都跟著這一間留著、換人不用等；
+        // 有骨架的只留站進來的那幾個（零件圖比較大，十五個都留著太佔記憶體），見 holdCast
         if (piece.cast && Object.keys(piece.cast).length) {
             t.slot = piece;
-            for (const entry of Object.values(piece.cast)) paths.push([artPath(entry.art), ART_SIZE]);
+            for (const entry of Object.values(piece.cast)) if (!canDoll(dolls, entry.doll)) paths.push(imageOf(entry));
             t.node.setActive(false);
             if (t.shadow) t.shadow.setActive(false);
+        } else {
+            paint(t, piece);
+            paths.push(imageOf(piece));
+            for (const alt of Object.values(piece.alts || {})) paths.push(imageOf(alt));   // 換圖的時候不用等
         }
         fit(t);
         // 手指按下去的那一刻就有反應。佈景不接點擊：節點沒有人聽，手指會點到後面的東西
@@ -401,7 +418,8 @@ export function create(parent, app) {
 
     const ACTS = {
         *bounce(t, o) {
-            const a = o.amount == null ? 1 : o.amount;
+            const a = (o.amount == null ? 1 : o.amount) * (t.lively ? 0.4 : 1);
+            if (t.lively) t.doll.play('bounce', 0.6);
             yield* over(0.1, p => pose(t, 1 + 0.06 * a * p, 1 - 0.15 * a * p));
             yield* over(0.14, p => pose(t, mix(1 + 0.06 * a, 1 - 0.04 * a, p), mix(1 - 0.15 * a, 1 + 0.1 * a, p)));
             yield* over(0.2, p => pose(t, mix(1 - 0.04 * a, 1, ease(p)), mix(1 + 0.1 * a, 1, ease(p))));
@@ -411,8 +429,9 @@ export function create(parent, app) {
             yield* over(0.6, p => t.body.setRot(WIGGLE_DEG * Math.sin(p * 3 * Math.PI * 2) * (1 - p)));
         },
 
-        // 揮手：整個人左右擺幾下
+        // 揮手：有骨架的抬手揮；沒有的整個人左右擺幾下
         *wave(t) {
+            if (t.lively) { t.doll.play('wave', WAVE_SECONDS); yield 0.75; return; }
             yield* over(0.75, p => t.body.setRot(WAVE_DEG * Math.sin(Math.min(1, p / 0.8) * 4 * Math.PI * 2)));
         },
 
@@ -422,6 +441,7 @@ export function create(parent, app) {
             yield* over(seconds, p => {
                 const lift = o.bob ? Math.abs(Math.sin(p * seconds / STEP_SECONDS * Math.PI)) * step * Math.min(1, (1 - p) * 6) : 0;
                 move(t, from * (1 - p) * (1 - p * 0.35), lift);
+                if (o.bob && t.lively && p < 1) t.doll.gait(p * seconds / STEP_SECONDS);
                 t.body.alpha = rt.clamp01(p * seconds / CAST_FADE);
                 if (t.shadow) t.shadow.alpha = t.body.alpha;
             });
@@ -557,7 +577,7 @@ export function create(parent, app) {
         t.alt = null;
         const r = span(t.piece);
         t.node.setAnchors(r[0], r[1], r[2], r[3]);
-        t.art.setImage(artPath(t.piece.art), ART_SIZE);
+        if (t.who) paint(t, t.piece);
         t.node.setActive(!!t.who);
         if (t.shadow) t.shadow.setActive(!!t.who);
         fit(t);
@@ -591,6 +611,7 @@ export function create(parent, app) {
             const plan = planCast(slots.map(t => t.slot), R.castLast, forced, n);
             R.castLast = plan;
             for (const t of slots) castInto(t, plan[t.id] || null);
+            holdCast(R);
             const lines = [];
             for (const t of all) {
                 if (!t.node.active || t.data.still) continue;
@@ -679,12 +700,25 @@ export function create(parent, app) {
 
     // ---------- 房間：蓋、換 ----------
 
+    /** 有骨架的同學：只把這次站進來的留著，上一次的放掉（這一間放掉的時候也一起放）。 */
+    function holdCast(R) {
+        const want = [];
+        if (R.pinned) for (const t of R.things.values()) if (t.slot && t.who && t.lively) want.push(imageOf(t.piece));
+        for (const [path, size] of R.castPaths) if (!want.some(w => w[0] === path) && !R.paths.some(w => w[0] === path)) assets.unpin(path, size);
+        R.castPaths = want;
+        if (!want.length) return;
+        const mine = R.ready = Promise.all([R.ready, assets.preload(want)]);
+        R.loaded = false;
+        mine.then(() => { if (R.pinned && R.ready === mine) R.loaded = true; });
+    }
+
     /** 這一間的圖留著不丟（進這一間的時候叫）。已經留著就不重做。 */
     function pin(R) {
         if (R.pinned) return;
         R.pinned = true;
         R.loaded = false;
-        R.ready = assets.preload(R.paths).then(() => { if (R.pinned) R.loaded = true; });
+        const mine = R.ready = assets.preload(R.paths);
+        mine.then(() => { if (R.pinned && R.ready === mine) R.loaded = true; });
     }
 
     function unpin(R) {
@@ -692,6 +726,7 @@ export function create(parent, app) {
         R.pinned = false;
         R.loaded = false;
         for (const [path, size] of R.paths) assets.unpin(path, size);
+        holdCast(R);
     }
 
     /** 入口的名稱：一條白底的字，放在那樣東西的圖上（預設底部中間）。 */
@@ -725,7 +760,7 @@ export function create(parent, app) {
             front: ui.stretch(ui.child('Front', room)),          // 在小熊前面的（地板上靠近鏡頭的那一排）
             labels: ui.stretch(ui.child('Labels', room)),        // 入口的名稱（「顯示文字」開著才有）
             fx: ui.stretch(ui.child('Fx', room)),
-            things: new Map(), missing: [], paths: [],
+            things: new Map(), missing: [], paths: [], castPaths: [],
             homeU: 0.5, footV: 0, side: 0, viewW: 0,
             zoom: 1, focus: null, slide: 0,
             pinned: false, loaded: false, ready: Promise.resolve(),
@@ -913,6 +948,7 @@ export function create(parent, app) {
         if (!dest.loaded) yield Promise.race([dest.ready, sleep(ROOM_WAIT)]);
         target = null;
         switchTo(dest);
+        if (!dest.loaded) yield Promise.race([dest.ready, sleep(ROOM_WAIT)]);     // 剛挑好站進來的人，圖可能還沒到
         const from = dest.things.get(t.data.arrive) || null;
         yield* emerge(dest, from);
     }
@@ -1015,6 +1051,7 @@ export function create(parent, app) {
             screen.stop(stroll);
             if (!dest.loaded) yield Promise.race([dest.ready, sleep(ROOM_WAIT)]);
             switchTo(dest);
+            if (!dest.loaded) yield Promise.race([dest.ready, sleep(ROOM_WAIT)]);
             bear.u = 1 - outU;                                   // 從另一邊走進來
             placeBear();
             dest.slide = dir * SLIDE_DIST;
@@ -1132,6 +1169,7 @@ export function create(parent, app) {
         for (const t of cur.things.values()) {
             const fn = IDLE[t.data.idle];
             if (!fn || !t.node.active) continue;
+            if (t.lively && t.data.idle === 'breathe') continue;                       // 有骨架的自己會呼吸
             if (on) fn(t, idleClock + t.phase, t.data.idleAmp == null ? 1 : t.data.idleAmp);
             else { t.art.setPos(0, 0); t.art.setRot(0); t.art.setScale(1, 1); }      // 剛關掉：歸位一次
         }
@@ -1290,6 +1328,13 @@ export function create(parent, app) {
         },
         get coming() { return thingList().filter(t => t.coming).map(t => t.id); },
         get lastScript() { return lastScript ? lastScript.slice() : null; },
+        /** 用骨架的那幾隻現在的樣子（core/doll.js 的 info）；castPinned＝為了站進來的人留著的零件圖。 */
+        get dolls() {
+            const out = {};
+            for (const t of thingList()) if (t.lively && t.node.active) out[t.id] = t.doll.info;
+            return out;
+        },
+        get castPinned() { return cur ? cur.castPaths.map(p => p[0]) : []; },
         /** 驗收用：馬上把這幾個位置換成指定的人（null＝沒有人）；{ 位置: 誰 }。 */
         forceCast(who) {
             if (!cur) return false;
@@ -1297,6 +1342,7 @@ export function create(parent, app) {
                 const t = cur.things.get(id);
                 if (t && t.slot) castInto(t, who[id]);
             }
+            holdCast(cur);
             return true;
         },
         /** 驗收用：這一間重新挑一次人（跟剛走進這一間一樣）；next＝這一次指定誰。 */

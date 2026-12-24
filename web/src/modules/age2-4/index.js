@@ -4,6 +4,7 @@ import { AgeBands, AgePresets, ageBand, applyAge } from './agelevels.js';
 import { ClassmatesTab } from './classmates.js';
 import { HomeRooms, HomeEvents } from './homerooms.js';
 import { RoutineRig } from './routinerig.js';
+import { DollRig } from './dollrig.js';
 
 export const group = {
     id: 'age2-4',
@@ -17,6 +18,7 @@ export const group = {
     screenUrl: name => new URL('./screens/' + name + '.js', import.meta.url).href,
 
     home: { rooms: HomeRooms, events: HomeEvents, rig: RoutineRig.home || {} },
+    dolls: DollRig,
 
     // 自由玩的畫面。有題目的（找一找、配對、數數…）不要列。新的自由玩畫面在 zones 加一行，照那個畫面的空位量
     freePlay: {

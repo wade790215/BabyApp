@@ -55,7 +55,7 @@ IMAGE_EXT = ('.png', '.jpg', '.jpeg', '.webp')
 # 同名有兩個檔時的優先順序
 AUDIO_EXT = ('.wav', '.mp3', '.ogg')
 
-ART_DIRS = ['cards', 'covers', 'mascot', 'ui', 'songs', 'site', 'outfits', 'ambient', 'care', 'routines']
+ART_DIRS = ['cards', 'covers', 'mascot', 'ui', 'songs', 'site', 'outfits', 'ambient', 'care', 'routines', 'dolls']
 AUDIO_DIRS = ['audio/cards', 'audio/prompts', 'audio/sfx', 'audio/songs']
 
 
@@ -248,6 +248,22 @@ def main():
                     if name and name.lower() not in art['routines']:
                         problems.append('位置表的 %s / %s 要用 routines/%s.webp，但沒有這張圖（重跑 python tools/paper-scenes.py %s %s）'
                                         % (routine, place, name, routine, place))
+
+    # 角色的骨架表（工具產生的 dollrig.js）：每一隻的零件圖都要在 web/assets/dolls/，位置表用到的每一隻都要有骨架
+    for label, path in rigs('dollrig.js'):
+        text = io.open(path, encoding='utf-8').read()
+        try:
+            dolls = json.loads(text[text.index('{', text.index('DollRig')):text.rindex('}') + 1])
+        except ValueError:
+            problems.append('%s 讀不懂（它是工具產生的，重跑 python tools/doll-rig.py）' % label)
+            continue
+        for name, doll in dolls.items():
+            if doll.get('sheet') not in art['dolls']:
+                problems.append('%s 的 %s 缺零件圖 %s（重跑 python tools/doll-rig.py %s）' % (label, name, doll.get('sheet'), name))
+        beside = os.path.join(os.path.dirname(path), 'routinerig.js')
+        used = set(re.findall(r'"doll":\s*\{\s*"id":\s*"([a-z0-9]+)"', io.open(beside, encoding='utf-8').read())) if os.path.exists(beside) else set()
+        for name in sorted(used - set(dolls)):
+            problems.append('位置表用到 %s 的骨架，但 %s 裡沒有這一隻（python tools/doll-rig.py %s）' % (name, label, name))
 
     # 工地機械的位置表（工具產生的 machinerig.js）寫到的每一張圖都要在 web/assets/site/ 裡
     for label, path in rigs('machinerig.js'):

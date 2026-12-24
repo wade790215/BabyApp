@@ -9,6 +9,7 @@
 //   screens      這一組有哪些畫面（照這個順序建；名字不能跟 shell/ 的撞到）
 //   screenUrl    (名字) → 那個畫面的檔的網址。每個檔 export create(parent, app)
 //   home         首頁的場景：{ rooms, events, rig }（寫法看 modules/age2-4/homerooms.js；第一間是開機的那一間）
+//   dolls        場景裡角色的骨架表（tools/doll-rig.py 產生，寫法看 core/doll.js）。沒有就不寫，首頁的角色用整張圖
 //   freePlay     哪些畫面是自由玩的：{ zones, covered }（寫法看 core/ambient.js 的 registerFreePlay）。沒有就不寫
 //   studioTabs   錄音室多出來的分類（寫法看 shell/studio.js）。沒有就不寫
 //   levels       組裡面再分的難度檔，設定頁「年齡」那一列：{ bands: [{ id, label 字串鍵 }], band(), apply(id) }。沒有就不寫，那一列不出現
