@@ -18,6 +18,16 @@ const INK = 0x4A3528;                // 插畫描邊的顏色（cutout.js 的 IN
 const INK_WIDTH = 3.6;               // 插畫描邊大約多粗（原圖像素）
 const ARM_TILT = 0.34;               // 原圖上手臂往外斜多少（弧度）：手肘外側那段描邊從這個方向開始畫
 const SHOULDER_LIFT = 0;             // 手平舉時肩膀往上聳多少（原圖像素；舉到頂就不聳了）
+// 連動（2026-12-24 使用者：「骨架要跟著連動比較自然」）：動作表只寫「哪一節要到哪」，下面這幾個數字讓其他節跟著反應，每個動作都有
+const LINK = {
+    tilt: 0.035,        // 一隻手每多舉 1 弧度，身體往另一邊歪多少（兩手一樣高就抵消）
+    sway: 0.0075,       // 手擺動的速度（弧度／秒）帶著身體晃多少；有延遲，所以身體比手慢半拍
+    swayRate: 7,        // 身體跟上的快慢（越小越拖）
+    head: 0.55,         // 身體歪了，頭轉回來多少（1＝頭完全保持正的）
+    headRate: 5,        // 頭跟上的快慢（比身體再慢一點）
+    other: 0.5,         // 另一隻手跟著身體晃、往反方向擺多少
+    foreRate: 10        // 前臂跟上的快慢（上臂是 14：前臂慢一點，甩起來才有先後）
+};
 const REST = { armL: [0.3, 0], armR: [0.3, 0], legL: [0, 0], legR: [0, 0], head: 0, lean: 0, y: 0, squash: 0 };
 const lerp = (a, b, t) => a + (b - a) * t;
 const clamp01 = t => (t < 0 ? 0 : t > 1 ? 1 : t);
@@ -36,9 +46,9 @@ const ACTIONS = {
     },
     // 揮手：上臂往旁邊抬到肩膀的高度（幾乎不動），只有前臂繞著手肘左右擺、手在頭的旁邊——
     // 原本是整隻手舉到頭頂、手肘往頭彎，手會伸進頭髮裡，像在抓頭（2026-12-24 使用者說「很不像人」）
-    wave(t) { const s = Math.sin(t * 9.5); return { armR: [1.72 + s * 0.05, 1.12 + s * 0.42], armL: [0.22, 0.12], head: 0.07, lean: 0.03, eyes: 'happy', mouth: 'open', done: t > 1.7 }; },
+    wave(t) { const s = Math.sin(t * 9.5); return { armR: [1.72 + s * 0.05, 1.12 + s * 0.42], armL: [0.22, 0.12], head: 0.05, eyes: 'happy', mouth: 'open', done: t > 1.7 }; },
     nod(t) { return { head: Math.sin(t * 16) * 0.07, armL: [0.2, 0.08], armR: [0.2, 0.08], done: t > 0.5 }; },
-    think(t) { return { armR: [0.55, 2.35], armL: [0.35, 0.9], head: -0.1 + Math.sin(t * 1.6) * 0.02, lean: -0.02, mouth: 'flat', done: t > 2.6 }; },
+    think(t) { return { armR: [0.55, 2.35], armL: [0.3, 0.12], head: -0.1 + Math.sin(t * 1.6) * 0.02, lean: -0.02, mouth: 'flat', done: t > 2.6 }; },
     sad() { return { armL: [0.1, 0.02], armR: [0.1, 0.02], head: 0.06, y: 5, squash: 0.02, eyes: 'closed', mouth: 'sad' }; },
     surprise(t) { return { armL: [0.9, 0.5], armR: [0.9, 0.5], y: t < 0.2 ? -14 * Math.sin(t / 0.2 * Math.PI) : 0, mouth: 'o', done: t > 1.1 }; },
     walk(t) {
@@ -113,7 +123,7 @@ export function createPaintedAvatar(initial) {
     }
 
     const pose = JSON.parse(JSON.stringify(REST));
-    const state = { action: 'idle', time: 0, loop: true, flip: 1, sway: 0, blink: 0, nextBlink: 2.5, face: '', ready: false, elbowR: 26, skin: hex(SKIN_REF[0]), counts: { blink: 0, play: 0, loads: 0 } };
+    const state = { action: 'idle', time: 0, loop: true, flip: 1, sway: 0, blink: 0, nextBlink: 2.5, face: '', ready: false, elbowR: 26, link: { sweepL: 0.3, sweepR: 0.3, sway: 0, head: 0 }, skin: hex(SKIN_REF[0]), counts: { blink: 0, play: 0, loads: 0 } };
 
     // 哪一片用哪一張圖、要不要調色
     const role = name => (name === 'head' ? 'hair' : name === 'hat' ? 'hat' : name === 'bottom' ? 'bottom' : /^shin/.test(name) ? 'shoes' : /^thigh/.test(name) ? null : 'top');
@@ -204,15 +214,26 @@ export function createPaintedAvatar(initial) {
         for (const key of ['armL', 'armR', 'legL', 'legR']) {
             const to = target[key] || REST[key];
             pose[key][0] = lerp(pose[key][0], to[0], k);
-            pose[key][1] = lerp(pose[key][1], to[1], k);
+            pose[key][1] = lerp(pose[key][1], to[1], /^arm/.test(key) ? clamp01(dt * LINK.foreRate) : k);
         }
         for (const key of ['head', 'lean', 'y', 'squash']) pose[key] = lerp(pose[key], target[key] || 0, k);
         state.sway = lerp(state.sway, target.swing || 0, k);
         state.flip = target.flip === undefined ? lerp(state.flip, 1, clamp01(dt * 20)) : target.flip;
 
+        // 連動：手一動，身體、頭、另一隻手跟著反應（腳不動：腳在地上滑反而假）
+        const link = state.link, sweepL = pose.armL[0] + pose.armL[1], sweepR = pose.armR[0] + pose.armR[1];
+        const speedL = dt > 0 ? (sweepL - link.sweepL) / dt : 0, speedR = dt > 0 ? (sweepR - link.sweepR) / dt : 0;
+        link.sweepL = sweepL;
+        link.sweepR = sweepR;
+        const push = Math.max(-6, Math.min(6, speedR - speedL));      // 右手往外甩是正的
+        link.sway = lerp(link.sway, push * LINK.sway, clamp01(dt * LINK.swayRate));
+        const bodyTilt = (pose.armL[0] - pose.armR[0]) * LINK.tilt + link.sway;      // 加在動作表的 lean 上面
+        link.head = lerp(link.head, -bodyTilt * LINK.head, clamp01(dt * LINK.headRate));
+        const otherL = Math.max(0, link.sway) * LINK.other * 4, otherR = Math.max(0, -link.sway) * LINK.other * 4;
+
         // 手：圖上本來就往外張 armRest，所以要扣掉
-        const up = [pose.armL[0] + state.sway * 0.3 - J.armRest, -(pose.armR[0] - state.sway * 0.3 - J.armRest)];
-        const bend = [pose.armL[1], -pose.armR[1]];
+        const up = [pose.armL[0] + otherL + state.sway * 0.3 - J.armRest, -(pose.armR[0] + otherR - state.sway * 0.3 - J.armRest)];
+        const bend = [pose.armL[1] + otherL * 0.6, -(pose.armR[1] + otherR * 0.6)];
         arms.forEach((arm, i) => {
             arm.shoulder.rotation = up[i];
             const c = Math.cos(up[i]), s = Math.sin(up[i]);
@@ -241,8 +262,8 @@ export function createPaintedAvatar(initial) {
             legs[i].knee.scale.y = 1 / squeeze;
             legs[i].knee.rotation = -sign * leg[1] * 0.3;
         });
-        torso.rotation = pose.lean;
-        head.rotation = pose.head;
+        torso.rotation = pose.lean + bodyTilt;
+        head.rotation = pose.head + link.head;
         torso.scale.set(1 + pose.squash, 1 - pose.squash);
         root.position.y = pose.y;
         const air = Math.min(1, Math.max(0, -pose.y / 40));
