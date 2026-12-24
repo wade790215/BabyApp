@@ -1,0 +1,19 @@
+// 三、四年級模組對外的樣子：有哪些畫面、從哪一個開始。
+// 每個畫面是 create(parent, nav) → Node，Node 上有 open(arg)；nav.show(名字, 參數) 換畫面。
+// 這個模組只 import core（ui、runtime、audio、assets、settings），不碰 screens/ 和別的模組。
+// core 那邊的模組介面定下來之後，接的時候改這一支和 boot.js 就好，畫面不用動。
+import { create as hub } from './screens/hub.js';
+import { create as map } from './screens/map.js';
+import { create as make } from './games/make.js';
+import { create as glyph } from './games/glyph.js';
+import { create as route } from './games/route.js';
+import { create as measure } from './games/measure.js';
+import { create as words } from './screens/words.js';
+import { create as dressup } from './screens/dressup.js';
+
+export const MODULE = {
+    id: 'grade34',
+    title: '三、四年級',
+    start: 'hub',
+    screens: { hub, map, make, measure, glyph, route, words, dressup }
+};
