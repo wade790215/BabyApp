@@ -7,6 +7,7 @@ import { MEASURE_LEVELS } from './games/measurelogic.js';
 import { SUDOKU_LEVELS } from './games/sudokulogic.js';
 import { SCALE_LEVELS } from './games/scalelogic.js';
 import { CUBES_LEVELS } from './games/cubeslogic.js';
+import { SPEAK_LEVELS } from './games/speaklogic.js';
 
 export const GAMES = [
     {
@@ -32,6 +33,12 @@ export const GAMES = [
         blurb: '先把指令排好，再讓小熊照著走到蜂蜜罐。後面小熊會跳過洞、撿鑰匙開門，還會自己看路。',
         note: '指令用得越少，星星越多',
         levels: ROUTE_LEVELS
+    },
+    {
+        id: 'speak', title: '說說看', subject: '英語', color: T.lime,
+        blurb: '生活裡真的會講的英文短句：先聽，再開口說。',
+        note: '先聽一次，再按「我來說」。綠色的字是平板聽到的，橘色的再唸清楚一點',
+        levels: SPEAK_LEVELS
     },
     // 下面三個是課本以外的：推理和空間
     {

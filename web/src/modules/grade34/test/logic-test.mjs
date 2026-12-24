@@ -11,6 +11,7 @@ import { MEASURE_LEVELS, MEASURE_ROUND, makeRound, checkFill, sameNumber, blankI
 import { SUDOKU_LEVELS, generate as makeSudoku, boxOf, countSolutions, clash, easiestCell } from '../games/sudokulogic.js';
 import { SCALE_LEVELS, SCALE_ROUND, makeScaleRound, sideWeight } from '../games/scalelogic.js';
 import { CUBES_LEVELS, CUBES_ROUND, makeCubesRound, total, topView, frontView, rightView } from '../games/cubeslogic.js';
+import { SPEAK_LEVELS, compare, bestMatch, displayWords, speakStars } from '../games/speaklogic.js';
 import { parseWords, buildQuestion, blanked, WEEK_MAX, WEEK_CHOICES } from '../games/weekwords.js';
 
 let failed = 0, checks = 0;
@@ -197,6 +198,31 @@ CUBES_LEVELS.forEach((level, index) => {
     check(JSON.stringify(topView(h).cells) === '[[true,true],[true,false]]', '從上面看（後排在上）');
     check(JSON.stringify(frontView(h).cells) === '[[true,false],[true,true]]', '從前面看');
     check(JSON.stringify(rightView(h).cells) === '[[false,true],[true,true]]', '從右邊看（前排在左）');
+}
+
+console.log('說說看');
+{
+    const ok = (sentence, heard) => compare(sentence, heard);
+    check(ok("I'm hungry.", 'i am hungry').score === 1 && ok("I'm hungry.", "I'm hungry").pass, '縮寫攤開來比');
+    check(ok("What's for dinner?", 'what is for dinner').score === 1, "What's ＝ what is");
+    const part = ok('Can I have some water?', 'can i have water');
+    check(part.words.map(w => w.ok).join() === 'true,true,true,false,true' && part.pass, '少一個字：那個字標出來、還是算過（八成）');
+    const bad = ok('Hurry up!', 'hello');
+    check(!bad.pass && bad.words.every(w => !w.ok), '完全不像不算過');
+    check(!ok("I'm home!", 'home').words[0].ok && ok("I'm home!", 'home').words[1].ok, "I'm 要兩個小字都聽到");
+    check(ok('Me too!', '').score === 0 && !ok('Me too!', '').pass, '沒聽到');
+    check(bestMatch('Your turn!', ['you turn', 'your turn', 'your term']).heard === 'your turn', '幾個結果挑最像的');
+    check(speakStars(0, 0) === 3 && speakStars(3, 0) === 2 && speakStars(0, 1) === 1, '星星');
+    const seen = new Set();
+    SPEAK_LEVELS.forEach((level, index) => {
+        check(level.items.length === 5, '第 ' + (index + 1) + ' 關 5 句');
+        for (const item of level.items) {
+            check(compare(item.en, item.en).score === 1, item.en + ' 自己比自己要全對');
+            check(displayWords(item.en).length <= 7 && item.en.length <= 28, item.en + ' 不能太長');
+            check(/[\u4e00-\u9fff]/.test(item.zh) && !seen.has(item.en), item.en + ' 有中文意思、不重複');
+            seen.add(item.en);
+        }
+    });
 }
 
 console.log('部件拼字');

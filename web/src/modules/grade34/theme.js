@@ -25,7 +25,8 @@ export const T = {
     honey: 0xF8D144,       // 小熊的毛色
     rose: 0xFF9EC4,        // 數獨塔
     orange: 0xFFA94D,      // 天平島
-    teal: 0x58D8D0         // 積木山
+    teal: 0x58D8D0,        // 積木山
+    lime: 0xB8E06A         // 說說看
 };
 
 /** 蓋滿整個螢幕的底色（畫面是貼在安全區裡的，所以往外多鋪一大圈）。 */
