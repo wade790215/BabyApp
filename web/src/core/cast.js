@@ -1,5 +1,5 @@
 // 「每次進來換人站」的位置（位置表那一片有 cast：{ 誰: { art, u, v, w, h } }）共用的三支純函式。
-// 上幼稚園（screens/routine.js）和首頁的幼稚園那一頁（screens/home.js）都用；挑了誰只放在記憶體，什麼都不存。
+// 上幼稚園（modules/age2-4/screens/routine.js）和首頁的幼稚園那一頁（shell/home.js）都用；挑了誰只放在記憶體，什麼都不存。
 import * as rt from './runtime.js';
 
 /** 這個位置換成 who 站的時候那一片長怎樣（圖、位置、大小）；who 不在池子裡就是原本那一片。 */

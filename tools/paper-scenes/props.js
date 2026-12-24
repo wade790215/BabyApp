@@ -27,6 +27,21 @@ export const D = {
 };
 export const many = (g, fn) => { g.beginPath(); batching = true; fn(); batching = false; g.fill(); };
 
+// 會動的動物和東西（骨架第三批，2026-12-24）：畫法裡每一塊用 J(名字, 畫) 標它是哪一片。平常照樣全部畫；doll-rig 拆片的時候只畫指定的那一片，
+// 所以畫法只有一份。J 不能包 J；一片可以分好幾段標（同一個名字），但是中間不能夾會跟它疊到的別的片。
+let only = null, shut = false;
+const seen = new Set();
+export const J = (name, draw) => { seen.add(name); if (only === null || only === name) draw(); };
+/** 只畫 name 那一片（closed＝眼睛閉起來）。回這次遇到的每一個名字。 */
+export const onlyPart = (name, draw, closed = false) => { only = name; shut = closed; seen.clear(); try { draw(); } finally { only = null; shut = false; } return [...seen]; };
+export const eyesShut = () => shut;
+/** 動物的眼睛：小熊那種深色圓點；閉起來是一道往下彎的線（只有拆片的時候會畫到，給眨眼用）。 */
+export const eyeDot = (g, ink, x, y, s = 1) => {
+  const col = ink(BEAR_COLORS.ink, 'print');
+  if (!shut) { g.fillStyle = col; D.ell(g, x, y, 0.085 * s, 0.105 * s); return; }
+  g.save(); g.strokeStyle = col; g.lineWidth = 0.05 * s; g.lineCap = 'round'; g.beginPath(); g.moveTo(x - 0.1 * s, y + 0.01 * s); g.quadraticCurveTo(x, y - 0.09 * s, x + 0.1 * s, y + 0.01 * s); g.stroke(); g.restore();
+};
+
 // 每一片的「紙層」效果有多重：finish＝整片的小斑點和內側的暗邊；layer＝每一塊顏色的亮邊、短影子、暗面（P.layer 的選項）。
 // shoot.js 依畫法（STYLES）在畫之前設好。
 export const STYLE = { finish: true, layer: {} };
@@ -106,15 +121,19 @@ export const bush = (seed) => piece((g, ink) => {
   g.fillStyle = ink(seed % 2 ? C.roof : C.sun); many(g, () => { for (let i = 0; i < 7; i++) D.ell(g, (r() - 0.5) * 2.5, 0.45 + r() * 1.0, 0.15, 0.15); });
 }, 3.7, 2.1, '灌木');
 
-export const flowers = (seed, s = 1) => piece((g, ink) => {
-  g.scale(s, s);
-  const r = P2.rng(seed), heads = [C.pink, C.sun, '#fff1e4', C.roof];
-  const st = Array.from({ length: 5 }, (_, i) => [-0.95 + i * 0.47 + (r() - 0.5) * 0.12, 0.85 + r() * 0.55]);
-  g.fillStyle = ink('#6f9a5a'); many(g, () => { for (const [px, top] of st) D.rect(g, px - 0.07, 0.2, 0.14, top - 0.2); });
-  g.fillStyle = ink('#7fae62'); many(g, () => { D.ell(g, 0, 0.3, 1.25, 0.42); D.rect(g, -1.15, 0, 2.3, 0.35); });
-  for (let c = 0; c < 4; c++) { g.fillStyle = ink(heads[c]); many(g, () => { st.forEach(([px, top], i) => { if ((i + seed) % 4 === c) D.ell(g, px, top, 0.27, 0.27); }); }); }
-  g.fillStyle = ink('#e59a2e', 'print'); many(g, () => { for (const [px, top] of st) D.ell(g, px, top, 0.1, 0.1); });
-}, 2.7 * s, 1.9 * s, '花');
+/** 一叢五朵花：每朵在哪（x、多高）。FLOWER_SEEDS＝有骨架的那幾種排法。 */
+export const flowerStems = (seed) => { const r = P2.rng(seed); return Array.from({ length: 5 }, (_, i) => [-0.95 + i * 0.47 + (r() - 0.5) * 0.12, 0.85 + r() * 0.55]); };
+export const FLOWER_SEEDS = [3, 5];
+export const drawFlowers = (g, ink, seed) => {
+  const st = flowerStems(seed), heads = [C.pink, C.sun, '#fff1e4', C.roof];
+  st.forEach(([px, top], i) => J('stem' + i, () => { g.fillStyle = ink('#6f9a5a'); D.rect(g, px - 0.07, 0.2, 0.14, top - 0.2); }));
+  J('grass', () => { g.fillStyle = ink('#7fae62'); many(g, () => { D.ell(g, 0, 0.3, 1.25, 0.42); D.rect(g, -1.15, 0, 2.3, 0.35); }); });
+  for (let c = 0; c < 4; c++) st.forEach(([px, top], i) => { if ((i + seed) % 4 === c) J('head' + i, () => {
+    g.fillStyle = ink(heads[c]); D.ell(g, px, top, 0.27, 0.27);
+    g.fillStyle = ink('#e59a2e', 'print'); D.ell(g, px, top, 0.1, 0.1);
+  }); });
+};
+export const flowers = (seed, s = 1) => withDoll(piece((g, ink) => { g.scale(s, s); drawFlowers(g, ink, seed); }, 2.7 * s, 1.9 * s, '花'), FLOWER_SEEDS.includes(seed) ? { id: 'flowers' + seed, s } : null);
 
 export const tuft = (seed) => piece((g, ink) => {
   g.fillStyle = ink(seed % 2 ? '#9cb86c' : '#86a862');
@@ -139,14 +158,18 @@ export const slide = () => piece((g, ink) => {
   g.fillStyle = ink(C.cream, 'print'); D.ell(g, -1.75, 4.75, 0.22, 0.22);
 }, 6.2, 5.7, '溜滑梯', 50);
 
-export const swing = () => piece((g, ink) => {
-  g.fillStyle = ink(C.roof); D.poly(g, [[-3.0, 0], [-2.55, 0], [-1.95, 4.3], [-2.35, 4.3]]); D.poly(g, [[3.0, 0], [2.55, 0], [1.95, 4.3], [2.35, 4.3]]);
-  g.fillStyle = ink(C.roof); D.rect(g, -2.6, 4.1, 5.2, 0.4, 0.15);
-  for (const [sx, col] of [[-0.95, C.teal], [0.95, C.sun]]) {
+export const SWING_S = 0.8;                                                                                         // 骨架那一份縮成幾倍畫（原尺寸太寬，放不進一張零件圖）
+export const drawSwing = (g, ink) => {
+  J('frame', () => {
+    g.fillStyle = ink(C.roof); D.poly(g, [[-3.0, 0], [-2.55, 0], [-1.95, 4.3], [-2.35, 4.3]]); D.poly(g, [[3.0, 0], [2.55, 0], [1.95, 4.3], [2.35, 4.3]]);
+    g.fillStyle = ink(C.roof); D.rect(g, -2.6, 4.1, 5.2, 0.4, 0.15);
+  });
+  for (const [name, sx, col] of [['seatA', -0.95, C.teal], ['seatB', 0.95, C.sun]]) J(name, () => {
     g.fillStyle = ink(C.trunk); D.rect(g, sx - 0.07, 1.25, 0.14, 2.9);
     g.fillStyle = ink(col); D.ell(g, sx, 1.2, 0.62, 0.2);
-  }
-}, 6.3, 4.7, '鞦韆', 50);
+  });
+};
+export const swing = () => withDoll(piece(drawSwing, 6.3, 4.7, '鞦韆', 50), { id: 'swing', s: 1 / SWING_S });
 
 export const bus = (s = 1) => piece((g, ink) => {
   g.scale(s, s);
@@ -201,8 +224,8 @@ export const blocks = () => piece((g, ink) => {
 
 // 朋友與老師（都是站著的紙卡，會跟著風輕輕晃）
 // seat：坐在小椅子上（給椅背的顏色，或 true 用預設的）。椅子畫在同一張卡裡，整隻往上墊高 SEAT_UP，腳掌朝前伸出椅面
-const SEAT_UP = 0.5, CHAIR_WOOD = '#c98f58', CHAIR_SEAT = '#e6c08a';
-const chair = (g, ink, col) => {
+export const SEAT_UP = 0.5, CHAIR_WOOD = '#c98f58', CHAIR_SEAT = '#e6c08a';
+export const chair = (g, ink, col) => {
   g.fillStyle = ink(col); D.rect(g, -1.05, 0.55, 2.1, 2.05, 0.34);                                                  // 椅背（在身體後面，兩邊和肩膀上面露出來）
   g.fillStyle = ink(CHAIR_WOOD); many(g, () => { D.rect(g, -0.98, 0, 0.26, 0.7, 0.1); D.rect(g, 0.72, 0, 0.26, 0.7, 0.1); });   // 椅腳
   g.fillStyle = ink(CHAIR_SEAT); D.rect(g, -1.1, 0.62, 2.2, 0.3, 0.13);                                              // 椅面
@@ -228,6 +251,15 @@ const FRIEND_ACC = {
 export const friendInkSet = (kind, ink) => (FRIEND_ACC[kind] ? { colors: friendInks(ink, FRIENDS[kind]), acc: FRIEND_ACC[kind](ink) } : classmateInks(kind, ink));
 const FRIEND_NAMES = { rabbit: '兔子', cat: '貓', elephant: '大象老師', ...Object.fromEntries(CLASSMATES.concat(GUESTS).map((row) => [row.id, row.animal])) };
 /**
+ * 記下這張卡是哪一隻角色（骨架用，2026-12-24）：App 有這一隻的零件圖的話，就照這個大小把會動的那一隻擺在同一個位置，不用這張整張的圖。
+ * doll：{ id 哪一隻（dolls.js；坐著、騎車、睡覺的身體不一樣，是另一隻：bearseat、bearride、bearsleep）, s 放大幾倍, wear 穿戴, face 臉, pose 姿勢 }；
+ * 動物和東西（animals.js）多一個 up：整隻離地多高（桌上的恐龍玩具、飛著的蝴蝶）。
+ * null＝這個樣子沒有骨架，照舊用整張圖。
+ */
+export const withDoll = (card, doll) => { if (doll) card.doll = doll; return card; };
+/** 一個設計單位（bear.js 的座標）是幾個世界單位；腳底在設計座標的哪裡。shoot.js 算骨架位置用。 */
+export const DOLL_UNIT = { k: 3.25 / 851, base: [512, 941] };
+/**
  * 一個朋友一張卡。kind：rabbit／cat／elephant，或 friends.js 的 CLASSMATE_IDS 裡任何一個同學（十五個都能畫）；
  * pose：stand／wave／seat（PAPER_POSES 的名字）；seat：坐在小椅子上（給椅背的顏色，或 true 用預設的；椅子畫在同一張卡裡）。
  * 幼稚園「每次進來換人站」的位置（shots.js 的 cast）就是叫這個：make: (k) => props.friend(k)。
@@ -235,11 +267,11 @@ const FRIEND_NAMES = { rabbit: '兔子', cat: '貓', elephant: '大象老師', .
 export const friend = (kind, { seat = null, pose = null, chairColor = C.pink, k = 1 } = {}) => {   // k：再放大幾倍（首頁街上的貓）
   const F = FRIENDS[kind], name = FRIEND_NAMES[kind] || kind;
   if (!F) throw new Error('props.friend：沒有這個朋友 ' + kind);
-  return piece((g, ink) => {
+  return withDoll(piece((g, ink) => {
     g.scale(F.s * k, F.s * k);
     if (seat) { chair(g, ink, seat === true ? chairColor : seat); g.translate(0, SEAT_UP + 0.16); }
     inBearSpace(g, () => drawFriend(g, kind, { pose: seat ? 'seat' : pose || 'stand', ...friendInkSet(kind, ink) }));
-  }, F.w * k, (seat ? F.h + 0.6 : F.h) * k, seat ? '坐著的' + name : name);
+  }, F.w * k, (seat ? F.h + 0.6 : F.h) * k, seat ? '坐著的' + name : name), pose && pose !== 'stand' ? null : { id: seat ? kind + 'seat' : kind, s: F.s * k });
 };
 export const rabbit = (o = {}) => friend('rabbit', o);
 export const cat = (o = {}) => friend('cat', o);
@@ -263,10 +295,8 @@ export const bearInks = (ink, fur = BEAR_COLORS.fur, deep = BEAR_COLORS.deep) =>
   get cream() { return ink(BEAR_COLORS.cream, 'print'); }, get ink() { return ink(BEAR_COLORS.ink, 'print'); }, get blush() { return ink(BEAR_COLORS.blush, 'print'); },
 });
 export const BIKE = { shell: '#ef7a63', vent: '#fff3dc', tire: '#5a626c', frame: '#5aa9d6', grip: '#3d4650', plate: '#fff3dc', star: '#f2bf3d' };   // 安全帽和滑步車的顏色（props-street.js 停著的那一台也用）
-export const bear = ({ s = 1, fur = BEAR_COLORS.fur, dark = BEAR_COLORS.deep, pack = false, hat = false, helmet = false, bikeHelmet = false, ride = false, vest = null, dress = null, bow = null, face = 'smile', pose = null, seat = null, name = '小熊' } = {}) => piece((g, ink) => {
-  g.scale(s, s);
-  if (seat) { chair(g, ink, seat === true ? '#8fc7c2' : seat); g.translate(0, SEAT_UP + 0.16); }                    // 坐著的腳掌比站著的腳底低一點，往上墊回來
-  const A = {                                                                                                      // 身上的東西的顏色
+/** 小熊一家身上的東西的顏色（書包、帽子、背心、洋裝、車…）。骨架的零件圖（dolls.js）也用這一份。 */
+export const bearAcc = (ink, { vest = null, dress = null, bow = null } = {}) => ({
     get pack() { return ink(C.sky); }, get buckle() { return ink(C.sun, 'print'); },
     get cap() { return ink(C.teal); }, get capDark() { return ink(C.tealDark); },
     get vest() { return ink(vest); }, get button() { return ink(vest ? C.cream : C.sun, 'print'); },
@@ -275,7 +305,11 @@ export const bear = ({ s = 1, fur = BEAR_COLORS.fur, dark = BEAR_COLORS.deep, pa
     get shell() { return ink(BIKE.shell); }, get vent() { return ink(BIKE.vent, 'print'); },
     get tire() { return ink(BIKE.tire); }, get frame() { return ink(BIKE.frame); }, get grip() { return ink(BIKE.grip); },
     get plate() { return ink(BIKE.plate); }, get star() { return ink(BIKE.star, 'print'); },
-  };
+  });
+export const bear = ({ s = 1, fur = BEAR_COLORS.fur, dark = BEAR_COLORS.deep, pack = false, hat = false, helmet = false, bikeHelmet = false, ride = false, vest = null, dress = null, bow = null, face = 'smile', pose = null, seat = null, name = '小熊', doll = 'bear' } = {}) => withDoll(piece((g, ink) => {
+  g.scale(s, s);
+  if (seat) { chair(g, ink, seat === true ? '#8fc7c2' : seat); g.translate(0, SEAT_UP + 0.16); }                    // 坐著的腳掌比站著的腳底低一點，往上墊回來
+  const A = bearAcc(ink, { vest, dress, bow });
   inBearSpace(g, () => drawBear(g, {
     pose: PAPER_POSES[seat ? 'seat' : ride ? 'ride' : face === 'sad' ? 'sad' : pose || 'stand'], colors: bearInks(ink, fur, dark),
     extra: {
@@ -285,16 +319,18 @@ export const bear = ({ s = 1, fur = BEAR_COLORS.fur, dark = BEAR_COLORS.deep, pa
       head: bikeHelmet ? (c) => drawBikeHelmet(c, A) : helmet ? (c) => drawHelmet(c, A) : hat ? (c) => drawCap(c, A) : bow ? (c) => drawBow(c, A) : null,
     },
   }));
-}, 2.6 * s, (seat ? 4.25 : 3.7) * s, name);
+}, 2.6 * s, (seat ? 4.25 : 3.7) * s, name), pose && pose !== 'behind' ? null
+  : { id: seat ? doll + 'seat' : ride ? doll + 'ride' : doll, s, wear: [pack ? 'pack' : '', bikeHelmet ? 'shell' : helmet ? 'helmet' : hat ? 'cap' : ''].filter(Boolean), face: face === 'sad' ? 'sad' : '', pose: pose || '' });
 
-export const dad = (o = {}) => bear({ s: 1.32, fur: '#eeb93c', dark: '#d79a2a', vest: C.teal, name: '爸爸熊', ...o });
+export const DAD = { fur: '#eeb93c', dark: '#d79a2a', vest: C.teal };
+export const dad = (o = {}) => bear({ s: 1.32, fur: DAD.fur, dark: DAD.dark, vest: DAD.vest, name: '爸爸熊', doll: 'dad', ...o });
 /**
  * 媽媽（2026-12-13，使用者要的；去公園、去博物館的大人是她，上幼稚園、玩滑步車還是爸爸）：跟爸爸同一套畫法，小一點點、
  * 毛色淺一階（淡麥色，不是小熊的亮黃）、一件紫色的洋裝、耳朵旁邊一個珊瑚色的蝴蝶結。顏色在 MOM。
  */
 // 2026-12-13 加深過一次：原本淡麥色 #f2c877／洋裝 #a58fd3，在淡色背景上比爸爸弱很多。現在是焦糖色（比爸爸的金黃偏橘、比小熊的亮黃深）、洋裝飽和一點。
 export const MOM = { fur: '#e9a95a', dark: '#cf8a3c', dress: '#8e68d8', hem: '#bda6ee', bow: '#f0604c', knot: '#cf4636' };
-export const mom = (o = {}) => bear({ s: 1.28, fur: MOM.fur, dark: MOM.dark, dress: MOM.dress, bow: MOM.bow, name: '媽媽熊', ...o });
+export const mom = (o = {}) => bear({ s: 1.28, fur: MOM.fur, dark: MOM.dark, dress: MOM.dress, bow: MOM.bow, name: '媽媽熊', doll: 'mom', ...o });
 
 // ---- 教室裡面 ------------------------------------------------------------------------------------------------------
 // 後面那一大面牆是一張很寬的紙卡（窗戶、時鐘、掛畫都印／貼在上面），立在地板後面。

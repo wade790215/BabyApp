@@ -18,11 +18,12 @@
     web/assets/audio/sfx/、audio/songs/      介面音效、兒歌旋律
     web/assets/{mascot,ui,songs,site,outfits,ambient,care}/   其他的圖，程式用檔名去拿
     web/assets/routines/routine_{情境}_{地點}_*.webp          互動情境的場景圖（python tools/paper-scenes.py 產生的，
-                                                               位置表在 web/src/core/routinerig.js）
+                                                               位置表在 web/src/modules/{年齡組}/routinerig.js）
 
 跑完會順便講哪裡沒接上（不會報錯、但東西其實沒出現的那種）：清單上的卡缺圖或缺名稱語音、
 檔名對不上任何一張卡的檔（多半是打錯字）、同一個名字有兩個檔、台詞清單上有但沒有聲音檔的、
-互動情境的位置表（routinerig.js）寫了但沒有圖檔的。
+互動情境的位置表（routinerig.js）寫了但沒有圖檔的、
+程式引用到不該引用的（年齡組只能用 core/，不能引用別的組或 shell/；core/ 和 shell/ 不能引用任何一組）。
 沒有叫聲、沒有封面不算問題（兔子本來就沒叫聲，顏色、生活用品、身體本來就沒封面）。
 
 結束碼：都接上了是 0；有東西沒接上是 2（清單照樣寫好，只是告訴叫它的人「這一份不該上線」——
@@ -33,6 +34,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import sys
 
 for stream in (sys.stdout, sys.stderr):
@@ -45,15 +47,49 @@ ASSETS = os.path.join(ROOT, 'web', 'assets')
 NOT_WIRED = 2
 CARDS_CSV = os.path.join(ROOT, 'tools', 'CardManifest.csv')
 PROMPTS_CSV = os.path.join(ROOT, 'tools', 'prompts.csv')
-ROUTINE_RIG = os.path.join(ROOT, 'web', 'src', 'core', 'routinerig.js')
-MACHINE_RIG = os.path.join(ROOT, 'web', 'src', 'core', 'machinerig.js')
+SRC = os.path.join(ROOT, 'web', 'src')
+MODULES = os.path.join(SRC, 'modules')   # 每個年齡組一個資料夾；位置表（routinerig.js、machinerig.js）在各自的資料夾裡，沒有也沒關係
+IMPORT = re.compile(r'''(?:\bfrom\s*|\bimport\s*\(?\s*|\bnew URL\(\s*)['"](\.[^'"]+)['"]''')
 
 IMAGE_EXT = ('.png', '.jpg', '.jpeg', '.webp')
 # 同名有兩個檔時的優先順序
 AUDIO_EXT = ('.wav', '.mp3', '.ogg')
 
-ART_DIRS = ['cards', 'covers', 'mascot', 'ui', 'songs', 'site', 'outfits', 'ambient', 'care', 'routines']
+ART_DIRS = ['cards', 'covers', 'mascot', 'ui', 'songs', 'site', 'outfits', 'ambient', 'care', 'routines', 'dolls']
 AUDIO_DIRS = ['audio/cards', 'audio/prompts', 'audio/sfx', 'audio/songs']
+
+
+def rigs(name):
+    """每個年齡組資料夾裡叫這個名字的位置表：[(給人看的路徑, 完整路徑)]。"""
+    if not os.path.isdir(MODULES):
+        return []
+    found = [(group, os.path.join(MODULES, group, name)) for group in sorted(os.listdir(MODULES))]
+    return [('web/src/modules/%s/%s' % (group, name), path) for group, path in found if os.path.exists(path)]
+
+
+def check_imports(problems):
+    """誰可以引用誰（規則寫在 web/src/modules/index.js）：core 只用 core，shell 用 core 和 shell，年齡組用 core 和自己。
+    main.js 和 modules/index.js 是把它們接起來的地方，不管。順便抓引用到不存在的檔。"""
+    def home_of(path):
+        parts = os.path.relpath(path, SRC).replace(os.sep, '/').split('/')
+        return '/'.join(parts[:2]) if parts[0] == 'modules' and len(parts) > 2 else parts[0]
+
+    for folder, _, names in os.walk(SRC):
+        for name in sorted(names):
+            path = os.path.join(folder, name)
+            here = home_of(path)
+            if not name.endswith('.js') or here == 'main.js' or path == os.path.join(MODULES, 'index.js'):
+                continue
+            label = os.path.relpath(path, SRC).replace(os.sep, '/')
+            for line in io.open(path, encoding='utf-8'):
+                if line.lstrip().startswith(('//', '*', '/*')):
+                    continue
+                for found in IMPORT.findall(line):
+                    target = os.path.normpath(os.path.join(folder, found))
+                    if not os.path.exists(target):
+                        problems.append('src/%s 引用的 %s 不在' % (label, found))
+                    elif target.startswith(SRC + os.sep) and home_of(target) not in ({'core'} if here == 'core' else {'core', here}):
+                        problems.append('src/%s 不能引用 %s（年齡組只能用 core/ 和自己；core/、shell/ 不能引用年齡組，要用就從 app.group 拿）' % (label, found))
 
 
 def scan(folder, exts, problems):
@@ -193,13 +229,13 @@ def main():
                     prompt_text[name.lower()] = (row.get('text') or '').strip()
 
     # 互動情境的位置表（工具產生的 routinerig.js）寫到的每一張圖都要在 web/assets/routines/ 裡
-    if os.path.exists(ROUTINE_RIG):
-        text = io.open(ROUTINE_RIG, encoding='utf-8').read()
+    for label, path in rigs('routinerig.js'):
+        text = io.open(path, encoding='utf-8').read()
         try:
             rig = json.loads(text[text.index('{', text.index('RoutineRig')):text.rindex('}') + 1])
         except ValueError:
             rig = None
-            problems.append('web/src/core/routinerig.js 讀不懂（它是工具產生的，重跑 python tools/paper-scenes.py）')
+            problems.append('%s 讀不懂（它是工具產生的，重跑 python tools/paper-scenes.py）' % label)
         for routine, places in sorted((rig or {}).items()):
             for place, entry in sorted(places.items()):
                 names = [entry.get('bg')]
@@ -213,14 +249,30 @@ def main():
                         problems.append('位置表的 %s / %s 要用 routines/%s.webp，但沒有這張圖（重跑 python tools/paper-scenes.py %s %s）'
                                         % (routine, place, name, routine, place))
 
+    # 角色的骨架表（工具產生的 dollrig.js）：每一隻的零件圖都要在 web/assets/dolls/，位置表用到的每一隻都要有骨架
+    for label, path in rigs('dollrig.js'):
+        text = io.open(path, encoding='utf-8').read()
+        try:
+            dolls = json.loads(text[text.index('{', text.index('DollRig')):text.rindex('}') + 1])
+        except ValueError:
+            problems.append('%s 讀不懂（它是工具產生的，重跑 python tools/doll-rig.py）' % label)
+            continue
+        for name, doll in dolls.items():
+            if doll.get('sheet') not in art['dolls']:
+                problems.append('%s 的 %s 缺零件圖 %s（重跑 python tools/doll-rig.py %s）' % (label, name, doll.get('sheet'), name))
+        beside = os.path.join(os.path.dirname(path), 'routinerig.js')
+        used = set(re.findall(r'"doll":\s*\{\s*"id":\s*"([a-z0-9]+)"', io.open(beside, encoding='utf-8').read())) if os.path.exists(beside) else set()
+        for name in sorted(used - set(dolls)):
+            problems.append('位置表用到 %s 的骨架，但 %s 裡沒有這一隻（python tools/doll-rig.py %s）' % (name, label, name))
+
     # 工地機械的位置表（工具產生的 machinerig.js）寫到的每一張圖都要在 web/assets/site/ 裡
-    if os.path.exists(MACHINE_RIG):
-        text = io.open(MACHINE_RIG, encoding='utf-8').read()
+    for label, path in rigs('machinerig.js'):
+        text = io.open(path, encoding='utf-8').read()
         try:
             machines = json.loads(text[text.index('{', text.index('MachineRig')):text.rindex('}') + 1])
         except ValueError:
             machines = {}
-            problems.append('web/src/core/machinerig.js 讀不懂（它是工具產生的，重跑 python tools/machine-rig.py）')
+            problems.append('%s 讀不懂（它是工具產生的，重跑 python tools/machine-rig.py）' % label)
         for key, entry in sorted(machines.items()):
             if not isinstance(entry, dict):
                 continue
@@ -228,6 +280,8 @@ def main():
             for name in sorted(set(n for n in names if n)):
                 if name.lower() not in art['site']:
                     problems.append('工地機械的位置表（%s）要用 site/%s.png，但沒有這張圖（重跑 python tools/machine-rig.py）' % (key, name))
+
+    check_imports(problems)
 
     # 內容一模一樣的叫聲（卡車與工程車共用聲是同一段錄音的兩個檔）：找一找要知道它們是同一個聲音，
     # 才不會出「這是誰的聲音」這種只能用猜的題目。路徑 → 同一組的代號

@@ -8,7 +8,7 @@
 # 平塗色塊、沒有框線、沒有陰影，512×512。座標原點左上、y 往下。
 #
 # 兩層是同一個畫布、同一組座標，疊起來剛好對齊——**籃口、籃身的位置（下面那幾個常數）畫面那支也在用**
-# （web/src/screens/sort.js 最上面的 BASKET：卡片插在哪、圓章貼在哪），改了這裡那邊要跟著改。
+# （web/src/modules/age2-4/screens/sort.js 最上面的 BASKET：卡片插在哪、圓章貼在哪），改了這裡那邊要跟著改。
 # 對照圖（兩層疊起來、中間夾一張假的卡）存在 Builds/sort-check/，那個資料夾不進版控。
 import importlib.util, math, os, sys
 

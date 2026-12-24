@@ -606,6 +606,7 @@ export class Node extends Container {
         g.obj.texture = Texture.EMPTY;
         g.hasTexture = false;
         g.evicted = true;
+        this._refreshGraphic();     // 圖沒了就藏起來：不然之前被 setEnabled(true) 打開的 sprite 會停在「看得見、但貼圖是空的」
     }
 
     /** 扇形填滿的比例 0～1（Image.fillAmount）。 */

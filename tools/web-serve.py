@@ -524,6 +524,8 @@ def main():
         Handler.sync = SyncBackend(args.sync_dir, args.sync_family_mb, args.sync_file_mb,
                                    args.sync_max_families, args.sync_creates_per_day)
     handler = functools.partial(Handler, directory=root)
+    # 等候接線的佇列預設只有 5 個：開機一次來二十幾個請求，排不進去的會直接被拒絕，那張圖、那段聲音就不見了
+    http.server.ThreadingHTTPServer.request_queue_size = 128
     server = http.server.ThreadingHTTPServer(('0.0.0.0', port), handler)
     print('BabyApp 網頁版： http://localhost:%d' % port, flush=True)
     for ip in lan_addresses():

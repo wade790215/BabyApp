@@ -112,13 +112,16 @@ const KINDS = {
         face(ctx, C) {
             ctx.fillStyle = C.blush; both(ctx, () => { oval(ctx, BLUSH.x, BLUSH.y + 4, BLUSH.rx, BLUSH.ry); ctx.fill(); });
         },
-        top(ctx, C, A) {
-            ctx.fillStyle = C.deep; taper(ctx, 512, 440, 46, 512, 618, 33); ctx.fill();          // 象鼻：垂到胸口
+        trunk(ctx, C) {                                         // 象鼻：垂到胸口（骨架會讓它自己擺，所以跟蝴蝶結分開）
+            ctx.fillStyle = C.deep; taper(ctx, 512, 440, 46, 512, 618, 33); ctx.fill();
             for (const y of [520, 566]) stroke(ctx, C.fur, 9, () => { ctx.moveTo(486, y); ctx.quadraticCurveTo(512, y + 9, 538, y); });
-            ctx.fillStyle = A.bow;                                                              // 頭頂的蝴蝶結
+        },
+        bow(ctx, C, A) {                                        // 頭頂的蝴蝶結
+            ctx.fillStyle = A.bow;
             both(ctx, () => { ctx.beginPath(); ctx.moveTo(512, 100); ctx.lineTo(424, 52); ctx.lineTo(424, 142); ctx.closePath(); ctx.fill(); });
             oval(ctx, 512, 99, 24, 24); ctx.fill();
         },
+        top(ctx, C, A) { KINDS.elephant.trunk(ctx, C, A); KINDS.elephant.bow(ctx, C, A); },
         clothes(ctx, C, A, sit) {                               // 粉紅洋裝、奶油色圍裙、一顆紅點
             onBody(ctx, sit, () => { ctx.fillStyle = A.dress; ctx.fillRect(320, 530, 384, 400); });
             ctx.fillStyle = A.apron; ctx.beginPath(); ctx.roundRect(442, 650, 140, 150, 30); ctx.fill();
@@ -588,4 +591,54 @@ export function classmateInks(id, ink = c => c) {
 /** 畫一個同學（表裡的十三隻）。opts：pose（PAPER_POSES 的名字，預設 stand；'seat' 是坐著）、ink（紙卡的 ink，不給就是原色）。 */
 export function drawClassmate(ctx, id, { pose = 'stand', ink } = {}) {
     drawFriend(ctx, id, { pose, ...classmateInks(id, ink) });
+}
+
+// ===============================================================================================================
+// 骨架（2026-12-24）：把一隻拆成「會自己動的那幾層」，給 dolls.js／doll-rig.js 畫成零件圖。
+// 只是把上面現有的畫法分開叫，沒有另外的畫法——改樣子還是改上面，骨架重跑 python tools/doll-rig.py 就會跟著變。
+//   tail { draw, at }      尾巴和它的關節（沒有就 null）
+//   leg(ctx, C, A)         畫在腿上的東西（企鵝橘色的腳掌；沒有就 null）
+//   body(ctx, C, A, sit)   衣服（身體本身用 bear.js 的 drawTorso）
+//   crown(ctx, C, A)       頭後面、不會自己動的（角、鬃毛、青蛙的眼睛座）
+//   ear { draw, at, over } 耳朵和耳根（畫的是左右兩隻；over＝垂在臉前面的）
+//   head(ctx, C, A)        頭、臉上印的東西
+//   eyes / mouth(ctx, C, A, kind)；top 蓋在嘴上面的（松鼠的門牙）；trunk { draw, at } 象鼻
+// ===============================================================================================================
+const MOVING_EARS = ['roundEars', 'fluffEars', 'pointEars', 'leafEars', 'flopEars'];
+const towardHead = (x, y, d) => { const n = Math.hypot(512 - x, 378 - y); return [x + (512 - x) / n * d, y + (378 - y) / n * d]; };
+/** 耳根在哪（左邊那一隻）：圓的往頭裡面一點、尖的是底邊中間、葉子形和垂的是長出來的那一點。 */
+function earRoot([name, o = {}]) {
+    if (name === 'roundEars') return towardHead(o.x ?? 301, o.y ?? 178, (o.r ?? 88) * 0.7);
+    if (name === 'fluffEars') return towardHead(o.x ?? 262, o.y ?? 196, (o.r ?? 112) * 0.7);
+    if (name === 'pointEars') return [(o.pts[0][0] + o.pts[2][0]) / 2, (o.pts[0][1] + o.pts[2][1]) / 2];
+    const from = o.from || [318, 172];
+    return [from[0], from[1]];
+}
+export function friendLayers(kind) {
+    const K = KINDS[kind], row = CLASSMATES.concat(GUESTS).find(r => r.id === kind);
+    if (!K) throw new Error('friendLayers：沒有這個朋友 ' + kind);
+    const run = list => (list && list.length ? (ctx, C, A, sit) => { const X = tint(A); for (const [name, o = {}] of list) PARTS[name](ctx, C, X, o, sit); } : null);
+    const eyes = K.eyes ? (ctx, C, A, k) => K.eyes(ctx, C, A, k) : (ctx, C, A, k) => { drawEye(ctx, C, 'l', k); drawEye(ctx, C, 'r', k); };
+    const mouth = typeof K.mouth === 'function' ? (ctx, C, A, k) => K.mouth(ctx, C, A, k) : K.mouth ? (ctx, C, A, k) => drawMouth(ctx, C, k) : null;
+    const skull = (ctx, C, A) => { ctx.fillStyle = C.fur; headPath(ctx); ctx.fill(); K.face(ctx, C, A); };
+    if (!row) {                                                  // 兔子、貓、大象老師是手寫的
+        const at = { rabbit: [432, 170], cat: [361, 199], elephant: [352, 366] }[kind];
+        return {
+            tail: K.behind ? { draw: K.behind, at: [630, 824] } : null, leg: null, body: K.clothes, crown: null,
+            ear: { draw: K.ears, at, over: false },
+            head: (ctx, C, A) => { skull(ctx, C, A); if (K.bow) K.bow(ctx, C, A); else if (K.top) K.top(ctx, C, A); },   // 貓額頭的短紋、老師的蝴蝶結跟頭一起動
+            eyes, mouth, top: null, trunk: K.trunk ? { draw: K.trunk, at: [512, 440] } : null
+        };
+    }
+    const ears = row.ears || [], over = (row.top || []).filter(p => MOVING_EARS.includes(p[0])), under = ears.filter(p => MOVING_EARS.includes(p[0]));
+    const ear = over[0] || under[0], tail = row.behind && row.behind[0];
+    return {
+        tail: tail ? { draw: run(row.behind), at: tail[0] === 'curlTail' ? [650, 862] : tail[0] === 'bushyTail' ? [640, 806] : tail[1].p[0] } : null,
+        leg: run((row.clothes || []).filter(p => p[0] === 'feet')),
+        body: run((row.clothes || []).filter(p => p[0] !== 'feet')),
+        crown: run(ears.filter(p => !MOVING_EARS.includes(p[0]))),
+        ear: ear ? { draw: run([ear]), at: earRoot(ear), over: !!over[0] } : null,
+        soles: K.soles || null,
+        head: skull, eyes, mouth, top: run((row.top || []).filter(p => !MOVING_EARS.includes(p[0]))), trunk: null
+    };
 }

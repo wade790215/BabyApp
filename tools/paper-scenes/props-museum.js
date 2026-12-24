@@ -5,7 +5,7 @@
 // 另外記得：一張卡裡「被圍起來的洞」會被填成白紙——骨架沒有底座就是為了這個（腳直接踩到卡的底邊，肚子下面那一塊才是開的）；
 // 吊著的翼龍只用一條線吊（兩條線加上面那根桿子會圍出一個洞）。
 // 恐龍都是「展品」或玩具：骨架是奶油色的骨頭、圓圓的眼窩，不畫尖牙和爪子；活的只有蛋裡探頭的那一隻小的。
-import { C, D, many, piece } from './props.js';
+import { C, D, J, many, piece, eyeDot, withDoll } from './props.js';
 import { BEAR_COLORS } from './bear.js';
 
 const INK = BEAR_COLORS.ink;
@@ -17,7 +17,7 @@ const SAND = '#ecc97e', SAND_DARK = '#d9ad5c', SAND_LIGHT = '#f6e0a6';
 const STONE = '#e3e6ea', STONE_DARK = '#cdd3da';
 const DINO = '#8fce8a', DINO_DARK = '#6fb27a', DINO_BELLY = '#e3f5c0', SPIKE = '#f6a65a';
 const GLASS = '#d7effa', GLASS_LIT = '#fff2b8';
-const eye = (g, ink, x, y, s = 1) => { g.fillStyle = ink(INK, 'print'); D.ell(g, x, y, 0.085 * s, 0.105 * s); };
+const eye = eyeDot;
 const blush = (g, ink, x, y, s = 1) => { g.fillStyle = ink('#f4a0a8', 'print'); D.ell(g, x, y, 0.15 * s, 0.1 * s); };
 /** 一筆圓頭的粗線（可以有好幾段：draw 裡自己 moveTo／lineTo／quadraticCurveTo）。一筆＝一層紙，所以同色的盡量畫在同一筆裡。 */
 const stroke = (g, col, w, draw) => { g.save(); g.strokeStyle = col; g.lineWidth = w; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath(); draw(); g.stroke(); g.restore(); };
@@ -41,27 +41,34 @@ const joints = (g) => { D.ell(g, -1.7, 3.4, 0.52, 0.46); D.ell(g, 1.5, 3.4, 0.46
 const farFeet = (g) => { for (const [x, y] of [[-0.6, 0.16], [2.55, 0.16]]) D.ell(g, x + 0.1, y, 0.32, 0.15); };
 
 /** 恐龍廳正中間的大骨架。 */
-export const skeleton = ({ s = 0.92, fossil = false } = {}) => piece((g, ink) => {
+export const drawBones = (g, ink, fossil = true) => {
   const BONE = fossil ? FOSSIL : BONE_CREAM, BONE_DARK = fossil ? FOSSIL_DARK : BONE_CREAM_DARK, BONE_LINE = fossil ? FOSSIL_LINE : BONE_CREAM_LINE;   // fossil＝化石的棕褐色（恐龍廳的牆是米白的，奶油色的骨頭會看不見）
-  g.scale(s, s);
-  stroke(g, ink(BONE_DARK), SKELETON_W.far, () => SKELETON.far(g));
-  g.fillStyle = ink(BONE_DARK); many(g, () => farFeet(g));
-  stroke(g, ink(BONE), SKELETON_W.tail, () => SKELETON.tail(g));
-  stroke(g, ink(BONE), SKELETON_W.back, () => SKELETON.back(g));
-  stroke(g, ink(BONE), 0.34, () => { g.moveTo(-1.7, 3.5); g.quadraticCurveTo(0, 4.15, 1.5, 3.6); });               // 背脊再粗一點
-  stroke(g, ink(BONE), SKELETON_W.neck, () => SKELETON.neck(g));
-  stroke(g, ink(BONE), SKELETON_W.legs, () => SKELETON.legs(g));
-  g.fillStyle = ink(BONE); many(g, () => joints(g));
-  g.fillStyle = ink(BONE); skull(g);
-  g.fillStyle = ink(BONE_LINE, 'print'); many(g, () => {                                                            // 一節一節的脊椎
-    for (let i = 0; i <= 7; i++) { const t = i / 7, x = -1.7 + 3.2 * t, y = 3.5 + 2.6 * t * (1 - t) * 0.92 + 0.1 * t; D.ell(g, x, y + 0.02, 0.06, 0.12); }
-    for (let i = 1; i <= 5; i++) { const t = i / 6, x = 1.5 + (2.5 * t * (1 - t) * 2 * 0.5 + 2.05 * t * t) + 1.25 * 2 * t * (1 - t) * 0.5, y = 3.6 + 0.7 * t * (1 - t) + 2.15 * t * t; D.ell(g, x, y, 0.11, 0.05, 1.1); }
-    for (let i = 1; i <= 5; i++) { const t = i / 6, x = -1.7 - 3.2 * t * (1 - t) - 2.9 * t * t, y = 3.5 - 0.4 * t * (1 - t) - 2.3 * t * t; D.ell(g, x, y, 0.05, 0.1, -0.5); }
+  J('far', () => { stroke(g, ink(BONE_DARK), SKELETON_W.far, () => SKELETON.far(g)); g.fillStyle = ink(BONE_DARK); many(g, () => farFeet(g)); });
+  J('tail', () => {
+    stroke(g, ink(BONE), SKELETON_W.tail, () => SKELETON.tail(g));
+    g.fillStyle = ink(BONE_LINE, 'print'); many(g, () => { for (let i = 1; i <= 5; i++) { const t = i / 6, x = -1.7 - 3.2 * t * (1 - t) - 2.9 * t * t, y = 3.5 - 0.4 * t * (1 - t) - 2.3 * t * t; D.ell(g, x, y, 0.05, 0.1, -0.5); } });   // 一節一節的
   });
-  g.fillStyle = ink(INK, 'print'); D.ell(g, 3.92, 6.05, 0.15, 0.17);                                                // 圓圓的眼窩
-  g.fillStyle = ink(BONE_LINE, 'print'); D.ell(g, 4.66, 5.84, 0.05, 0.05);                                          // 鼻孔
-  stroke(g, ink(BONE_LINE, 'print'), 0.07, () => { g.moveTo(3.85, 5.58); g.quadraticCurveTo(4.35, 5.42, 4.84, 5.62); });   // 嘴：一條微微往上的線
-}, 10.2 * s / 0.92, 6.4 * s / 0.92, '恐龍骨架', s > 1 ? 38 : 46);
+  J('back', () => {
+    stroke(g, ink(BONE), SKELETON_W.back, () => SKELETON.back(g));
+    stroke(g, ink(BONE), 0.34, () => { g.moveTo(-1.7, 3.5); g.quadraticCurveTo(0, 4.15, 1.5, 3.6); });               // 背脊再粗一點
+  });
+  J('neck', () => {
+    stroke(g, ink(BONE), SKELETON_W.neck, () => SKELETON.neck(g));
+    g.fillStyle = ink(BONE); skull(g);
+    g.fillStyle = ink(BONE_LINE, 'print'); many(g, () => { for (let i = 1; i <= 5; i++) { const t = i / 6, x = 1.5 + (2.5 * t * (1 - t) * 2 * 0.5 + 2.05 * t * t) + 1.25 * 2 * t * (1 - t) * 0.5, y = 3.6 + 0.7 * t * (1 - t) + 2.15 * t * t; D.ell(g, x, y, 0.11, 0.05, 1.1); } });
+    g.fillStyle = ink(INK, 'print'); D.ell(g, 3.92, 6.05, 0.15, 0.17);                                              // 圓圓的眼窩
+    g.fillStyle = ink(BONE_LINE, 'print'); D.ell(g, 4.66, 5.84, 0.05, 0.05);                                        // 鼻孔
+    stroke(g, ink(BONE_LINE, 'print'), 0.07, () => { g.moveTo(3.85, 5.58); g.quadraticCurveTo(4.35, 5.42, 4.84, 5.62); });   // 嘴：一條微微往上的線
+  });
+  J('legs', () => {
+    stroke(g, ink(BONE), SKELETON_W.legs, () => SKELETON.legs(g));
+    g.fillStyle = ink(BONE); many(g, () => joints(g));
+    g.fillStyle = ink(BONE_LINE, 'print'); many(g, () => { for (let i = 0; i <= 7; i++) { const t = i / 7, x = -1.7 + 3.2 * t, y = 3.5 + 2.6 * t * (1 - t) * 0.92 + 0.1 * t; D.ell(g, x, y + 0.02, 0.06, 0.12); } });   // 一節一節的脊椎
+  });
+};
+export const BONES_S = 0.52;                                                                                         // 骨架那一份縮成幾倍畫（原尺寸十個單位寬，放不進一張零件圖）
+export const skeleton = ({ s = 0.92, fossil = false } = {}) => withDoll(piece((g, ink) => { g.scale(s, s); drawBones(g, ink, fossil); },
+  10.2 * s / 0.92, 6.4 * s / 0.92, '恐龍骨架', s > 1 ? 38 : 46), fossil ? { id: 'bones', s: s / BONES_S } : null);
 
 /** 小的骨架：印在別的卡上（拼骨頭的板子）。parts＝要畫哪幾個部位，col(部位) 回那個部位的顏色（已經過 ink 的）。 */
 function miniSkeleton(g, x, y, s, parts, col) {
@@ -107,20 +114,25 @@ export const shopStand = () => piece((g, ink) => {
 }, 4.0, 2.1, '紀念品攤');
 
 /** 小恐龍玩具的畫法（y0＝腳底的高度）。綠色、背上一排橘色的刺、圓點眼睛和腮紅，頭朝右。 */
-function drawToyDino(g, ink, y0 = 0) {
-  g.fillStyle = ink(SPIKE); many(g, () => { for (const [x, y] of [[-0.75, 1.05], [-0.3, 1.32], [0.18, 1.4]]) D.poly(g, [[x - 0.22, y0 + y - 0.1], [x + 0.22, y0 + y - 0.1], [x, y0 + y + 0.3]]); });   // 背上的刺
-  g.fillStyle = ink(DINO); D.poly(g, [[-0.7, y0 + 0.95], [-1.65, y0 + 0.42], [-0.7, y0 + 0.45]]);                    // 尾巴
-  g.fillStyle = ink(DINO_DARK); many(g, () => { D.rect(g, -0.62, y0, 0.36, 0.6, 0.14); D.rect(g, 0.18, y0, 0.36, 0.6, 0.14); });
-  g.fillStyle = ink(DINO); many(g, () => { D.ell(g, -0.15, y0 + 0.82, 0.85, 0.62); });                               // 身體
-  g.fillStyle = ink(DINO); D.rect(g, 0.28, y0 + 0.9, 0.52, 0.95, 0.24);                                              // 脖子
-  g.fillStyle = ink(DINO); D.ell(g, 0.72, y0 + 1.82, 0.58, 0.46);                                                    // 頭
-  g.fillStyle = ink(DINO_BELLY, 'print'); D.ell(g, -0.05, y0 + 0.62, 0.55, 0.34);
-  eye(g, ink, 0.86, y0 + 1.92); blush(g, ink, 0.62, y0 + 1.66, 0.9);
-  g.fillStyle = ink(INK, 'print'); D.ell(g, 1.18, y0 + 1.86, 0.035, 0.035);
-  stroke(g, ink(INK, 'print'), 0.045, () => { g.moveTo(0.92, y0 + 1.6); g.quadraticCurveTo(1.08, y0 + 1.54, 1.2, y0 + 1.64); });
+export function drawToyDino(g, ink, y0 = 0) {
+  J('body', () => { g.fillStyle = ink(SPIKE); many(g, () => { for (const [x, y] of [[-0.75, 1.05], [-0.3, 1.32], [0.18, 1.4]]) D.poly(g, [[x - 0.22, y0 + y - 0.1], [x + 0.22, y0 + y - 0.1], [x, y0 + y + 0.3]]); }); });   // 背上的刺
+  J('tail', () => { g.fillStyle = ink(DINO); D.poly(g, [[-0.7, y0 + 0.95], [-1.65, y0 + 0.42], [-0.7, y0 + 0.45]]); });
+  J('body', () => {
+    g.fillStyle = ink(DINO_DARK); many(g, () => { D.rect(g, -0.62, y0, 0.36, 0.6, 0.14); D.rect(g, 0.18, y0, 0.36, 0.6, 0.14); });
+    g.fillStyle = ink(DINO); D.ell(g, -0.15, y0 + 0.82, 0.85, 0.62);
+    g.fillStyle = ink(DINO_BELLY, 'print'); D.ell(g, -0.05, y0 + 0.62, 0.55, 0.34);
+  });
+  J('head', () => {
+    g.fillStyle = ink(DINO); D.rect(g, 0.28, y0 + 0.9, 0.52, 0.95, 0.24);                                            // 脖子
+    g.fillStyle = ink(DINO); D.ell(g, 0.72, y0 + 1.82, 0.58, 0.46);                                                  // 頭
+    blush(g, ink, 0.62, y0 + 1.66, 0.9);
+    g.fillStyle = ink(INK, 'print'); D.ell(g, 1.18, y0 + 1.86, 0.035, 0.035);
+    stroke(g, ink(INK, 'print'), 0.045, () => { g.moveTo(0.92, y0 + 1.6); g.quadraticCurveTo(1.08, y0 + 1.54, 1.2, y0 + 1.64); });
+  });
+  J('eye', () => eye(g, ink, 0.86, y0 + 1.92));
 }
 /** 紀念品攤上的小恐龍玩具（float：畫在桌面的高度）。 */
-export const toyDino = ({ y = STAND_TOP } = {}) => piece((g, ink) => drawToyDino(g, ink, y), 3.7, y + 2.5, '小恐龍玩具');
+export const toyDino = ({ y = STAND_TOP } = {}) => withDoll(piece((g, ink) => drawToyDino(g, ink, y), 3.7, y + 2.5, '小恐龍玩具'), { id: 'toydino', s: 1, up: y });
 
 /** 牆上的海報（float：畫在牆的高度）：粉紅色的框、一隻綠色的長脖子恐龍、太陽。 */
 export const poster = () => piece((g, ink) => {
@@ -178,26 +190,37 @@ export const displayCase = ({ on = false } = {}) => piece((g, ink) => {
 }, 2.6, 3.8, on ? '展示櫃（燈亮）' : '展示櫃');
 
 /** 恐龍蛋：矮石台上的一個草窩。state：'' 一顆蛋、'crack' 裂開一條縫、'baby' 一隻小恐龍探出頭（蛋殼的上半截戴在頭上）。 */
-export const egg = ({ state = '' } = {}) => piece((g, ink) => {
-  g.fillStyle = ink(STONE_DARK); D.rect(g, -1.35, 0, 2.7, 0.62, 0.16);                                               // 矮石台
-  g.fillStyle = ink(SAND_DARK); many(g, () => { D.ell(g, 0, 0.92, 1.3, 0.42); D.rect(g, -1.15, 0.55, 2.3, 0.4, 0.14); });   // 草窩
-  g.fillStyle = ink(SAND, 'print'); many(g, () => { for (let i = 0; i < 7; i++) D.ell(g, -0.95 + i * 0.32, 0.82 + (i % 2) * 0.12, 0.2, 0.05, (i % 2 ? 0.5 : -0.5)); });
+export const drawEgg = (g, ink, state = '') => {
+  J('nest', () => {
+    g.fillStyle = ink(STONE_DARK); D.rect(g, -1.35, 0, 2.7, 0.62, 0.16);                                             // 矮石台
+    g.fillStyle = ink(SAND_DARK); many(g, () => { D.ell(g, 0, 0.92, 1.3, 0.42); D.rect(g, -1.15, 0.55, 2.3, 0.4, 0.14); });   // 草窩
+    g.fillStyle = ink(SAND, 'print'); many(g, () => { for (let i = 0; i < 7; i++) D.ell(g, -0.95 + i * 0.32, 0.82 + (i % 2) * 0.12, 0.2, 0.05, (i % 2 ? 0.5 : -0.5)); });
+  });
   const shell = '#fdf3dc', spot = '#f2c9a0';
   if (state === 'baby') {
-    g.fillStyle = ink(DINO); D.rect(g, -0.3, 1.2, 0.6, 0.9, 0.24);                                                   // 脖子
-    g.fillStyle = ink(DINO); D.ell(g, 0, 2.2, 0.66, 0.56);                                                           // 頭
-    eye(g, ink, -0.24, 2.26); eye(g, ink, 0.24, 2.26); blush(g, ink, -0.42, 2.02, 0.9); blush(g, ink, 0.42, 2.02, 0.9);
-    stroke(g, ink(INK, 'print'), 0.05, () => { g.moveTo(-0.12, 2.0); g.quadraticCurveTo(0, 1.9, 0.12, 2.0); });
-    g.fillStyle = ink(shell); D.poly(g, [[-0.6, 2.62], [-0.3, 2.84], [0, 2.62], [0.3, 2.84], [0.6, 2.62], [0.42, 3.05], [0, 3.22], [-0.42, 3.05]]);   // 頭上的蛋殼
-    g.fillStyle = ink(spot, 'print'); D.ell(g, 0.12, 2.96, 0.12, 0.09);
-    g.fillStyle = ink(shell); D.poly(g, [[-0.8, 1.0], [-0.8, 1.5], [-0.5, 1.3], [-0.25, 1.52], [0, 1.3], [0.25, 1.52], [0.5, 1.3], [0.8, 1.5], [0.8, 1.0], [0.5, 0.78], [-0.5, 0.78]]);   // 下半截蛋殼
-    g.fillStyle = ink(spot, 'print'); many(g, () => { D.ell(g, -0.4, 1.05, 0.13, 0.1); D.ell(g, 0.36, 1.12, 0.1, 0.08); });
+    J('baby', () => {
+      g.fillStyle = ink(DINO); D.rect(g, -0.3, 1.2, 0.6, 0.9, 0.24);                                                 // 脖子
+      g.fillStyle = ink(DINO); D.ell(g, 0, 2.2, 0.66, 0.56);                                                         // 頭
+      blush(g, ink, -0.42, 2.02, 0.9); blush(g, ink, 0.42, 2.02, 0.9);
+      stroke(g, ink(INK, 'print'), 0.05, () => { g.moveTo(-0.12, 2.0); g.quadraticCurveTo(0, 1.9, 0.12, 2.0); });
+    });
+    J('eye', () => { eye(g, ink, -0.24, 2.26); eye(g, ink, 0.24, 2.26); });
+    J('cap', () => {
+      g.fillStyle = ink(shell); D.poly(g, [[-0.6, 2.62], [-0.3, 2.84], [0, 2.62], [0.3, 2.84], [0.6, 2.62], [0.42, 3.05], [0, 3.22], [-0.42, 3.05]]);   // 頭上的蛋殼
+      g.fillStyle = ink(spot, 'print'); D.ell(g, 0.12, 2.96, 0.12, 0.09);
+    });
+    J('shell', () => {
+      g.fillStyle = ink(shell); D.poly(g, [[-0.8, 1.0], [-0.8, 1.5], [-0.5, 1.3], [-0.25, 1.52], [0, 1.3], [0.25, 1.52], [0.5, 1.3], [0.8, 1.5], [0.8, 1.0], [0.5, 0.78], [-0.5, 0.78]]);   // 下半截蛋殼
+      g.fillStyle = ink(spot, 'print'); many(g, () => { D.ell(g, -0.4, 1.05, 0.13, 0.1); D.ell(g, 0.36, 1.12, 0.1, 0.08); });
+    });
     return;
   }
   g.fillStyle = ink(shell); D.ell(g, 0, 1.72, 0.8, 1.0);
   g.fillStyle = ink(spot, 'print'); many(g, () => { for (const [x, y, r] of [[-0.38, 2.1, 0.14], [0.36, 1.5, 0.16], [-0.2, 1.24, 0.1], [0.24, 2.3, 0.09]]) D.ell(g, x, y, r, r * 0.8); });
   if (state === 'crack') stroke(g, ink(BONE_LINE, 'print'), 0.07, () => { g.moveTo(-0.72, 1.95); for (const [x, y] of [[-0.46, 1.72], [-0.2, 2.0], [0.06, 1.74], [0.32, 2.0], [0.56, 1.8]]) g.lineTo(x, y); });
-}, 3.0, 3.5, state === 'baby' ? '小恐龍出來了' : state === 'crack' ? '裂開的恐龍蛋' : '恐龍蛋');
+};
+export const egg = ({ state = '' } = {}) => withDoll(piece((g, ink) => drawEgg(g, ink, state), 3.0, 3.5, state === 'baby' ? '小恐龍出來了' : state === 'crack' ? '裂開的恐龍蛋' : '恐龍蛋'),
+  state === 'baby' ? { id: 'eggbaby', s: 1 } : null);                                                                // 蛋和裂開的蛋沒有會動的地方，照舊用整張圖
 
 /** 絨繩：兩根金色的柱子、中間一條垂下來的紅繩子，繩子上掛一個小牌子（一隻眼睛：用看的）。 */
 export const rope = () => piece((g, ink) => {

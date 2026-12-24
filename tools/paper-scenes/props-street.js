@@ -3,7 +3,7 @@
 // 小熊騎在車上、戴安全帽的樣子在 bear.js（drawBikeFront／drawBikeHelmet），這裡用同一組顏色（props.js 的 BIKE）。
 // 規矩照 props.js 開頭那三條（外形只描最外圈、每一塊要互相碰到、同色不重疊的用 many 併成一次）；
 // 被圍起來的洞會被填成白紙，所以停著的滑步車下面沒有畫停車架的橫桿（兩個輪子中間要通到底邊）。
-import { C, D, many, piece, BIKE } from './props.js';
+import { C, D, J, many, piece, withDoll, BIKE } from './props.js';
 
 const WOOD = '#c98f58', WOOD_DARK = '#a8683a';
 const WALL = '#fde7cf', WALL_FOOT = '#f1cfa8', ROOF = '#8fc7c2', ROOF_DARK = '#6fb0aa';
@@ -103,14 +103,23 @@ export const balanceBike = ({ s = 1 } = {}) => piece((g, ink) => {
 // ---- 人行道 ----------------------------------------------------------------------------------------------------
 
 /** 蝴蝶（畫在半空，擺的時候 float: true）。 */
-export const butterfly = ({ y = 2.7, s = 1 } = {}) => piece((g, ink) => {
+/** y＝身體中間的高度。左右翅膀各是一片（開合是把那一片壓扁）。 */
+export const drawButterfly = (g, ink, y) => {
+  for (const k of [-1, 1]) J(k < 0 ? 'wingL' : 'wingR', () => {
+    g.fillStyle = ink('#f7a8c4'); D.ell(g, 0.62 * k, y + 0.36, 0.66, 0.56, 0.5 * k);
+    g.fillStyle = ink('#ffd77a'); D.ell(g, 0.48 * k, y - 0.38, 0.46, 0.4, -0.5 * k);
+    g.fillStyle = ink('#fff3dc', 'print'); D.ell(g, 0.68 * k, y + 0.42, 0.22, 0.2);
+  });
+  J('body', () => {
+    g.fillStyle = ink('#7a5a4a'); D.rect(g, -0.13, y - 0.6, 0.26, 1.3, 0.13);
+    stroke(g, ink('#7a5a4a'), 0.07, () => { g.moveTo(-0.05, y + 0.66); g.lineTo(-0.3, y + 1.05); g.moveTo(0.05, y + 0.66); g.lineTo(0.3, y + 1.05); });
+  });
+};
+export const BUTTERFLY_Y = 0.85;                                                                                    // 骨架那一份畫在這個高度（翅膀最下面剛好貼著底），場景裡飛多高寫在 up
+export const butterfly = ({ y = 2.7, s = 1 } = {}) => withDoll(piece((g, ink) => {
   g.translate(0, y * (1 - s)); g.scale(s, s);                                                                        // 放大是繞著蝴蝶自己（高度 y 不變）
-  g.fillStyle = ink('#f7a8c4'); many(g, () => { D.ell(g, -0.62, y + 0.36, 0.66, 0.56, -0.5); D.ell(g, 0.62, y + 0.36, 0.66, 0.56, 0.5); });
-  g.fillStyle = ink('#ffd77a'); many(g, () => { D.ell(g, -0.48, y - 0.38, 0.46, 0.4, 0.5); D.ell(g, 0.48, y - 0.38, 0.46, 0.4, -0.5); });
-  g.fillStyle = ink('#fff3dc', 'print'); many(g, () => { D.ell(g, -0.68, y + 0.42, 0.22, 0.2); D.ell(g, 0.68, y + 0.42, 0.22, 0.2); });
-  g.fillStyle = ink('#7a5a4a'); D.rect(g, -0.13, y - 0.6, 0.26, 1.3, 0.13);
-  stroke(g, ink('#7a5a4a'), 0.07, () => { g.moveTo(-0.05, y + 0.66); g.lineTo(-0.3, y + 1.05); g.moveTo(0.05, y + 0.66); g.lineTo(0.3, y + 1.05); });
-}, 2.9 * s, y + 1.3 * s, '蝴蝶');
+  drawButterfly(g, ink, y);
+}, 2.9 * s, y + 1.3 * s, '蝴蝶'), { id: 'butterfly', s, up: y - s * BUTTERFLY_Y });
 
 // ---- 路口 ------------------------------------------------------------------------------------------------------
 

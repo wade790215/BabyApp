@@ -10,9 +10,10 @@
 // marks 是畫進背景、但要知道它在哪的東西（放工具的櫃子：它的每一格會寫進位置表的 slots）；bear 是 App 的小熊要站的框，原樣寫進位置表。
 import { createHarness2D } from './harness-2d.js';
 import { Shots } from './shots.js';
-import { setStyle } from './props.js';
+import { setStyle, DOLL_UNIT } from './props.js';
 
 const q = new URLSearchParams(location.search), routine = q.get('routine'), places = (q.get('places') || '').split(',').filter(Boolean), index = Number(q.get('i')) || 0;
+const DOLLS = q.has('dolls');                                              // 只補位置表的骨架欄位（--dolls），圖一張都不重畫
 const LOOK = q.has('look'), W = 2048, HH = 1152, UNIT = W / 1600;          // 輸出的大小；UNIT＝App 的一個畫布單位是幾個像素
 const MIN_ART = 110, MIN_HIT = 160, SAFE = [0.15, 0.85];                   // 畫布單位；安全區是 4:3 的平板裁掉兩邊之後還看得到的範圍
 // 三個角的鈕。地點可以寫 corners: ['top-right', …]＝只有這幾個角有鈕（首頁的房間：不是每一間都有左右箭頭）；沒寫就是三個都檢查
@@ -30,6 +31,19 @@ const STYLES = {
   // look.clean 是給世界檔（world-*.js）看的旗子：「地面只有幾塊乾淨的顏色」。鏡頭的角度不放在畫法裡（畫法的 view 最後才蓋，地點就改不了），放在情境或地點的 view。
   flat: { harness: { ...SOFT, look: { ...SOFT.look, clean: true, shadow: 0, contact: 0.3 } }, view: { maxBlur: 0.01 }, props: { finish: false, layer: { shadow: 0, lip: 0, shade: 0 } } },
 };
+/** 地點自己的 tint（canvas 的濾鏡字串）換成九個數字的顏色矩陣，寫進位置表的 tone：角色的零件圖是每個地點共用的，App 載進來再照這個調。沒有 tint 回 null。 */
+function toneOf(tint) {
+  if (!tint) return null;
+  const L = [0.2126, 0.7152, 0.0722], mix = (k, row) => row.map((v) => v * k), times = (A, B) => [0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => A[r * 3] * B[c] + A[r * 3 + 1] * B[3 + c] + A[r * 3 + 2] * B[6 + c]));
+  const kinds = {
+    brightness: (v) => [v, 0, 0, 0, v, 0, 0, 0, v],
+    saturate: (v) => [0, 1, 2].flatMap((r) => mix(1 - v, L).map((x, c) => x + (r === c ? v : 0))),
+    sepia: (v) => [0.393, 0.769, 0.189, 0.349, 0.686, 0.168, 0.272, 0.534, 0.131].map((x, i) => x * v + (i % 4 ? 0 : 1 - v)),
+  };
+  let m = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  for (const [, name, value] of tint.matchAll(/([a-z-]+)\(([\d.]+)\)/g)) { if (!kinds[name]) throw new Error('tint 裡有骨架不會換算的濾鏡：' + name); m = times(kinds[name](Number(value)), m); }
+  return m.map((v) => +v.toFixed(4));
+}
 const logEl = document.getElementById('log'), lines = [];
 const say = (s) => { lines.push(s); logEl.textContent = lines.join('\n'); };
 const post = (path, body, type) => (LOOK ? Promise.resolve() : fetch(path, { method: 'POST', body, headers: type ? { 'Content-Type': type } : {} }).then((r) => { if (!r.ok) throw new Error(path + ' → ' + r.status); }));
@@ -68,7 +82,7 @@ async function shoot(placeId) {
   let hero = null;
   for (const t of things.values()) {
     if (!t.make || t.x == null) throw new Error(`${placeId} 的 ${t.id}：沒寫 make／x／z，世界裡也沒有同名的東西`);
-    const stand = (make, alt) => { const [pts, paint] = make(); const p = H.piece(pts, paint, { x: t.x - ox, z: t.z - oz, yaw: t.yaw || 0, float: !!t.float, sharp: true }); p.thing = t.id; if (alt) p.alt = alt; return p; };
+    const stand = (make, alt) => { const card = make(), [pts, paint] = card; const p = H.piece(pts, paint, { x: t.x - ox, z: t.z - oz, yaw: t.yaw || 0, float: !!t.float, sharp: true }); p.thing = t.id; p.doll = card.doll || null; if (alt) p.alt = alt; return p; };
     if (t.cast) {                                                          // 輪流站的位置：第一個當主圖，其餘的跟 alts 一樣先藏著、各自單獨畫
       if (t.alts) throw new Error(`${placeId} 的 ${t.id}：cast 和 alts 不能同時寫`);
       if (!Array.isArray(t.cast) || !t.cast.length || new Set(t.cast).size !== t.cast.length) throw new Error(`${placeId} 的 ${t.id}：cast 要是一串不重複的名字`);
@@ -82,6 +96,28 @@ async function shoot(placeId) {
   H.setHero(hero || H.pieces[0], { parts: [] }); H.start();
   window.__papercraft.step(0.05);
   for (const p of H.pieces) p.spring.reset(1);                              // 每一張卡都立好（不等它慢慢翻起來）
+
+  // 骨架（2026-12-24）：這張卡是哪一隻角色（props.js 的 withDoll），腳底站在畫面的哪裡、一個設計單位佔場景寬多少。
+  // 立著的紙卡在畫面上只有等比縮放加垂直壓扁（tilt），所以這三個數字就夠，App 照著把會動的那一隻擺在同一個位置。
+  const dollOf = (id, alt = '') => {
+    const p = H.pieces.find((o) => o.thing === id && (o.alt || '') === alt);
+    if (!p || !p.doll || p.yaw) return null;
+    const [bx, by] = H.proj(p.x, 0, p.z), unit = H.proj(p.x + 1, 0, p.z)[0] - bx, { s, up = 0, wear, face, pose, ...rest } = p.doll, tilt = Math.cos(VIEW.pitch * Math.PI / 180);
+    return { ...rest, u: +(bx / W).toFixed(4), v: +(1 - (by - up * unit * tilt) / HH).toFixed(4), k: +(unit * s * DOLL_UNIT.k / W).toFixed(7), ...(wear && wear.length ? { wear } : {}), ...(face ? { face } : {}), ...(pose ? { pose } : {}) };
+  };
+  if (DOLLS) {
+    const found = {};
+    let n = 0;
+    for (const t of things.values()) {
+      const kinds = t.cast ? t.cast.map((kind, i) => [kind, dollOf(t.id, i ? kind : '')]) : [], alts = Object.keys(t.alts || {}).map((alt) => [alt, dollOf(t.id, alt)]);
+      found[t.id] = { doll: dollOf(t.id), alts: Object.fromEntries(alts), cast: Object.fromEntries(kinds) };
+      n += (t.cast ? kinds : [['', found[t.id].doll], ...alts]).filter(([, d]) => d).length;
+    }
+    await post(`/dolls/${routine}/${placeId}`, JSON.stringify({ things: found, tone: toneOf(shot.tint) }), 'application/json');
+    const text = `${routine} / ${placeId}：${n} 個樣子有骨架（只補位置表，圖沒有動）`;
+    say(text); await post('/report', JSON.stringify({ place: placeId, ok: true, text }), 'application/json');
+    return;
+  }
 
   const cv = H.canvas, g = cv.getContext('2d', { willReadFrequently: true });
   const copy = (x = 0, y = 0, w = cv.width, h = cv.height) => { const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(cv, x, y, w, h, 0, 0, w, h); return c; };
@@ -166,15 +202,15 @@ async function shoot(placeId) {
   const half = (c) => { const s = document.createElement('canvas'); s.width = Math.max(1, Math.round(c.width / 2)); s.height = Math.max(1, Math.round(c.height / 2)); s.getContext('2d').drawImage(c, 0, 0, s.width, s.height); return s; };
   // 沒過就不存：圖先留在手上，檢查都過了才一次送出去（不然重排到一半，web/assets 裡會是新圖配舊的位置表）
   let bytes = 0; const pending = []; const save = async (name, canvas, quality) => { const b = await blobOf(canvas, 'image/webp', quality); bytes += b.size; pending.push([`/save/${name}.webp`, b]); };
-  const rig = { bg: `routine_${routine}_${placeId}_bg`, tilt: +Math.cos(VIEW.pitch * Math.PI / 180).toFixed(4), pieces: [], ...(slots.length ? { slots } : {}), ...(shot.bear ? { bear: shot.bear } : {}) };   // tilt：立著的紙卡在畫面上被壓扁成幾倍高（轉的東西要先還原再轉）
+  const rig = { bg: `routine_${routine}_${placeId}_bg`, tilt: +Math.cos(VIEW.pitch * Math.PI / 180).toFixed(4), ...(shot.tint ? { tone: toneOf(shot.tint) } : {}), pieces: [], ...(slots.length ? { slots } : {}), ...(shot.bear ? { bear: shot.bear } : {}) };   // tilt：立著的紙卡在畫面上被壓扁成幾倍高（轉的東西要先還原再轉）
   await save(rig.bg, bg, 0.86);
   for (const o of out) {
-    const entry = ({ art, u, v, w, h }) => ({ art, u, v, w, h });
+    const entry = ({ art, u, v, w, h }, alt = '') => { const doll = dollOf(o.id, alt); return { art, u, v, w, h, ...(doll ? { doll } : {}) }; };
     await save(o.main.art, o.main.img, 0.92);
     if (o.shadow) await save(o.shadow.art, half(o.shadow.img), 0.8);          // 影子本來就是糊的，存一半大
-    const alts = {}; for (const [alt, r] of Object.entries(o.alts)) { await save(r.art, r.img, 0.92); alts[alt] = entry(r); }
-    const cast = {}; for (const [kind, r] of Object.entries(o.cast || {})) { if (r !== o.main) await save(r.art, r.img, 0.92); cast[kind] = entry(r); }
-    rig.pieces.push({ id: o.id, ...entry(o.main), order: o.order, ...(o.shadow ? { shadow: entry(o.shadow) } : {}), ...(Object.keys(alts).length ? { alts } : {}), ...(o.cast ? { cast } : {}) });
+    const alts = {}; for (const [alt, r] of Object.entries(o.alts)) { await save(r.art, r.img, 0.92); alts[alt] = entry(r, alt); }
+    const cast = {}; for (const [kind, r] of Object.entries(o.cast || {})) { if (r !== o.main) await save(r.art, r.img, 0.92); cast[kind] = entry(r, r === o.main ? '' : kind); }
+    rig.pieces.push({ id: o.id, ...entry(o.main), order: o.order, ...(o.shadow ? { shadow: entry(o.shadow, '-') } : {}), ...(Object.keys(alts).length ? { alts } : {}), ...(o.cast ? { cast } : {}) });
   }
   await post(`/check/${routine}_${placeId}.png`, await blobOf(comp, 'image/png'));
   if (!problems.length) { for (const [path, b] of pending) await post(path, b); await post(`/rig/${routine}/${placeId}`, JSON.stringify(rig), 'application/json'); }

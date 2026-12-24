@@ -1,7 +1,7 @@
 // 小熊的家（首頁的場景，2026-12-14 草圖）：客廳的牆和家具。每一樣可以點的家具是一個玩法的入口：
 // 書櫃＝卡片、畫架＝畫畫、衣櫃＝換裝、玩具箱＝摸一摸、鐵琴＝兒歌、門＝出去（其他玩法）。
 // 畫的規則跟 props.js 開頭寫的一樣：外形只描最外面一圈（被圍住的洞會被填成白紙）、每一塊要碰到、同色不重疊的用 many()。
-import { C, D, many, piece } from './props.js';
+import { C, D, J, many, piece, withDoll } from './props.js';
 
 const R = 90;
 const CREAM = '#fbf0d6', WHITE = '#fffaf0', INK = '#3a2412';
@@ -11,11 +11,12 @@ export const HOME = {
   floor: '#f6e6c8', line: '#ead3a8', rug: '#cdeedd', rugRim: '#a6dcc2',
 };
 // 家裡每一間的顏色（shots.js 那個地點的 palette；沒寫就是客廳）。地板都是同一種木地板，換的是牆和地毯——
-// 一眼看得出換了一間，又還是同一個家。牆的顏色要跟 web/src/core/homerooms.js 那一間的 tint 一樣（換房間時幕蓋的顏色）。
+// 一眼看得出換了一間，又還是同一個家。牆的顏色要跟 web/src/modules/age2-4/homerooms.js 那一間的 tint 一樣（換房間時幕蓋的顏色）。
 export const PALETTES = {
   living: HOME,
   playroom: { ...HOME, wall: '#e3f3ea', band: '#c9e8d6', skirt: '#8fc7ad', rug: '#fff0b8', rugRim: '#ffd97a' },   // 遊戲間：淡薄荷的牆、淡黃的圓地毯
   library: { ...HOME, wall: '#fbefe0', band: '#f3dcc4', skirt: '#dba878', rug: '#cfe6f6', rugRim: '#a9d2ee' },    // 書房（大書櫃）：淡藍的地毯
+  bedroom: { ...HOME, wall: '#efe7f7', band: '#e0d3f0', skirt: '#b9a3d9', rug: '#ffe3ec', rugRim: '#ffc4d6' },    // 臥室（2026-12-23）：淡薰衣草的牆、淡粉紅的圓地毯
 };
 export const WALL_H = 8.6;
 
@@ -52,18 +53,27 @@ export const windowPane = ({ night = false } = {}) => piece((g, ink) => {
 }, 5.6, 6.3, '窗', R);
 
 /** 咕咕鐘（點了：小鳥跑出來叫）。掛在牆上，底在 y = y0。 */
-export const cuckoo = ({ out = false, y0 = 5.4 } = {}) => piece((g, ink) => {
-  g.fillStyle = ink('#e0634a'); D.poly(g, [[-1.0, y0 + 1.25], [1.0, y0 + 1.25], [0, y0 + 2.1]]);                        // 屋頂
-  g.fillStyle = ink('#e9b077'); D.rect(g, -0.78, y0, 1.56, 1.4, 0.16);
-  g.fillStyle = ink(WHITE, 'print'); D.ell(g, 0, y0 + 0.62, 0.5, 0.5);
-  g.fillStyle = ink(INK, 'print'); many(g, () => { D.rect(g, -0.035, y0 + 0.62, 0.07, 0.32); D.rect(g, 0, y0 + 0.585, 0.26, 0.07); });
-  g.fillStyle = ink('#c98d52', 'print'); D.rect(g, -0.2, y0 + 1.3, 0.4, 0.36, 0.08);                                    // 小門
-  if (out) {
-    g.fillStyle = ink('#ffd76a'); many(g, () => { D.ell(g, 0.62, y0 + 1.62, 0.36, 0.3); D.rect(g, 0.05, y0 + 1.42, 0.5, 0.14); });   // 小鳥伸出來
-    g.fillStyle = ink('#ff9a4a'); D.poly(g, [[0.9, y0 + 1.72], [1.25, y0 + 1.6], [0.9, y0 + 1.5]]);
-    g.fillStyle = ink(INK, 'print'); D.ell(g, 0.7, y0 + 1.7, 0.05, 0.05);
-  }
-}, 2.8, 5.5 + 2.4, '咕咕鐘', R);
+export const CUCKOO_IN = 0.62;                                                                                       // 小鳥從小門伸出來多遠
+/** 底在 y = y0。out：畫出小鳥，bird 是牠伸出來幾成（0＝還在門口，1＝整個出來）。 */
+export const drawCuckoo = (g, ink, { out = false, bird = 1, y0 = 0.05 } = {}) => {
+  J('house', () => {
+    g.fillStyle = ink('#e0634a'); D.poly(g, [[-1.0, y0 + 1.25], [1.0, y0 + 1.25], [0, y0 + 2.1]]);                      // 屋頂
+    g.fillStyle = ink('#e9b077'); D.rect(g, -0.78, y0, 1.56, 1.4, 0.16);
+    g.fillStyle = ink(WHITE, 'print'); D.ell(g, 0, y0 + 0.62, 0.5, 0.5);
+    g.fillStyle = ink(INK, 'print'); many(g, () => { D.rect(g, -0.035, y0 + 0.62, 0.07, 0.32); D.rect(g, 0, y0 + 0.585, 0.26, 0.07); });
+    g.fillStyle = ink('#c98d52', 'print'); D.rect(g, -0.2, y0 + 1.3, 0.4, 0.36, 0.08);                                  // 小門
+  });
+  if (!out) return;
+  const dx = (bird - 1) * CUCKOO_IN;
+  J('arm', () => { g.fillStyle = ink('#ffd76a'); D.rect(g, 0.05 + dx, y0 + 1.42, 0.5, 0.14); });                        // 小鳥伸出來
+  J('bird', () => {
+    g.fillStyle = ink('#ffd76a'); D.ell(g, 0.62 + dx, y0 + 1.62, 0.36, 0.3);
+    g.fillStyle = ink('#ff9a4a'); D.poly(g, [[0.9 + dx, y0 + 1.72], [1.25 + dx, y0 + 1.6], [0.9 + dx, y0 + 1.5]]);
+    g.fillStyle = ink(INK, 'print'); D.ell(g, 0.7 + dx, y0 + 1.7, 0.05, 0.05);
+  });
+};
+export const cuckoo = ({ out = false, y0 = 5.4 } = {}) => withDoll(piece((g, ink) => drawCuckoo(g, ink, { out, y0 }), 2.8, 5.5 + 2.4, '咕咕鐘', R),
+  { id: 'cuckoo', s: 1, up: y0 - 0.05, ...(out ? { pose: 'out' } : {}) });
 
 /** 畫框（點了：換一張畫）。掛在牆上，底在 y = y0。 */
 export const frame = ({ pic = 'heart', y0 = 5.45 } = {}) => piece((g, ink) => {
@@ -345,7 +355,7 @@ export const listenTable = () => piece((g, ink) => {
 }, 2.9, 3.3, '小矮桌', R);
 
 // ---- 疊積木（2026-12-15）：遊戲間的入口是一小堆積木；進去之後的那一角有一塊矮矮的木台，積木是 App 疊上去的 ------------
-// 顏色和上面印的圖案跟 web/src/screens/blocks.js 的 BLOCKS 同一套，兩邊才認得出是同一種積木。
+// 顏色和上面印的圖案跟 web/src/modules/age2-4/screens/blocks.js 的 BLOCKS 同一套，兩邊才認得出是同一種積木。
 export const BLOCK_COLORS = { coral: '#f47c6b', sun: '#f5c445', sky: '#5fb3e6', grape: '#a98be8', orange: '#f6a24e' };
 /** 一小堆積木（疊積木的入口）：下面兩塊、上面一塊。三塊要真的疊到（各重疊一點），不然只會留下最大的那一塊。 */
 export const blockPile = (s = 1) => piece((g, ink) => {
@@ -368,7 +378,7 @@ export const playBoard = (w = 6.7) => piece((g, ink) => {
 }, w + 0.2, BOARD_H + 0.2, '積木台', R);
 
 // ---- 書房（2026-12-14 第二階段）：選主題的那一頁是一整面大書櫃 --------------------------------------------------------
-// 書櫃是畫進背景的（shots.js 的 marks），三層架子裡面空著：書是 App 照卡片組排上去的（screens/deckpick.js），
+// 書櫃是畫進背景的（shots.js 的 marks），三層架子裡面空著：書是 App 照卡片組排上去的（modules/age2-4/screens/deckpick.js），
 // 每一層空著的那一塊（bigShelfCells）工具會算成位置表的 slots。木頭和裡面的奶油色跟客廳那個書櫃一樣。
 const BIG = { w: 8.0, h: 8.3, side: 0.32, base: 0.55, top: 0.38, div: 0.3 };
 const bigRows = () => {                                                                                                  // 上、中、下三層：[左, 下, 右, 上]
@@ -383,3 +393,115 @@ export const bigShelf = () => piece((g, ink) => {
   g.fillStyle = ink(CREAM); many(g, () => { for (const [x0, y0, x1, y1] of bigRows()) D.rect(g, x0, y0, x1 - x0, y1 - y0, 0.16); });
   g.fillStyle = ink('#f1dfb9', 'print'); many(g, () => { for (const [x0, , x1, y1] of bigRows()) D.rect(g, x0, y1 - 0.2, x1 - x0, 0.2, 0.08); });   // 每一層上緣一條淡淡的影子
 }, BIG.w, BIG.h, '大書櫃', R);
+
+// ---- 臥室（2026-12-23，3～4 歲的四個新玩法）：從客廳左下的箭頭走過來 ---------------------------------------------------
+// 四樣入口：立著的鏡子＝心情、小書架上攤開的圖畫書＝排一排、小桌上蓋著的卡＝翻翻牌、牆上的串珠（紅黃紅黃、最後一顆空著）＝接接看。
+// 另外兩樣點了只是好玩：夜燈（開／關）、小兔娃娃。床是佈景。
+
+/** 床（佈景）：從床尾看過去，靠牆的床頭板、枕頭、蓋著星星被子的床墊、矮矮的床尾板。 */
+export const bed = () => piece((g, ink) => {
+  g.fillStyle = ink('#c9a0d9'); D.rect(g, -1.9, 0.2, 3.8, 2.9, 0.7);                                                     // 床頭板（在後面）
+  g.fillStyle = ink(WHITE); D.rect(g, -1.2, 1.7, 2.4, 0.75, 0.36);                                                       // 枕頭
+  g.fillStyle = ink('#a97fbf'); many(g, () => { D.rect(g, -1.75, 0, 0.32, 0.5, 0.1); D.rect(g, 1.43, 0, 0.32, 0.5, 0.1); });   // 床腳
+  g.fillStyle = ink('#8fc6ee'); D.rect(g, -1.8, 0.35, 3.6, 1.55, 0.36);                                                  // 被子
+  g.fillStyle = ink('#ffe08a', 'print'); many(g, () => { star(g, -0.9, 1.25, 0.2); star(g, 0.15, 0.85, 0.17); star(g, 1.0, 1.35, 0.19); });
+  g.fillStyle = ink(WHITE, 'print'); D.rect(g, -1.8, 1.62, 3.6, 0.2, 0.08);                                              // 被子翻過來的邊
+  g.fillStyle = ink('#c9a0d9'); D.rect(g, -1.95, 0.25, 3.9, 0.42, 0.18);                                                 // 床尾板
+}, 4.1, 3.2, '床', R);
+
+/** 牆上的月亮圓牌（佈景，float）：一塊深藍的圓牌，上面印一彎月亮和兩顆星星。 */
+export const moonPlaque = (y0 = 5.2) => piece((g, ink) => {
+  g.fillStyle = ink('#6f7fc0'); D.ell(g, 0, y0 + 0.85, 0.85, 0.85);
+  g.fillStyle = ink('#fff3b8', 'print'); D.ell(g, -0.12, y0 + 0.9, 0.46, 0.46);
+  g.fillStyle = ink('#6f7fc0', 'print'); D.ell(g, 0.08, y0 + 1.02, 0.4, 0.4);
+  g.fillStyle = ink('#ffe08a', 'print'); many(g, () => { star(g, 0.42, y0 + 0.5, 0.15); star(g, 0.5, y0 + 1.25, 0.1); });
+}, 1.9, y0 + 1.8, '月亮圓牌', R);
+
+/** 立著的鏡子（心情）：圓角的木框、淡藍的鏡面上一道亮光，鏡子裡一張笑臉——看鏡子裡的臉。 */
+export const mirror = () => piece((g, ink) => {
+  g.fillStyle = ink('#d99a5b'); many(g, () => { D.poly(g, [[-0.95, 0], [-0.62, 0], [-0.35, 0.9], [-0.6, 0.9]]); D.poly(g, [[0.95, 0], [0.62, 0], [0.35, 0.9], [0.6, 0.9]]); });   // 兩隻腳
+  g.fillStyle = ink('#f2a3c0'); D.ell(g, 0, 2.65, 1.15, 1.85);                                                           // 粉紅的框
+  g.fillStyle = ink('#e3f3fb', 'print'); D.ell(g, 0, 2.65, 0.92, 1.6);                                                    // 鏡面
+  g.fillStyle = ink(WHITE, 'print'); D.poly(g, [[-0.62, 3.0], [-0.42, 3.0], [-0.05, 3.95], [-0.25, 3.95]]);             // 亮光
+  g.fillStyle = ink('#ffd76a', 'print'); D.ell(g, 0.1, 2.35, 0.55, 0.55);                                                 // 鏡子裡的笑臉
+  g.fillStyle = ink(INK, 'print'); many(g, () => { D.ell(g, -0.08, 2.48, 0.06, 0.06); D.ell(g, 0.28, 2.48, 0.06, 0.06); });
+  g.fillStyle = ink(INK, 'print'); D.poly(g, [[-0.14, 2.24], [0.34, 2.24], [0.26, 2.12], [0.1, 2.07], [-0.06, 2.12]]);
+  g.fillStyle = ink('#ff9dbb', 'print'); many(g, () => { D.ell(g, -0.22, 2.3, 0.08, 0.05); D.ell(g, 0.42, 2.3, 0.08, 0.05); });
+  g.fillStyle = ink('#ffd2e2'); D.ell(g, 0, 4.55, 0.24, 0.2);                                                             // 框頂上一顆小愛心那樣的圓
+}, 2.6, 4.9, '鏡子', R);
+
+/** 小書架上攤開的圖畫書（排一排）：矮矮的書架，上面立著一本攤開的書，兩頁上印著一、二、三格小圖（小芽 → 開花）。 */
+export const storyStand = () => piece((g, ink) => {
+  g.fillStyle = ink('#c98d52'); many(g, () => { D.rect(g, -1.25, 0, 0.32, 0.3, 0.08); D.rect(g, 0.93, 0, 0.32, 0.3, 0.08); });
+  g.fillStyle = ink('#e6b07c'); D.rect(g, -1.35, 0.18, 2.7, 1.25, 0.18);                                                 // 書架
+  g.fillStyle = ink('#fbe6c8', 'print'); D.rect(g, -1.15, 0.36, 2.3, 0.86, 0.08);
+  const cols = ['#8cc6e8', '#ff9d8a', '#8fd0b4', '#ffd76a', '#c3a6e6'];
+  cols.forEach((col, i) => { g.fillStyle = ink(col, 'print'); D.rect(g, -1.05 + i * 0.36, 0.36, 0.28, 0.62 + (i % 2) * 0.12, 0.05); });   // 書背
+  g.fillStyle = ink('#ff9d8a'); D.poly(g, [[-1.35, 1.38], [0, 1.52], [1.35, 1.38], [1.35, 2.85], [0, 2.95], [-1.35, 2.85]]);   // 攤開的書（封面）
+  g.fillStyle = ink(WHITE, 'print'); many(g, () => { D.poly(g, [[-1.2, 1.5], [-0.04, 1.62], [-0.04, 2.84], [-1.2, 2.74]]); D.poly(g, [[0.04, 1.62], [1.2, 1.5], [1.2, 2.74], [0.04, 2.84]]); });
+  const box = (cx, cy) => { g.fillStyle = ink('#eaf3e0', 'print'); D.rect(g, cx - 0.24, cy - 0.24, 0.48, 0.48, 0.06); };
+  box(-0.78, 2.2); box(-0.3, 2.2); box(0.52, 2.2);
+  g.fillStyle = ink('#9a6a3a', 'print'); D.ell(g, -0.78, 2.08, 0.1, 0.07);                                                // 種子
+  g.fillStyle = ink('#6fae62', 'print'); many(g, () => { D.rect(g, -0.32, 2.0, 0.05, 0.3); D.ell(g, -0.22, 2.3, 0.1, 0.05, 0.4); D.rect(g, 0.5, 2.0, 0.05, 0.3); });   // 小芽、花莖
+  g.fillStyle = ink('#ff9dbb', 'print'); D.ell(g, 0.52, 2.34, 0.13, 0.13);                                                // 花
+  g.fillStyle = ink('#ffd76a', 'print'); D.poly(g, [[0.92, 2.12], [1.08, 2.2], [0.92, 2.28]]);                            // 小箭頭
+  g.fillStyle = ink('#ffd76a', 'print'); D.poly(g, [[0.0, 2.12], [0.16, 2.2], [0.0, 2.28]]);
+}, 3.0, 3.1, '圖畫書', R);
+
+/** 小桌上四張蓋著的卡（翻翻牌）：矮桌上排兩排卡，三張蓋著（蜂蜜色的背、一個肉球），一張翻開是一顆蘋果。 */
+export const memoryTable = () => piece((g, ink) => {
+  g.fillStyle = ink('#c98d52'); many(g, () => { D.rect(g, -1.35, 0, 0.26, 0.85, 0.08); D.rect(g, 1.09, 0, 0.26, 0.85, 0.08); });
+  g.fillStyle = ink('#e6c08a'); D.rect(g, -1.65, 0.75, 3.3, 0.3, 0.12);                                                  // 桌面
+  const card = (cx, y, up) => {
+    g.fillStyle = ink(WHITE); D.rect(g, cx - 0.5, y, 1.0, 0.72, 0.12);
+    g.fillStyle = ink(up ? '#fff6e6' : '#f5c93f', 'print'); D.rect(g, cx - 0.4, y + 0.09, 0.8, 0.54, 0.08);
+    if (up) {
+      g.fillStyle = ink('#ff7d6e', 'print'); D.ell(g, cx, y + 0.34, 0.19, 0.18);
+      g.fillStyle = ink('#6fae62', 'print'); D.ell(g, cx + 0.08, y + 0.55, 0.09, 0.04, 0.6);
+    } else {
+      g.fillStyle = ink(CREAM, 'print'); many(g, () => { D.ell(g, cx, y + 0.3, 0.13, 0.11); D.ell(g, cx - 0.15, y + 0.47, 0.05, 0.05); D.ell(g, cx, y + 0.52, 0.05, 0.05); D.ell(g, cx + 0.15, y + 0.47, 0.05, 0.05); });
+    }
+  };
+  card(-0.56, 1.0, false); card(0.56, 1.0, true); card(-0.56, 1.66, false); card(0.56, 1.66, false);   // 卡要互相碰到（一張卡只能是連在一起的一片）
+}, 3.5, 2.5, '翻翻牌的小桌', R);
+
+/** 牆上的串珠（接接看，float）：一塊木板上一條繩子穿著紅黃紅黃紅五顆珠子，最後一格是空著的白圈——接下來是什麼？
+ *  木板是為了讓這一片夠高（點得到），珠子才不會只是細細的一條。 */
+export const beadString = (y0 = 4.0) => piece((g, ink) => {
+  const xs = [-1.9, -1.1, -0.3, 0.5, 1.3], yy = y0 + 1.0, last = 2.1, r = 0.38;
+  g.fillStyle = ink('#d99a5b'); D.rect(g, -2.65, y0, 5.3, 2.0, 0.4);                                                      // 木板
+  g.fillStyle = ink('#fbe6c8', 'print'); D.rect(g, -2.45, y0 + 0.2, 4.9, 1.6, 0.3);
+  g.fillStyle = ink('#c9a77c', 'print'); D.rect(g, -2.3, yy - 0.05, 4.4, 0.1);                                            // 繩子
+  g.fillStyle = ink('#c9a77c', 'print'); D.ell(g, last, yy, r + 0.06, r + 0.06);                                          // 空著的那一格：一圈淡淡的繩色
+  g.fillStyle = ink(WHITE, 'print'); D.ell(g, last, yy, r - 0.06, r - 0.06);
+  g.fillStyle = ink('#ff7d6e', 'print'); many(g, () => { for (const i of [0, 2, 4]) D.ell(g, xs[i], yy, r, r); });
+  g.fillStyle = ink('#ffd24a', 'print'); many(g, () => { for (const i of [1, 3]) D.ell(g, xs[i], yy, r, r); });
+  g.fillStyle = ink(WHITE, 'print'); many(g, () => { for (const x of xs) D.ell(g, x - 0.12, yy + 0.14, 0.09, 0.07); });   // 珠子的亮點
+}, 5.6, y0 + 2.2, '串珠', R);
+
+/** 夜燈（點了：開 ↔ 關）：一朵香菇形的小燈。開著的時候燈罩變亮黃、外面一圈淡淡的光。 */
+export const nightlight = ({ on = false } = {}) => piece((g, ink) => {
+  if (on) { g.fillStyle = ink('#fff2bf'); D.ell(g, 0, 1.45, 0.95, 0.9); }                                               // 光
+  g.fillStyle = ink('#e6c08a'); many(g, () => { D.rect(g, -0.42, 0, 0.84, 0.2, 0.08); D.rect(g, -0.16, 0.1, 0.32, 0.95, 0.1); });
+  g.fillStyle = ink(on ? '#ffd24a' : '#f3c3d6'); D.ell(g, 0, 1.3, 0.7, 0.52);                                             // 燈罩
+  g.fillStyle = ink(on ? '#fff6d0' : '#ffe2ec', 'print'); many(g, () => { D.ell(g, -0.28, 1.45, 0.12, 0.1); D.ell(g, 0.12, 1.6, 0.1, 0.08); D.ell(g, 0.32, 1.32, 0.11, 0.09); });   // 燈罩上的圓點
+}, 2.0, 2.4, '夜燈', R);
+
+/** 小兔娃娃（點了：扭一下）：坐在地上的布兔子，長耳朵、粉紅的耳朵裡、小小的笑臉。 */
+export const drawPlush = (g, ink) => {
+  J('body', () => {
+    g.fillStyle = ink('#f4eef8'); many(g, () => { D.ell(g, 0, 0.5, 0.62, 0.52); D.ell(g, -0.48, 0.14, 0.24, 0.16); D.ell(g, 0.48, 0.14, 0.24, 0.16); });   // 身體、腳
+    g.fillStyle = ink('#ffc4d6', 'print'); D.ell(g, 0, 0.5, 0.3, 0.26);                                              // 肚子
+  });
+  for (const k of [-1, 1]) J(k < 0 ? 'earL' : 'earR', () => {
+    g.fillStyle = ink('#f4eef8'); D.ell(g, 0.28 * k, 2.25, 0.18, 0.55, -0.12 * k);
+    g.fillStyle = ink('#ffc4d6', 'print'); D.ell(g, 0.28 * k, 2.25, 0.08, 0.38, -0.12 * k);
+  });
+  J('head', () => {
+    g.fillStyle = ink('#f4eef8'); D.ell(g, 0, 1.35, 0.55, 0.48);
+    g.fillStyle = ink(INK, 'print'); many(g, () => { D.ell(g, -0.18, 1.4, 0.05, 0.05); D.ell(g, 0.18, 1.4, 0.05, 0.05); });
+    g.fillStyle = ink('#ff9dbb', 'print'); D.ell(g, 0, 1.25, 0.07, 0.05);
+  });
+  J('scarf', () => { g.fillStyle = ink('#8fc6ee'); D.rect(g, -0.4, 0.88, 0.8, 0.16, 0.08); });                       // 領巾
+};
+export const plushBunny = () => withDoll(piece(drawPlush, 1.7, 2.9, '小兔娃娃', R), { id: 'plush', s: 1 });

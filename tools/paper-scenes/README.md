@@ -23,7 +23,7 @@ python tools/web-manifest.py                                 # 畫完一定要�
 | `…_{東西}.webp` | 每一樣可以點的東西，去背 |
 | `…_{東西}_shadow.webp` | 它在地上的影子（一半大；不落地的東西沒有） |
 | `…_{東西}_{樣子}.webp` | 同一樣東西的其他樣子（難過的臉、掛著書包、單獨一塊積木…） |
-| `web/src/core/routinerig.js` | 位置表（**工具產生的，不要手改**） |
+| `web/src/modules/age2-4/routinerig.js` | 位置表（**工具產生的，不要手改**） |
 | `Builds/paper-check/{情境}_{地點}.png` | 對照圖：擺回去的樣子＋每一樣點得到的範圍（紅框）＋安全區（藍虛線） |
 
 位置表一筆長這樣（都是 16:9 畫面的比例，0～1）：
@@ -69,7 +69,7 @@ python tools/web-manifest.py                                 # 畫完一定要�
 | `world-town.js`、`props-town.js` | 自己寫 | 首頁的戶外六頁（2026-12-14）：`block` 決定是哪一頁（`front`／`school`／`shops`／`park`／`museum`／`site`）；小店（含水果店）、博物館、公園的入口 |
 | `props-shop.js` | 自己寫 | 水果店店裡的東西（2026-12-15）：六格的架子 `fruitStand()`（`standCells` 是六格在圖上的比例：左上、右上、左中、右中、左下、右下）、放籃子的小木台 `basketStep()`。房間借照顧小熊那一套（`world-room.js`），顏色和牆上掛的在 `props-care.js` 的 `ROOMS.fruit`／`DECOR.fruit`——**牆的顏色要跟 `props-town.js` 的 `SHOPS.fruit.wall` 一樣**。`python tools/paper-scenes.py shop fruit`，位置表寫到 `RoutineRig.shop.fruit`（只有背景和 `slots`、`bear`，沒有能點的片；水果和籃子是 App 自己放的） |
 | `machines.js` | 自己寫 | 工地三台機械、砂石車、土堆、箱子怎麼畫、怎麼拆成一片一片、關節在哪、能動多少（2026-12-14）。**App 裡的機械（`python tools/machine-rig.py`）和場景裡停著的紙卡機械共用這一份** |
-| `machine-rig.html`、`machine-rig.js`、`../machine-rig.py` | 自己寫 | 把 `machines.js` 的每一片畫成圖、量位置、自己檢查、寫 `web/assets/site/mach_*.png` 和 `web/src/core/machinerig.js`（見下面「工地的機械」） |
+| `machine-rig.html`、`machine-rig.js`、`../machine-rig.py` | 自己寫 | 把 `machines.js` 的每一片畫成圖、量位置、自己檢查、寫 `web/assets/site/mach_*.png` 和 `web/src/modules/age2-4/machinerig.js`（見下面「工地的機械」） |
 | `world-site.js`、`props-site.js` | 自己寫 | 工地的世界（泥土地、輪胎痕、後面的天空小山）和東西：停著的三台機械、工務所、圍欄、角錐、土堆、水管、機械站的那條土埂 `groundRow` |
 | `shots.js` | 自己寫 | 每個情境的每個地點：哪個世界、鏡頭、哪幾樣可以點 |
 | `shoot.html`、`shoot.js` | 自己寫 | 把一個地點畫出來、拆開、檢查、存檔 |
@@ -78,7 +78,7 @@ python tools/web-manifest.py                                 # 畫完一定要�
 ## 加一個地點
 
 1. `shots.js` 在那個情境底下加一筆（照「四個空白＋名字: {」的寫法，工具是照這個找地點的）。
-   `things` 的 `id` 就是 `web/src/core/routines.js` 裡的名字。
+   `things` 的 `id` 就是 `web/src/modules/age2-4/routines.js` 裡的名字。
 2. 要新的紙卡就在 `props.js` 加（開頭有三條畫的時候要記得的事）；要新的世界就寫一支 `world-{名字}.js`，
    `export const harness`（顏色、光）、可以有 `export const view`、`export function build(H, shot, put)`。
 3. 跑工具，看報告和 `Builds/paper-check/` 的對照圖，調到「都過了」。
@@ -140,8 +140,8 @@ python tools/web-manifest.py                                 # 畫完一定要�
 
 ## 首頁的客廳（routine＝home）
 
-`python tools/paper-scenes.py home living`。這張是 App 的首頁（`web/src/screens/home.js`）：App 那隻會動的小熊站在客廳中間，
-六件家具是玩法的入口，另外五樣小東西點了會變。點了怎樣寫在 `web/src/core/homerooms.js`，這裡只管畫和擺。
+`python tools/paper-scenes.py home living`。這張是 App 的首頁（`web/src/shell/home.js`）：App 那隻會動的小熊站在客廳中間，
+六件家具是玩法的入口，另外五樣小東西點了會變。點了怎樣寫在 `web/src/modules/age2-4/homerooms.js`，這裡只管畫和擺。
 
 - **世界是 `world-home.js`**（木地板＋一塊橢圓的地毯＋一面牆），家具和牆上的東西都在 **`props-home.js`**。
 - **`bear`**：跟照顧小熊的房間一樣，是 App 的小熊站的框（正方形；牠的腳在框底往上 9.6% 的地方），原樣寫進位置表。
@@ -162,12 +162,12 @@ python tools/web-manifest.py                                 # 畫完一定要�
   - 每一頁的左下、右下是換頁的箭頭、右上是齒輪：東西不要放到那三個角（2026-12-15 起六頁接成一圈，每一頁左右都有箭頭，都用預設＝三個角都查）。前排的小東西（貓、滑步車、小狗、小鳥、小恐龍）要顧到安全區 0.15～0.85。
   - **每一頁的小東西和雲（2026-12-15）**：點了好玩的小東西照一般的 `things` 寫；飄在空中的（蝴蝶、幼稚園的氣球、風箏、風車的頭）用 `float: true`、圖自己畫在該有的高度。`CLOUD(seed, x, at)` 是每一頁天上那朵自己飄的雲（`still`、`float`）：**排在建築前面（`z: 1`）、畫在高的地方**——排在後面（z 很遠）會被樹和屋頂擋到，擺回去跟整張圖對不上；x 和 at 要挑一塊空的天空。新的畫法在 `props-town.js`：`balloons(seed, s, lift)`（`lift > 0`＝飄著的，沒有沙包）、`pinwheel()`＋`pinwheelStick()`（頭會轉所以單獨一片，桿子是 `extra`）、`cloud()`。**一張卡裡每一塊要真的疊到**：只碰到一個點（四片風車葉片在正中間）、或線只伸到兩顆氣球中間的縫，都不算連在一起，只會留下最大的那一塊（`cones(2)` 兩顆分開的三角錐也只剩一顆，所以首頁用 `cones(1, 1.9)`）。
   - 加一頁：`BLOCKS` 加一種、`shots.js` 的 `home` 加一筆、`homerooms.js` 加一筆並把兩邊鄰居的 `arrows` 接上。**拿掉一頁**：先從 `shots.js` 拿掉，再跑 `python tools/paper-scenes.py home --forget 地點`（把位置表那一筆拿掉、圖刪掉；工具不會自己清）。
-- **`nook` 疊積木的那一角**（2026-12-15）：`web/src/screens/blocks.js` 的背景，沒有可以點的片。就是遊戲間的一角（`palette: 'playroom'`）：左半邊一塊矮木台是 `marks` 畫進背景的（`home.playBoard`，位置表的 `slots[0]`＝整塊木台，積木站在它的上緣 `v + h`），小熊的框在右邊，右上角是回家鈕。**木台上面那一整片牆要是素的**（積木會疊到畫面的八成高）。木台的上緣要在 v 0.19 以下，不然疊到第五塊會出畫面（畫面的 `tower.layout().problems` 會講）。遊戲間的入口是 `home.blockPile()`（三塊積木要互相疊到一點，不然只留最大的那一塊）；顏色 `BLOCK_COLORS` 跟 `blocks.js` 的 `BLOCKS` 是同一套。
-- **`library` 書房**：選主題頁（`web/src/screens/deckpick.js`）的背景，沒有可以點的片。一整面三層的大書櫃是 `marks` 畫進背景的（`props-home.js` 的 `bigShelf`），`cells`（`bigShelfCells`）是三層空著的那一塊，工具算成位置表的 `slots`——書是 App 照卡片組排上去的，所以加一組卡不用重畫。鏡頭很近（`across: 14`、`at` 往牆後面移），書櫃才從地板一路到畫面頂端。
+- **`nook` 疊積木的那一角**（2026-12-15）：`web/src/modules/age2-4/screens/blocks.js` 的背景，沒有可以點的片。就是遊戲間的一角（`palette: 'playroom'`）：左半邊一塊矮木台是 `marks` 畫進背景的（`home.playBoard`，位置表的 `slots[0]`＝整塊木台，積木站在它的上緣 `v + h`），小熊的框在右邊，右上角是回家鈕。**木台上面那一整片牆要是素的**（積木會疊到畫面的八成高）。木台的上緣要在 v 0.19 以下，不然疊到第五塊會出畫面（畫面的 `tower.layout().problems` 會講）。遊戲間的入口是 `home.blockPile()`（三塊積木要互相疊到一點，不然只留最大的那一塊）；顏色 `BLOCK_COLORS` 跟 `blocks.js` 的 `BLOCKS` 是同一套。
+- **`library` 書房**：選主題頁（`web/src/modules/age2-4/screens/deckpick.js`）的背景，沒有可以點的片。一整面三層的大書櫃是 `marks` 畫進背景的（`props-home.js` 的 `bigShelf`），`cells`（`bigShelfCells`）是三層空著的那一塊，工具算成位置表的 `slots`——書是 App 照卡片組排上去的，所以加一組卡不用重畫。鏡頭很近（`across: 14`、`at` 往牆後面移），書櫃才從地板一路到畫面頂端。
 
 ## 小熊問時間（routine＝wolf）
 
-`python tools/paper-scenes.py wolf`：一張背景＋一隻狼（2026-12-16），給 `web/src/screens/wolf.js`。`shots.js` 的 `wolf.meadow`：
+`python tools/paper-scenes.py wolf`：一張背景＋一隻狼（2026-12-16），給 `web/src/modules/age2-4/screens/wolf.js`。`shots.js` 的 `wolf.meadow`：
 
 - 世界是公園（`world: 'park'`）最東邊的草地，**`omit: ['path']`＝不要步道和上面的踏石**（App 自己畫踏石，背景再有一排會搞混；`world-park.js` 2026-12-16 加的，公園原本的四個地點沒有寫 omit，不受影響，也不要順手重畫它們）。`corners: ['top-right']`：只有回家鈕。
 - `things` 只有 `wolf`（`props.friend('wolf')`），`alts` 四張：`talk`（嘴張開）、`wave`（揮手）、`yum`（笑眼張嘴）、`chew`（笑眼小嘴）——講話、吃東西時 App 換著用。姿勢是 `PAPER_POSES.stand` 換眼睛和嘴（`shots.js` 的 `WOLF_POSE`）。
@@ -177,7 +177,7 @@ python tools/web-manifest.py                                 # 畫完一定要�
 
 ## 工地（routine＝site）和工地的機械
 
-`python tools/paper-scenes.py site`：三張背景（`digger`、`dozer`、`crane`），給 `web/src/screens/site.js` 當場景。**沒有可以點的片**（`things: []`）——
+`python tools/paper-scenes.py site`：三張背景（`digger`、`dozer`、`crane`），給 `web/src/modules/age2-4/screens/site.js` 當場景。**沒有可以點的片**（`things: []`）——
 機械、土、箱子都是 App 自己照 `machinerig.js` 組的，不是紙卡。
 
 - `marks` 的 `ground`（`props-site.js` 的 `groundRow`）是機械站的那條線：它在畫面上的位置算成位置表的 `slots[0]`，`v` 就是地面線的高度，畫面拿它放場地的原點。
@@ -195,7 +195,7 @@ python tools/web-manifest.py                                 # 畫完一定要�
 
 ## 照顧小熊的房間（routine＝care）
 
-`python tools/paper-scenes.py care [doctor dentist hair bath]`。這四張不是「一天的流程」，是 `web/src/screens/care.js` 的背景：
+`python tools/paper-scenes.py care [doctor dentist hair bath]`。這四張不是「一天的流程」，是 `web/src/modules/age2-4/screens/care.js` 的背景：
 App 那隻大小熊站在裡面，工具放在場景裡的櫃子上。跟幼稚園不一樣的地方：
 
 - **鏡頭很近**（`view: { across: 12 }`）：家具是照 App 小熊的大小畫的（牠站起來大約 4.8 個單位）。所以 `shots.js` 的 `care` 有

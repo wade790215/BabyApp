@@ -17,7 +17,7 @@ export const ROOMS = {
     floor: '#fbf3e4', floorB: '#ecdff3', line: '#e0d2ea', pattern: 'checker', rug: '#ffc9d3', rugRim: '#f7a3b3' },
   bath: { wall: '#fff6dc', band: '#bfe6f2', trim: WHITE, skirt: '#8fcbe0', cab: '#ffd27a', cabDark: '#f0b450',
     floor: '#e6f3f6', floorB: '#d6eaf0', line: '#c3dde6', pattern: 'tile', rug: '#fff3c9', rugRim: '#ffe08a' },
-  // 水果店（不是照顧小熊的情境：screens/shop.js 的店裡，借同一套房間）。wall 要跟 props-town.js 的 SHOPS.fruit.wall、入口資料的 veil 同一個顏色
+  // 水果店（不是照顧小熊的情境：modules/age2-4/screens/shop.js 的店裡，借同一套房間）。wall 要跟 props-town.js 的 SHOPS.fruit.wall、入口資料的 veil 同一個顏色
   fruit: { wall: '#fff3dc', band: '#d3ebb6', trim: WHITE, skirt: '#9ccb7a', cab: '#f6b45e', cabDark: '#e0913a',
     floor: '#f8eedb', floorB: '#f1e3c6', line: '#e6d5b3', pattern: 'tile', rug: '#ffe2b8', rugRim: '#ffc98a' },
 };

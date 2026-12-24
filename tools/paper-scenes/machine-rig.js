@@ -1,5 +1,5 @@
 // machine-rig.html 的程式：把 machines.js 的三台機械和道具畫出來、切成一片一片、寫位置表、自己檢查。由 tools/machine-rig.py 開。
-//   ?write            才動 App 的檔（web/assets/site/mach_*.png、web/src/core/machinerig.js）；不帶只畫對照圖
+//   ?write            才動 App 的檔（web/assets/site/mach_*.png、web/src/modules/age2-4/machinerig.js）；不帶只畫對照圖
 //   ?only=digger,…    只做這幾台（props＝道具）
 // 檢查：每一片沒碰到畫布邊、照位置表疊回去跟整台直接畫的一樣（休息、每個關節到最小、到最大）、關節不露洞、吊臂伸到最長不斷開、油壓缸夠長。
 // 一台沒過，那一台的圖和位置表都不會送出去。
@@ -227,7 +227,7 @@ async function main() {
     let problems = 0;
     const todo = [...MACHINE_IDS, 'props'].filter((id) => !ONLY.length || ONLY.includes(id));
     for (const id of todo) problems += id === 'props' ? await doProps() : await doMachine(id);
-    say(problems ? `有 ${problems} 個問題，看上面。` : WRITE ? '寫好了（web/assets/site/mach_*.png 與 web/src/core/machinerig.js；對照圖在 Builds/machine-check/）。接著跑 python tools/web-manifest.py。' : '都過了（只畫了對照圖 Builds/machine-check/，沒有動 App 的檔；要寫加 ?write）。');
+    say(problems ? `有 ${problems} 個問題，看上面。` : WRITE ? '寫好了（web/assets/site/mach_*.png 與 web/src/modules/age2-4/machinerig.js；對照圖在 Builds/machine-check/）。接著跑 python tools/web-manifest.py。' : '都過了（只畫了對照圖 Builds/machine-check/，沒有動 App 的檔；要寫加 ?write）。');
     window.__machines = { log, problems };
     try { await post('/report', JSON.stringify({ text: log.join('\n'), problems, full: !ONLY.length })); await post('/done', 'done'); } catch (e) { /* serve 模式沒人等 */ }
 }

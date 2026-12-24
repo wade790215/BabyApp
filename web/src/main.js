@@ -9,19 +9,16 @@ import { Store } from './core/store.js';
 import { Offline } from './core/offline.js';
 import { mascotArt } from './core/mascot.js';
 import { createVeil, VEIL_AUTO, VEIL_CLOSE } from './core/veil.js';
-import { AgePresets, ageBand, applyAge } from './core/agelevels.js';
-const AgeLevels = { presets: AgePresets, band: ageBand, apply: applyAge };
+import { GROUPS, chooseGroup, loadGroup } from './modules/index.js';
 
-// 畫面的名字＝ src/screens/ 底下的檔名。每個檔 export 一個 create(parent, app)，回傳那個畫面的 Node。
-// 還沒寫的畫面就是檔案不在，首頁（小熊的家和街上）那樣東西點了只會彈一下。
+// 畫面分兩種，名字都是檔名，每個檔 export 一個 create(parent, app)，回傳那個畫面的 Node：
+//   shell/                   每個年齡組共用的：首頁和大人的頁。首頁長什麼樣由那一組交過來（app.group.home）
+//   modules/{組}/screens/    那一組的遊戲，有哪些寫在 modules/{組}/index.js；只載入選到的那一組（modules/index.js）
+// 建的順序：首頁 → 那一組的畫面 → 大人的頁。設定頁建的時候用 app.has(…) 決定入口要不要出現，所以它排最後。
 // family（家長編輯家人相片卡）、studio（錄音室）、help（給大人看的說明）、sync（雲端同步）從設定頁進去，首頁沒有它們的入口。
-// 畫面照這個順序建；設定頁建的時候用 app.has(…) 決定那幾個入口要不要出現，所以它們要排在 settings 前面。
-// 2026-12-14 第二階段：沒有資料夾的選單頁了（brain、bearhome、outing、more 都拿掉了），每個玩法的入口都是首頁場景裡的一樣東西
-// （core/homerooms.js），回家鈕都是 app.goHome()。
-const SCREEN_NAMES = [
-    'home', 'deckpick', 'deck', 'touch', 'find', 'count', 'match', 'puzzle', 'sort', 'listen',
-    'paint', 'feed', 'dress', 'site', 'song', 'care', 'routine', 'shop', 'blocks', 'wolf', 'family', 'studio', 'help', 'sync', 'settings'
-];
+const SHELL_FIRST = ['home'];
+const SHELL_LAST = ['family', 'studio', 'help', 'sync', 'settings'];
+const shellUrl = name => new URL('./shell/' + name + '.js', import.meta.url).href;
 
 const errors = [];
 window.__babyapp = { errors };
@@ -29,7 +26,7 @@ window.__babyapp = { errors };
 if (new URLSearchParams(location.search).has('debug')) {
     window.__babyapp.Store = Store;
     window.__babyapp.Offline = Offline;   // 設定頁那行離線的小字拿掉了（2026-12-14），存了幾個檔看 Offline.state
-    window.__babyapp.AgeLevels = AgeLevels;   // 年齡開關：presets、band()、apply(band)（2026-12-23）
+    window.__babyapp.groups = { all: Object.keys(GROUPS), choose: chooseGroup };   // 有哪幾個年齡組、換一組（現在這一組是 app.group）
 }
 
 function report(message) {
@@ -45,13 +42,13 @@ window.addEventListener('error', e => report((e.message || '錯誤') + (e.filena
 window.addEventListener('unhandledrejection', e => report('Promise：' + (e.reason && e.reason.message ? e.reason.message : e.reason)));
 
 /**
- * 畫面的檔 src/screens/{name}.js 在不在。只在那個畫面載不進來的時候才問。
+ * 畫面的檔在不在。只在那個畫面載不進來的時候才問。
  * 「在」＝伺服器回 200 而且說它是程式（Cloudflare Pages 對不存在的網址會回首頁那份 HTML、狀態也是 200，
  * 所以要連類型一起看）。問不到（沒有網路）也當成在：畫面載不進來又查不出原因，寧可講出來，不要安靜地少一格。
  */
-async function screenFileExists(name) {
+async function screenFileExists(url) {
     try {
-        const response = await fetch(new URL('./screens/' + name + '.js', import.meta.url), { cache: 'no-store' });
+        const response = await fetch(url, { cache: 'no-store' });
         if (!response.ok) return false;
         return /javascript|ecmascript/i.test(response.headers.get('content-type') || '');
     } catch (e) {
@@ -78,7 +75,9 @@ async function boot() {
     }
 
     // 這台裝置上存的照片與錄音有哪些，先讀進來（畫面一建起來就要知道）。打不開也照樣能玩，只是存不了
-    await Promise.all([assets.loadManifest(), Store.init()]);
+    // 選到的年齡組也在這裡載（只載那一組的資料；它的畫面檔在下面建畫面的時候才載）
+    const [, , group] = await Promise.all([assets.loadManifest(), Store.init(), loadGroup()]);
+    if (window.__babyapp.groups) window.__babyapp.AgeLevels = group.levels;   // 除錯用：這一組裡面分的難度檔（presets、band()、apply(band)）
     const manifest = assets.getManifest();
     // 到處都會用到的圖先載好、永遠留著：圖示、小熊（大小兩種）、配件、背景的小東西
     const always = [];
@@ -101,6 +100,7 @@ async function boot() {
     const app = {
         pixi,
         root,
+        group,                  // 現在是哪一個年齡組（modules/index.js）：首頁的房間、錄音室多的那一頁、難度檔都從這裡拿
         screens: {},
         current: null,
         currentArg: undefined,
@@ -174,6 +174,8 @@ async function boot() {
     // 疊放順序：純色背景（畫布的底色）→ 會動的背景 → 所有畫面
     try {
         const ambientModule = await import('./core/ambient.js');
+        ambientModule.registerFreePlay({ covered: SHELL_FIRST });   // 首頁：小熊在自己的場景裡
+        ambientModule.registerFreePlay(group.freePlay);
         app.ambient = ambientModule.createAmbient(root, app);
     } catch (e) {
         console.info('[BabyApp] 沒有會動的背景：' + e.message);
@@ -197,9 +199,14 @@ async function boot() {
     // 幕排在所有畫面的後面建＝疊在最上面；鋪滿整個螢幕，不受安全區影響
     app.veil = createVeil(root);
 
-    const modules = await Promise.allSettled(SCREEN_NAMES.map(name => import('./screens/' + name + '.js')));
-    for (let i = 0; i < SCREEN_NAMES.length; i++) {
-        const name = SCREEN_NAMES[i];
+    const screens = [
+        ...SHELL_FIRST.map(name => [name, shellUrl(name)]),
+        ...group.screens.map(name => [name, group.screenUrl(name)]),
+        ...SHELL_LAST.map(name => [name, shellUrl(name)])
+    ];
+    const modules = await Promise.allSettled(screens.map(([, url]) => import(url)));
+    for (let i = 0; i < screens.length; i++) {
+        const [name, url] = screens[i];
         let module = modules[i].status === 'fulfilled' ? modules[i].value : null;
         if (!module) {
             let message = String(modules[i].reason && modules[i].reason.message);
@@ -207,13 +214,13 @@ async function boot() {
             // 不能只看錯誤訊息（2026-12-13）：瀏覽器對「檔不在」和「檔在但裡面 import 的東西載不到」給的是同一句
             // （Chrome：Failed to fetch dynamically imported module；Safari：Importing a module script failed），
             // 以前那樣判斷，畫面壞掉只會讓那一格安靜地從選單消失。所以真的去問一次那個檔在不在。
-            if (!(await screenFileExists(name))) {
+            if (!(await screenFileExists(url))) {
                 console.info('[BabyApp] 還沒有畫面：' + name);
                 continue;
             }
             // 檔在：可能只是那一下沒連上（一次要二十幾個檔，本機的伺服器忙的時候會漏接），再要一次；還是不行才是真的壞了
             try {
-                module = await import('./screens/' + name + '.js');
+                module = await import(url);
                 console.warn('[BabyApp] 畫面 ' + name + ' 第二次才載到（第一次：' + message + '）');
             } catch (e) {
                 message = String(e && e.message);
