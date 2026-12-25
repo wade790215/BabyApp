@@ -20,8 +20,9 @@ export class Shapes {
         return this;
     }
 
-    /** color 是一個顏色，或 [上面, 下面] 漸層。size、turn 是數字或 [x, y, z]。 */
-    add(geometry, color, at, size = 1, turn = null) {
+    /** color 是一個顏色、[上面, 下面] 漸層，或 (x, y, z, 顏色) => 自己填（座標是還沒縮放的形狀）。size、turn 是數字或 [x, y, z]。 */
+    add(shape, color, at, size = 1, turn = null) {
+        const geometry = shape.index ? shape.toNonIndexed() : shape;
         const sz = typeof size === 'number' ? [size, size, size] : size, t = turn || [0, 0, 0];
         M.compose(P.set(at[0], at[1], at[2]), Q.setFromEuler(E.set(t[0], t[1], t[2])), S.set(sz[0], sz[1], sz[2]));
         M.premultiply(this.base);
@@ -29,10 +30,11 @@ export class Shapes {
         const p = geometry.attributes.position, n = geometry.attributes.normal;
         if (!geometry.boundingBox) geometry.computeBoundingBox();
         const y0 = geometry.boundingBox.min.y, dy = geometry.boundingBox.max.y - y0 || 1;
-        A.set(Array.isArray(color) ? color[0] : color);
-        B.set(Array.isArray(color) ? color[1] : color);
+        const own = typeof color === 'function' ? color : null;
+        if (!own) { A.set(Array.isArray(color) ? color[0] : color); B.set(Array.isArray(color) ? color[1] : color); }
         for (let i = 0; i < p.count; i++) {
-            const k = (p.getY(i) - y0) / dy;
+            const k = own ? 1 : (p.getY(i) - y0) / dy;
+            if (own) own(p.getX(i), p.getY(i), p.getZ(i), A);
             V.fromBufferAttribute(p, i).applyMatrix4(M);
             this.pos.push(V.x, V.y, V.z);
             V.fromBufferAttribute(n, i).applyMatrix3(N).normalize();

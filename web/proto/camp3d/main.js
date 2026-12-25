@@ -1,5 +1,5 @@
 // 動森式 3D 營地原型：滾筒地面＋會走的 3D 隊員＋固定角度的跟隨鏡頭。獨立一頁，不接任何現有功能。
-// 網址：?debug 顯示每秒幾張、?view=low|normal|high 鏡頭、?radius=30 換彎的程度、?gl1 假裝沒有 WebGL 2、?still 不自己跑（測試用）
+// 網址：?debug 顯示每秒幾張、?view=low|normal|high|close 鏡頭、?radius=30 換彎的程度、?gl1 假裝沒有 WebGL 2、?still 不自己跑（測試用）
 // 只用舊 iPad（iPadOS 14）也看得懂的寫法：不用頂層 await、私有欄位、??=。
 import * as THREE from './vendor/three.module.min.js';
 import { CAMP_MAP } from '../../src/modules/grade34/campmap.js';
@@ -26,11 +26,12 @@ console.error = function () { tell.apply(console, arguments); fail(Array.prototy
 // ── 可以調的數字 ──────────────────────────────────────────
 // 鏡頭：往下看幾度、離多遠（格）、視角幾度。角度固定、不會轉；三種可以換，平常用第一種。
 const VIEWS = {
-    normal: { name: '平常', pitch: 31, dist: 15.5, fov: 30, radius: 27 },
+    normal: { name: '平常', pitch: 31, dist: 13, fov: 30, radius: 27 },
     low: { name: '低一點', pitch: 19, dist: 11.5, fov: 34, radius: 27 },
-    high: { name: '從上面', pitch: 58, dist: 17, fov: 30, radius: 45 }
+    high: { name: '從上面', pitch: 58, dist: 17, fov: 30, radius: 45 },
+    close: { name: '靠近看', pitch: 14, dist: 6.2, fov: 30, radius: 27, across: 3.2 }      // 看人物的細節用
 };
-const ORDER = ['normal', 'low', 'high'];
+const ORDER = ['normal', 'low', 'high', 'close'];
 const WALK = 2.5, RUN = 4.4;            // 每秒幾格
 const FOLLOW = 5.5;                     // 鏡頭追人的快慢（越大越黏）
 const LEAD = 0.35;                      // 往走的方向多看幾格 × 速度
@@ -137,7 +138,7 @@ function start() {
         const tx = Math.max(4, Math.min(map.cols - 4, pos.x + vx * LEAD)), tz = Math.max(3, Math.min(map.rows - 5.5, pos.y + vz * LEAD));
         look.x += (tx - look.x) * ease(FOLLOW); look.z += (tz - look.z) * ease(FOLLOW);
         const pitch = look.pitch * Math.PI / 180, across = 2 * Math.tan(look.fov * Math.PI / 360) * camera.aspect;
-        const dist = Math.max(look.dist, MIN_ACROSS / across);
+        const dist = Math.max(look.dist, (v.across || MIN_ACROSS) / across);
         camera.fov = look.fov;
         camera.position.set(look.x, 0.7 + Math.sin(pitch) * dist, look.z + Math.cos(pitch) * dist);
         camera.lookAt(look.x, 0.7, look.z);
