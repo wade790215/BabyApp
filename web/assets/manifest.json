@@ -137,6 +137,24 @@
    "outfit_sunglasses": "outfits/outfit_sunglasses.png",
    "outfit_witch": "outfits/outfit_witch.png"
   },
+  "play": {
+   "seq_bath_1": "play/seq_bath_1.png",
+   "seq_bath_2": "play/seq_bath_2.png",
+   "seq_bath_3": "play/seq_bath_3.png",
+   "seq_bath_4": "play/seq_bath_4.png",
+   "seq_bed_1": "play/seq_bed_1.png",
+   "seq_bed_2": "play/seq_bed_2.png",
+   "seq_bed_3": "play/seq_bed_3.png",
+   "seq_bed_4": "play/seq_bed_4.png",
+   "seq_flower_1": "play/seq_flower_1.png",
+   "seq_flower_2": "play/seq_flower_2.png",
+   "seq_flower_3": "play/seq_flower_3.png",
+   "seq_flower_4": "play/seq_flower_4.png",
+   "seq_out_1": "play/seq_out_1.png",
+   "seq_out_2": "play/seq_out_2.png",
+   "seq_out_3": "play/seq_out_3.png",
+   "seq_out_4": "play/seq_out_4.png"
+  },
   "routines": {
    "routine_bike_cross_bear": "routines/routine_bike_cross_bear.webp",
    "routine_bike_cross_bear_shadow": "routines/routine_bike_cross_bear_shadow.webp",

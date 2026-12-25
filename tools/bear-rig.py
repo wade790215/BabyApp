@@ -6,6 +6,8 @@
 #                                       # 2026-12-13 試過，背景畫出來的小熊跟版控裡的不一樣（位置差 1 像素、PNG 大小差很多），原因還沒查；
 #                                       # 用了的話跑完先看 git diff --stat，不對就 git checkout 還原
 #   python tools/bear-rig.py --tiles    # 只畫「出去玩」的入口圖（web/assets/ui/tile_*.png）；小熊的拆片、身體卡、位置表都不動
+#   python tools/bear-rig.py --play     # 只畫「排一排」的圖卡（web/assets/play/seq_*.png，畫法在 tools/paper-scenes/play-cards.js）；其他都不動。
+#                                       # 這一種可以加 --quiet（整組一起換，不用跟版控裡的比）
 #   python tools/bear-rig.py --serve    # 只開伺服器（Claude 的內建瀏覽器用），自己去開 http://localhost:8141/bear-rig.html
 #
 # 寫出來的東西：
@@ -29,6 +31,7 @@ CHECK = os.path.join(PROJECT, 'Builds', 'mascot-check')
 REF = os.path.join(HERE, 'gemini-trial', 'img', 'bear_a.png')
 ART = os.path.join(PROJECT, 'web', 'assets', 'mascot')
 UI = os.path.join(PROJECT, 'web', 'assets', 'ui')
+PLAY = os.path.join(PROJECT, 'web', 'assets', 'play')
 CARDS = os.path.join(PROJECT, 'web', 'assets', 'cards')
 RIG = os.path.join(PROJECT, 'web', 'src', 'core', 'mascotrig.js')
 RIG_HEAD = '''// 由 tools/bear-rig.py 產生，不要手改；要改小熊的樣子改 tools/paper-scenes/bear.js 再重跑那支工具。
@@ -108,6 +111,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             with open(os.path.join(UI, m.group(1)), 'wb') as f:
                 f.write(data)
             return self.reply(200, m.group(1))
+        m = re.match(r'^/play/(seq_[a-z0-9_]{1,60}\.png)$', self.path)          # 排一排的圖卡
+        if m:
+            if data[:8] != b'\x89PNG\r\n\x1a\n':
+                return self.reply(400, 'not png')
+            os.makedirs(PLAY, exist_ok=True)
+            with open(os.path.join(PLAY, m.group(1)), 'wb') as f:
+                f.write(data)
+            return self.reply(200, m.group(1))
         m = re.match(r'^/card/(body_[a-z]{1,20}\.png)$', self.path)            # 身體卡八張（只收 body_ 開頭的，別的卡不是這支工具畫的）
         if m:
             if data[:8] != b'\x89PNG\r\n\x1a\n':
@@ -158,7 +169,7 @@ def main():
             pass
         return 0
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    close = open_page(url + '?write' + ('&tiles' if '--tiles' in sys.argv[1:] else ''), show='--quiet' not in sys.argv[1:])       # --tiles：只畫「出去玩」的入口圖，小熊的拆片和身體卡不動
+    close = open_page(url + '?write' + ('&play' if '--play' in sys.argv[1:] else '&tiles' if '--tiles' in sys.argv[1:] else ''), show='--quiet' not in sys.argv[1:])       # --tiles：只畫「出去玩」的入口圖，小熊的拆片和身體卡不動
     if getattr(close, 'pid', None):
         print('（背景瀏覽器的行程 PID %d，畫完會關掉）' % close.pid, flush=True)
     try:

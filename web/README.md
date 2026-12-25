@@ -100,7 +100,7 @@ web/
         songbook.js       兒歌的音符表（對拍子用；要跟 assets/audio/songs/ 的旋律檔對得上）
         agelevels.js    2～3 歲／3～4 歲兩檔，與每個玩法難度的鍵
         classmates.js   錄音室「同學的名字」那一頁有哪些列
-        其他            machinerig、site*（工地）、gameplan、memorydata、patterndata、wolfdata
+        其他            machinerig、site*（工地）、gameplan、memorydata、patterndata、sequencedata（排一排的故事）、wolfdata
 ```
 
 `main.js` 用動態 import 載 `shell/` 的畫面和**選到的那一組**的畫面（`modules/{組}/screens/`；別的組不會載）：檔案不在就當成「還沒做」，首頁場景裡那樣東西點了只會彈一下。

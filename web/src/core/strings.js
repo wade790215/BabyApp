@@ -153,7 +153,7 @@ const Table = {
     listen: ['聽小熊說', 'Bear Says'],
     memory: ['翻翻牌', 'Memory'],           // 臥室小桌上的卡（modules/age2-4/screens/memory.js）
     pattern: ['接接看', 'What Next'],       // 臥室牆上的串珠（modules/age2-4/screens/pattern.js）
-    sequence: ['排一排', 'Story Order'],    // 臥室的圖畫書（第三階段）
+    sequence: ['排一排', 'Story Order'],    // 臥室的圖畫書
     feelings: ['心情', 'Feelings'],         // 臥室的鏡子（第三階段）
     puzzle_all: ['全部', 'All'],
     labels: ['顯示文字', 'Show labels'],
