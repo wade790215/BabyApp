@@ -3,6 +3,7 @@
 // 不 import three 也不 import bend.js：kit 是 { THREE, lambert, basic, bend, bendPoint, LOG }，由 world3d 傳進來。
 // 座標：x 往右、z 往畫面這一邊、y 往上；看板底邊在 y=0、面朝 +z、往後仰一點。
 // 圖集用的格子是回收的：拿掉的格子下一個新的表情符號會接著用；同一個表情符號兩件共用一格（用計數）。
+// 2026-12-25 只加不改（給 world3d）：indexOf(id)、matrixOf(id, out)、setVisible(id, on)、hidden(id)——不叫的話跟原本一模一樣。
 
 const EMOJI_FONT = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';   // 跟 avatar/itemart.js 同一串
 const TILT = 0.3;            // 往後仰幾弧度（抵銷鏡頭俯角造成的壓扁）
@@ -103,6 +104,7 @@ export function createItems3d(kit, { capacity = 96, cell = 96, atlas = 1024 } = 
     let wobbling = false, wobbleExcept = null;
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e3 = new THREE.Euler(0, 0, 0, 'XYZ');
     const pv = new THREE.Vector3(), sv = new THREE.Vector3();
+    const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);       // setVisible(id, false) 的那一件畫成這個（影子照畫）
     const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return ((h >>> 0) % 1000) / 1000; };
 
     function writeUV(it) {
@@ -131,7 +133,9 @@ export function createItems3d(kit, { capacity = 96, cell = 96, atlas = 1024 } = 
         if (wobbling && it.id !== wobbleExcept) rz += Math.sin(t * 9 + it.phase * 6.283) * WOBBLE_TURN;
         const h = y + lifted;
         q.setFromEuler(e3.set(-TILT, 0, rz));
-        mesh.setMatrixAt(it.idx, m4.compose(pv.set(it.x + ox, h, it.z), q, sv.set(it.size * sx, it.size * sy, 1)));
+        m4.compose(pv.set(it.x + ox, h, it.z), q, sv.set(it.size * sx, it.size * sy, 1));
+        it.m.copy(m4);                               // 沒藏之前的矩陣（matrixOf 回這個）
+        mesh.setMatrixAt(it.idx, it.hidden ? ZERO : m4);
         // 影子：留在地上，越高越小越淡；還在等落下的不畫
         const fade = Math.max(0, 1 - h / (it.size * 4 + 2));
         const k = it.delay > 0 ? 0 : (0.45 + 0.55 * fade);
@@ -154,7 +158,7 @@ export function createItems3d(kit, { capacity = 96, cell = 96, atlas = 1024 } = 
             if (list.length >= capacity) { console.warn('items3d：擺設滿了（' + capacity + '）'); return false; }
             const entry = acquire(icon);
             if (!entry) return false;                           // 圖集的格子用完了
-            const it = { id, x, z, size, y: 0, vy: 0, lift: 0, liftNow: 0, delay: 0, falling: false, hop: -1, shake: -1, onLand: onLand || null, phase: hash(String(id)), idx: list.length, entry };
+            const it = { id, x, z, size, y: 0, vy: 0, lift: 0, liftNow: 0, delay: 0, falling: false, hop: -1, shake: -1, onLand: onLand || null, phase: hash(String(id)), idx: list.length, entry, hidden: false, m: new THREE.Matrix4() };
             if (drop >= 0) { it.delay = Math.max(1e-4, drop); it.y = DROP_FROM; }
             list.push(it); byId.set(id, it);
             writeUV(it); sync();
@@ -196,6 +200,22 @@ export function createItems3d(kit, { capacity = 96, cell = 96, atlas = 1024 } = 
             wobbling = !!on; wobbleExcept = exceptId === undefined ? null : exceptId;
             if (was && !wobbling) for (const it of list) { write(it, 0); }        // 收回正的
         },
+        // ---- 2026-12-25 加的（只加不改：不叫的話跟原本一模一樣） ----
+        /** 那一件現在在 InstancedMesh 裡是第幾個（拿掉別件時最後一件會搬過來，所以每次要用再問）；沒有回 -1。 */
+        indexOf(id) { const it = byId.get(id); return it ? it.idx : -1; },
+        /** 那一件現在的矩陣（含落下、浮起、彈、晃、搖；藏起來的照樣回沒藏的樣子）寫進 out 回 out；沒有回 null。
+         *  還在等著落下的那一件是縮成 0 的矩陣（跟畫出來的一樣）。 */
+        matrixOf(id, out) { const it = byId.get(id); return it ? out.copy(it.m) : null; },
+        /** 藏起來（false）／顯示（true）一件：看板縮成 0、影子照畫；落下、彈、晃、搖、浮起都照常在算，顯示回來就是那時候該在的樣子。 */
+        setVisible(id, on) {
+            const it = byId.get(id);
+            if (!it || it.hidden === !on) return;
+            it.hidden = !on;
+            mesh.setMatrixAt(it.idx, it.hidden ? ZERO : it.m);
+            mesh.instanceMatrix.needsUpdate = true;
+        },
+        /** 那一件現在是不是藏著（setVisible(id, false)）；沒有回 false。 */
+        hidden(id) { const it = byId.get(id); return !!(it && it.hidden); },
         /** 平的世界座標和看板的寬高，給 world 投影成螢幕框。 */
         box(id) { const it = byId.get(id); return it ? { x: it.x, z: it.z, w: it.size, h: it.size, lift: it.liftNow } : null; },
         update(dt, t) {

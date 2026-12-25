@@ -50,7 +50,7 @@
 //  7. 畫面的 refresh()（存檔因為同步變了）要叫 panels.refreshBag()、panels.refreshDot()（805）。
 //  8. 佈置時把擺設拖到「背包」鈕上：畫面自己用 panels.buttons.bag.containsWorld(e.global) 判斷，
 //     反白是 setFace(over ? T.yellow : T.panel, over ? T.dark : T.ink)；放手時和 onDisable 時要還原成
-//     setFace(T.panel, T.ink)；手指在背包上時不做往下的邊緣自動捲動（315-319、325、840）。
+//     setFace(T.panel, T.ink)；手指在背包上時不做往上（畫面頂端、背包那一邊）的邊緣自動捲動（315-319、325、840）。
 //  9. 收進背包（stow）之後要 panels.refreshBag()，再 say 那句「收進背包了」（493-498）。
 //     點擺設（tellItem）要 Save.markSeen、panels.refreshDot()、say 一個帶「看圖鑑 ›」的泡泡（453-456）。
 // 10. 訪客泡泡的 action 叫 panels.startTask(v.task)（790）；告示板、營火、瓶子三個固定物各自先

@@ -26,13 +26,15 @@
 // world.hero.x / y / angle / face / moving / busy / height / inner（hero3d 回的那個物件）【除了 set／play／setLook 都是規格沒有】
 // ---- 擺設（items3d 看板；id 是 find.id，不能用 '#' 開頭——'#plant'、'#visitor' 是保留給盆栽和訪客的） ----
 // world.addItem(id, icon, c, r, { drop, onLand, size }) → bool    站在 (c+0.5, r+ITEM_Z)；drop ≥ 0＝延遲幾秒從上面落下，落地叫 onLand(id)
-//                                       還在等著落下（看不到）的點不到；落下中的框跟著它現在的高度
+//                                       還在等著落下（看不到）的點不到；落下中的框跟著它現在的高度。id 用 '#' 開頭會走 report 報錯、回 false
+//                                       下面那幾個（removeItem、hasItem、placeItem、liftItem）收到 '#' 開頭的 id 安靜地什麼都不做／回 false
 // world.removeItem(id); world.hasItem(id)【hasItem 規格沒有】
 // world.itemIds → [id…]                地上擺設的 id（照加進來的順序；不含盆栽、訪客）【規格沒有】
 // world.placeItem(id, c, r)            搬到某一格（拖的時候每一格叫一次也可以）
-// world.liftItem(id, h)                浮起來 h 單位（拖的時候 0.6；0＝放下）。浮著的那一件畫在最上面（帳篷、樹、隊員都擋不住它）
+// world.liftItem(id, h)                浮起來 h 單位（拖的時候 0.6；0＝放下）。浮著的那一件另外畫一份在最上面（帳篷、樹、隊員都擋不住它），
+//                                       items3d 裡原本那一份浮著的期間藏起來（落到底才放回去）；最多 2 件同時這樣（兩根手指），第三件以後照原本的畫法
 // world.cancelDrag()                   收尾：浮著的擺設全部放下（lift 歸零）、收掉 marks.decor。切模式、離開畫面時叫（不會把擺設搬回原本那一格，那是畫面的事）【規格沒有】
-// world.dragging → [id…]               現在浮著（lift > 0）的擺設【規格沒有】
+// world.dragging → [id…]               現在浮著（lift > 0）的擺設；dispose() 之後是空陣列【規格沒有】
 // world.bounce(id) / shake(id)         擺設、盆栽、訪客走 items3d；帳篷、告示板、營火、瓶子、石頭迷宮整組彈一下／晃一下（以自己的中心為支點）；'hero' 點頭
 // world.wobble(on, exceptId)           佈置模式：地上的擺設輕輕搖（盆栽、訪客不搖——它們放在另一份 items3d 裡）
 // ---- 固定物（id：tent、sign、fire、plant、bottle、visitor、ruins；位置照 campmap.js 的 places） ----
@@ -51,7 +53,11 @@
 // world.edgeScroll(ex, ey, dt)         鏡頭往 (ex, ey) 捲：ex > 0 往右、ey > 0 往畫面上方；各是 -1～1，每秒 EDGE_SPEED 格
 // world.edgeOf(global, margin) → { x, y }   手指離畫面邊 margin（預設 0.12）以內時該往哪捲（-1、0、1；直拿也對）【規格沒有】
 // world.cameraTarget → { x, y }        鏡頭現在看的那一點（格子單位小數）
-// world.rig                            camera3d 的 rig（tune／want／target、setCam(近中遠)）；除錯和調整面板用【規格沒有】
+// world.setCam('near'|'mid'|'far')     選近中遠。**畫面要換近中遠一律叫這個**（world.rig.setCam 也被換成這個，叫哪個都一樣）：
+//                                       使用者選的隨時記得住——平常模式慢慢換過去（正在從佈置滑回來的話改成滑到新選的）；
+//                                       佈置模式（含正在滑過去）裡叫：佈置的鏡頭不動，回平常模式時用新選的【規格沒有】
+// world.camName → 'near'|'mid'|'far'|null   現在選的那一組（佈置中是回去要用的那組；被調整面板改過、對不上回 null）【規格沒有】
+// world.rig                            camera3d 的 rig（tune／want／target、setCam(近中遠)＝world.setCam）；除錯和調整面板用【規格沒有】
 // ---- 標記 ----（world.marks 是一個物件，不是函式）
 // world.marks.near(x, y, rx, ry) / near(null)    靠近的東西腳下會呼吸的黃圈（中心、半徑都是格子單位）
 // world.marks.decor({ focus, cell, selected })   佈置的格線、綠格紅格（cell.ok）、選起來的黃圈（都是 {c, r}；null＝不畫）
@@ -62,16 +68,26 @@
 // world.cellAt(global) → { c, r } | null     在地圖裡才回（手指在畫布外面回 null）
 // world.pick(global, kinds) → id | null       手指下面最前面的那一樣；kinds 是 ['item','fix','hero'] 的子集（省略＝全部）。樹和石頭不算
 //                                              擺設回 find.id、固定物回 'tent' 等、隊員回 'hero'。
-//                                              規則：先看螢幕框（寬鬆）裡有誰；手指那一點真的畫著誰（射線打到它的形狀、擺設看表情符號的不透明處），
-//                                              就挑打到的裡面離鏡頭最近的那一個（＝跟畫出來的前後一致）；誰都沒打到（點在框裡的空白處），挑中心離鏡頭最近的
+//                                              規則：先看螢幕框（擺設、盆栽、訪客的框補過 setMinItemBox）裡有誰；
+//                                              1. 手指那一點（和它那個像素裡的 4 個取樣點）真的畫著誰（射線打到它的形狀、擺設看表情符號的不透明處，不放寬）：
+//                                                 挑打到的裡面離鏡頭最近的那一個（＝跟畫出來的前後一致）
+//                                              2. 誰都沒畫在那一點（點在空白處）才放寬：手指旁邊 1、2 像素各一圈射線，先打到的那一圈裡打到最多條的；
+//                                                 還是沒有，挑框裡中心離鏡頭最近的
 // world.screenOf(id) → { x, y } | null        那一樣東西中心的 Pixi global（擺設、固定物、'hero' 都可以；不見的、在鏡頭後面的回 null）
 // world.screenOfPoint(x, y, h) → { x, y } | null   地上 (x, y) 高 h 的那一點的 Pixi global【規格沒有】
-// world.boxOf(id) → { x0, y0, x1, y1, depth }     那一樣在 3D 畫布座標（沒轉的邏輯像素）上的框，pick 先用它挑候選；
-//                                                  depth 越大越前面（＝負的「中心到鏡頭的距離」）【規格沒有】
+// world.boxOf(id) → { x0, y0, x1, y1, x, y, w, h, depth, drawn }   那一樣在 3D 畫布座標（沒轉的邏輯像素）上的框，pick 先用它挑候選；
+//                                                  depth 越大越前面（＝負的「中心到鏡頭的距離」）。擺設、盆栽、訪客的 x0～y1（＝x、y、w、h）是補過 setMinItemBox 的，
+//                                                  drawn: { x0, y0, x1, y1, x, y, w, h } 是沒補、照畫出來的大小的框（其他東西兩個一樣）【規格沒有】
+// world.setMinItemBox(px)                    擺設、盆栽那一階、訪客挑候選用的框寬高各至少 px（Pixi global 的像素，以中心往外補；預設 0＝不補）。
+//                                             只影響 pick 的候選、「點在空白處找最近的」那一步和 boxOf 的框；不影響畫出來的大小、也不影響「那一點真的畫著誰」【規格沒有】
+// world.minItemBox                           現在補到多少【規格沒有】
+// world.pickInfo(global, kinds) → { pick, candidates: [{ id, center, pixel, ring, depth }] }   除錯：pick 那一點每個候選打到的距離【規格沒有】
 // ---- 其他 ----
-// world.faded → { tent: 透明度, …, trees: [第幾棵: 透明度…] }   遮擋：隊員走到帳篷、告示板、石頭迷宮、樹後面時那一樣變半透明（0.45）；樹最多同時 TREE_SLOTS 棵【規格沒有】
+// world.faded → { tent: 透明度, sign, ruins, trees: { 第幾棵: 透明度 } }   遮擋：隊員走到帳篷、告示板、石頭迷宮後面、被樹擋住時那一樣變半透明（0.45）；
+//                                       樹看「畫面上」樹冠和樹幹蓋住隊員的框多少（而且樹冠最前面不在隊員後面），蓋最多的先挑，最多同時 TREE_SLOTS（5）棵【規格沒有】
 // world.info → stage.info 再加 { items, heroMeshes, mode, fallback: null }
 // world.stage / camera / scene / THREE  除錯用【規格沒有】
+// world.parts → { items, deco, props, places, marks, hero, bottle, ground }   除錯、自動檢查用：裡面的零件（不要拿來改東西）【規格沒有】
 // world.dispose()                      自己建的全部放掉（連舞台），之後不能再用
 import { createStage3d } from './stage3d.js';
 import { LOG, LOG_MAX, bendPoint } from './bend.js';
@@ -99,12 +115,16 @@ const MODE_TIME = 0.4;          // 平常↔佈置的鏡頭滑多久
 const EDGE_SPEED = 7;           // 佈置時靠邊捲動，每秒幾格
 const FADE_TO = 0.45;           // 擋住隊員時變多透明
 const FADE_EASE = 10;
-const TREE_SLOTS = 3;           // 最多同時幾棵樹變半透明（每棵多 4 個 draw call）
-const TREE_NEAR = 4;            // 只看隊員前面幾格以內的樹
+const TREE_SLOTS = 5;           // 最多同時幾棵樹變半透明（每棵多 4 個 draw call）
+const TREE_NEAR = 4;            // 只看隊員前面幾格以內的樹（後面的只看樹冠伸得到的那一兩格）
+const TREE_MIN = 0.02;          // 樹在螢幕上蓋住隊員的框多少（比例）才算擋住；已經半透明的降到 TREE_KEEP 才放回去（不閃）
+const TREE_KEEP = 0.008;
+const TREE_DEPTH = 0.3;         // 樹冠最前面離鏡頭比隊員的中心近多少以內都算「畫在隊員前面或差不多」
 const TURN_EASE = 12;           // 轉身的快慢
 const STRIDE = 5.2;             // 走一格，走路的相位走多少（跟原型一樣）
 const BOUNCE_TIME = 0.3;
 const DRAG_SHOW = 0.02;         // 浮起來超過這麼高，就另外畫一份在最上面
+const DRAG_SLOTS = 2;           // 最多同時幾件這樣畫（兩根手指）
 // 表情符號怎麼畫在一格裡：跟 items3d.js 的 paint／writeUV 同一組數字（點擊看不透明處、拖著的那一份都要畫得一模一樣）
 const EMOJI_FONT = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
 const CELL = 96, CELL_PAD = 1.5;
@@ -176,6 +196,7 @@ export function createWorld3d(opts) {
     // ---------- 鏡頭 ----------
     const camera = new THREE.PerspectiveCamera(CAMS.mid.fov, 1, 0.5, 200);
     const rig = createCameraRig(camera);
+    const rawSetCam = rig.setCam;   // rig.setCam 下面換成 world.setCam（佈置中、滑動中叫也不會被丟掉）
     const WALK_CAM = { dist: rig.want.dist, pitch: rig.want.pitch, fov: rig.want.fov, up: rig.want.up, radius: rig.tune.radius };
     const cam = {
         mode: 'walk',
@@ -343,28 +364,38 @@ export function createWorld3d(opts) {
     scene.add(hero.root);
     const hs = { x: map.home.c + 0.5, y: map.home.r + 0.5, angle: 0, face: 0, moved: 0, moving: 0, phase: 0, t: 0 };
 
-    // ---------- 拖著的那一件：另外畫一份在最上面（不寫深度、不比深度、最後畫） ----------
-    const dragCanvas = document.createElement('canvas');
-    dragCanvas.width = dragCanvas.height = CELL;
-    const dragTex = keep(new THREE.CanvasTexture(dragCanvas));
-    dragTex.generateMipmaps = false;
-    dragTex.minFilter = THREE.LinearFilter;
-    dragTex.magFilter = THREE.LinearFilter;
-    dragTex.colorSpace = THREE.SRGBColorSpace;
+    // ---------- 拖著的那一件：另外畫一份在最上面（不寫深度、不比深度、最後畫），items3d 裡原本那一份藏起來 ----------
+    // 最多 DRAG_SLOTS 件同時這樣畫（兩根手指）；第三件以後照原本的畫法（會被前面的東西擋住）
     const dragGeo = keep(new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0));
     (function insetUV() {           // 跟 items3d 的 writeUV 一樣往內縮 1.5 像素
         const uv = dragGeo.attributes.uv, k = (CELL - 2 * CELL_PAD) / CELL, o = CELL_PAD / CELL;
         for (let i = 0; i < uv.count; i++) uv.setXY(i, o + uv.getX(i) * k, o + uv.getY(i) * k);
         uv.needsUpdate = true;
     })();
-    const dragMesh = new THREE.Mesh(dragGeo, keep(kit.basic(0xffffff, { map: dragTex, alphaTest: 0.5, side: THREE.DoubleSide, transparent: true, depthTest: false, depthWrite: false })));
-    dragMesh.matrixAutoUpdate = false;
-    dragMesh.frustumCulled = false;
-    dragMesh.renderOrder = 1000;
-    dragMesh.visible = false;
-    dragMesh.name = 'dragItem';
-    scene.add(dragMesh);
-    const drag = { id: null, icon: null };
+    const dragSlots = [];
+    for (let s = 0; s < DRAG_SLOTS; s++) {
+        const cv = document.createElement('canvas');
+        cv.width = cv.height = CELL;
+        const tex = keep(new THREE.CanvasTexture(cv));
+        tex.generateMipmaps = false;
+        tex.minFilter = THREE.LinearFilter;
+        tex.magFilter = THREE.LinearFilter;
+        tex.colorSpace = THREE.SRGBColorSpace;
+        const mesh = new THREE.Mesh(dragGeo, keep(kit.basic(0xffffff, { map: tex, alphaTest: 0.5, side: THREE.DoubleSide, transparent: true, depthTest: false, depthWrite: false })));
+        mesh.matrixAutoUpdate = false;
+        mesh.frustumCulled = false;
+        mesh.renderOrder = 1000 + s;
+        mesh.visible = false;
+        mesh.name = 'dragItem' + s;
+        scene.add(mesh);
+        dragSlots.push({ canvas: cv, tex, mesh, id: null, icon: null });
+    }
+    /** 那一格收起來：items3d 裡藏著的那一份放回來。 */
+    function dragFree(slot) {
+        if (slot.id !== null && items.has(slot.id)) items.setVisible(slot.id, true);
+        slot.id = null;
+        slot.mesh.visible = false;
+    }
     const lifted = new Set();       // liftItem 給過 h > 0、還沒放下的
     const iconOf = {};              // 擺設 id → 表情符號（拖的那一份、點擊看不透明處要用）
 
@@ -399,26 +430,11 @@ export function createWorld3d(opts) {
         for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (const y of [0, h]) pts.push([x + sx * w / 2, y, z + sz * d / 2]);
         return boxFromPoints(pts, -camDist(x, h / 2, z));
     }
-    /** 擺設那一件在 InstancedMesh 裡現在的矩陣（含落下、浮起、彈、晃、搖）。還在等著落下（縮成 0）、找不到的回 null。
-     *  items3d 沒有給 index，用 box 的 x、z 去對（晃的時候 x 最多偏 0.07）。這裡讀了 items3d 的 group 裡第一個帶 instUV 的 InstancedMesh，items3d 改結構要跟著看。 */
-    function instMesh(store) {
-        const ch = store.group.children;
-        for (let i = 0; i < ch.length; i++) if (ch[i].isInstancedMesh && ch[i].geometry.attributes.instUV) return ch[i];
-        return null;
-    }
+    /** 擺設那一件現在的矩陣（含落下、浮起、彈、晃、搖；拖著時藏起來的那一份照樣算）。還在等著落下（縮成 0）、找不到的回 null。
+     *  直接問 items3d 的 matrixOf（照 id 記的，同一格有兩件也不會認錯）。 */
     function itemMatrix(id, out) {
-        const store = storeOf(id), b = store.box(id), mesh = b && instMesh(store);
-        if (!mesh) return null;
-        const a = mesh.instanceMatrix.array;
-        // 同一格有兩件（落下來、拖過去時會暫時這樣）：落下中、浮著的那一件是比較高的，另一件是比較低的
-        const high = pending.has(id) || b.lift > 0.01 ? 1 : -1;
-        let best = -1, bestY = -Infinity;
-        for (let i = 0; i < mesh.count; i++) {
-            const k = i * 16;
-            if (Math.abs(a[k + 12] - b.x) < 0.12 && Math.abs(a[k + 14] - b.z) < 1e-4 && a[k + 13] * high > bestY) { best = i; bestY = a[k + 13] * high; }
-        }
-        if (best < 0) return null;
-        out.fromArray(a, best * 16);
+        const store = storeOf(id);
+        if (!store.matrixOf(id, out)) return null;
         const e = out.elements;
         if (e[0] * e[0] + e[1] * e[1] + e[2] * e[2] < 1e-8) return null;        // 還在等著落下：縮成 0、看不到
         return out;
@@ -442,21 +458,34 @@ export function createWorld3d(opts) {
         return boxFromPoints([[b.x - hw, b.lift + y0 * ct, b.z - y0 * st], [b.x + hw, b.lift + y0 * ct, b.z - y0 * st],
             [b.x - hw, b.lift + y1 * ct, b.z - y1 * st], [b.x + hw, b.lift + y1 * ct, b.z - y1 * st]], -camDist(b.x, b.lift + b.h / 2, b.z));
     }
+    let minBox = 0;                 // setMinItemBox：擺設、盆栽、訪客挑候選用的框至少多大（3D 畫布的邏輯像素＝Pixi global 的像素）
+    /** 框補到寬高各至少 minBox（以中心往外補；grow === false 不補）；原本照畫出來的大小的框放在 drawn。同一個框叫兩次不會補兩次。 */
+    function padBox(b, grow) {
+        if (!b || b.drawn) return b;
+        const drawn = { x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1, x: b.x0, y: b.y0, w: b.x1 - b.x0, h: b.y1 - b.y0 };
+        b.drawn = drawn;
+        if (minBox > 0 && grow !== false) {
+            const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, hw = Math.max(drawn.w, minBox) / 2, hh = Math.max(drawn.h, minBox) / 2;
+            b.x0 = cx - hw; b.x1 = cx + hw; b.y0 = cy - hh; b.y1 = cy + hh;
+        }
+        b.x = b.x0; b.y = b.y0; b.w = b.x1 - b.x0; b.h = b.y1 - b.y0;
+        return b;
+    }
     function heroBox() {
         return solidBox(hs.x, hs.y, HERO_W, hero.height || 1.25, 0.4);
     }
     function fixedBox(id) {
         const f = fixed[id];
         if (!f || !f.active) return null;
-        if (id === 'visitor') return itemBox(RESERVED.visitor);
-        const s = FIXED_BOX[id];
-        return solidBox(f.x, f.z, s.w, s.h, s.d);
+        if (id === 'visitor') return padBox(itemBox(RESERVED.visitor));
+        const s = FIXED_BOX[id], b = solidBox(f.x, f.z, s.w, s.h, s.d);
+        return id === 'plant' ? padBox(b) : b;
     }
     function boxOf(id) {
-        if (id === 'hero') return heroBox();
-        if (fixed[id]) return fixedBox(id);
+        if (id === 'hero') return padBox(heroBox(), false);
+        if (fixed[id]) return padBox(fixedBox(id), false);       // 盆栽、訪客在 fixedBox 裡已經補過
         if (typeof id === 'string' && id.charAt(0) === '#') return null;
-        return itemBox(id);
+        return padBox(itemBox(id));
     }
     function ray(global) {
         prepCamera();
@@ -491,10 +520,11 @@ export function createWorld3d(opts) {
         return true;
     }
     let bentBuf = new Float32Array(3 * 1024);
-    /** 射線打一整組 mesh（看得到的、不透明的；頂點照 matrixWorld 再彎過），回最近的 t（沒打到回 Infinity）。 */
-    function rayMeshes(root, o, d) {
+    /** 射線打一整組 mesh（看得到的、不透明的；頂點照 matrixWorld 再彎過）。dirs 是好幾條同一個起點 o 的射線方向，
+     *  回每一條最近的 t（沒打到是 Infinity）。頂點每個 mesh 只彎一次。 */
+    function rayMeshes(root, o, dirs) {
         root.updateWorldMatrix(true, true);
-        let best = Infinity;
+        const best = dirs.map(() => Infinity);
         root.traverseVisible(m => {
             if (!m.isMesh || m.isInstancedMesh || !m.material || Array.isArray(m.material) || m.material.depthWrite === false) return;
             const pos = m.geometry && m.geometry.attributes.position;
@@ -509,7 +539,7 @@ export function createWorld3d(opts) {
             for (let k = 0; k + 2 < n; k += 3) {
                 const i0 = idx ? idx.getX(k) : k, i1 = idx ? idx.getX(k + 1) : k + 1, i2 = idx ? idx.getX(k + 2) : k + 2;
                 TA.fromArray(bentBuf, i0 * 3); TB.fromArray(bentBuf, i1 * 3); TC.fromArray(bentBuf, i2 * 3);
-                if (rayTri(o, d, TA, TB, TC) && triHit.t < best) best = triHit.t;
+                for (let j = 0; j < dirs.length; j++) if (rayTri(o, dirs[j], TA, TB, TC) && triHit.t < best[j]) best[j] = triHit.t;
             }
         });
         return best;
@@ -530,41 +560,70 @@ export function createWorld3d(opts) {
         masks.set(icon, m);
         return m;
     }
-    /** 看板本地 (lx 0～1 左到右、ly 0～1 下到上) 那一點附近有沒有畫著東西（放寬 2 像素）。 */
+    /** 看板本地 (lx 0～1 左到右、ly 0～1 下到上) 那一點有沒有畫著東西（不放寬；放寬是在螢幕上多打幾條射線，見 pick）。 */
     function opaqueAt(icon, lx, ly) {
         const m = maskOf(icon), k = CELL - 2 * CELL_PAD;
-        const cx = CELL_PAD + lx * k, cy = CELL - CELL_PAD - ly * k;
-        for (let dy = -2; dy <= 2; dy += 2) for (let dx = -2; dx <= 2; dx += 2) {
-            const px = Math.floor(cx + dx), py = Math.floor(cy + dy);
-            if (px >= 0 && py >= 0 && px < CELL && py < CELL && m[py * CELL + px] > 127) return true;
-        }
-        return false;
+        const px = Math.floor(CELL_PAD + lx * k), py = Math.floor(CELL - CELL_PAD - ly * k);
+        return px >= 0 && py >= 0 && px < CELL && py < CELL && m[py * CELL + px] > 127;
     }
     const BL = new THREE.Vector3(), BR = new THREE.Vector3(), TR = new THREE.Vector3(), TL = new THREE.Vector3();
-    /** 射線打擺設（盆栽那一階、訪客也是）的看板，而且打在表情符號畫著的地方；回 t 或 Infinity。 */
-    function rayBoard(id, icon, o, d) {
+    /** 射線打擺設（盆栽那一階、訪客也是）的看板，而且打在表情符號畫著的地方；回每一條射線的 t（沒打到 Infinity）。 */
+    function rayBoard(id, icon, o, dirs) {
+        const out = dirs.map(() => Infinity);
         const m = itemMatrix(id, M4);
-        if (!m) return Infinity;
-        const bent = (lx, ly, out) => { boardPoint(m, lx, ly, out); return bendPoint(out.x, out.y, out.z, out); };
+        if (!m) return out;
+        const bent = (lx, ly, p) => { boardPoint(m, lx, ly, p); return bendPoint(p.x, p.y, p.z, p); };
         bent(-0.5, 0, BL); bent(0.5, 0, BR); bent(0.5, 1, TR); bent(-0.5, 1, TL);
-        let lx, ly;
-        if (rayTri(o, d, BL, BR, TR)) { lx = triHit.u + triHit.v; ly = triHit.v; }
-        else if (rayTri(o, d, BL, TR, TL)) { lx = triHit.u; ly = triHit.u + triHit.v; }
-        else return Infinity;
-        return opaqueAt(icon, lx, ly) ? triHit.t : Infinity;
+        for (let j = 0; j < dirs.length; j++) {
+            let lx, ly;
+            if (rayTri(o, dirs[j], BL, BR, TR)) { lx = triHit.u + triHit.v; ly = triHit.v; }
+            else if (rayTri(o, dirs[j], BL, TR, TL)) { lx = triHit.u; ly = triHit.u + triHit.v; }
+            else continue;
+            if (opaqueAt(icon, lx, ly)) out[j] = triHit.t;
+        }
+        return out;
     }
-    /** 射線打到那一樣的「形狀」的距離（打不到回 Infinity）。 */
-    function shapeHit(id, o, d) {
-        if (id === 'hero') return rayMeshes(hero.root, o, d);
+    /** 射線打到那一樣的「形狀」的距離，每一條一個（打不到 Infinity）。 */
+    function shapeHits(id, o, dirs) {
+        if (id === 'hero') return rayMeshes(hero.root, o, dirs);
         if (fixed[id]) {
             const f = fixed[id];
-            if (id === 'visitor') return rayBoard(RESERVED.visitor, f.icon || '🐢', o, d);
-            let t = f.group ? rayMeshes(f.group, o, d) : Infinity;
-            if (id === 'plant') t = Math.min(t, rayBoard(RESERVED.plant, f.icon || '🌰', o, d));
-            if (fades[id] && fades[id].alpha < 0.9) t += 1000;      // 變半透明的：後面看得到的東西優先
+            if (id === 'visitor') return rayBoard(RESERVED.visitor, f.icon || '🐢', o, dirs);
+            const t = f.group ? rayMeshes(f.group, o, dirs) : dirs.map(() => Infinity);
+            if (id === 'plant') { const b = rayBoard(RESERVED.plant, f.icon || '🌰', o, dirs); for (let j = 0; j < t.length; j++) t[j] = Math.min(t[j], b[j]); }
+            if (fades[id] && fades[id].alpha < 0.9) for (let j = 0; j < t.length; j++) t[j] += 1000;      // 變半透明的：後面看得到的東西優先
             return t;
         }
-        return rayBoard(id, iconOf[id], o, d);
+        return rayBoard(id, iconOf[id], o, dirs);
+    }
+    // 一個像素裡的四個取樣點（跟 4x 反鋸齒同一種排法）：畫面上那一個像素只要蓋到一點點就算「畫著」
+    const SUBPIX = [[0, 0], [-0.125, -0.375], [0.375, -0.125], [-0.375, 0.125], [0.125, 0.375]];
+    // 放寬：手指旁邊 1、2 像素各一圈 8 條（點在空白處時找「離手指最近、畫著的」那一個）
+    const RINGS = [1, 2].map(r => { const out = []; for (let k = 0; k < 8; k++) out.push([Math.cos(k * Math.PI / 4) * r, Math.sin(k * Math.PI / 4) * r]); return out; });
+    /** view 座標 (vx, vy) 旁邊幾個偏移的射線方向（起點都是鏡頭）。 */
+    function dirsAt(vx, vy, offs) {
+        return offs.map(p => {
+            const nx = (vx + p[0]) / view.w * 2 - 1, ny = -((vy + p[1]) / view.h * 2 - 1);
+            return new THREE.Vector3(nx, ny, 0.5).unproject(camera).sub(O).normalize();
+        });
+    }
+    /** 一組射線裡，每一條打到的最前面那一個；回 { id: 幾條 }，再挑條數最多的（一樣多挑比較前面的）。中心那一條（第 0 條）打到的優先。 */
+    function hitOwner(ids, o, dirs, centerFirst) {
+        const front = dirs.map(() => ({ id: null, t: Infinity }));
+        for (const id of ids) {
+            const ts = shapeHits(id, o, dirs);
+            for (let j = 0; j < ts.length; j++) if (ts[j] < front[j].t) front[j] = { id, t: ts[j] };
+        }
+        if (centerFirst && front[0].id !== null) return front[0].id;
+        const count = {}, nearT = {};
+        let best = null;
+        for (const f of front) {
+            if (f.id === null) continue;
+            count[f.id] = (count[f.id] || 0) + 1;
+            nearT[f.id] = Math.min(nearT[f.id] === undefined ? Infinity : nearT[f.id], f.t);
+        }
+        for (const id of Object.keys(count)) if (best === null || count[id] > count[best] || (count[id] === count[best] && nearT[id] < nearT[best])) best = id;
+        return best;
     }
 
     // ---------- 每一幀 ----------
@@ -573,9 +632,9 @@ export function createWorld3d(opts) {
         if (cam.tween) {
             const tw = cam.tween;
             tw.t = Math.min(MODE_TIME, tw.t + dt);
-            const k = ease(tw.t / MODE_TIME);
-            for (const key of ['dist', 'pitch', 'fov', 'up']) { rig.tune[key] = rig.want[key] = lerp(tw.from[key], tw.to[key], k); }
-            rig.tune.radius = lerp(tw.from.radius, tw.to.radius, k);
+            const k = ease(tw.t / MODE_TIME), end = tw.t >= MODE_TIME;
+            for (const key of ['dist', 'pitch', 'fov', 'up']) { rig.tune[key] = rig.want[key] = end ? tw.to[key] : lerp(tw.from[key], tw.to[key], k); }
+            rig.tune.radius = end ? tw.to.radius : lerp(tw.from.radius, tw.to.radius, k);
             if (tw.t >= MODE_TIME) cam.tween = null;
         }
         if (cam.mode === 'walk') {
@@ -633,9 +692,29 @@ export function createWorld3d(opts) {
             else if (f.alpha !== f.want) setAlpha(f, f.want);
         }
     }
-    function treeRect(t) {
-        const cx = t.x, cz = t.z;
-        return boxFromPoints([[cx - t.r, 0, cz], [cx + t.r, 0, cz], [cx - t.r, t.top, cz], [cx + t.r, t.top, cz], [cx, 0, cz + t.r], [cx, t.top, cz - t.r]], 0);
+    // 一棵樹在螢幕上的樣子：樹冠當成一個橢圓（中心、橫的半徑、直的半徑），樹幹一個長方形；照 props3d 畫的大小估
+    function treeShape(t) {
+        const k = t.k, cy = t.pine ? 1.36 * k : 1.3 * k, rh = t.r, rv = t.pine ? 0.9 * k : 0.82 * k;
+        const c = toView(t.x, cy, t.z), sx = toView(t.x + rh, cy, t.z), sy = toView(t.x, cy + rv, t.z);
+        const base = toView(t.x, 0, t.z), tw = toView(t.x + 0.15 * k, 0, t.z);
+        if (!c || !sx || !sy || !base || !tw) return null;
+        return { cx: c.x, cy: c.y, rx: Math.abs(sx.x - c.x), ry: Math.abs(c.y - sy.y), tx0: base.x - Math.abs(tw.x - base.x), tx1: base.x + Math.abs(tw.x - base.x), ty0: c.y, ty1: base.y,
+            near: camDist(t.x, cy, t.z) - Math.max(rh, rv) };
+    }
+    /** 那棵樹在螢幕上蓋住隊員框的比例（隊員框裡 8×10 個點，落在樹冠橢圓或樹幹裡的有幾成）；樹畫在隊員後面的回 0。 */
+    function treeCover(t, hb, heroNear) {
+        const sh = treeShape(t);
+        if (!sh || sh.near > heroNear + TREE_DEPTH) return 0;
+        // 樹冠＋樹幹合起來的框跟隊員的框沒有重疊就不用細算
+        const x0 = Math.min(sh.cx - sh.rx, sh.tx0), x1 = Math.max(sh.cx + sh.rx, sh.tx1), y0 = sh.cy - sh.ry, y1 = Math.max(sh.cy + sh.ry, sh.ty1);
+        if (x1 < hb.x0 || x0 > hb.x1 || y1 < hb.y0 || y0 > hb.y1) return 0;
+        let n = 0;
+        for (let j = 0; j < 10; j++) for (let i = 0; i < 8; i++) {
+            const x = hb.x0 + (hb.x1 - hb.x0) * (i + 0.5) / 8, y = hb.y0 + (hb.y1 - hb.y0) * (j + 0.5) / 10;
+            const ex = (x - sh.cx) / (sh.rx || 1), ey = (y - sh.cy) / (sh.ry || 1);
+            if (ex * ex + ey * ey <= 1 || (x >= sh.tx0 && x <= sh.tx1 && y >= sh.ty0 && y <= sh.ty1)) n++;
+        }
+        return n / 80;
     }
     function slotTake(slot, i) {
         const parts = props.treeParts(i);
@@ -661,18 +740,19 @@ export function createWorld3d(opts) {
     }
     function updateTrees(dt) {
         if (!treeList.length || !props.treeParts) return;
-        const body = heroBody();
+        // 挑「畫面上蓋住隊員最多」的那幾棵：樹冠的橢圓跟隊員的框重疊多少，而且樹冠最前面不比隊員後面（彎過之後離鏡頭的距離）
+        const hb = heroBox();
         const want = [];
-        if (body) {
-            const head = toView(hs.x, (hero.height || 1.25) * 0.85, hs.y);
+        if (hb) {
+            const hh = hero.height || 1.25, heroNear = camDist(hs.x, hh / 2, hs.y);
             for (let i = 0; i < treeList.length; i++) {
                 const t = treeList[i];
-                if (t.z <= hs.y + 0.05 || t.z - hs.y > TREE_NEAR || Math.abs(t.x - hs.x) > t.r + 1) continue;
-                const b = treeRect(t);
-                const inside = p => p && p.x > b.x0 && p.x < b.x1 && p.y > b.y0 && p.y < b.y1;
-                if (b && (inside(body) || inside(head))) want.push({ i, d: Math.abs(t.x - hs.x) + (t.z - hs.y) * 0.3 });
+                if (t.z - hs.y > TREE_NEAR || hs.y - t.z > t.r + 0.6 || Math.abs(t.x - hs.x) > t.r + 1.5) continue;
+                const cover = treeCover(t, hb, heroNear);
+                const keepIt = treeSlots.some(s => s.tree === i && s.want < 1);
+                if (cover > TREE_MIN || (keepIt && cover > TREE_KEEP)) want.push({ i, d: cover });
             }
-            want.sort((a, b) => a.d - b.d);
+            want.sort((a, b) => b.d - a.d);
             if (want.length > TREE_SLOTS) want.length = TREE_SLOTS;
         }
         const wanted = {};
@@ -693,21 +773,35 @@ export function createWorld3d(opts) {
             for (const m of s.meshes) m.material.opacity = s.alpha;
         }
     }
+    const floating = id => { const b = items.box(id); return !!b && b.lift > DRAG_SHOW; };
     function updateDrag() {
-        // 浮起來的那一件（最後一個 liftItem 的優先）另外畫一份在最上面；放下去之後收掉
-        let id = null;
+        // 浮起來的（還浮著的、正在放下但還沒落到底的）另外畫一份在最上面，原本那一份藏起來；落到底之後放回去。
+        // 已經在畫的那幾件先留著（不會因為又有新的浮起來就換掉），空出來的格子給最近 liftItem 的
+        const want = [];
+        for (const s of dragSlots) if (s.id !== null && floating(s.id)) want.push(s.id);
         const list = Array.from(lifted);
-        for (let i = list.length - 1; i >= 0 && !id; i--) { const b = items.box(list[i]); if (b && b.lift > DRAG_SHOW) id = list[i]; }
-        if (!id && drag.id) { const b = items.box(drag.id); if (b && b.lift > DRAG_SHOW) id = drag.id; }
-        const m = id && itemMatrix(id, M4);
-        if (!m) { dragMesh.visible = false; drag.id = null; return; }
-        const icon = iconOf[id] || '❔';
-        if (drag.icon !== icon) { paintEmoji(dragCanvas.getContext('2d'), icon, 0, 0); dragTex.needsUpdate = true; drag.icon = icon; }
-        drag.id = id;
-        dragMesh.matrix.copy(m);
-        dragMesh.matrixWorldNeedsUpdate = true;
-        dragMesh.visible = true;
+        for (let i = list.length - 1; i >= 0 && want.length < DRAG_SLOTS; i--) if (want.indexOf(list[i]) < 0 && floating(list[i])) want.push(list[i]);
+        for (const s of dragSlots) if (s.id !== null && want.indexOf(s.id) < 0) dragFree(s);
+        for (const id of want) {
+            let slot = null;
+            for (const s of dragSlots) if (s.id === id) slot = s;
+            if (!slot) for (const s of dragSlots) if (!slot && s.id === null) slot = s;
+            if (!slot) continue;
+            const m = itemMatrix(id, M4);
+            if (!m) { dragFree(slot); continue; }
+            const icon = iconOf[id] || '❔';
+            if (slot.id !== id || slot.icon !== icon) {
+                if (slot.icon !== icon) { paintEmoji(slot.canvas.getContext('2d'), icon, 0, 0); slot.tex.needsUpdate = true; slot.icon = icon; }
+                slot.id = id;
+                items.setVisible(id, false);
+            }
+            slot.mesh.matrix.copy(m);
+            slot.mesh.matrixWorldNeedsUpdate = true;
+            slot.mesh.visible = true;
+        }
     }
+    /** 某一件拿掉、換圖的時候：佔著的那一格收起來。 */
+    function dragDrop(id) { for (const s of dragSlots) if (s.id === id) dragFree(s); }
     const steps = [
         ['camera', dt => { updateCamera(dt); camera.updateMatrixWorld(true); }],
         ['hero', updateHero],
@@ -730,14 +824,17 @@ export function createWorld3d(opts) {
     }
 
     // ---------- 對外 ----------
-    const checkItemId = id => {
-        if (typeof id === 'string' && id.charAt(0) === '#') { fail(new Error('擺設的 id 不能用 # 開頭：' + id), 'addItem'); return false; }
+    // '#' 開頭的 id 是保留給盆栽、訪客的：addItem 收到要報錯（報的是叫的那個函式的名字）；其他的安靜地什麼都不做／回 false
+    const reservedId = id => typeof id === 'string' && id.charAt(0) === '#';
+    const checkItemId = (id, where) => {
+        if (reservedId(id)) { fail(new Error('擺設的 id 不能用 # 開頭：' + id), where || 'addItem'); return false; }
         return true;
     };
     const itemIds = new Set();      // 擺設的 id 另外記一份（items3d 沒有列舉的方法；保留的 '#' 開頭不算）
     const pending = new Set();      // 還沒落地的（落下中、等著落下）
     const world = {
         THREE, stage, scene, camera, rig,
+        parts: { items, deco, props, places, marks, hero, bottle, ground },
         attach() { if (!disposed) { stage.attach(); prepCamera(); } },
         detach() { stage.detach(); },
         get active() { return stage.active; },
@@ -769,8 +866,9 @@ export function createWorld3d(opts) {
             inner: hero
         },
         addItem(id, icon, c, r, o) {
-            if (!checkItemId(id)) return false;
+            if (!checkItemId(id, 'addItem')) return false;
             o = o || {};
+            dragDrop(id);                   // 同一個 id 重加：items3d 會換一件新的，藏著的那一份不算了
             const drop = o.drop === undefined ? -1 : o.drop, onLand = o.onLand;
             const land = drop >= 0 ? (x => { pending.delete(id); if (onLand) onLand(x); }) : onLand;
             const ok = items.add(id, icon, c + 0.5, r + ITEM_Z, { size: o.size || ITEM_SIZE, drop, onLand: land });
@@ -783,25 +881,26 @@ export function createWorld3d(opts) {
             return ok;
         },
         removeItem(id) {
-            if (!checkItemId(id)) return;
+            if (reservedId(id) || disposed) return;
+            dragDrop(id);
             items.remove(id);
             itemIds.delete(id); pending.delete(id); lifted.delete(id); delete iconOf[id];
-            if (drag.id === id) { drag.id = null; dragMesh.visible = false; }
         },
-        hasItem(id) { return checkItemId(id) && items.has(id); },
-        get itemIds() { return Array.from(itemIds); },
-        placeItem(id, c, r) { if (checkItemId(id)) items.move(id, c + 0.5, r + ITEM_Z); },
+        hasItem(id) { return !reservedId(id) && !disposed && items.has(id); },
+        get itemIds() { return disposed ? [] : Array.from(itemIds); },
+        placeItem(id, c, r) { if (!reservedId(id) && !disposed) items.move(id, c + 0.5, r + ITEM_Z); },
         liftItem(id, h) {
-            if (!checkItemId(id)) return;
+            if (reservedId(id) || disposed) return;
             items.lift(id, h || 0);
             if (h > 0 && items.has(id)) { lifted.delete(id); lifted.add(id); } else lifted.delete(id);
         },
         cancelDrag() {
+            if (disposed) return;
             lifted.forEach(id => items.lift(id, 0));
             lifted.clear();
             marks.decor({});
         },
-        get dragging() { return Array.from(lifted); },
+        get dragging() { return disposed ? [] : Array.from(lifted); },
         bounce(id) {
             if (id === 'hero') { hero.play('nod'); return; }
             if (RESERVED[id]) { deco.bounce(RESERVED[id]); return; }
@@ -854,6 +953,21 @@ export function createWorld3d(opts) {
                 setTarget(gx, gz);
             }
         },
+        /** 近／中／遠（'near'|'mid'|'far'）。畫面一律叫這個（rig.setCam 也被換成這個）：使用者選的隨時記得住——
+         *  平常模式：慢慢換過去（正在從佈置滑回來的話，改成滑到新選的那組）；佈置模式（含正在滑過去）：佈置的鏡頭不動，回平常時用新選的。 */
+        setCam(name) {
+            const c = CAMS[name];
+            if (!c || disposed) return;
+            const pick = r => ({ dist: c.dist, pitch: c.pitch, fov: c.fov, up: c.up, radius: r });
+            if (cam.mode === 'decorate') { cam.back = pick(cam.back ? cam.back.radius : WALK_CAM.radius); return; }
+            if (cam.tween && cam.tween.toWalk) {
+                const from = { dist: rig.tune.dist, pitch: rig.tune.pitch, fov: rig.tune.fov, up: rig.tune.up, radius: rig.tune.radius };
+                cam.tween = { t: 0, from, to: pick(cam.tween.to.radius), toWalk: true };
+                return;
+            }
+            rawSetCam(name);
+        },
+        get camName() { return camName(); },
         setCameraMode(mode) {
             mode = mode === 'decorate' ? 'decorate' : 'walk';
             if (mode === cam.mode) return;
@@ -923,18 +1037,38 @@ export function createWorld3d(opts) {
             const want = kinds || ['item', 'fix', 'hero'], boxes = [];
             const has = k => want.indexOf(k) >= 0;
             const inBox = b => v.x >= b.x0 && v.x <= b.x1 && v.y >= b.y0 && v.y <= b.y1;
-            if (has('item')) itemIds.forEach(id => { const b = itemBox(id); if (b && inBox(b)) { b.id = id; boxes.push(b); } });
+            if (has('item')) itemIds.forEach(id => { const b = padBox(itemBox(id)); if (b && inBox(b)) { b.id = id; boxes.push(b); } });
             if (has('fix')) for (const id of FIXED_IDS) { const b = fixedBox(id); if (b && inBox(b)) { b.id = id; boxes.push(b); } }
             if (has('hero')) { const b = heroBox(); if (b && inBox(b)) { b.id = 'hero'; boxes.push(b); } }
             if (!boxes.length) return null;
-            // 手指那一點真的畫著誰：打到形狀的裡面挑最近的
-            let best = null, bestT = Infinity;
-            for (const b of boxes) {
-                const t = shapeHit(b.id, r.origin, r.dir);
-                if (t < bestT) { bestT = t; best = b.id; }
+            // 1. 手指那一點真的畫著誰（表情符號不放寬）：打到形狀的裡面挑最近的＝跟畫出來的前後一致
+            // 2. 誰都沒畫在那一點（點在空白處）：表情符號放寬 2 像素再打一次，還是沒有就挑框（補過最小尺寸的）裡中心離鏡頭最近的
+            //    「那一點」＝手指那一點和它那一個像素裡的四個取樣點（反鋸齒的邊緣像素兩邊都畫到一點，跟畫出來的一致）
+            // 2. 誰都沒畫在那一點（點在空白處）：旁邊 1 像素、2 像素各一圈，先打到的那一圈裡最多條打到的（放寬）；
+            //    還是沒有就挑框（補過最小尺寸的）裡中心離鏡頭最近的
+            const ids = boxes.map(b => b.id);
+            const hit = hitOwner(ids, r.origin, dirsAt(v.x, v.y, SUBPIX), true);
+            if (hit !== null) return hit;
+            for (const ring of RINGS) { const h = hitOwner(ids, r.origin, dirsAt(v.x, v.y, ring), false); if (h !== null) return h; }
+            return pickBoxes(boxes, v.x, v.y);
+        },
+        /** 除錯：pick 那一點的候選和每一個打到的距離（center＝手指那一點、pixel＝那個像素裡的取樣點、ring＝旁邊兩圈；沒打到是 null）。 */
+        pickInfo(global, kinds) {
+            if (!global) return null;
+            const r = ray(global), v = r.v;
+            if (outside(v)) return null;
+            const want = kinds || ['item', 'fix', 'hero'], out = [];
+            const all = [];
+            if (want.indexOf('item') >= 0) itemIds.forEach(id => all.push([id, padBox(itemBox(id))]));
+            if (want.indexOf('fix') >= 0) for (const id of FIXED_IDS) all.push([id, fixedBox(id)]);
+            if (want.indexOf('hero') >= 0) all.push(['hero', heroBox()]);
+            const fin = t => (t < Infinity ? Math.round(t * 1000) / 1000 : null);
+            for (const [id, b] of all) {
+                if (!b || v.x < b.x0 || v.x > b.x1 || v.y < b.y0 || v.y > b.y1) continue;
+                const sub = shapeHits(id, r.origin, dirsAt(v.x, v.y, SUBPIX)), ring = shapeHits(id, r.origin, dirsAt(v.x, v.y, RINGS[0].concat(RINGS[1])));
+                out.push({ id, center: fin(sub[0]), pixel: fin(Math.min.apply(null, sub)), ring: fin(Math.min.apply(null, ring)), depth: b.depth });
             }
-            if (best !== null) return best;
-            return pickBoxes(boxes, v.x, v.y);              // 點在框裡的空白處：中心離鏡頭最近的
+            return { pick: world.pick(global, kinds), candidates: out };
         },
         screenOf(id) {
             prepCamera();
@@ -948,6 +1082,9 @@ export function createWorld3d(opts) {
             return s ? stage.globalOf(s.x, s.y) : null;
         },
         boxOf(id) { prepCamera(); return boxOf(id); },
+        /** 擺設、盆栽那一階、訪客挑候選用的框寬高各至少 px（Pixi global 的像素；0＝不補）。只影響 pick 和 boxOf，不影響畫出來的大小。 */
+        setMinItemBox(px) { minBox = Math.max(0, +px || 0); },
+        get minItemBox() { return minBox; },
         get faded() {
             const out = {};
             for (const id of Object.keys(fades)) out[id] = Math.round(fades[id].alpha * 1000) / 1000;
@@ -965,6 +1102,8 @@ export function createWorld3d(opts) {
             disposed = true;
             stage.detach();
             try {
+                for (const s of dragSlots) { s.id = null; s.mesh.visible = false; }
+                lifted.clear(); pending.clear(); itemIds.clear();
                 for (const s of treeSlots) slotFree(s);
                 hero.dispose();
                 items.dispose();
@@ -980,6 +1119,15 @@ export function createWorld3d(opts) {
         }
     };
 
+    rig.setCam = name => world.setCam(name);
+    /** 現在選的是近中遠的哪一組（照 cam.back／want 的數值對回去；都對不上回 null）。 */
+    function camName() {
+        const c = cam.mode === 'decorate' ? cam.back : (cam.tween && cam.tween.toWalk ? cam.tween.to : rig.want);
+        if (!c) return null;
+        const near = (a, b) => Math.abs(a - b) < 1e-6;
+        for (const k of Object.keys(CAMS)) if (near(CAMS[k].dist, c.dist) && near(CAMS[k].pitch, c.pitch) && near(CAMS[k].fov, c.fov) && near(CAMS[k].up, c.up)) return k;
+        return null;
+    }
     // 一開始：鏡頭直接看著隊員
     world.hero.place(hs.x, hs.y, 0);
     prepCamera();
