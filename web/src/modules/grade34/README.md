@@ -65,6 +65,16 @@ core 還沒有「選年齡 → 載入那一組」，所以這裡先自己帶一�
 - 除錯：`__g34.screens.camp.game`（`items`、`hero`、`bubble`、`bag`、`sheets`、`today`、`fixed`、`camera`、`near`、`mode`／`decorate(on)`、`tapCell(c,r)`、`tapThing(id)`、`arrive()`（直接走到終點）、`steer(x,y)`、`cellOf(id)`、`moveItem(id,c,r)`（回 `{ ok, why }`）、`center(id)`、`ground`、`stow(id)`／`takeOut(id)`、`openToday()`／`openFire()`／`openBag()`、`startTask(kind)`、`asking`／`answer(對不對)`、`layout().problems`）、`__g34.screens.book.game`（`cards`、`rows`、`story`、`open(id)`、`flip()`、`showTab(id)`）、`__g34.screens.build.game`、`__g34.Daily`（`key`、`tasks()`、`pretend(日期)`、`bottle()`、`plant()`、`visitor()`）、`__g34.Finds`、`__g34.screens.map.debug.secret`。
 - 2026-12-24 在電腦的瀏覽器驗過（`__g34.errors` 都是空的）：空的存檔開機在營地；記一關 → 過關面板多一行 → 回營地東西落下來；搬了存得住；點東西隊員走過去冒事實；背包；告示板三件；考考你答錯再答對；瓶中信同一天再開是同一封；盆栽一天長一階；訪客的兩題不記星星；圖鑑的卡、剪影、翻面、日記；地圖的霧；出題檢查和試玩。**沒驗過的**：任何實機（拖起來順不順、手機上點不點得到、表情符號在 iPad 上的樣子）、兩台真的同步營地的位置、好不好看。
 
+## 營地 3D 原型（2026-12-25，還在試）
+
+使用者玩了格子營地說「這個不是 3D」，要動物森友會那種視角和運鏡，人物和物件可以整個重做。研究 `docs/research/2026-12-25-動森式視角與運鏡.md`，使用者選了 A（真 3D、程式組的人物和物件）、同意加 Three.js、先做一天的原型。
+
+- 開 `http://localhost:8142/src/modules/grade34/proto3d/`。只有樣子：彎下去的地面（滾筒）、跟著人的鏡頭（近／中／遠）、程式組的樹和隊員、搖桿／點地面走。**沒有接存檔、擺設、任何功能**，正式的營地還是 `screens/camp.js`。
+- `proto3d/proto3d.js` 一支檔。地圖和走路規則用正式的 `campmap.js`、`campgrid.js`（一格＝1 單位）。滾筒是每個材質的頂點 shader 多一段（`bend()`），點地面用同一條公式反過來找格子（`cellAt`）。右上「調整」可以當場拉鏡頭距離、角度、視野、地面多彎、走路速度。
+- **Three.js 是 `web/vendor/three.module.min.js`，r162**（MIT，授權檔在旁邊；678 KB）。用 r162 是因為它是最後一版還支援 WebGL 1 的——iPadOS 14 的 Safari 沒有 WebGL 2。只用核心檔，沒有用 addons。
+- 除錯 `__p3d`（`errors`、`hero`、`info` 畫了幾個三角形、`walkTo(c, r)`、`steer(x, y)`、`wave()`、`setCam('near'|'mid'|'far')`、`advance(秒)`）。
+- 沒驗過：任何實機。
+
 ## 這個模組自己的規矩
 
 - **試錯不扣東西**：復原、重來、再出發都不扣星；撞牆、拼錯沒有紅叉和錯誤音，只講一句為什麼。

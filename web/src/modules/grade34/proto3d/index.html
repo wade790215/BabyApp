@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>營地 3D 原型</title>
+<!-- 營地改成 3D 的原型（2026-12-25）：只有地面、樹、幾樣固定的東西、一個會走的隊員和鏡頭，沒有接任何功能。
+     研究 docs/research/2026-12-25-動森式視角與運鏡.md 的選項 A。 -->
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+    background: linear-gradient(#8fd3f4 0%, #c9ecfb 45%, #eaf8ff 100%);
+    overscroll-behavior: none; -webkit-user-select: none; user-select: none;
+    -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; touch-action: none;
+    font: 16px/1.4 system-ui, "PingFang TC", "Microsoft JhengHei", sans-serif;
+  }
+  canvas { display: block; position: fixed; left: 0; top: 0; touch-action: none; outline: none; }
+  #bar { position: fixed; right: 14px; top: 14px; display: flex; gap: 10px; }
+  #bar button, #tune button {
+    border: 0; border-radius: 18px; padding: 12px 18px; font: inherit; font-weight: 700;
+    color: #fff; background: #1B2540; box-shadow: 0 3px 0 rgba(0,0,0,.18);
+  }
+  #title { position: fixed; left: 14px; top: 14px; padding: 12px 18px; border-radius: 18px; color: #fff; background: #1B2540; font-weight: 700; }
+  #tune {
+    position: fixed; right: 14px; top: 72px; width: 270px; padding: 12px 14px; border-radius: 16px;
+    background: rgba(255,255,255,.92); color: #1B2540; display: none; font-size: 14px;
+  }
+  #tune label { display: block; margin: 6px 0 0; }
+  #tune input { width: 100%; }
+  #tune .v { float: right; font-variant-numeric: tabular-nums; }
+  #stick, #knob { position: fixed; border-radius: 50%; pointer-events: none; display: none; }
+  #stick { width: 120px; height: 120px; margin: -60px 0 0 -60px; background: rgba(255,255,255,.28); border: 3px solid rgba(255,255,255,.7); box-sizing: border-box; }
+  #knob { width: 52px; height: 52px; margin: -26px 0 0 -26px; background: rgba(255,255,255,.85); }
+  #hint { position: fixed; left: 0; right: 0; bottom: 16px; text-align: center; color: #1B2540; pointer-events: none; }
+  #hint span { background: rgba(255,255,255,.8); padding: 8px 14px; border-radius: 14px; }
+  #fatal { position: fixed; left: 0; right: 0; bottom: 0; padding: 12px 16px; display: none; font-size: 14px; color: #7a1f1f; background: #ffe3e3; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<div id="title">營地 3D 原型</div>
+<div id="bar"><button id="btnCam">鏡頭：中</button><button id="btnTune">調整</button></div>
+<div id="tune"></div>
+<div id="stick"></div><div id="knob"></div>
+<div id="hint"><span>按著拖＝走路　點地面＝走過去　點隊員＝揮手　方向鍵／WASD 也可以</span></div>
+<div id="fatal"></div>
+<script type="module" src="./proto3d.js"></script>
+</body>
+</html>
