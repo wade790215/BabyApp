@@ -15,7 +15,7 @@ export function createMarks3d(kit) {
     const keep = (x) => { own.push(x); return x; };
     const show = (m, on) => { m.visible = !!on; };
     const ready = (m, order) => { m.frustumCulled = false; m.renderOrder = order; group.add(m); return m; };
-    const flat = (color, opacity) => keep(basic(color, { transparent: true, depthWrite: false, opacity, side: THREE.DoubleSide }));
+    const flat = (color, opacity) => keep(basic(color, { transparent: true, depthWrite: false, opacity, side: THREE.FrontSide }));
 
     // ---- 5×5 格線：12 條細帶（橫 6、直 6）合成一個 geometry，每條帶沿長邊切成 20 段 ----
     const W = 0.035, STEPS = 20, LINES = 6;
@@ -25,7 +25,8 @@ export function createMarks3d(kit) {
         const base = s * (STEPS + 1) * 2;
         for (let i = 0; i < STEPS; i++) {
             const a = base + i * 2;
-            gridIdx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+            if (s < LINES) gridIdx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);     // 橫線：照這個順序面朝 +y
+            else gridIdx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);               // 直線的頂點是反著排的，順序也反過來才朝 +y
         }
     }
     const gridGeo = keep(new THREE.BufferGeometry());

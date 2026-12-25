@@ -22,6 +22,10 @@ export function createItems3d(kit, { capacity = 96, cell = 96, atlas = 1024 } = 
 
     // ---------- 圖集 ----------
     const cols = Math.max(1, Math.floor(atlas / cell)), slotCount = cols * cols;
+    if (capacity > slotCount) {                      // 最壞每件都是不同的表情符號，格子比件數少就放不下
+        console.warn('items3d：capacity ' + capacity + ' 超過圖集的格數 ' + slotCount + '，夾到 ' + slotCount);
+        capacity = slotCount;
+    }
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = atlas;
     const g = canvas.getContext('2d');
@@ -48,8 +52,8 @@ export function createItems3d(kit, { capacity = 96, cell = 96, atlas = 1024 } = 
         const key = icon || '❔';
         let e = byIcon.get(key);
         if (e) { e.refs++; return e; }
-        let slot = free.pop();
-        if (slot === undefined) { console.warn('items3d：圖集的格子用完了'); slot = 0; }
+        const slot = free.pop();
+        if (slot === undefined) { console.warn('items3d：圖集的格子用完了'); return null; }     // 不借用別人的格子
         paint(key, slot);
         e = { key, slot, refs: 1 };
         byIcon.set(key, e);
@@ -59,6 +63,8 @@ export function createItems3d(kit, { capacity = 96, cell = 96, atlas = 1024 } = 
         if (--e.refs > 0) return;
         byIcon.delete(e.key);
         free.push(e.slot);
+        g.clearRect((e.slot % cols) * cell, Math.floor(e.slot / cols) * cell, cell, cell);     // 沒人用了就先清掉
+        texture.needsUpdate = true;
     }
 
     // ---------- 看板 ----------
@@ -142,10 +148,13 @@ export function createItems3d(kit, { capacity = 96, cell = 96, atlas = 1024 } = 
     const items = {
         group,
         /** 加一件。drop ≥ 0＝延遲幾秒之後從上面落下（落地彈一下、叫一次 onLand）；< 0＝直接站在那裡。 */
-        add(id, icon, x, z, { size = 0.9, drop = -1, onLand } = {}) {
+        add(id, icon, x, z, opts) {
+            const { size = 0.9, drop = -1, onLand } = opts || {};
             if (byId.has(id)) items.remove(id);
             if (list.length >= capacity) { console.warn('items3d：擺設滿了（' + capacity + '）'); return false; }
-            const it = { id, x, z, size, y: 0, vy: 0, lift: 0, liftNow: 0, delay: 0, falling: false, hop: -1, shake: -1, onLand: onLand || null, phase: hash(String(id)), idx: list.length, entry: acquire(icon) };
+            const entry = acquire(icon);
+            if (!entry) return false;                           // 圖集的格子用完了
+            const it = { id, x, z, size, y: 0, vy: 0, lift: 0, liftNow: 0, delay: 0, falling: false, hop: -1, shake: -1, onLand: onLand || null, phase: hash(String(id)), idx: list.length, entry };
             if (drop >= 0) { it.delay = Math.max(1e-4, drop); it.y = DROP_FROM; }
             list.push(it); byId.set(id, it);
             writeUV(it); sync();
@@ -174,6 +183,7 @@ export function createItems3d(kit, { capacity = 96, cell = 96, atlas = 1024 } = 
             const it = byId.get(id);
             if (!it) return;
             const next = acquire(icon);
+            if (!next) return;                                  // 沒有空格就維持原來的圖
             release(it.entry);
             it.entry = next;
             writeUV(it);
