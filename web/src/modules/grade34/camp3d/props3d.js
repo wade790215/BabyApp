@@ -109,7 +109,8 @@ export function createProps(map, CAMP_MAP) {
     };
 }
 
-/** 固定的東西：帳篷、告示板、營火、盆栽、石頭迷宮。各自一個 Group（位置在地圖上，影子在自己裡面）。 */
+/** 固定的東西：帳篷、告示板、營火、盆栽、石頭迷宮。各自一個 Group（位置在地圖上，影子在自己裡面）。
+ *  很細的零件（帳篷的旗桿、旗子）的 mesh 標了 userData.thin = true，world3d 的遮擋拿它們另外算。 */
 export function createPlaces(map) {
     const group = new THREE.Group();
     const centerOf = (id) => { const c = map.places[id].cells; return { x: c[0] + c[2] / 2, z: c[1] + c[3] / 2 }; };
@@ -123,9 +124,11 @@ export function createPlaces(map) {
     const door = new THREE.Shape(); door.moveTo(-0.42, 0); door.lineTo(0.42, 0); door.lineTo(0, 1.15); door.closePath();
     const d = mesh(new THREE.ShapeGeometry(door), lambert(0x6B4A3A, { side: THREE.DoubleSide }), 0, 0.02, ap + 0.015, tent);
     d.rotation.x = -Math.atan(ap / H);
-    mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.7, 6), lambert(0x9A6B43), 0, H + 0.3, 0, tent);
+    // 旗桿和旗子標 userData.thin：很細，整樣東西蓋住隊員的比例量不出來，world3d 另外看它們有沒有擋到隊員的頭、單獨變淡
+    const pole = mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.7, 6), lambert(0x9A6B43), 0, H + 0.3, 0, tent);
+    pole.userData.thin = true;
     const flag = new THREE.Shape(); flag.moveTo(0, 0); flag.lineTo(0.42, 0.13); flag.lineTo(0, 0.26); flag.closePath();
-    mesh(new THREE.ShapeGeometry(flag), lambert(0xF2674A, { side: THREE.DoubleSide }), 0.03, H + 0.36, 0, tent);
+    mesh(new THREE.ShapeGeometry(flag), lambert(0xF2674A, { side: THREE.DoubleSide }), 0.03, H + 0.36, 0, tent).userData.thin = true;
     shade(tent, 0, 0.15, 1.5, 1.15);
 
     const s = centerOf('sign'), sign = new THREE.Group();

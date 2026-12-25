@@ -83,12 +83,18 @@
 // world.minItemBox                           現在補到多少【規格沒有】
 // world.pickInfo(global, kinds) → { pick, candidates: [{ id, center, pixel, ring, depth }] }   除錯：pick 那一點每個候選打到的距離【規格沒有】
 // ---- 其他 ----
-// world.faded → { tent: 透明度, sign, ruins, trees: { 第幾棵: 透明度 } }   遮擋：隊員走到帳篷、告示板、石頭迷宮後面、被樹擋住時那一樣變半透明（0.45）；
+// world.faded → { tent: 透明度, sign, ruins, thin: { tent: 旗桿旗子自己的透明度 }, trees: { 第幾棵: 透明度 } }   遮擋：隊員走到帳篷、告示板、石頭迷宮後面、被樹擋住時那一樣變半透明（0.45）；
 //                                       樹看「畫面上」樹冠和樹幹蓋住隊員的框多少（而且樹冠最前面不在隊員後面），蓋最多的先挑，最多同時 TREE_SLOTS（5）棵【規格沒有】
 //                                       帳篷、告示板、石頭迷宮：隊員的螢幕框裡 8×10 條射線打那樣東西真的形狀（比隊員的中心近才算），蓋住的比例平滑 0.25 秒，
 //                                       超過 15% 變半透明、降到 10% 以下才放回去（換過一次至少隔 0.4 秒才再換）；隊員、鏡頭、那樣東西都沒動就不重算，最多每 0.1 秒算一次；
-//                                       整組 mesh（旗桿、旗子也是）一起變【規格沒有】
-// world.fadeInfo → { cover: { tent, sign, ruins }, level: { 平滑過的 }, runs, frames, totalMs, maxMs }   除錯：固定物遮擋最近一次量到的比例、重算幾次、遮擋那一段花的時間；
+//                                       整組 mesh（旗桿、旗子也是）一起變；
+//                                       另外，很細的零件（props3d 標了 userData.thin：帳篷的旗桿、旗子）蓋住的比例到不了門檻、卻會穿過臉，
+//                                       所以單獨看它在螢幕上的形狀有沒有碰到隊員頭的輪廓（頭那一節每個 mesh 的外接球投影成的圓，外面再留 0.02 格；
+//                                       走路時頭的圓往前拉 0.08 秒的路一起比；比頭的中心近才算）：碰到就馬上只有那幾片變淡（0.3），整樣東西不動；
+//                                       離開頭的輪廓 0.5 格以外連續 0.5 秒、而且離上次換至少 0.4 秒才放回去。隊員、鏡頭、帳篷有動才量（很近就每幀量）【規格沒有】
+// world.fadeInfo → { cover: { tent, sign, ruins }, level: { 平滑過的 }, thin: { tent: { near, far, hide, gap, behind, ppu, lead } }, runs, thinRuns, frames, totalMs, maxMs }
+//                                       除錯：固定物遮擋最近一次量到的比例、細零件碰不碰到頭（gap＝最近一次量到離頭的輪廓幾格、behind＝幾片在頭後面、
+//                                       ppu＝頭那裡一格幾像素、lead＝往前拉了幾像素）、重算幾次（細零件另外算 thinRuns）、遮擋那一段花的時間；
 //                                       world.resetFadeInfo() 把次數和時間歸零【規格沒有】
 // world.info → stage.info 再加 { items, heroMeshes, mode, fallback: null }
 // world.stage / camera / scene / THREE  除錯用【規格沒有】
@@ -133,6 +139,23 @@ const FIX_EVERY = 0.1;          // 最多每幾秒重算一次（隊員、鏡頭
 const FIX_DEPTH = 0.05;         // 打到的點要比隊員的中心近多少才算在前面
 const FIX_SMOOTH = 0.25;        // 量到的比例平滑幾秒再拿去比門檻：取樣格子跟著隊員走，站在邊上時一整欄一下進一下出，會在兩個門檻兩邊跳
 const FIX_HOLD = 0.4;           // 換過一次（變透明／放回去）之後至少隔幾秒才能再換
+// 很細的零件（props3d 標了 userData.thin：帳篷的旗桿、旗子）：整樣東西蓋住隊員的比例很小、到不了 FIX_ON，可是會直直穿過臉，
+// 所以另外看：它在螢幕上的形狀（每一片本地方塊 8 個角投影的凸包）有沒有碰到頭的輪廓（頭那一節每一個看得到的 mesh 的外接球投影成的圓），
+// 而且比頭的中心近：碰到就只把那幾片變淡（整樣東西不動）。走路的時候頭的圓沿著走的方向往前拉 THIN_LEAD 秒的路（拉成一條膠囊）一起比，
+// 才來得及在碰到之前淡下來；站著不動就只看現在碰不碰到。隊員、鏡頭、帳篷有動就每幀量（便宜：十幾個點的投影），沒動不量。
+// 「要變淡」碰到就變、不等；「放回去」要離開頭的輪廓 THIN_OFF 格以外（往前拉的那一段也算）、而且離上次換至少 FIX_HOLD 秒（不閃）
+const THIN_LEAD = 0.08;         // 走路時頭的圓往前拉幾秒的路（變淡要兩三幀才淡過一半，這樣碰到的時候已經淡下來）
+const THIN_ON = 0.02;           // 頭的輪廓外面再留幾格才算碰到（輪廓用外接球，本來就比畫出來的大，只留一點點）
+const THIN_OFF = 0.5;           // 已經淡了：要離開頭的輪廓幾格以外、
+const THIN_CLEAR = 0.5;         // 而且一直離開這麼多秒才放回去（轉身、走路時頭髮辮子會甩，輪廓一下大一下小；在門檻附近小幅來回才不會一直換）
+const THIN_PAD = 1.5;           // 再多留幾個像素（投影、取整的誤差）
+const THIN_TO = 0.3;            // 細零件變多淡（比整樣東西的 FADE_TO 再淡一點：它很細，淡一點才不會像一條線劃過臉）
+const THIN_DOWN = 30;           // 變淡的快慢（60fps 一幀就到 0.72、兩幀 0.56；放回去照 FADE_EASE 慢慢來）
+const THIN_DEPTH = 0.05;        // 細零件的中心要比頭的中心離鏡頭近多少才算在前面
+const THIN_MOVE = 0.02;         // 頭那一節的位置（跳起來、整個人移動）差超過幾格就重量；只轉不移的（點頭、原地轉身）和呼吸的小晃動不算，靠外接球留的餘裕蓋住
+// 離得遠的時候不用每幀量：上次量到離 gap 格，頭最快每秒 THIN_VMAX 格（隊員走路最快 3.6）、轉身甩頭髮一下最多差 THIN_SWING 格，
+// 所以 (gap − THIN_SWING − THIN_ON) / THIN_VMAX 秒內不可能碰到，最多隔 FIX_EVERY 秒再量；很近的時候每幀量；已經淡了就每 FIX_EVERY 秒量一次（只是在等它離開）
+const THIN_VMAX = 4, THIN_SWING = 0.6;
 const TURN_EASE = 12;           // 轉身的快慢
 const STRIDE = 5.2;             // 走一格，走路的相位走多少（跟原型一樣）
 const BOUNCE_TIME = 0.3;
@@ -167,6 +190,58 @@ function turnTo(from, to, k) {
 }
 const wrapAngle = a => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
 const camCopy = c => ({ dist: c.dist, pitch: c.pitch, fov: c.fov, up: c.up, radius: c.radius });
+// ---- 平面上的距離（細零件的遮擋用；點都是 { x, y }） ----
+function pointSeg(px, py, ax, ay, bx, by) {
+    const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
+    let t = L > 0 ? ((px - ax) * dx + (py - ay) * dy) / L : 0;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const ex = px - ax - dx * t, ey = py - ay - dy * t;
+    return Math.sqrt(ex * ex + ey * ey);
+}
+const cross3 = (ax, ay, bx, by, cx, cy) => (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+function segSeg(ax, ay, bx, by, cx, cy, dx, dy) {
+    const d1 = cross3(cx, cy, dx, dy, ax, ay), d2 = cross3(cx, cy, dx, dy, bx, by), d3 = cross3(ax, ay, bx, by, cx, cy), d4 = cross3(ax, ay, bx, by, dx, dy);
+    if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) return 0;
+    return Math.min(pointSeg(ax, ay, cx, cy, dx, dy), pointSeg(bx, by, cx, cy, dx, dy), pointSeg(cx, cy, ax, ay, bx, by), pointSeg(dx, dy, ax, ay, bx, by));
+}
+/** 幾個點的凸包（照順序繞一圈），寫進 out 回傳。 */
+function convexHull(pts, out) {
+    const p = pts.slice().sort((a, b) => (a.x - b.x) || (a.y - b.y));
+    out.length = 0;
+    for (let pass = 0; pass < 2; pass++) {
+        const start = out.length;
+        for (let i = 0; i < p.length; i++) {
+            const q = pass ? p[p.length - 1 - i] : p[i];
+            while (out.length >= start + 2 && cross3(out[out.length - 2].x, out[out.length - 2].y, out[out.length - 1].x, out[out.length - 1].y, q.x, q.y) <= 0) out.pop();
+            out.push(q);
+        }
+        out.pop();
+    }
+    return out;
+}
+/** 線段 a→b（頭的中心現在→往前拉之後）到凸多邊形的距離（碰到或在裡面＝0）。 */
+function capsuleToPoly(ax, ay, bx, by, h) {
+    const n = h.length;
+    if (!n) return Infinity;
+    if (n === 1) return pointSeg(h[0].x, h[0].y, ax, ay, bx, by);
+    if (n >= 3) {
+        let inA = true, inB = true;
+        for (let i = 0; i < n; i++) {
+            const p = h[i], q = h[(i + 1) % n];
+            if (cross3(p.x, p.y, q.x, q.y, ax, ay) < 0) inA = false;
+            if (cross3(p.x, p.y, q.x, q.y, bx, by) < 0) inB = false;
+        }
+        if (inA || inB) return 0;
+    }
+    let d = Infinity;
+    for (let i = 0; i < n; i++) {
+        const p = h[i], q = h[(i + 1) % n];
+        const e = segSeg(ax, ay, bx, by, p.x, p.y, q.x, q.y);
+        if (e < d) d = e;
+        if (n === 2) break;
+    }
+    return d;
+}
 
 /** 一格裡畫一個表情符號（跟 items3d 一樣的字級、位置）。 */
 function paintEmoji(g, icon, x, y) {
@@ -329,29 +404,57 @@ export function createWorld3d(opts) {
     for (const id of FADES) {
         const g = fixed[id] && fixed[id].group;
         if (!g) continue;
-        const swap = new Map(), mats = [];
+        // 細零件（userData.thin）的材質另外一份（就算跟別片共用同一個材質也分開複製），才能只把它們變淡
+        const swap = new Map(), swapThin = new Map(), mats = [], thinMats = [], thinMeshes = [];
+        const old = new Set();
         g.traverse(o => {
             if (!o.isMesh || !o.material || Array.isArray(o.material)) return;
             const m = o.material;
             if (m.transparent || m.depthWrite === false) return;        // 影子本來就是半透明的，不動
-            let c = swap.get(m);
-            if (!c) { c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; keep(c); swap.set(m, c); mats.push(c); }
+            const thin = !!(o.userData && o.userData.thin), map = thin ? swapThin : swap;
+            let c = map.get(m);
+            if (!c) {
+                c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; keep(c); map.set(m, c); (thin ? thinMats : mats).push(c);
+                // 兩面都畫的半透明材質 three 會分兩次畫（多一個 draw call）；旗子是一片平的，不會自己擋自己，一次畫完就好
+                if (thin) c.forceSinglePass = true;
+            }
             o.material = c;
+            old.add(m);
+            if (thin) thinMeshes.push(o);
         });
-        swap.forEach((c, m) => m.dispose());
+        old.forEach(m => m.dispose());
         // 整樣東西的範圍（平的世界座標，含彈一下放大的餘量）：先拿它投影的框跟隊員的框比，沒重疊就不打射線
         g.updateWorldMatrix(true, true);
         const bound = new THREE.Box3().setFromObject(g).expandByScalar(0.2);
-        fades[id] = { mats, alpha: 1, want: 1, see: false, bound, cover: 0, level: 0, hide: false, since: FIX_HOLD };
+        // 每一片細零件本地方塊的 8 個角（每次量的時候照它現在的矩陣換到世界、投影成凸包）
+        const thinCorners = thinMeshes.map(o => {
+            if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+            const b = o.geometry.boundingBox, out = [];
+            for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) {
+                if (!out.some(p => p.x === x && p.y === y && p.z === z)) out.push(new THREE.Vector3(x, y, z));      // 扁的（旗子）只剩 4 個
+            }
+            return out;
+        });
+        const thin = thinMeshes.length ? { mats: thinMats, meshes: thinMeshes, corners: thinCorners, alpha: 1, want: 1, near: false, far: false, hide: false, since: FIX_HOLD, clear: 0 } : null;
+        fades[id] = { mats, thin, alpha: 1, want: 1, see: false, bound, cover: 0, level: 0, hide: false, since: FIX_HOLD };
     }
-    function setAlpha(f, a) {
-        f.alpha = a;
+    function applyAlpha(list, a) {
         const see = a < 0.999;
-        for (const m of f.mats) {
+        for (const m of list) {
             m.opacity = see ? a : 1;
             if (m.transparent !== see) { m.transparent = see; m.needsUpdate = true; }
         }
-        f.see = see;
+    }
+    /** 整樣東西的透明度；細零件跟著取「整樣」和「它自己」比較淡的那個。 */
+    function setAlpha(f, a) {
+        f.alpha = a;
+        applyAlpha(f.mats, a);
+        f.see = a < 0.999;
+        if (f.thin) applyAlpha(f.thin.mats, Math.min(a, f.thin.alpha));
+    }
+    function setThinAlpha(f, a) {
+        f.thin.alpha = a;
+        applyAlpha(f.thin.mats, Math.min(f.alpha, a));
     }
 
     // 樹的遮擋：擋住隊員的那一兩棵從整批（InstancedMesh）裡藏起來，換成單獨的半透明 mesh（材質走 kit，才會跟著彎）
@@ -378,7 +481,7 @@ export function createWorld3d(opts) {
     const hero = createHero(kit, opts.look);
     built.push(() => hero.dispose());
     scene.add(hero.root);
-    const hs = { x: map.home.c + 0.5, y: map.home.r + 0.5, angle: 0, face: 0, moved: 0, moving: 0, phase: 0, t: 0 };
+    const hs = { x: map.home.c + 0.5, y: map.home.r + 0.5, angle: 0, face: 0, moved: 0, moving: 0, phase: 0, t: 0, speed: 0 };     // speed＝這一幀走的速度（格／秒），細零件的遮擋往前看用
 
     // ---------- 拖著的那一件：另外畫一份在最上面（不寫深度、不比深度、最後畫），items3d 裡原本那一份藏起來 ----------
     // 最多 DRAG_SLOTS 件同時這樣畫（兩根手指）；第三件以後照原本的畫法（會被前面的東西擋住）
@@ -666,6 +769,7 @@ export function createWorld3d(opts) {
     function updateHero(dt) {
         hs.t += dt;
         const walking = hs.moved > 1e-5;
+        hs.speed = walking && dt > 0 ? hs.moved / dt : 0;
         if (walking) hs.phase += hs.moved * STRIDE;
         hs.moving += ((walking ? 1 : 0) - hs.moving) * Math.min(1, dt * 12);
         if (!walking && hs.moving < 0.05) hs.phase += (Math.round(hs.phase / Math.PI) * Math.PI - hs.phase) * Math.min(1, dt * 10);
@@ -716,7 +820,169 @@ export function createWorld3d(opts) {
         fixState.tmp = old; fixState.sig = s;
         return true;
     }
-    /** 每一樣固定物在螢幕上蓋住隊員的框多少（隊員框裡 FIX_COLS×FIX_ROWS 條射線，打到它的形狀、而且比隊員的中心近的有幾成）。 */
+    // ---- 細零件（旗桿、旗子）擋不擋到頭 ----
+    // 頭的輪廓：hero3d 裡叫 'head' 的那一節底下每一個看得到的 mesh（臉和頭髮、辮子、帽子）的外接球，投影成螢幕上的圓
+    // （外接球比畫出來的形狀大一點，所以只要圓沒碰到，細零件就一定沒有蓋到頭；辮子是自己的小球，不會把整個頭撐寬）
+    let headNode = null;
+    const headCircles = [];                 // [{ x, y, r }]（重複用）
+    const head = { n: 0, dist: 0, ppu: 0, lx: 0, ly: 0, x: 0, y: 0, z: 0 };
+    const CR = new THREE.Vector3(), HP = new THREE.Vector3();
+    /** 彎過的座標 v（會被改掉）投影到 3D 畫布座標，寫進 out；在鏡頭後面回 false。 */
+    function projBent(v, out) {
+        v.project(camera);
+        if (v.z > 1 || v.z < -1) return false;
+        out.x = (v.x + 1) / 2 * view.w; out.y = (1 - v.y) / 2 * view.h;
+        return true;
+    }
+    const PJ = { x: 0, y: 0 }, PJ2 = { x: 0, y: 0 };
+    function findHead() {
+        if (!headNode || !headNode.parent) headNode = hero.root.getObjectByName('head') || null;
+        return headNode;
+    }
+    /** 只更新看得到的那幾節的矩陣（藏起來的辮子、別的表情的眼睛嘴巴不用算）。 */
+    function refreshVisible(o) {
+        if (o.matrixAutoUpdate) o.updateMatrix();
+        o.matrixWorld.multiplyMatrices(o.parent.matrixWorld, o.matrix);
+        const ch = o.children;
+        for (let i = 0; i < ch.length; i++) if (ch[i].visible) refreshVisible(ch[i]);
+    }
+    let lookVer = 0;                        // world.hero.setLook 叫過幾次（換造型＝頭的零件會變，要重量）
+    /** 算頭的輪廓（headCircles）、頭的中心離鏡頭多遠、頭那裡一格幾像素（ppu）、走路時往前拉的那一段（lx, ly 像素）。 */
+    function measureHead() {
+        head.n = 0;
+        if (!findHead()) return false;
+        headNode.parent.updateWorldMatrix(true, false);
+        refreshVisible(headNode);
+        const e = camera.matrixWorld.elements;
+        CR.set(e[0], e[1], e[2]).normalize();                   // 鏡頭的右邊（彎過的空間）
+        let big = -1, bigR = 0;
+        headNode.traverseVisible(o => {
+            if (!o.isMesh || !o.geometry) return;
+            const g = o.geometry;
+            if (!g.boundingSphere) g.computeBoundingSphere();
+            const r = g.boundingSphere.radius * o.matrixWorld.getMaxScaleOnAxis();
+            P3.copy(g.boundingSphere.center).applyMatrix4(o.matrixWorld);
+            bendPoint(P3.x, P3.y, P3.z, HP);
+            V.copy(HP);
+            if (!projBent(V, PJ)) return;
+            V.copy(HP).addScaledVector(CR, r);
+            if (!projBent(V, PJ2)) return;
+            const ddx = PJ2.x - PJ.x, ddy = PJ2.y - PJ.y, rpx = Math.sqrt(ddx * ddx + ddy * ddy);
+            let c = headCircles[head.n];
+            if (!c) c = headCircles[head.n] = { x: 0, y: 0, r: 0 };
+            // 球不在畫面正中間時投影出來是比較長的橢圓：半徑多算 8%
+            c.x = PJ.x; c.y = PJ.y; c.r = rpx * 1.08;
+            if (r > bigR) { bigR = r; big = head.n; head.ppu = rpx / r; head.x = P3.x; head.y = P3.y; head.z = P3.z; }
+            head.n++;
+        });
+        if (big < 0) return false;
+        head.dist = camDist(head.x, head.y, head.z);
+        head.lx = 0; head.ly = 0;
+        if (hs.speed > 1e-3) {                                  // 走路：頭的中心往走的方向拉 THIN_LEAD 秒的路
+            const L = hs.speed * THIN_LEAD;
+            bendPoint(head.x + Math.sin(hs.angle) * L, head.y, head.z + Math.cos(hs.angle) * L, V);
+            if (projBent(V, PJ2)) { const c = headCircles[big]; head.lx = PJ2.x - c.x; head.ly = PJ2.y - c.y; }
+        }
+        return true;
+    }
+    const HULL_IN = [], HULL_OUT = [];
+    /** 細零件有沒有碰到頭：near＝頭的輪廓（走路時拉成膠囊）外面 THIN_ON 格以內碰到、而且比頭的中心近；
+     *  far＝THIN_OFF 格以內（放回去用；不看前後——頭和細零件離鏡頭差不多遠的時候前後會一下一下換，淡了就等它真的離開再放回去）。 */
+    function measureThin(t) {
+        t.near = false; t.far = false; t.gap = Infinity; t.behind = 0;
+        const onPx = THIN_ON * head.ppu + THIN_PAD, offPx = THIN_OFF * head.ppu + THIN_PAD;
+        const skipPx = Math.max(THIN_OFF, THIN_SWING + THIN_ON + THIN_VMAX * FIX_EVERY) * head.ppu + THIN_PAD;
+        for (let k = 0; k < t.meshes.length; k++) {
+            const m = t.meshes[k];
+            if (!m.visible) continue;
+            const cs = t.corners[k];
+            const nc = cs.length;
+            let ok = true, sx = 0, sy = 0, sz = 0;
+            HULL_IN.length = nc;
+            for (let i = 0; i < nc; i++) {
+                P3.copy(cs[i]).applyMatrix4(m.matrixWorld);
+                sx += P3.x; sy += P3.y; sz += P3.z;
+                bendPoint(P3.x, P3.y, P3.z, V);
+                if (!HULL_IN[i]) HULL_IN[i] = { x: 0, y: 0 };
+                if (!projBent(V, HULL_IN[i])) { ok = false; break; }
+            }
+            if (!ok) continue;
+            const front = camDist(sx / nc, sy / nc, sz / nc) <= head.dist - THIN_DEPTH;       // 比頭的中心近才算在前面
+            if (!front) t.behind++;
+            const hull = convexHull(HULL_IN, HULL_OUT);
+            let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
+            for (let i = 0; i < hull.length; i++) { const p = hull[i]; if (p.x < bx0) bx0 = p.x; if (p.x > bx1) bx1 = p.x; if (p.y < by0) by0 = p.y; if (p.y > by1) by1 = p.y; }
+            for (let i = 0; i < head.n; i++) {
+                const c = headCircles[i], reach = c.r + skipPx;
+                // 先用框粗看：膠囊（頭的圓拉長）再往外 skipPx 都碰不到細零件的框，就不用細算（離得比「放回去」和「下次再量」要的距離都遠）
+                if (Math.min(c.x, c.x + head.lx) - reach > bx1 || Math.max(c.x, c.x + head.lx) + reach < bx0 ||
+                    Math.min(c.y, c.y + head.ly) - reach > by1 || Math.max(c.y, c.y + head.ly) + reach < by0) continue;
+                const gap = capsuleToPoly(c.x, c.y, c.x + head.lx, c.y + head.ly, hull) - c.r;
+                if (gap / head.ppu < t.gap) t.gap = gap / head.ppu;
+                if (gap <= onPx && front) t.near = true;
+                if (gap <= offPx) t.far = true;
+            }
+            if (t.near) return;
+        }
+    }
+    // 細零件每幀要不要重量：隊員（位置、方向、速度、造型、頭的位置）、鏡頭、帳篷有動才量
+    const thinState = { sig: [], tmp: [], runs: 0, hx: NaN, hy: NaN, hz: NaN, wait: 0 };
+    function thinChanged() {
+        const s = thinState.tmp, pm = camera.projectionMatrix.elements, e = camera.matrixWorld.elements;
+        let n = 0;
+        s[n++] = hs.x; s[n++] = hs.y; s[n++] = hs.angle; s[n++] = hs.speed; s[n++] = LOG.z.value; s[n++] = LOG.r.value;
+        s[n++] = view.w; s[n++] = view.h; s[n++] = pm[0]; s[n++] = pm[5]; s[n++] = lookVer;
+        for (let i = 0; i < 16; i++) s[n++] = e[i];
+        for (const id of FADES) {
+            const fx = fixed[id], g = fx && fx.group;
+            if (g && fades[id] && fades[id].thin) { s[n++] = fx.active ? 1 : 0; s[n++] = g.visible ? 1 : 0; s[n++] = g.scale.x; s[n++] = g.rotation.z; }
+        }
+        s.length = n;
+        // 頭的位置動了（跳起來）：超過 THIN_MOVE 才算（呼吸的小晃動不算）；用上一幀畫的時候算好的矩陣就夠了（晚一幀發現沒關係）
+        const hm = headNode.matrixWorld.elements;
+        const moved = !(Math.abs(hm[12] - thinState.hx) <= THIN_MOVE && Math.abs(hm[13] - thinState.hy) <= THIN_MOVE && Math.abs(hm[14] - thinState.hz) <= THIN_MOVE);
+        const old = thinState.sig;
+        let same = !moved && old.length === n;
+        for (let i = 0; same && i < n; i++) if (Math.abs(old[i] - s[i]) > 1e-6) same = false;
+        if (same) return false;
+        thinState.tmp = old; thinState.sig = s;
+        thinState.hx = hm[12]; thinState.hy = hm[13]; thinState.hz = hm[14];
+        return true;
+    }
+    /** 隊員在不在那樣東西附近（它後面 8 格以內、旁邊 3 格以內）：再遠細零件不可能畫在頭上，不用量。 */
+    function thinClose(f, fx) {
+        const bd = f.bound;
+        return fx.active && fx.group && fx.group.visible && hs.y <= bd.max.z + 0.3 && hs.y >= bd.min.z - 8 && hs.x >= bd.min.x - 3 && hs.x <= bd.max.x + 3;
+    }
+    /** 每幀：隊員在帳篷附近而且有東西動了，才重量細零件碰不碰到頭。 */
+    function updateThin(dt) {
+        thinState.wait -= dt;
+        let any = false;
+        for (const id of Object.keys(fades)) {
+            const f = fades[id], t = f.thin;
+            if (!t) continue;
+            if (!thinClose(f, fixed[id])) { t.near = false; t.far = false; continue; }
+            any = true;
+        }
+        if (!any) { thinState.sig.length = 0; thinState.wait = 0; return; }
+        if (thinState.wait > 0 || !findHead() || !thinChanged()) return;
+        thinState.runs++;
+        const ok = measureHead();
+        let gap = Infinity, hidden = false;
+        for (const id of Object.keys(fades)) {
+            const f = fades[id], fx = fixed[id], t = f.thin;
+            if (!t || !thinClose(f, fx)) continue;
+            if (!ok) { t.near = false; t.far = false; continue; }
+            for (const m of t.meshes) m.updateWorldMatrix(true, false);     // 彈一下、晃一下會動到它
+            measureThin(t);
+            if (t.gap < gap) gap = t.gap;
+            if (t.hide) hidden = true;
+        }
+        // 已經淡了：只是在等它離開好放回去，晚一點知道沒關係，隔 FIX_EVERY 秒量一次就好
+        thinState.wait = !ok ? 0 : hidden ? FIX_EVERY : clamp((gap - THIN_SWING - THIN_ON) / THIN_VMAX, 0, FIX_EVERY);
+    }
+    /** 每一樣固定物在螢幕上蓋住隊員的框多少（隊員框裡 FIX_COLS×FIX_ROWS 條射線，打到它的形狀、而且比隊員的中心近的有幾成）。
+     *  細零件不在這裡：它們每幀自己量（updateThin）。 */
     function measureFixed() {
         const hb = heroBox();
         let ready = false;
@@ -755,6 +1021,7 @@ export function createWorld3d(opts) {
             measureFixed();
             fixState.runs++;
         }
+        updateThin(dt);
         const k = 1 - Math.exp(-dt * FADE_EASE), ks = 1 - Math.exp(-dt / FIX_SMOOTH);
         for (const id of Object.keys(fades)) {
             const f = fades[id], fx = fixed[id];
@@ -768,6 +1035,17 @@ export function createWorld3d(opts) {
             f.want = f.hide ? FADE_TO : 1;
             if (Math.abs(f.alpha - f.want) > 1e-3) setAlpha(f, lerp(f.alpha, f.want, k));
             else if (f.alpha !== f.want) setAlpha(f, f.want);
+            const t = f.thin;
+            if (!t) continue;
+            t.since += dt;
+            t.clear = t.far ? 0 : t.clear + dt;
+            if (!fx.active) { t.near = false; t.far = false; t.hide = false; }
+            else if (!t.hide) { if (t.near) { t.hide = true; t.since = 0; } }              // 要變淡：碰到就變，不等
+            else if (t.clear >= THIN_CLEAR && t.since >= FIX_HOLD) { t.hide = false; t.since = 0; }      // 放回去：離開夠遠夠久、而且離上次換至少 FIX_HOLD 秒
+            t.want = t.hide ? THIN_TO : 1;
+            const kt = t.want < t.alpha ? 1 - Math.exp(-dt * THIN_DOWN) : k;
+            if (Math.abs(t.alpha - t.want) > 1e-3) setThinAlpha(f, lerp(t.alpha, t.want, kt));
+            else if (t.alpha !== t.want) setThinAlpha(f, t.want);
         }
         const ms = performance.now() - t0;
         fixState.frames++; fixState.totalMs += ms; if (ms > fixState.maxMs) fixState.maxMs = ms;
@@ -929,13 +1207,13 @@ export function createWorld3d(opts) {
             place(x, y, angle) {
                 hs.x = x; hs.y = y;
                 if (Number.isFinite(angle)) hs.angle = hs.face = wrapAngle(angle);
-                hs.moved = 0; hs.moving = 0;
+                hs.moved = 0; hs.moving = 0; hs.speed = 0; thinState.wait = 0;
                 hero.root.position.set(hs.x, 0, hs.y);
                 hero.root.rotation.y = hs.face;
             },
             play(name, o) { return hero.play(name, o); },
             stop() { hero.stop(); },
-            setLook(look, o) { return hero.setLook(look, o); },
+            setLook(look, o) { lookVer++; thinState.wait = 0; return hero.setLook(look, o); },
             get x() { return hs.x; },
             get y() { return hs.y; },
             get angle() { return hs.angle; },
@@ -1168,6 +1446,8 @@ export function createWorld3d(opts) {
         get faded() {
             const out = {};
             for (const id of Object.keys(fades)) out[id] = Math.round(fades[id].alpha * 1000) / 1000;
+            out.thin = {};          // 細零件（帳篷的旗桿和旗子）自己的透明度（畫出來是取它和整樣東西比較淡的那個）
+            for (const id of Object.keys(fades)) if (fades[id].thin) out.thin[id] = Math.round(fades[id].thin.alpha * 1000) / 1000;
             out.trees = {};
             for (const s of treeSlots) if (s.tree >= 0) out.trees[s.tree] = Math.round(s.alpha * 1000) / 1000;
             return out;
@@ -1175,10 +1455,15 @@ export function createWorld3d(opts) {
         /** 除錯：固定物遮擋最近一次量到的蓋住比例（cover）、平滑過拿去比門檻的（level）、重算了幾次；遮擋那一段跑了幾幀、一共和最久一幀花幾毫秒（resetFadeInfo() 歸零）。 */
         get fadeInfo() {
             const cover = {}, level = {};
-            for (const id of Object.keys(fades)) { cover[id] = Math.round(fades[id].cover * 1000) / 1000; level[id] = Math.round(fades[id].level * 1000) / 1000; }
-            return { cover, level, runs: fixState.runs, frames: fixState.frames, totalMs: fixState.totalMs, maxMs: fixState.maxMs };
+            const thin = {};
+            for (const id of Object.keys(fades)) {
+                const f = fades[id];
+                cover[id] = Math.round(f.cover * 1000) / 1000; level[id] = Math.round(f.level * 1000) / 1000;
+                if (f.thin) thin[id] = { near: f.thin.near, far: f.thin.far, hide: f.thin.hide, gap: Math.round(f.thin.gap * 1000) / 1000, behind: f.thin.behind, ppu: Math.round(head.ppu * 10) / 10, lead: Math.round(Math.hypot(head.lx, head.ly)) };
+            }
+            return { cover, level, thin, runs: fixState.runs, thinRuns: thinState.runs, frames: fixState.frames, totalMs: fixState.totalMs, maxMs: fixState.maxMs };
         },
-        resetFadeInfo() { fixState.runs = 0; fixState.frames = 0; fixState.totalMs = 0; fixState.maxMs = 0; },
+        resetFadeInfo() { fixState.runs = 0; fixState.frames = 0; fixState.totalMs = 0; fixState.maxMs = 0; thinState.runs = 0; },
         get info() {
             let heroMeshes = 0;
             hero.root.traverse(o => { if (o.isMesh && o.visible) heroMeshes++; });
