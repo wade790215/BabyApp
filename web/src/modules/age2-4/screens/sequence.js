@@ -35,6 +35,7 @@ const MISS_BACK = 0.45;                        // 拿錯那張跳回去要幾秒
 const FLY = 0.4;
 const NEXT_DELAY = 0.9;                        // 念完一遍之後停多久才換下一個故事
 const DROP_MARGIN = 40;                        // 拖到上面那一排外面多遠以內也算
+const TAP_SLOP = 60;                           // 點的時候手指滑了一下（設計單位）：沒滑多遠就放手，還是算點
 const EDGE_DEAD = 0.04;                        // 最下面 4% 不接（扶著平板的手掌）
 const WAIT_FOR_TAP = true;
 
@@ -228,7 +229,8 @@ export function create(parent, app) {
 
     function listenCard(card) {
         ui.draggable(card.root, {
-            onBegin: () => {
+            onBegin: e => {
+                card.grab = card.root.fromWorld(e.global);
                 if (phase !== 'waiting' || cooling || !live(card)) return;
                 card.dragging = true;
                 card.body.stopAll();
@@ -241,8 +243,11 @@ export function create(parent, app) {
                 card.body.setPos(p.x, p.y);
             },
             onEnd: e => {
-                if (!card.dragging) return;
+                if (e.cancelled) { card.dragging = false; card.body.setPos(0, 0); return; }      // 離開畫面、換檔
+                if (!card.dragging) { if (live(card)) wiggle(card.body); return; }              // 還在念題目的時候拖：晃一下
                 card.dragging = false;
+                const p = card.root.fromWorld(e.global);
+                if (phase === 'waiting' && !cooling && Math.hypot(p.x - card.grab.x, p.y - card.grab.y) < TAP_SLOP) { tapCard(card); return; }
                 dropped(card, e.global);
             },
             onTap: e => {
