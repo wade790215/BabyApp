@@ -7,6 +7,7 @@
 ```
 python tools/web-serve.py            # 然後開 http://localhost:8137/src/modules/grade34/
 node web/src/modules/grade34/test/logic-test.mjs   # 規則、出題、關卡資料；最後一行要是「全部通過」
+node tools/g34-camp-check.mjs        # 自動走一遍營地（3D、2D、退回 2D 三輪）；印「都過了。」才算好
 ```
 
 網址可以加：`?debug`（錯誤顯示在畫面下面，Console 看 `__g34.errors`）、`?unlock`（每一關都開）、`?draft`（還沒有大人看過的事實也顯示）、`?day=2026-12-30`（假裝今天是那一天）、`?show=make&level=3`（直接跳到某個遊戲的某一關；也可以 `?show=camp`／`hub`／`book`／`build`；`make`／`measure`／`glyph`／`route`／`speak`／`sudoku`／`scale`／`cubes`）。
@@ -53,8 +54,9 @@ core 還沒有「選年齡 → 載入那一組」，所以這裡先自己帶一�
 
 - **沒有錢、沒有商店、沒有總數。** 拿到什麼只看「第一次過了哪一關」，而且是從星星算出來的（`finds.js` 的 `ownedFinds`），存檔裡沒有地方記「拿了幾個」，重玩、刷三星、每天的事都不會多拿。改這一塊的時候守住這一條。
 - **發現**（`finds.js` 純函式、`finddata.js` 純資料）：142 關一關一筆——136 件擺設＋6 件衣服（就是衣櫃裡要解鎖的那 6 件，測試會對）。每筆：名字、圖（一個表情符號）、一句事實、一句給大人問的話、可以不寫的「考考你」。**事實是草稿，大人看過一座島，在 `finddata.js` 最下面的 `CHECKED` 填日期，那座島的事實才會出現**；沒填的照樣帶得回來，只是那一句不顯示。加一關的時候 `finddata.js` 那座島也要加一列，不然測試不過。
-- **營地** `screens/camp.js`（2026-12-24 改成格子地圖，規格 `docs/specs/2026-12-24-格子營地.md`）：一張 28×20 格（一格 100×80）、比畫面大的地圖，鏡頭跟著隊員。地圖是 `campmap.js` 的幾行字（`.` 草、`=` 土、`~` 水、`T` 樹…，固定物在 `places`）；走路、尋路、吸格子、能不能擺都是 `campgrid.js` 的純函式（Node 測得到）；地面和樹、石頭、帳篷、告示板、石頭迷宮是 `screens/campground.js` 用 canvas 當場畫的（不用圖檔；地面 8×8 格一塊）。**平常**：按著拖＝搖桿（方向鍵／WASD 也行）、點空地＝繞路走過去、點一樣東西＝走到旁邊再互動；靠近東西腳下亮一圈、畫面下面寫名字（空白鍵／Enter 也能互動）；往上走是背面、往左會翻面（`painted.js` 的 `setFacing`，背面是把臉換成髮色的零成本做法，`?noback` 關掉）；被樹或帳篷擋住時那一樣變半透明。**按「佈置」**：拖擺設吸格子（綠＝可以放、紅＝不行：有東西、不是草地、會擋住去固定物的路），拖到「背包」上＝收起來，拖空地＝移鏡頭，點一件再點一格也能搬。擺設一件佔一格、會擋路，地上最多 80 件。位置還是存在 `Save` 的 world.camp（存檔沒升版：(u,v) 現在是院子那一塊 `yard` 裡的比例，舊位置自動吸到最近的空格、只顯示不寫回）。固定的東西：帳篷（更衣室）、告示板（今天的事）、營火（給大人）、盆栽、瓶子、訪客、右上的石頭迷宮（自己出一關）。`campmodel.js` 是舊版一張圖的營地用的，現在只有測試在用。
-- **圖** `avatar/itemart.js`：現在是表情符號加一團影子（不花產圖額度）。要換成手繪圖集，改這一支裡面就好。
+- **營地**（2026-12-24 改成格子地圖，規格 `docs/specs/2026-12-24-格子營地.md`；**2026-12-25 起預設畫成 3D**，見下一節「營地 3D」。**下面講的規則——格子、走路、擺設、背包、每天的事、存檔——兩種畫法一樣**，只有「怎麼畫」不同；`screens/camp.js` 現在只是選擇器）：一張 28×20 格（一格 100×80）、比畫面大的地圖，鏡頭跟著隊員。地圖是 `campmap.js` 的幾行字（`.` 草、`=` 土、`~` 水、`T` 樹…，固定物在 `places`）；走路、尋路、吸格子、能不能擺都是 `campgrid.js` 的純函式（Node 測得到）；2D 版的地面和樹、石頭、帳篷、告示板、石頭迷宮是 `screens/campground.js` 用 canvas 當場畫的（不用圖檔；地面 8×8 格一塊）；3D 版是 `camp3d/` 底下用 Three.js 組的。**平常**：按著拖＝搖桿（方向鍵／WASD 也行）、點空地＝繞路走過去、點一樣東西＝走到旁邊再互動；靠近東西腳下亮一圈、畫面下面寫名字（空白鍵／Enter 也能互動）；往上走是背面、往左會翻面（`painted.js` 的 `setFacing`，背面是把臉換成髮色的零成本做法，`?noback` 關掉）；被樹或帳篷擋住時那一樣變半透明。**按「佈置」**：拖擺設吸格子（綠＝可以放、紅＝不行：有東西、不是草地、會擋住去固定物的路），拖到「背包」上＝收起來，拖空地＝移鏡頭，點一件再點一格也能搬。擺設一件佔一格、會擋路，地上最多 80 件。位置還是存在 `Save` 的 world.camp（存檔沒升版：(u,v) 現在是院子那一塊 `yard` 裡的比例，舊位置自動吸到最近的空格、只顯示不寫回）。固定的東西：帳篷（更衣室）、告示板（今天的事）、營火（給大人）、盆栽、瓶子、訪客、右上的石頭迷宮（自己出一關）。`campmodel.js` 是舊版一張圖的營地用的，現在只有測試在用。
+- **網址怎麼選畫法**：預設 3D；加 `?camp2d` 用舊的 2D；three 的檔載到了、但 3D 建不起來（沒有 WebGL、建 WebGL 或建隊員這些過程丟錯）會自動退回 2D（console 有一行警告，`game.fallback` 寫原因）；加 `?nogl` 是假裝建不起來，用來測退回那條路。**three 的檔本身載不到（網路斷了、檔不見）不會退回 2D**：`index.js` → `screens/camp.js` → `campscreen3d.js` → `camp3d/world3d.js` → `stage3d.js`／`bend.js` → `vendor/three.module.min.js` 全是靜態 import，那個檔載不到整個模組就開不起來（`boot.js` 的 `boot()` 根本沒跑，`#fatal` 也不會出，畫面停在載入的圓點）；連 `?camp2d` 也一樣，因為 `camp.js` 兩支都是靜態 import。前三種情況（3D、`?camp2d`、退回 2D）`game.renderer` 分別是 `'3d'`、`'2d'`（`fallback` 是 `null`）、`'2d'`（`fallback` 有字）；three 載不到的時候根本沒有 `game`。
+- **圖** `avatar/itemart.js`：2D 版的擺設是表情符號加一團影子（不花產圖額度）。要換成手繪圖集，改這一支裡面就好。3D 版的擺設不用這支（見「營地 3D」）。
 - **圖鑑** `screens/book.js`：八座島各一頁＋探險日記。每頁只多露一張剪影（下一個帶得回來的），不寫一共幾張。
 - **營火**（給大人）：最近帶回來的三樣，各一句可以問的話。沒有任何數字。
 - **每天的事**（`today.js` 純函式怎麼挑、`daily.js` 接存檔）：每天照日期固定挑三件（出發、營地、想一想各一件）：推薦的一關、再試一次、訪客、說一句英文、瓶中信、照顧盆栽、考考你、這週的生字。**不是登入獎勵**：沒有連續天數、不會過期、做了不給擺設；瓶中信和盆栽是排隊的（`queue`），沒來不會跳過也不會枯。要出門的那幾件會記成任務（`Daily.mission`），過關面板出來時對得上就打勾、「地圖」鈕變「回營地」。
@@ -62,18 +64,100 @@ core 還沒有「選年齡 → 載入那一組」，所以這裡先自己帶一�
 - **跟自己比**：過關面板只在「第一次過」或「比上次多星星」時多一行（`finds.js` 的 `progressLine`），退步不講。每關多記第一次過關的時間（`at`），日記用。
 - **自己出一關** `screens/build.js`：6×4 格放牆、起點、蜂蜜罐，檢查走不走得到（6 塊以內），再給別人玩（不記星星、只存這台）。
 - **存檔升到第二版**（`savemerge.js` 開頭寫了每個欄位怎麼合併）：`progress` 每關多 `at`；多一包 `world: { camp, seen, days, queue }`，這台存在 `babyapp.g34.world`，同步還是同一個檔 `g34/progress.json`。舊檔自動當成空的 world。**還在跑舊版程式的裝置同步時會把 world 洗掉**，新版那台會再寫回去；所以改版後兩台都要開一次拿到新版。
-- 除錯：`__g34.screens.camp.game`（`items`、`hero`、`bubble`、`bag`、`sheets`、`today`、`fixed`、`camera`、`near`、`mode`／`decorate(on)`、`tapCell(c,r)`、`tapThing(id)`、`arrive()`（直接走到終點）、`steer(x,y)`、`cellOf(id)`、`moveItem(id,c,r)`（回 `{ ok, why }`）、`center(id)`、`ground`、`stow(id)`／`takeOut(id)`、`openToday()`／`openFire()`／`openBag()`、`startTask(kind)`、`asking`／`answer(對不對)`、`layout().problems`）、`__g34.screens.book.game`（`cards`、`rows`、`story`、`open(id)`、`flip()`、`showTab(id)`）、`__g34.screens.build.game`、`__g34.Daily`（`key`、`tasks()`、`pretend(日期)`、`bottle()`、`plant()`、`visitor()`）、`__g34.Finds`、`__g34.screens.map.debug.secret`。
+- 除錯：`__g34.screens.camp.game`（2D、3D 同一組名字；3D 多的看「營地 3D」那一節；`items`、`hero`、`bubble`、`bag`、`sheets`、`today`、`fixed`、`camera`、`near`、`mode`／`decorate(on)`、`tapCell(c,r)`、`tapThing(id)`、`arrive()`（直接走到終點）、`steer(x,y)`、`cellOf(id)`、`moveItem(id,c,r)`（回 `{ ok, why }`）、`center(id)`、`ground`、`stow(id)`／`takeOut(id)`、`openToday()`／`openFire()`／`openBag()`、`startTask(kind)`、`asking`／`answer(對不對)`、`layout().problems`）、`__g34.screens.book.game`（`cards`、`rows`、`story`、`open(id)`、`flip()`、`showTab(id)`）、`__g34.screens.build.game`、`__g34.Daily`（`key`、`tasks()`、`pretend(日期)`、`bottle()`、`plant()`、`visitor()`）、`__g34.Finds`、`__g34.screens.map.debug.secret`。
 - 2026-12-24 在電腦的瀏覽器驗過（`__g34.errors` 都是空的）：空的存檔開機在營地；記一關 → 過關面板多一行 → 回營地東西落下來；搬了存得住；點東西隊員走過去冒事實；背包；告示板三件；考考你答錯再答對；瓶中信同一天再開是同一封；盆栽一天長一階；訪客的兩題不記星星；圖鑑的卡、剪影、翻面、日記；地圖的霧；出題檢查和試玩。**沒驗過的**：任何實機（拖起來順不順、手機上點不點得到、表情符號在 iPad 上的樣子）、兩台真的同步營地的位置、好不好看。
 
-## 營地 3D 原型（2026-12-25，還在試）
+## 營地 3D（2026-12-25）
 
-使用者玩了格子營地說「這個不是 3D」，要動物森友會那種視角和運鏡，人物和物件可以整個重做。研究 `docs/research/2026-12-25-動森式視角與運鏡.md`，使用者選了 A（真 3D、程式組的人物和物件）、同意加 Three.js、先做一天的原型。
+使用者玩了格子營地說「這個不是 3D」，要動物森友會那種視角和運鏡。研究 `docs/research/2026-12-25-動森式視角與運鏡.md`，使用者選了 A（真 3D、人物和物件用程式組）。規格 `docs/specs/2026-12-25-營地3D.md`（最後一節記了實作跟方案不一樣的地方）。**現在營地預設就是 3D**；`?camp2d` 回舊的 2D；three 載到了但建不起 WebGL、或建 3D 的過程丟錯，會自己退回 2D；**three 的檔載不進來不會退回**（怎麼選看上面營地那一節的「網址怎麼選畫法」，原因看下面「要記得的事」）。
 
-- 開 `http://localhost:8142/src/modules/grade34/proto3d/`。只有樣子：彎下去的地面（滾筒）、跟著人的鏡頭（近／中／遠）、程式組的樹和隊員、搖桿／點地面走。**沒有接存檔、擺設、任何功能**，正式的營地還是 `screens/camp.js`。
-- `proto3d/proto3d.js` 一支檔。地圖和走路規則用正式的 `campmap.js`、`campgrid.js`（一格＝1 單位）。滾筒是每個材質的頂點 shader 多一段（`bend()`），點地面用同一條公式反過來找格子（`cellAt`）。右上「調整」可以當場拉鏡頭距離、角度、視野、地面多彎、走路速度。
-- **Three.js 是 `web/vendor/three.module.min.js`，r162**（MIT，授權檔在旁邊；678 KB）。用 r162 是因為它是最後一版還支援 WebGL 1 的——iPadOS 14 的 Safari 沒有 WebGL 2。只用核心檔，沒有用 addons。
-- 除錯 `__p3d`（`errors`、`hero`、`info` 畫了幾個三角形、`walkTo(c, r)`、`steer(x, y)`、`wave()`、`setCam('near'|'mid'|'far')`、`advance(秒)`）。
-- 沒驗過：任何實機。
+### 檔案
+
+- `screens/camp.js`：選擇器（約 26 行），決定建 3D 還是 2D。
+- `screens/campscreen3d.js`：3D 營地的畫面。規則（擺設怎麼排、能不能放、每天的事、固定物各自做什麼、存檔）照 2D 抄，只把「畫出來、點到哪、鏡頭、遮擋」換成呼叫 `world3d`，走路換成 `walker.js`。除錯物件名字跟 2D 一樣。
+- `screens/camp2d.js`：舊的 2D 營地（原本的 `camp.js` 改名，留著給 `?camp2d` 和退回用）。它**還沒有改成用** `camppanels.js`，所以面板那一塊現在有兩份程式（抄的）。
+- `screens/camppanels.js`：HUD 和面板（泡泡、右上的鈕、字牌、搖桿圈、背包、三選一、告示板、營火）。檔頭寫了「畫面自己要做的 14 件事」，改的時候先看。
+- `camp3d/`（一支一件事）：
+  - `stage3d.js`：Three 的畫布和生命週期（建、顯示／收起、對齊視窗大小、直拿時跟著轉 90 度、context 被收走、像素比）。
+  - `world3d.js`：把下面全部組起來，是畫面唯一碰得到的 3D 入口。檔頭有整份成員表。
+  - `bend.js`：滾筒的共用處（所有材質、`LOG`、`bendPoint`、`lambert`／`basic`）。
+  - `camera3d.js`：近／中／遠三段鏡頭、佈置用的俯視鏡頭 `DECOR_CAM`。
+  - `ground3d.js`：地面和海，整張地圖畫成一張圖貼在切細的平面上。
+  - `props3d.js`：樹、灌木、石頭，和固定的帳篷、告示板、營火、盆栽、石頭迷宮。
+  - `hero3d.js`：探險隊員，用球、膠囊、圓柱、圓錐這些基本形狀組的（不是插畫）；動作、表情、換造型。
+  - `herolooks.js`：衣櫃每一樣在 3D 裡用什麼形狀和顏色（純資料，衣櫃多一樣、這裡沒對上會講）。
+  - `items3d.js`：擺設。除了加、拿、落下、彈、晃，對外有四個 2026-12-25 加的（只加不改，不叫就跟原本一模一樣，給 `world3d` 用）：`indexOf(id)`（那一件現在是 InstancedMesh 的第幾個；拿掉別件時最後一件會搬過來，所以每次要用再問）、`matrixOf(id, out)`（那一件現在的矩陣，含落下、浮起、彈、晃、搖，藏起來的照樣回沒藏的樣子）、`setVisible(id, on)`（看板縮成 0 藏起來、影子照畫）、`hidden(id)`（現在是不是藏著）。
+  - `marks3d.js`：腳下會呼吸的黃圈、佈置時的格線、綠格紅格、選起來的黃圈。
+  - `pick3d.js`：手指點到哪的數學（純函式）。
+  - `walker.js`：走路、尋路、搖桿、靠近誰（純函式，只用 `campgrid.js`）。
+- `proto3d/`（試看頁，不接存檔，開 `http://localhost:8142/src/modules/grade34/proto3d/…`）：
+  - `index.html`：最早的原型（`proto3d.js` 一支檔）：彎下去的地面、跟著人的鏡頭、程式組的樹和隊員、搖桿／點地面走，右上「調整」可以當場拉鏡頭距離、角度、視野、地面多彎、走路速度。除錯 `__p3d`。
+  - `hero.html`：3D 隊員。換衣櫃裡的每一樣、播每個動作、走路、全部排出來對照。除錯 `__hero`。
+  - `items.html`：擺設看板。草地上 80 件表情符號，有鈕可以試落下、彈、晃、搖、浮起來、拿掉一半再加回來。
+  - `marks.html`：地上的各種標記，可以切鏡頭。除錯 `__marks`。
+  - `world.html`：整個 3D 世界。自己建一張最小的 Pixi 畫布接手指，不靠正式畫面，鈕可以試擺設、佈置、訪客、瓶子、盆栽、造型、動作。除錯 `__w`。
+
+### 怎麼運作
+
+- **兩張畫布疊起來**：Three 的畫布墊在下面、Pixi 的畫布變透明蓋在上面（只有營地畫面開著時透明）。**手指全部由 Pixi 接**（Three 那張 `pointer-events: none`），HUD、面板、泡泡、搖桿都還是 Pixi。畫面每幀由 Pixi 的 ticker 帶（`world.frame(dt)`），畫面關著就不畫。
+- **滾筒世界**：地面和所有東西的頂點 shader 多一段，繞一根橫的軸彎下去（越遠越往下彎），營地才有「在一顆小星球上」的感覺。半徑和中心由鏡頭每幀寫進 `LOG`。
+- **座標**：一格＝1 單位；格子 (c, r) 的中心是 `x = c + 0.5`、`z = r + 0.5`（列往下＝往鏡頭這邊）；`y` 往上。「格子單位小數 `{ x, y }`」就是 3D 的 `(x, z)`。手指的座標一律是 Pixi 的 `global`；直拿平板時 Pixi 整個轉了 90 度，Three 的畫布用 CSS 跟著轉，換算在 `stage3d.js` 的 `globalToView`／`viewToGlobal`，其他地方不用管。
+- **點地面**：不是找最近的格子中心，而是把手指的射線跟滾筒求交點再反算回平的座標（`pick3d.js` 的 `groundFromRay`），所以拿得到小數位置。點東西（`world.pick`）一句話：先用螢幕上的框挑候選，手指那一點真的畫著誰就挑誰（好幾個就挑離鏡頭最近的）；點在空白處才放寬到手指旁邊，還是沒有才挑框裡中心離鏡頭最近的。樹和石頭不算。`world.pickInfo(global, kinds)` 回每個候選是怎麼打到的，除錯用。
+- **擺設點得到的框至少 80 個設計單位**：3D 離鏡頭遠的擺設畫出來很小，所以畫面（`campscreen3d.js` 的 `MIN_ITEM_BOX`＝80）把它換成 Pixi global 的像素（`unitsPerPx`，畫面大小變了就重給），交給 `world.setMinItemBox`，world 以每一件的中心往外把「挑候選」用的框補到至少那麼大。只影響挑候選、「點在空白處找最近的」和 `boxOf` 的框；不影響畫出來的大小，也不影響「手指那一點真的畫著誰」。`boxOf(id).drawn` 是沒補過、照畫出來大小的框（`layout()` 兩個都量）。
+- **拖著的擺設畫在最上面**：浮起來（`liftItem`）的那一件另外畫一份（`world3d` 的 `dragSlots`，mesh 叫 `dragItem0`／`dragItem1`），帳篷、樹、隊員都擋不住它；`items3d` 裡原本那一份用 `setVisible(id, false)` 藏起來，落到底才放回去。最多同時兩件（兩根手指），第三件以後照原本的畫法（同一幀一起浮起三件時，畫在最上面的是最後浮起的那兩件）。`world.dragging` 是現在浮著的 id；`world.cancelDrag()` 把浮著的全部放下、收掉格線（切模式、離開畫面時叫，不會把擺設搬回原本那一格，那是畫面的事）。
+- **近中遠一律叫 `world.setCam`**（`rig.setCam` 被換成它）：平常模式慢慢換過去；佈置模式（含正在滑過去）裡叫，佈置的鏡頭不動，回平常時才用新選的。`world.camName` 是現在選的那一組（佈置中是回去要用的；被調整面板改過、對不上就是 `null`）。
+- **泡泡跟著隊員頭頂**（`campscreen3d.js` 的 `placeBubble`；`camppanels` 的泡泡原本固定在上面中間）：平常每幀照隊員頭頂挪位置，候選三個——頭上（優先）、左上、右上。頭上那個蓋到出現著的固定物（帳篷、告示板…）的螢幕框超過 `BUBBLE_COVER`（三成）時，改挑三個裡蓋得最少的。換位置有遲滯，免得走過一排東西時左右閃：新位置要比現在的少蓋 `BUBBLE_HYST`（0.1）以上才換，而且換過之後至少停 `BUBBLE_DWELL`（0.8 秒）才能再換；新的一句剛冒出來不看這兩個，直接挑最好的。位置夾在畫面裡、右上的鈕下面（`BUBBLE_TOP`）、字牌上面（`BUBBLE_LOW`）。佈置時鏡頭不跟著隊員，泡泡放回上面中間。除錯 `game.bubbleAt`。
+- **從背包拿出來**（`takeOut`）：3D 比 2D 多挑兩條——不放在隊員腳下那一格（放了會變成隊員站在擋路的格子裡）、不放在會把路堵住的格（跟拖過去放的「放在那裡會把路擋住」同一條）。2D 兩條都沒有，從背包一直拿東西出來有機會把路堵死，那是 2D 留著的毛病。
+- **拖擺設到「背包」鈕上時，鏡頭不往背包那一邊捲**（背包在畫面頂端，頂端那一邊的捲動被壓掉）。這一條 2D 也是這樣（`camp2d.js` 的 `!over`），3D 照抄，不是差異。
+- **擺設**是表情符號畫成一張圖集，每一件是立在地上的小看板（往後仰一點），全部一個 `InstancedMesh`，加影子總共 2 次 draw call；盆栽那一階和訪客放在另一份 `items3d`（所以佈置時擺設搖、它們不搖）。
+- **隊員**是 `hero3d.js` 用基本形狀組的：每一節（會一起動的那一塊）所有顏色的形狀合併成一個 mesh、用頂點顏色上色。動作有 cheer、wave、nod、think、sad、surprised、dance、spin。**不是**更衣室那種手繪插畫——兩邊現在長得不一樣（規格第 5 節，第一版只有營地用 3D 隊員）。
+- **佈置模式**鏡頭滑到比較俯視、比較不彎的角度（0.4 秒），格子比較方正好瞄；按「完成」滑回來。拖空地是「抓著地面拖」；手指靠近畫面邊緣鏡頭自己捲。
+- **被擋住時**：隊員走到帳篷、告示板、石頭迷宮這些固定物後面、在畫面上被它蓋住，那一樣就變半透明；樹也一樣，看的是樹冠和樹幹在畫面上有沒有蓋住隊員（蓋住最多的先挑），同時變半透明的樹最多 5 棵（`world3d.js` 的 `TREE_SLOTS`）。灌木和石頭不會（見最下面「已知還沒處理的」）。
+
+### 除錯（3D 多的）
+
+`__g34.screens.camp.game`（名字跟 2D 一樣）多了：`renderer`（`'3d'` 或 `'2d'`）、`fallback`（退回 2D 的原因，沒退回是 `null`）、`view3d`（`world.info`：`calls`、`triangles`、`textures`、`dpr`、`w`、`h`、`lost`、`webgl2`、`items`、`heroMeshes`、`mode`）、`world`（整個 world3d）、`pick(x, y)`、`cellAt(x, y)`（都吃 Pixi global）；`center(id)` 回那樣東西在螢幕上的中心，給測試發手指事件用；`ground` 在 3D 回 `null`。`camera` 是 `{ x, y, mode, view }`（鏡頭看的格子）。另外多了：`minItemBox`（最近一次交給 `world.setMinItemBox` 的像素，0＝還沒給過）、`bubbleAt`（泡泡現在放哪：`spot`＝head／left／right／top、`u`、`v`、蓋到固定物的比例 `cover`、這一句裡換過幾次位置 `switches`）、`lost`（3D context 被收走：`lost`、連續幾秒 `seconds`、重新整理的鈕有沒有出來 `button`、出來過幾次 `shown`、鈕的中心 `center`）、`reloadNow()`（那顆鈕按下去叫的，測試可以換掉，不然真的重新整理）。
+`layout().problems` 跟 2D 查的（擺設在不能擺的格子、兩件在同一格、走不到固定物、隊員站在擋路的格子裡）一樣，另外 3D 多查五件：清單上有、3D 裡沒有的擺設；平常鏡頭下隊員身邊 3 格內的擺設，螢幕上點得到的框（補過的那個）最短邊不到 80；同一批擺設畫出來的框最短邊不到 60；draw call 超過 120；WebGL context 被收走。2D 查的「擺設點擊框的常數小於 110」3D 沒有（改成上面量到的實際大小）。
+`world` 的除錯用成員：`world.rig`（可以調鏡頭：`tune`、`setCam('near'|'mid'|'far')`）、`world.parts`（裡面的零件 `items`、`deco`、`props`、`places`、`marks`、`hero`、`bottle`、`ground`，只看不要拿來改）、`world.pickInfo`、`world.dragging`、`world.sizeOf(id)`（那一樣在世界裡的大小，格子單位，畫面拿來算腳下亮圈多大）、`world.faded`（現在每一樣擋住隊員時的透明度）、`world.fadeInfo`／`world.resetFadeInfo()`（固定物的遮擋量到蓋住幾成、算了幾次、花多久）。網址加 `?dpr=2`：像素比固定用 2（不加是 `min(裝置比, 1.5)`）。
+
+### 怎麼檢查
+
+- `node tools/g34-camp-check.mjs`：在背景用看不到視窗的瀏覽器自動走一遍營地，每一步之後看 `__g34.errors` 和 `game.layout().problems`，最後印「都過了。」（結束碼 0；有一項不過就列出來、結束碼 1）。自己開本機伺服器和用完就丟的 Chrome／Edge，走完只關自己開的；要 Node 22 以上。手指是真的滑鼠事件（Pixi 收得到），座標用 `game.center`。
+- 選項：`--port N`（用已經開著的伺服器）、`--size 1024x768`（螢幕大小，預設 1600x900）、`--only 3d,2d,nogl` 或 `--only boot,fixed,panels,decorate,fingers,nav,full`（只走這幾段；開機和放進存檔那兩步一定走）、`--shots 資料夾`（每一步存截圖）、`--verbose`、`--inject renderer|errors|panel`（自我測試：故意搞壞一處，看這支會不會紅）。
+- **三輪**：`3d`（`?debug`）**先確認營地真的是 3D**（`renderer === '3d'`、沒有 fallback、畫布顯示、Pixi 背景 alpha 是 0、draw call 在 1～120），不是就整輪算失敗——退回 2D 不能算過；然後走固定物、面板、佈置、真的手指（點地面、搖桿、拖擺設、每件擺設 `pick` 拿回同一件）、去出發頁和圖鑑再回來、擺滿 80 件。`2d`（`?debug&camp2d`）：renderer 要是 2d、沒有 3D 畫布，走兩邊共有的那些步驟。`nogl`（`?debug&nogl`）：要退回 2D、`fallback` 有寫原因、errors 空、告示板走得到。
+- 純函式（走路、點地面的數學）在 `node web/src/modules/grade34/test/logic-test.mjs` 最後的「營地 3D 的數學」那一段。
+- 它看不到好不好看、運鏡順不順、拖起來的手感，也不是 iPad。
+
+### 要記得的事（改這一塊之前）
+
+- **Pixi 要用 `backgroundAlpha: 0` 建，建好馬上調回 1**（`boot.js`）：Pixi 8 只在建立的那一刻看 alpha 決定 context 要不要帶透明，之後才改就透不過去。`boot.js` 也要給 `nav.pixi`（3D 舞台要用）和 `window.__g34.report`。
+- **進 3D 時 Pixi 的背景色要先設黑、再把 alpha 設 0**（`stage3d.js` 的 `attach`）：Pixi 清畫面是沒預乘的 (顏色, alpha 0)，瀏覽器合成時會把顏色加在底下的 3D 上，整個變亮。順序也不能反——設顏色的 setter 會把 alpha 重設成 1。離開時（`detach`）顏色和 alpha 都還原。
+- **所有 3D 物件都要 `frustumCulled = false`**：彎過之後的位置跟原本的不一樣，不能照原本的位置判斷看不看得到。新加的 mesh 也要設（`ground3d`、`props3d`、`items3d`、`marks3d`、`hero3d`、`world3d` 都有）。地圖變大就要重新想這件事。
+- **所有材質都要走 `bend.js`**（`kit.lambert`／`kit.basic`，不要自己 `new` 材質），不然那一樣不會跟著彎、會浮在半空。`clone()` 材質不會帶 `onBeforeCompile`，要自己接回去（遮擋變半透明就是這樣做的）；再接一層 shader 要像 `items3d` 那樣把 `bend` 設的那個包起來，不要蓋掉。
+- **舊 iPad（iPadOS 14）只有 WebGL 1**：所以用 r162（最後一版還支援 WebGL 1 的）、只用核心檔；自己插進 shader 的幾行要用 WebGL 1 也有的寫法（`attribute`，不能用 `texture()`、`in`／`out`）；不是 2 的次方的貼圖不能做 mipmap。這幾支檔的 JS 也要避開那台不能用的新語法（`?.`、`??`、`#私有欄位`、頂層 `await`、`Array.at`、`structuredClone`、`crypto.randomUUID`；清單原本寫在專案根的雲端同步那一條）。**沒在 iPadOS 14 實機試過。**
+- **onUpdate 裡丟的錯進不了 `__g34.errors`**（`core/runtime.js` 只 `console.error`）：所以 `world3d.frame` 每一段自己包 try/catch、走 `window.__g34.report`，`stage3d.render` 也是。新加每幀的東西照這個做，不然 headless 會說沒錯誤、畫面其實是黑的。
+- **`world3d` 靠 `items3d` 的方法拿擺設現在的矩陣**，不碰它的內部結構：`world3d.js` 的 `itemMatrix(id, out)` 問 `items3d` 的 `matrixOf(id, out)`（照 id 記的，同一格有兩件也不會認錯），算點擊的框、點到哪、拖著的那一份都用它；拖著時藏原本那份用 `setVisible`。`items3d` 改矩陣怎麼記要跟著看 `matrixOf`／`setVisible`。表情符號怎麼畫在一格裡還是有兩份（`items3d`、`world3d`），要一起改。
+- **2D 和 3D 只能建一個**：兩邊都會在 `window` 掛鍵盤監聽，一起建會打架。選擇器是先試建 3D、丟錯才建 2D，所以 `campscreen3d` 在掛任何監聽、建任何 Pixi 節點之前先建 world。`camp.js` 是靜態 import 兩支，所以 `?camp2d` 時 three 的檔照樣會載進來，只是不建。
+- **一次只會有一個舞台**：`detach()` 會把 Pixi 背景調回不透明，兩個同時存在的話一個收起來會蓋住另一個。
+- **手指的座標一律走 `stage.viewOf`／`globalOf`**，不要直接拿 `e.global` 去對 3D 畫布——直拿平板時差 90 度，而且只能在有觸控的裝置上驗。
+- **WebGL context 被系統收走**：`stage.lost` 是 true 時不畫（`stage3d.js` 的 `render` 直接 return），整塊 3D 畫布被瀏覽器清掉，畫面上只剩底色和 Pixi 這邊的 HUD、面板。收走超過 `LOST_WAIT`（3 秒）還沒回來，畫面中間出一顆大的「↻」圓鈕，按了就 `location.reload()`（不自動重新整理，小孩玩到一半會嚇到）；context 回來鈕就收掉。回來時 three 會從 CPU 那一份重新上傳貼圖，所以地面和圖集的 canvas 不能在上傳之後丟掉。
+- **three 的檔載不到不會退回 2D**：`camp.js`、`campscreen3d.js`、`world3d.js`、`stage3d.js`、`bend.js` 對 three 都是靜態 import（`create` 要同步回畫面，沒辦法改成載到才 import），所以選擇器的退回只接得住「載到了、建的時候丟錯」。要改成載不到也能退回，得把 3D 那一串改成動態 import，`create` 就不能同步回畫面了，那是要先想過的改動。
+- **離開營地時 3D 的東西留著不放**（只是 `display: none`、不畫），回來比較快；`stage.release()` 做好了但沒有人叫。舊 iPad 記憶體不夠再改。
+- 擺設的 id 不能用 `#` 開頭（`#plant`、`#visitor` 保留給盆栽和訪客）。
+
+### 沒驗過的
+
+任何實機（iPad Safari、手機）；真的觸控（只用模擬的滑鼠事件驗過，沒有真的手指，也沒有兩根手指一起拖）；iPad 上的效能（開發時在電腦的無頭瀏覽器量過，場景大約 8.9 萬個三角形，沒在實機量過；兩個 WebGL context 的記憶體也沒量）；直拿平板時 3D 跟 HUD 對不對得上、直拿時的點和拖；好不好看、運鏡順不順、佈置時拖起來的手感、隊員的樣子跟更衣室的手繪插畫差多少。`g34-camp-check` 只能證明沒有錯誤、規則走得通。
+
+### 已知還沒處理的
+
+驗收時看到、還沒修的：
+
+- 灌木和石頭擋住隊員時不會變半透明（只有帳篷、告示板、石頭迷宮和樹會）。
+- 3D 隊員穿短褲配短上衣走路時，上衣前面會冒出一小條褲子的顏色。
+- 泡泡在帳篷前面還是會蓋住帳篷的上半部（頭上、左上、右上三個位置都蓋到時，只是挑蓋得最少的）。
+- 2D 營地從背包一直拿東西出來會把路堵死（3D 不會，見上面「從背包拿出來」）。
+- 拖擺設到畫面上半部時，浮起來的那一件是畫在 3D 那一層的最上面，但 HUD 在它上面，所以可能躲在右上那幾顆鈕後面。
 
 ## 這個模組自己的規矩
 
@@ -92,13 +176,15 @@ boot.js         暫時的入口（照 src/main.js 的開機做的最小版）
 theme.js        顏色和共用積木（按鈕、標題列、提示字、過關面板、星星）
 save.js         進度（prefs 的 babyapp.g34.progress）
 games.js        八個遊戲的登錄（名字、顏色、關卡表）
-screens/        camp（營地＝首頁）、hub（「出發」：每個遊戲一張卡）、map（關卡地圖）、book（圖鑑）、build（自己出一關迷宮）、dressup、words、sync
+screens/        camp（營地＝首頁；選擇器，實際的是 campscreen3d／camp2d，面板在 camppanels）、hub（「出發」：每個遊戲一張卡）、map（關卡地圖）、book（圖鑑）、build（自己出一關迷宮）、dressup、words、sync
 games/          八個遊戲的畫面＋各自不碰畫面的規則檔
+camp3d/         營地的 3D 版（Three.js；見「營地 3D」）
+proto3d/        3D 各零件的試看頁
 finds.js finddata.js story.js letters.js today.js daily.js campmap.js campgrid.js campmodel.js   營地那一邊的內容和規則（見「營地」那一節）
 test/           Node 測試
 ```
 
-- **只 import core**：`ui`、`runtime`、`audio`、`assets`、`settings`（`prefs`）、`store`（只有 boot）。沒有碰 `screens/`、沒有改 core 任何一行。
+- **只 import core**（營地 3D 另外用 `web/vendor/three.module.min.js`，r162，MIT，授權檔在旁邊；678 KB）：`ui`、`runtime`、`audio`、`assets`、`settings`（`prefs`）、`store`（只有 boot）。沒有碰 `screens/`、沒有改 core 任何一行。
 - 畫面的樣子：`create(parent, nav)` 回一個 `ui.screen`，上面有 `open(arg)`；換畫面叫 `nav.show(名字, 參數)`。跟幼兒那邊的 `create(parent, app)`／`app.show` 幾乎一樣，接的時候 `nav` 換成 core 給的東西就好。
 - 小熊現在用現成的整張圖（`mascot_happy`）；迷宮裡的小熊是程式畫的一顆頭。等 core 整理好會動的小熊再換。
 - 每個遊戲畫面有除錯物件 `screen.game`（`__g34.screens.make.game` 等）：`state`、走跟手指一樣的路的函式（`tapTile`／`tapOp`／`autoSolve`、`tapPart`／`autoPick`、`add`／`tapSlot`／`setLoop`／`go`）。

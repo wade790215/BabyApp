@@ -85,6 +85,11 @@
 // ---- 其他 ----
 // world.faded → { tent: 透明度, sign, ruins, trees: { 第幾棵: 透明度 } }   遮擋：隊員走到帳篷、告示板、石頭迷宮後面、被樹擋住時那一樣變半透明（0.45）；
 //                                       樹看「畫面上」樹冠和樹幹蓋住隊員的框多少（而且樹冠最前面不在隊員後面），蓋最多的先挑，最多同時 TREE_SLOTS（5）棵【規格沒有】
+//                                       帳篷、告示板、石頭迷宮：隊員的螢幕框裡 8×10 條射線打那樣東西真的形狀（比隊員的中心近才算），蓋住的比例平滑 0.25 秒，
+//                                       超過 15% 變半透明、降到 10% 以下才放回去（換過一次至少隔 0.4 秒才再換）；隊員、鏡頭、那樣東西都沒動就不重算，最多每 0.1 秒算一次；
+//                                       整組 mesh（旗桿、旗子也是）一起變【規格沒有】
+// world.fadeInfo → { cover: { tent, sign, ruins }, level: { 平滑過的 }, runs, frames, totalMs, maxMs }   除錯：固定物遮擋最近一次量到的比例、重算幾次、遮擋那一段花的時間；
+//                                       world.resetFadeInfo() 把次數和時間歸零【規格沒有】
 // world.info → stage.info 再加 { items, heroMeshes, mode, fallback: null }
 // world.stage / camera / scene / THREE  除錯用【規格沒有】
 // world.parts → { items, deco, props, places, marks, hero, bottle, ground }   除錯、自動檢查用：裡面的零件（不要拿來改東西）【規格沒有】
@@ -120,6 +125,14 @@ const TREE_NEAR = 4;            // 只看隊員前面幾格以內的樹（後面
 const TREE_MIN = 0.02;          // 樹在螢幕上蓋住隊員的框多少（比例）才算擋住；已經半透明的降到 TREE_KEEP 才放回去（不閃）
 const TREE_KEEP = 0.008;
 const TREE_DEPTH = 0.3;         // 樹冠最前面離鏡頭比隊員的中心近多少以內都算「畫在隊員前面或差不多」
+// 固定物（帳篷、告示板、石頭迷宮）的遮擋：隊員的螢幕框裡 FIX_COLS×FIX_ROWS 條射線，打那樣東西真的形狀（跟 pick 同一套、頂點照彎曲算過），
+// 打到的地方比隊員的中心離鏡頭近才算擋住；擋住（平滑過的）超過 FIX_ON 變半透明，已經半透明的降到 FIX_OFF 以下才放回去（不閃）
+const FIX_COLS = 8, FIX_ROWS = 10;
+const FIX_ON = 0.15, FIX_OFF = 0.1;
+const FIX_EVERY = 0.1;          // 最多每幾秒重算一次（隊員、鏡頭、那樣東西都沒動就不算）
+const FIX_DEPTH = 0.05;         // 打到的點要比隊員的中心近多少才算在前面
+const FIX_SMOOTH = 0.25;        // 量到的比例平滑幾秒再拿去比門檻：取樣格子跟著隊員走，站在邊上時一整欄一下進一下出，會在兩個門檻兩邊跳
+const FIX_HOLD = 0.4;           // 換過一次（變透明／放回去）之後至少隔幾秒才能再換
 const TURN_EASE = 12;           // 轉身的快慢
 const STRIDE = 5.2;             // 走一格，走路的相位走多少（跟原型一樣）
 const BOUNCE_TIME = 0.3;
@@ -326,7 +339,10 @@ export function createWorld3d(opts) {
             o.material = c;
         });
         swap.forEach((c, m) => m.dispose());
-        fades[id] = { mats, alpha: 1, want: 1, see: false };
+        // 整樣東西的範圍（平的世界座標，含彈一下放大的餘量）：先拿它投影的框跟隊員的框比，沒重疊就不打射線
+        g.updateWorldMatrix(true, true);
+        const bound = new THREE.Box3().setFromObject(g).expandByScalar(0.2);
+        fades[id] = { mats, alpha: 1, want: 1, see: false, bound, cover: 0, level: 0, hide: false, since: FIX_HOLD };
     }
     function setAlpha(f, a) {
         f.alpha = a;
@@ -676,21 +692,85 @@ export function createWorld3d(opts) {
             f.group.rotation.z = rz;
         }
     }
-    function heroBody() { return toView(hs.x, Math.min(0.6, (hero.height || 1.25) * 0.5), hs.y); }
-    function updateFades(dt) {
-        const body = heroBody();
-        const k = 1 - Math.exp(-dt * FADE_EASE);
+    // 固定物的遮擋：射線方向、隊員中心沿每一條的距離（重複用，不每次 new）
+    const FIX_N = FIX_COLS * FIX_ROWS;
+    const fixDirs = [], fixHeroT = new Float64Array(FIX_N), HC = new THREE.Vector3();
+    for (let i = 0; i < FIX_N; i++) fixDirs.push(new THREE.Vector3());
+    const fixState = { clock: FIX_EVERY, sig: [], tmp: [], runs: 0, frames: 0, totalMs: 0, maxMs: 0 };
+    /** 會影響遮擋的那些數字（隊員、鏡頭、滾筒、每一樣的開關和彈一下）；跟上一次算的時候一樣就回 false。 */
+    function fixChanged() {
+        const s = fixState.tmp, pm = camera.projectionMatrix.elements, e = camera.matrixWorld.elements;
+        let n = 0;
+        s[n++] = hs.x; s[n++] = hs.y; s[n++] = hero.height || 0; s[n++] = LOG.z.value; s[n++] = LOG.r.value;
+        s[n++] = view.w; s[n++] = view.h; s[n++] = pm[0]; s[n++] = pm[5];
+        for (let i = 0; i < 16; i++) s[n++] = e[i];
+        for (const id of FADES) {
+            const fx = fixed[id], g = fx && fx.group;
+            if (g) { s[n++] = fx.active ? 1 : 0; s[n++] = g.visible ? 1 : 0; s[n++] = g.scale.x; s[n++] = g.rotation.z; }
+        }
+        s.length = n;
+        const old = fixState.sig;
+        let same = old.length === n;
+        for (let i = 0; same && i < n; i++) if (Math.abs(old[i] - s[i]) > 1e-6) same = false;
+        if (same) return false;
+        fixState.tmp = old; fixState.sig = s;
+        return true;
+    }
+    /** 每一樣固定物在螢幕上蓋住隊員的框多少（隊員框裡 FIX_COLS×FIX_ROWS 條射線，打到它的形狀、而且比隊員的中心近的有幾成）。 */
+    function measureFixed() {
+        const hb = heroBox();
+        let ready = false;
         for (const id of Object.keys(fades)) {
             const f = fades[id], fx = fixed[id];
-            let hide = false;
-            if (body && fx.active && fx.foot > hs.y) {
-                const b = fixedBox(id);
-                hide = !!b && body.x > b.x0 && body.x < b.x1 && body.y > b.y0 && body.y < b.y1;
+            f.cover = 0;
+            if (!hb || !fx.active || !fx.group || !fx.group.visible) continue;
+            const bd = f.bound;
+            if (bd.max.z < hs.y - 0.3) continue;                       // 整樣都在隊員後面
+            const pts = [];
+            for (const x of [bd.min.x, bd.max.x]) for (const y of [bd.min.y, bd.max.y]) for (const z of [bd.min.z, bd.max.z]) pts.push([x, y, z]);
+            const sb = boxFromPoints(pts, 0);
+            if (!sb || sb.x1 + 4 < hb.x0 || sb.x0 - 4 > hb.x1 || sb.y1 + 4 < hb.y0 || sb.y0 - 4 > hb.y1) continue;
+            if (!ready) {
+                ready = true;
+                O.setFromMatrixPosition(camera.matrixWorld);
+                bendPoint(hs.x, (hero.height || 1.25) / 2, hs.y, HC).sub(O);
+                for (let j = 0; j < FIX_ROWS; j++) for (let i = 0; i < FIX_COLS; i++) {
+                    const n = j * FIX_COLS + i;
+                    const vx = hb.x0 + (hb.x1 - hb.x0) * (i + 0.5) / FIX_COLS, vy = hb.y0 + (hb.y1 - hb.y0) * (j + 0.5) / FIX_ROWS;
+                    fixDirs[n].set(vx / view.w * 2 - 1, -(vy / view.h * 2 - 1), 0.5).unproject(camera).sub(O).normalize();
+                    fixHeroT[n] = HC.dot(fixDirs[n]);
+                }
             }
-            f.want = hide ? FADE_TO : 1;
+            const ts = rayMeshes(fx.group, O, fixDirs);
+            let n = 0;
+            for (let j = 0; j < FIX_N; j++) if (ts[j] < fixHeroT[j] - FIX_DEPTH) n++;
+            f.cover = n / FIX_N;
+        }
+    }
+    function updateFades(dt) {
+        const t0 = performance.now();
+        fixState.clock += dt;
+        if (fixState.clock >= FIX_EVERY && fixChanged()) {
+            fixState.clock = 0;
+            measureFixed();
+            fixState.runs++;
+        }
+        const k = 1 - Math.exp(-dt * FADE_EASE), ks = 1 - Math.exp(-dt / FIX_SMOOTH);
+        for (const id of Object.keys(fades)) {
+            const f = fades[id], fx = fixed[id];
+            f.since += dt;
+            if (!fx.active) { f.cover = 0; f.level = 0; f.hide = false; }
+            else {
+                f.level += (f.cover - f.level) * ks;
+                const next = f.hide ? f.level >= FIX_OFF : f.level > FIX_ON;
+                if (next !== f.hide && f.since >= FIX_HOLD) { f.hide = next; f.since = 0; }
+            }
+            f.want = f.hide ? FADE_TO : 1;
             if (Math.abs(f.alpha - f.want) > 1e-3) setAlpha(f, lerp(f.alpha, f.want, k));
             else if (f.alpha !== f.want) setAlpha(f, f.want);
         }
+        const ms = performance.now() - t0;
+        fixState.frames++; fixState.totalMs += ms; if (ms > fixState.maxMs) fixState.maxMs = ms;
     }
     // 一棵樹在螢幕上的樣子：樹冠當成一個橢圓（中心、橫的半徑、直的半徑），樹幹一個長方形；照 props3d 畫的大小估
     function treeShape(t) {
@@ -1092,6 +1172,13 @@ export function createWorld3d(opts) {
             for (const s of treeSlots) if (s.tree >= 0) out.trees[s.tree] = Math.round(s.alpha * 1000) / 1000;
             return out;
         },
+        /** 除錯：固定物遮擋最近一次量到的蓋住比例（cover）、平滑過拿去比門檻的（level）、重算了幾次；遮擋那一段跑了幾幀、一共和最久一幀花幾毫秒（resetFadeInfo() 歸零）。 */
+        get fadeInfo() {
+            const cover = {}, level = {};
+            for (const id of Object.keys(fades)) { cover[id] = Math.round(fades[id].cover * 1000) / 1000; level[id] = Math.round(fades[id].level * 1000) / 1000; }
+            return { cover, level, runs: fixState.runs, frames: fixState.frames, totalMs: fixState.totalMs, maxMs: fixState.maxMs };
+        },
+        resetFadeInfo() { fixState.runs = 0; fixState.frames = 0; fixState.totalMs = 0; fixState.maxMs = 0; },
         get info() {
             let heroMeshes = 0;
             hero.root.traverse(o => { if (o.isMesh && o.visible) heroMeshes++; });
