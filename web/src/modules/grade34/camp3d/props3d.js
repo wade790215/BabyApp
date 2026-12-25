@@ -1,0 +1,141 @@
+// 營地 3D 的東西：樹、灌木、石頭（InstancedMesh）和固定的幾樣（帳篷、告示板、營火、盆栽、石頭迷宮）。
+import * as THREE from '../../../../vendor/three.module.min.js';
+import { hash2 } from '../campgrid.js';
+import { lambert, basic } from './bend.js';
+import { MARGIN, disposeGroup } from './ground3d.js';
+
+const mesh = (geo, mat, x, y, z, parent) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); if (parent) parent.add(m); return m; };
+
+/** 腳下一片淡淡的圓影子。回一個 Mesh，由呼叫的人加進場景、放位置（y 先放在 0.02）。 */
+export function blobShadow(rx, rz) {
+    const m = mesh(new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2), basic(0x1f3a1a, { transparent: true, opacity: 0.2, depthWrite: false }), 0, 0.02, 0);
+    m.scale.set(rx, 1, rz);
+    return m;
+}
+
+/** 樹、灌木、石頭和它們的影子。 */
+export function createProps(map, CAMP_MAP) {
+    const group = new THREE.Group();
+    const charAt = (c, r) => CAMP_MAP.rows[Math.max(0, Math.min(map.rows - 1, r))][Math.max(0, Math.min(map.cols - 1, c))];
+    const props = [];
+    for (let r = -MARGIN; r < map.rows + MARGIN; r++) for (let c = -MARGIN; c < map.cols + MARGIN; c++) {
+        const ch = charAt(c, r), inside = c >= 0 && r >= 0 && c < map.cols && r < map.rows;
+        if (ch === 'T' && c >= -2 && r >= -2 && c < map.cols + 2) props.push({ kind: 'tree', c, r });
+        else if (inside && ch === 'B') props.push({ kind: 'bush', c, r });
+        else if (inside && ch === 'R') props.push({ kind: 'rock', c, r });
+    }
+    const trees = props.filter((p) => p.kind === 'tree'), bushes = props.filter((p) => p.kind === 'bush'), rocks = props.filter((p) => p.kind === 'rock');
+    const round = trees.filter((p) => hash2(p.c, p.r, 7) >= 0.34), pine = trees.filter((p) => hash2(p.c, p.r, 7) < 0.34);
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(), col = new THREE.Color();
+    const put = (mesh, i, x, y, z, sx, sy, sz, color, ry) => {
+        q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, ry || 0);
+        mesh.setMatrixAt(i, m4.compose(v.set(x, y, z), q, s.set(sx, sy, sz)));
+        if (color !== undefined) mesh.setColorAt(i, col.set(color));
+    };
+    const GREENS = [0x4FAE5B, 0x5DBB63, 0x44A257, 0x6BC46D];
+    const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.11, 0.17, 1, 8), lambert(0x9A6B43), trees.length);
+    const leaf = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 12, 8), lambert(0xffffff), round.length * 3 + bushes.length * 2);
+    const cone = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 9), lambert(0xffffff), pine.length * 3);
+    const rock = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), lambert(0xffffff, { flatShading: true }), rocks.length * 2);
+    const shadow = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 14).rotateX(-Math.PI / 2), basic(0x1f3a1a, { transparent: true, opacity: 0.2, depthWrite: false }), props.length);
+    let li = 0, ci = 0, si = 0;
+    trees.forEach((p, i) => {
+        const x = p.c + 0.5 + (hash2(p.c, p.r, 1) - 0.5) * 0.3, z = p.r + 0.5 + (hash2(p.c, p.r, 2) - 0.5) * 0.3, k = 0.9 + hash2(p.c, p.r, 3) * 0.35;
+        const green = GREENS[Math.floor(hash2(p.c, p.r, 4) * GREENS.length)];
+        if (hash2(p.c, p.r, 7) >= 0.34) {
+            put(trunk, i, x, 0.5 * k, z, k, k, k);
+            put(leaf, li++, x, 1.45 * k, z, 0.7 * k, 0.66 * k, 0.7 * k, green);
+            put(leaf, li++, x - 0.36 * k, 1.12 * k, z + 0.14 * k, 0.46 * k, 0.42 * k, 0.46 * k, green);
+            put(leaf, li++, x + 0.38 * k, 1.16 * k, z + 0.1 * k, 0.48 * k, 0.44 * k, 0.48 * k, green);
+        } else {
+            put(trunk, i, x, 0.3 * k, z, k * 0.9, k * 0.6, k * 0.9);
+            put(cone, ci++, x, 0.95 * k, z, 0.66 * k, 0.95 * k, 0.66 * k, 0x2F8F5B);
+            put(cone, ci++, x, 1.45 * k, z, 0.52 * k, 0.85 * k, 0.52 * k, 0x38A067);
+            put(cone, ci++, x, 1.9 * k, z, 0.36 * k, 0.7 * k, 0.36 * k, 0x45B274);
+        }
+        put(shadow, si++, x, 0.02, z + 0.05, 0.62 * k, 1, 0.42 * k);
+    });
+    bushes.forEach((p) => {
+        const x = p.c + 0.5, z = p.r + 0.5;
+        put(leaf, li++, x - 0.14, 0.28, z, 0.4, 0.34, 0.38, 0x5DBB63);
+        put(leaf, li++, x + 0.18, 0.24, z + 0.06, 0.32, 0.28, 0.32, 0x6BC46D);
+        put(shadow, si++, x, 0.02, z + 0.05, 0.52, 1, 0.3);
+    });
+    rocks.forEach((p, i) => {
+        const x = p.c + 0.5, z = p.r + 0.5;
+        put(rock, i * 2, x - 0.08, 0.22, z, 0.42, 0.34, 0.38, 0xAEB4C2, hash2(p.c, p.r, 5) * 6);
+        put(rock, i * 2 + 1, x + 0.26, 0.12, z + 0.16, 0.2, 0.16, 0.2, 0xC3C8D4, hash2(p.c, p.r, 6) * 6);
+        put(shadow, si++, x, 0.02, z + 0.05, 0.5, 1, 0.3);
+    });
+    for (const m of [trunk, leaf, cone, rock, shadow]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; group.add(m); }
+    group.traverse((o) => { o.frustumCulled = false; });
+    return { group, dispose() { disposeGroup(group); } };
+}
+
+/** 固定的東西：帳篷、告示板、營火、盆栽、石頭迷宮。各自一個 Group（位置在地圖上，影子在自己裡面）。 */
+export function createPlaces(map) {
+    const group = new THREE.Group();
+    const centerOf = (id) => { const c = map.places[id].cells; return { x: c[0] + c[2] / 2, z: c[1] + c[3] / 2 }; };
+    const shade = (parent, x, z, rx, rz) => { const b = blobShadow(rx, rz); b.position.set(x, 0.02, z); parent.add(b); return b; };
+
+    const t = centerOf('tent'), tent = new THREE.Group();
+    tent.position.set(t.x, 0, t.z + 0.1);
+    group.add(tent);
+    const R = 1.55, H = 2.1, ap = R * Math.SQRT1_2;
+    mesh(new THREE.ConeGeometry(R, H, 4).rotateY(Math.PI / 4), lambert(0xF6E7C8, { flatShading: true }), 0, H / 2, 0, tent);
+    const door = new THREE.Shape(); door.moveTo(-0.42, 0); door.lineTo(0.42, 0); door.lineTo(0, 1.15); door.closePath();
+    const d = mesh(new THREE.ShapeGeometry(door), lambert(0x6B4A3A, { side: THREE.DoubleSide }), 0, 0.02, ap + 0.015, tent);
+    d.rotation.x = -Math.atan(ap / H);
+    mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.7, 6), lambert(0x9A6B43), 0, H + 0.3, 0, tent);
+    const flag = new THREE.Shape(); flag.moveTo(0, 0); flag.lineTo(0.42, 0.13); flag.lineTo(0, 0.26); flag.closePath();
+    mesh(new THREE.ShapeGeometry(flag), lambert(0xF2674A, { side: THREE.DoubleSide }), 0.03, H + 0.36, 0, tent);
+    shade(tent, 0, 0.15, 1.5, 1.15);
+
+    const s = centerOf('sign'), sign = new THREE.Group();
+    sign.position.set(s.x, 0, s.z);
+    group.add(sign);
+    mesh(new THREE.BoxGeometry(0.1, 1.1, 0.1), lambert(0x9A6B43), -0.3, 0.55, 0, sign);
+    mesh(new THREE.BoxGeometry(0.1, 1.1, 0.1), lambert(0x9A6B43), 0.3, 0.55, 0, sign);
+    mesh(new THREE.BoxGeometry(0.95, 0.62, 0.08), lambert(0xC99862), 0, 0.92, 0.02, sign);
+    mesh(new THREE.BoxGeometry(0.3, 0.38, 0.02), lambert(0xFFFDF5), -0.2, 0.93, 0.07, sign);
+    mesh(new THREE.BoxGeometry(0.3, 0.38, 0.02), lambert(0xFFF1B8), 0.2, 0.93, 0.07, sign);
+    shade(sign, 0, 0.05, 0.55, 0.22);
+
+    const f = centerOf('fire'), fire = new THREE.Group();
+    fire.position.set(f.x, 0, f.z);
+    group.add(fire);
+    for (let i = 0; i < 7; i++) mesh(new THREE.IcosahedronGeometry(0.1, 0), lambert(0xAEB4C2, { flatShading: true }), Math.cos(i * 0.9) * 0.38, 0.06, Math.sin(i * 0.9) * 0.38, fire);
+    for (let i = 0; i < 3; i++) { const log = mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.55, 7), lambert(0x7C5334), 0, 0.1, 0, fire); log.rotation.set(Math.PI / 2, 0, 0); log.rotation.z = i * 1.05; }
+    const flame = new THREE.Group();
+    fire.add(flame);
+    mesh(new THREE.ConeGeometry(0.2, 0.55, 8), basic(0xFF8A3D), 0, 0.42, 0, flame);
+    mesh(new THREE.ConeGeometry(0.11, 0.34, 8), basic(0xFFD75E), 0, 0.34, 0.02, flame);
+    shade(fire, 0, 0, 0.5, 0.36);
+
+    const p = centerOf('plant'), plant = new THREE.Group();
+    plant.position.set(p.x, 0, p.z);
+    group.add(plant);
+    mesh(new THREE.CylinderGeometry(0.2, 0.15, 0.26, 10), lambert(0xD9825B), 0, 0.13, 0, plant);
+    mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.3, 6), lambert(0x4FAE5B), 0, 0.4, 0, plant);
+    const l1 = mesh(new THREE.SphereGeometry(0.14, 10, 8), lambert(0x6BC46D), -0.1, 0.5, 0, plant); l1.scale.set(1, 0.45, 0.7); l1.rotation.z = 0.5;
+    const l2 = mesh(new THREE.SphereGeometry(0.14, 10, 8), lambert(0x6BC46D), 0.1, 0.56, 0, plant); l2.scale.set(1, 0.45, 0.7); l2.rotation.z = -0.5;
+    shade(plant, 0, 0.03, 0.26, 0.17);
+
+    const u = map.places.ruins.cells, stone = lambert(0xB6AECB, { flatShading: true }), ruins = new THREE.Group();
+    ruins.position.set(u[0], 0, u[1]);
+    group.add(ruins);
+    [[0.3, 0.3, 0.5, 0.9], [0.95, 0.35, 0.5, 0.5], [1.6, 0.3, 0.5, 1.2], [2.3, 0.4, 0.55, 0.7], [0.4, 1.3, 0.55, 0.6], [2.4, 1.35, 0.5, 1.0], [1.5, 0.25, 0.9, 0.25]].forEach((b, i) => {
+        const m = mesh(new THREE.BoxGeometry(b[2], b[3], 0.5), stone, b[0], (i === 6 ? 1.33 : b[3] / 2), b[1], ruins);
+        m.rotation.y = (hash2(i, 3, 9) - 0.5) * 0.3;
+        shade(ruins, b[0], b[1] + 0.08, b[2] * 0.7, 0.3);
+    });
+
+    group.traverse((o) => { o.frustumCulled = false; });
+    return {
+        group,
+        things: { tent, sign, fire, plant, ruins },
+        /** 營火的火焰晃動；t 是秒（一直往上加的時間）。 */
+        update(t) { flame.scale.set(1 + Math.sin(t * 13) * 0.08, 1 + Math.sin(t * 9) * 0.14, 1); flame.rotation.y = t * 2; },
+        dispose() { disposeGroup(group); }
+    };
+}
