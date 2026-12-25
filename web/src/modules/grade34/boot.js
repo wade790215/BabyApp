@@ -38,8 +38,10 @@ async function boot() {
         antialias: true,
         autoDensity: true,
         resolution: Math.min(window.devicePixelRatio || 1, 2),
-        preference: 'webgl'
+        preference: 'webgl',
+        backgroundAlpha: 0      // 先建成「可以透明」的 context（Pixi 只在建的時候看這個）；營地 3D 才會用到
     });
+    pixi.renderer.background.alpha = 1;       // 馬上調回不透明，別的畫面跟以前一樣；3D 舞台 attach 時才改 0
     document.body.appendChild(pixi.canvas);
     for (const type of ['gesturestart', 'gesturechange', 'contextmenu', 'dblclick']) {
         document.addEventListener(type, e => e.preventDefault(), { passive: false });
@@ -65,6 +67,8 @@ async function boot() {
             return true;
         }
     };
+    nav.pixi = pixi;        // 營地 3D 的舞台要用
+    window.__g34.report = report;       // 每幀的錯進不了 errors（runtime 吞掉），3D 要自己叫這個
     bindNav(nav);
     for (const name of Object.keys(MODULE.screens)) {
         try {
