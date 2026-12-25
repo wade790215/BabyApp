@@ -55,7 +55,7 @@ IMAGE_EXT = ('.png', '.jpg', '.jpeg', '.webp')
 # 同名有兩個檔時的優先順序
 AUDIO_EXT = ('.wav', '.mp3', '.ogg')
 
-ART_DIRS = ['cards', 'covers', 'mascot', 'ui', 'songs', 'site', 'outfits', 'ambient', 'care', 'routines', 'dolls']
+ART_DIRS = ['cards', 'covers', 'mascot', 'ui', 'songs', 'site', 'outfits', 'ambient', 'care', 'play', 'routines', 'dolls']
 AUDIO_DIRS = ['audio/cards', 'audio/prompts', 'audio/sfx', 'audio/songs']
 
 

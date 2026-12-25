@@ -1,8 +1,10 @@
 // bear-rig.html 的程式：把 bear.js 的小熊畫出來，存對照圖（之後也存 App 的每一片）。由 tools/bear-rig.py 開。
 import { BEAR_SIZE, BEAR_COLORS, BEAR_POSES, BEAR_JOINTS, drawBear, drawArm, drawLeg, drawSole, drawTorso, drawFold, drawEar, drawHead, drawEye, drawMouth, handAt, PAPER_POSES, drawPackBack, drawPackStraps, drawCap, drawHelmet, drawBikeHelmet, drawBikeFront } from './bear.js';
+import { STORIES } from './play-cards.js';
 
 const S = BEAR_SIZE;
 const TILES = new URLSearchParams(location.search).has('tiles');       // 帶 ?tiles 只畫「出去玩」的入口圖：小熊的拆片、身體卡、位置表都不碰
+const PLAY = new URLSearchParams(location.search).has('play');         // 帶 ?play 只畫「排一排」的圖卡（play-cards.js），一樣不碰其他的
 const WRITE = new URLSearchParams(location.search).has('write');       // 帶 ?write 才動 App 的檔，不帶只畫對照圖
 const log = [];
 const say = text => { log.push(text); document.getElementById('log').textContent = log.join('\n'); };
@@ -547,7 +549,37 @@ async function bodyCards() {
     say('身體卡 ' + names.length + ' 張：' + names.join('、') + (WRITE ? '（已寫進 web/assets/cards/）' : '（只畫對照圖 cards.png）'));
 }
 
+/** 「排一排」的圖卡（512、去背）：存一張對照圖 play.png，帶 ?write 的話寫進 web/assets/play/。回傳幾張有問題。 */
+async function playCards() {
+    const T = 512, stories = Object.keys(STORIES), sheet = canvas(4 * T, stories.length * T), sctx = sheet.getContext('2d');
+    sctx.fillStyle = '#ffffff'; sctx.fillRect(0, 0, sheet.width, sheet.height);
+    let problems = 0;
+    for (const [row, story] of stories.entries()) {
+        for (const step of [1, 2, 3, 4]) {
+            const big = canvas(S, S);
+            STORIES[story][step](big.getContext('2d'));
+            const b = bounds(big), name = 'seq_' + story + '_' + step;
+            if (b[0] < 4 || b[1] < 4 || b[2] > S - 5 || b[3] > S - 5) { problems++; say(name + '  ← 碰到圖的邊了（' + b.join('、') + '）'); }
+            const c = canvas(T, T), ctx = c.getContext('2d');
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(big, 0, 0, T, T);
+            sctx.drawImage(c, (step - 1) * T, row * T);
+            if (WRITE) await post('/play/' + name + '.png', await new Promise(done => c.toBlob(done, 'image/png')));
+        }
+    }
+    await savePng('play', sheet);
+    say('排一排的圖卡 ' + stories.length * 4 + ' 張：' + stories.join('、') + (WRITE ? '（已寫進 web/assets/play/，接著跑 python tools/web-manifest.py）' : '（只畫對照圖 play.png）'));
+    return problems;
+}
+
 async function main() {
+    if (PLAY) {             // 只畫排一排的圖卡
+        const problems = await playCards();
+        say(problems ? '有 ' + problems + ' 張有問題，看上面。' : '都過了（小熊的拆片、身體卡、位置表、入口圖沒有動）。');
+        window.__bear = { log, problems };
+        try { await post('/report', JSON.stringify({ text: log.join('\n'), problems })); await post('/done', 'done'); } catch (e) { /* serve 模式沒人等 */ }
+        return;
+    }
     if (TILES) {            // 只畫入口圖
         await entryTiles();
         say('只畫了入口圖（小熊的拆片、身體卡、位置表沒有動）。');
