@@ -22,6 +22,8 @@ import { clampSpot, scaleAt, freeSpot, depthOrder, nearSide } from '../campmodel
 import { GAMES_COUNT } from './gamecount.mjs';
 import { CAMP_MAP, LEGEND, TILE } from '../campmap.js';
 import * as Grid from '../campgrid.js';
+import { groundFromRay, pickBoxes, clampTarget, bendFlat } from '../camp3d/pick3d.js';
+import { createWalker, nearest, FACE_ANGLE } from '../camp3d/walker.js';
 
 let failed = 0, checks = 0;
 function check(ok, message) {
@@ -606,6 +608,189 @@ console.log('格子營地');
     check(chunks.length >= 4 && chunks.length <= 12 && chunks.every(ch => ch.i >= 0 && ch.j >= 0 && ch.i < 4 && ch.j < 3), '只畫看得到的地面塊');
     check(Grid.hash2(3, 4, 1) === Grid.hash2(3, 4, 1) && Grid.hash2(3, 4, 1) !== Grid.hash2(4, 3, 1) && Grid.hash2(3, 4, 1) >= 0 && Grid.hash2(3, 4, 1) < 1, '地面的亂數每次一樣');
     check(TILE.w === 100 && TILE.h === 80 && map.props.length > 30, '地圖上有樹');
+}
+
+console.log('營地 3D 的數學');
+{
+    const random = seeded(2025);
+    const rr = (a, b) => a + (b - a) * random();
+
+    // groundFromRay：隨機鏡頭、地上一點 → 彎過 → 從鏡頭朝那一點射 → 反解回來
+    let good = 0, tries = 0, worst = 0, reachable = true;
+    while (good < 200 && tries < 5000) {
+        tries++;
+        const logZ = rr(-5, 25), R = rr(8, 45), LM = 1.45;
+        const cam = { x: rr(-10, 40), y: rr(4, 24), z: logZ + rr(2, 20) };
+        const a = rr(-1.3, 1.3), fx = rr(-10, 40), fz = logZ + a * R;
+        const p = bendFlat(fx, 0, fz, logZ, R, LM);
+        // 面向鏡頭的那一側才看得到（看不到的跳過）
+        const nrmY = (p.y + R), nrmZ = (p.z - logZ);
+        if (nrmY * (cam.y - p.y) + nrmZ * (cam.z - p.z) <= 1e-3) continue;
+        const dir = { x: p.x - cam.x, y: p.y - cam.y, z: p.z - cam.z };
+        const k = 1 / Math.hypot(dir.x, dir.y, dir.z);
+        const hit = groundFromRay(cam, { x: dir.x * k, y: dir.y * k, z: dir.z * k }, logZ, R, LM);
+        good++;
+        if (!hit) { reachable = false; continue; }
+        worst = Math.max(worst, Math.abs(hit.x - fx), Math.abs(hit.z - fz));
+    }
+    check(good === 200 && reachable, 'groundFromRay：看得到地面的隨機鏡頭湊得到 200 組、每組都有解');
+    check(worst < 1e-6, 'groundFromRay：200 組隨機鏡頭來回誤差 < 1e-6（最大 ' + worst.toExponential(2) + '）');
+    // 超出 logMax 那一段、往上射、貼著軸射：null
+    {
+        const logZ = 5, R = 15, cam = { x: 0, y: 12, z: logZ + 30 };
+        const far = bendFlat(3, 0, logZ + 1.5 * R, logZ, R);        // a = 1.5 > logMax 1.45
+        const d = { x: far.x - cam.x, y: far.y - cam.y, z: far.z - cam.z };
+        check(groundFromRay(cam, d, logZ, R, 1.45) === null, 'groundFromRay：超出 logMax 那一段回 null');
+        const near = bendFlat(3, 0, logZ + 1.4 * R, logZ, R), dn = { x: near.x - cam.x, y: near.y - cam.y, z: near.z - cam.z };
+        const hn = groundFromRay(cam, dn, logZ, R, 1.45);
+        check(!!hn && Math.abs(hn.z - (logZ + 1.4 * R)) < 1e-6, 'groundFromRay：logMax 以內最邊邊的一點還打得到');
+        check(groundFromRay(cam, { x: 0, y: 1, z: 0 }, logZ, R, 1.45) === null, 'groundFromRay：朝天上射回 null');
+        check(groundFromRay(cam, { x: 1, y: 0, z: 0 }, logZ, R, 1.45) === null, 'groundFromRay：跟滾筒的軸平行射回 null');
+        const flat = bendFlat(4, 0, logZ, logZ, R, 1.45);
+        check(Math.abs(flat.y) < 1e-12 && flat.x === 4 && flat.z === logZ, 'bendFlat：彎的中心那一線還是平的');
+        const high = bendFlat(0, 3, logZ + R * 2, logZ, R, 1.45);
+        check(Math.abs(Math.hypot(high.y + R, high.z - logZ) - (R + 3)) < 1e-9, 'bendFlat：高 3 的點離軸 R+3');
+    }
+
+    // pickBoxes
+    const boxes = [
+        { id: 'tree', x0: 0, y0: 0, x1: 100, y1: 100, depth: 1 },
+        { id: 'tent', x0: 40, y0: 40, x1: 140, y1: 140, depth: 5 },
+        { id: 'hero', x0: 60, y0: 20, x1: 90, y1: 80, depth: 3 }
+    ];
+    check(pickBoxes(boxes, 70, 60) === 'tent', 'pickBoxes：三個框疊在一起挑 depth 最大（最前面）的');
+    check(pickBoxes(boxes, 10, 10) === 'tree' && pickBoxes(boxes, 120, 120) === 'tent', 'pickBoxes：只在一個框裡就挑那個');
+    check(pickBoxes(boxes, 500, 500) === null && pickBoxes([], 1, 1) === null, 'pickBoxes：沒有框就是 null');
+    check(pickBoxes([{ id: 'a', x0: 0, y0: 0, x1: 10, y1: 10, depth: 2 }, { id: 'b', x0: 0, y0: 0, x1: 10, y1: 10, depth: 2 }], 5, 5) === 'b' && pickBoxes(boxes, 100, 100) === 'tent' && pickBoxes(boxes, 0, 0) === 'tree', 'pickBoxes：一樣深挑後面的、邊線上也算在裡面');
+
+    // clampTarget
+    {
+        const m = Grid.parseMap(CAMP_MAP);
+        let inside = true;
+        for (let i = 0; i < 500; i++) {
+            const c = clampTarget(rr(-100, 200), rr(-100, 200), m, 1.5);
+            if (c.x < 1.5 || c.x > m.cols - 1.5 || c.z < 1.5 || c.z > m.rows - 1.5) inside = false;
+        }
+        const keep = clampTarget(10.25, 7.5, m, 1), tiny = clampTarget(5, 5, { cols: 2, rows: 2 }, 3);
+        check(inside, 'clampTarget：丟多遠都不會跑出地圖');
+        check(keep.x === 10.25 && keep.z === 7.5 && clampTarget(-3, 99, m).x === 0 && clampTarget(-3, 99, m).z === m.rows && tiny.x === 1 && tiny.z === 1, 'clampTarget：在裡面的不動、margin 預設 0、地圖太小取中間');
+    }
+
+    // walker
+    const map = Grid.parseMap(CAMP_MAP), occ = {}, getOcc = () => occ, K = (c, r) => c + ',' + r;
+    {
+        const w = createWalker(map, getOcc);
+        check(w.x === map.home.c + 0.5 && w.y === map.home.r + 0.5 && w.facing === 'down' && w.angle === 0 && !w.walking && w.path === null, 'walker：一開始站在 home、面向下');
+        let safe = true, movedAny = 0;
+        for (let i = 0; i < 10000; i++) {
+            const a = random() * Math.PI * 2, len = random() < 0.1 ? 0 : random();
+            w.steer(Math.cos(a) * len, Math.sin(a) * len);
+            movedAny += w.step(0.016 + random() * 0.05).moved;
+            if (Grid.footBlocked(map, occ, w.x, w.y)) { safe = false; break; }
+        }
+        check(safe && movedAny > 100, 'walker：搖桿亂走一萬步，腳從來沒有踩進擋路的格（共走了 ' + Math.round(movedAny) + ' 格）');
+    }
+    {   // 走到固定物門口
+        const id = Object.keys(map.places)[0], st = map.places[id].stand;
+        const w = createWalker(map, getOcc);
+        let called = 0, arrivedCount = 0, total = 0;
+        const ok = w.goTo({ c: st[0], r: st[1] }, () => called++);
+        check(ok === true && w.path && w.path.length > 0, 'walker.goTo：找得到路回 true、有路線');
+        for (let i = 0; i < 2000 && called < 1; i++) { const r = w.step(0.05); total += r.moved; if (r.arrived) arrivedCount++; }
+        for (let i = 0; i < 50; i++) { const r = w.step(0.05); if (r.arrived) arrivedCount++; }
+        check(called === 1 && arrivedCount === 1, 'walker.goTo：一直 step 到終點，then 只叫一次、arrived 只有一次');
+        check(Math.abs(w.x - (st[0] + 0.5)) < 1e-9 && Math.abs(w.y - (st[1] + 0.5)) < 1e-9 && w.path === null && w.then === null && !w.walking, 'walker.goTo：停在目標格中心、路和 then 都清掉了');
+        check(total >= Math.hypot(st[0] - map.home.c, st[1] - map.home.r) - 1e-6, 'walker.goTo：走的距離不比直線短');
+        // 一步 dt 很大也只叫一次
+        const w2 = createWalker(map, getOcc); let c2 = 0;
+        w2.goTo({ c: st[0], r: st[1] }, () => c2++);
+        const big = w2.step(1000); w2.step(1000);
+        check(c2 === 1 && big.arrived, 'walker.step：一步就走完整條路也只叫一次 then');
+        // arrive()
+        const w3 = createWalker(map, getOcc); let c3 = 0;
+        w3.goTo({ c: st[0], r: st[1] }, () => c3++);
+        check(w3.arrive() === true && c3 === 1 && w3.x === st[0] + 0.5 && w3.arrive() === false && c3 === 1, 'walker.arrive：瞬間走到終點、叫 then 一次；沒路時回 false');
+        // 到不了：原地叫 then、回 false
+        const w4 = createWalker(map, getOcc); let c4 = 0;
+        check(w4.goTo({ c: 0, r: 0 }, () => c4++) === false && c4 === 1 && w4.path === null, 'walker.goTo：到不了的格子回 false、原地叫一次 then');
+        // 被擺設圍住：放寬之後還是走得到
+        const ring = {};
+        for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) if (dc || dr) ring[K(map.home.c + dc, map.home.r + dr)] = 'make-1';
+        const w5 = createWalker(map, () => ring);
+        check(w5.goTo({ c: 6, r: 4 }) === true && w5.path.length > 0, 'walker.goTo：被擺設圍住時放寬再找，走得出去');
+        // walkToPoint：點在樹上就走到最近能站的格
+        const w6 = createWalker(map, getOcc);
+        w6.walkToPoint({ x: 0.5, y: 0.5 });
+        check(!!w6.path && w6.path.length > 0 && !Grid.isBlocked(map, Math.floor(w6.path[w6.path.length - 1].x), Math.floor(w6.path[w6.path.length - 1].y), occ), 'walker.walkToPoint：點到樹，改走到旁邊能站的格');
+        const w7 = createWalker(map, getOcc);
+        w7.walkToPoint({ x: 6.7, y: 4.2 });
+        const e7 = w7.path[w7.path.length - 1];
+        check(e7.x === 6.5 && e7.y === 4.5, 'walker.walkToPoint：點在草地上就走到那一格的中心');
+    }
+    {   // 一推搖桿就取消路
+        const id = Object.keys(map.places)[0], st = map.places[id].stand;
+        const w = createWalker(map, getOcc); let called = 0;
+        w.goTo({ c: st[0], r: st[1] }, () => called++);
+        w.step(0.1);
+        check(w.walking && w.path && w.then, 'walker.steer：走到一半路還在');
+        w.steer(0, 0);
+        check(!!w.path && !!w.then, 'walker.steer：搖桿放著不動（0, 0）不會取消路');
+        w.steer(1, 0);
+        check(w.path === null && w.then === null, 'walker.steer：一推搖桿就取消原本的路和 then');
+        for (let i = 0; i < 300; i++) w.step(0.05);
+        check(called === 0, 'walker.steer：被取消的 then 之後不會叫');
+        w.steer(0, 0);
+        w.step(0.05);
+        check(!w.walking, 'walker：搖桿放開、沒有路：停下來');
+    }
+    {   // 面向
+        const w = createWalker(map, getOcc);
+        w.place(map.home.c + 0.5, map.home.r + 0.5);
+        const dirs = [['right', 1, 0], ['left', -1, 0], ['up', 0, 1], ['down', 0, -1]];
+        let allOk = true;
+        for (const d of dirs) {
+            w.place(map.home.c + 0.5, map.home.r + 0.5);
+            w.steer(d[1], d[2]);
+            w.step(0.05);
+            if (w.facing !== d[0] || Math.abs(w.angle - FACE_ANGLE[d[0]]) > 1e-9) allOk = false;
+        }
+        check(allOk, 'walker.facing：搖桿往右、左、上、下推，facing 和 angle 各是 right／left／up／down 那一個');
+        check(FACE_ANGLE.down === 0 && FACE_ANGLE.up === Math.PI && FACE_ANGLE.right === Math.PI / 2 && FACE_ANGLE.left === -Math.PI / 2, 'FACE_ANGLE：下 0、上 π、右 π/2、左 -π/2');
+        w.steer(0, 0);
+        for (const name of Object.keys(FACE_ANGLE)) { w.face(name); if (w.facing !== name || w.angle !== FACE_ANGLE[name]) allOk = false; }
+        w.face(Math.PI / 2 + 0.1);
+        check(allOk && w.facing === 'right', 'walker.face：給方向名字或角度都行，角度換成最近的方向');
+        w.face('nonsense');
+        check(w.facing === 'right', 'walker.face：不認得的名字不動');
+        w.place(10.5, 10.5); w.lookAt(10.5, 20.5);
+        check(w.facing === 'down' && Math.abs(w.angle) < 1e-9, 'walker.lookAt：朝鏡頭那邊的點，面向下');
+        w.lookAt(0.5, 10.5);
+        check(w.facing === 'left' && Math.abs(w.angle + Math.PI / 2) < 1e-9, 'walker.lookAt：朝左邊的點，面向左');
+        w.lookAt(10.5, 10.5);
+        check(w.facing === 'left', 'walker.lookAt：點就是自己的位置時不動');
+        // 走路徑時面向照著走的方向
+        const w2 = createWalker(map, getOcc);
+        w2.place(6.5, 4.5); w2.goTo({ c: 9, r: 4 });
+        w2.step(0.05);
+        check(w2.facing === 'right', 'walker：照路走的時候面向走的方向');
+    }
+
+    // nearest：公式照 2D 的 findNear
+    {
+        const hero = { x: 5.5, y: 5.5 };
+        const list = [
+            { id: 'a', x: 8.5, y: 5.9, half: 0.5 },     // 橫 3 格 → 2.5
+            { id: 'b', x: 5.5, y: 6.9, half: 0.5 },     // 縱 (6.9-0.4-5.5)*1.15 = 1.15
+            { id: 'wide', x: 7.5, y: 5.9, half: 2 }     // 橫 2 - 2 + 0.5 = 0.5 → 0
+        ];
+        check(nearest(list, hero, 1.45).id === 'wide', 'nearest：寬的東西靠近它的邊就算很近');
+        check(nearest(list.slice(0, 2), hero, 1.45).id === 'b' && nearest(list.slice(0, 1), hero, 1.45) === null, 'nearest：超出半徑回 null、剩 b 就挑 b');
+        const d = Math.hypot(Math.max(0, Math.abs(5.5 - 5.5) - 0.5 + 0.5), (6.9 - 0.4 - 5.5) * 1.15);
+        check(Math.abs(d - 1.15) < 1e-9 && nearest([list[1]], hero, 1.15) === null && nearest([list[1]], hero, 1.1501) === list[1], 'nearest：縱向 1.15 倍的距離，半徑邊上不算（< 不是 <=）');
+        check(nearest([{ id: 'x', x: 5.5, y: 5.9 }], hero, 1.45).id === 'x' && nearest([], hero, 5) === null, 'nearest：沒寫 half 當 0.5、空的回 null');
+        const tie = nearest([{ id: 'p', x: 6.5, y: 5.9, half: 0.5 }, { id: 'q', x: 4.5, y: 5.9, half: 0.5 }], hero, 5);
+        check(tie.id === 'p', 'nearest：一樣近挑清單前面的');
+    }
 }
 
 console.log(failed === 0 ? '全部通過（' + checks + ' 項）' : failed + ' 項沒過（共 ' + checks + ' 項）');
