@@ -32,6 +32,26 @@
 - **新東西要接幾處**：新畫面三處——`web/src/modules/age2-4/screens/xxx.js`（export `create(parent, app)`）、`web/src/modules/age2-4/index.js` 的 `screens`、入口（首頁某一個房間的場景裡的一樣東西：`web/src/modules/age2-4/homerooms.js` 那一間的 `things` 加一筆 `go`，圖要用 `python tools/paper-scenes.py home 房間` 畫；卡片類的是選主題頁的書櫃，自動多一本書。**沒有格子選單頁了**，2026-12-14 拿掉的）。回家鈕叫 `app.goHome()`。少一處就是「有程式但進不去」。自由玩的畫面還要在同一支 `index.js` 的 `freePlay` 加一行。
 - 檔案事實的例子：某張卡有沒有圖，查 `web/assets/manifest.json` 裡那張卡的 `image` 是不是 `null`。
 
+### 試用與診斷怎麼跑（Tester、Debugger）
+
+**開起來**：在背景跑 `python tools/web-serve.py 8150 --no-sync`（埠自己挑沒人用的；8137 常常是使用者自己開著的，8139、8141～8143 是畫圖工具的），開 `http://localhost:8150/?debug`。`--no-sync` 就完全不寫檔；要試雲端同步才拿掉，並加 `--sync-dir <暫存資料夾>`。測完只關自己開的。
+
+**看畫面和錯誤**（三種，挑手上有的；都用全新的瀏覽器設定檔，才是「第一次用」的樣子）：
+
+| 方式 | 怎麼做 | 看得到什麼 |
+|---|---|---|
+| 內建瀏覽器 | `.claude/launch.json` 的 `babyapp-web`（只在使用者的電腦上有），或直接開上面的網址 | 能點、能截圖、能讀 Console。幾個坑（面板要顯示、拖曳要自己發事件…）在 `CLAUDE.md`「怎麼跑、怎麼檢查」 |
+| Playwright（環境裡已經有才用，雲端容器有；**不要為了它在專案裡裝套件**） | 腳本放系統暫存區：`page.goto` → 等約 6 秒 → `page.mouse.click`／按住 → `page.screenshot`、`page.evaluate(() => __babyapp.errors)` | 能照順序操作。2026-12-25 在雲端容器試過：客廳點書櫃進選主題頁、長按家回首頁都會動 |
+| 只要一張圖 | `chrome --headless=new --user-data-dir=<暫存資料夾> --window-size=1600,900 --virtual-time-budget=15000 --screenshot=<暫存>/a.png "http://localhost:8150/?debug&show=find"`（容器裡要多 `--no-sandbox`） | 某個畫面剛打開的樣子，不能操作。在雲端容器試過；使用者的 Windows 上還沒試過（待確認） |
+
+- **錯誤清單**是 `window.__babyapp.errors`，要是 `[]`；加了 `?debug`，錯誤也會印在畫面底下。版面用各畫面的 `layout().problems`（物件叫什麼查 `web/README.md`「怎麼檢查」，例如首頁是 `__babyapp.app.screens.home.room`）。
+- **至少兩種大小**：1600×900 和 1024×768（iPad 的 4:3）。改到場景或首頁再加一個手機比例 844×390。
+- **Tester 的走法**：從客廳開始，不要用 `?show=` 跳（那是給截圖和診斷用的）。扮的是**不認字的 2～4 歲小孩**：只看圖、亂點、連點、點到一半跑掉、放著不動。要找座標時 `home.room.center('bookshelf')` 會回那樣東西在螢幕上的位置，入口有哪些看 `home.room.entrances`。回家鈕要**長按**，點一下只會晃，這是故意的。另外扮一次**家長**：長按齒輪 → 說明 → 設定 → 錄音室／家人卡。
+- **回到第一次用的狀態**：換一個新的設定檔，或清掉這個網址的 localStorage（`babyapp.*`）和 IndexedDB（`babyapp`、`babyapp-sync`）。只清自己開的測試瀏覽器，不要動使用者平常用的那一個——裡面可能有家人照片和錄音。
+- **Debugger 可以跑**：上面「Evaluator 可以跑的命令」全部，加上 `node tools/doll-test.mjs`、`node tools/skel2d-check.mjs`（都只讀；後者可能要好幾分鐘），以及 `node tools/web-check.mjs --only rooms`（或 `books`、`routines`、`grownups`）——它只在 `Builds/` 放暫存檔和出錯當下的截圖（`Builds/web-check-shots/`）。**一次跑一段**：2026-12-25 四段同時跑，`grownups` 假失敗了一次，單獨跑就過。
+- **縮小範圍用的網址參數**：`?noskel` 關掉盆栽、花、樹的骨架動畫；`?debug&nostore` 假裝裝置的檔案櫃打不開；`?sw` 測離線（要先打包，見 `web/README.md`「離線」）。
+- **在電腦上試不出來的**：iPad 的 Safari、真的麥克風和選照片、離線能放多久、記憶體。遇到「只有平板上會」的 bug，要使用者照著步驟試，問設定頁右下角的版本號。
+
 ## 硬限制（不是可取捨的方案）
 
 完整的在 `CLAUDE.md` 的「鐵律」；planner 最容易踩到的：
@@ -68,6 +88,106 @@
 - **專家依據去哪裡找**：題目碰到「幾歲適合」「多久一次」「選錯要不要糾正」這類問題，查 AAP（美國兒科學會）、Zero to Three、Common Sense Media 的建議，附來源。
 - 呼叫 researcher 時給它：功能一句話、目標年齡、BabyApp 已有的相關東西、已知限制。小孩的個人狀況不要寫進提示（會跟著搜尋送出去）。
 
+## 企劃與質疑
+
+**產品類型**：給 2～4 歲小孩、大人在旁邊的認知學習／自由玩的網頁 App。不是關卡遊戲，也沒有數值平衡要做：Designer 的「數值表」在這裡是**難度檔位、幾個東西、等幾秒、多大**，「驗算」是「最小的小孩一個人點，走不走得完」。
+
+**使用者定過的事**（提案不能繞過去；硬限制那一節的也算）：
+
+- 每個玩法最簡單的那一檔給 2～3 歲；3～4 歲是同一個玩法難一點的那一檔，不是另一套規則，一樣沒有星星、貼紙。
+- **沒有格子選單**：入口是首頁某個場景裡的一樣東西。遊戲間九個入口已經滿了，提案要寫放哪一間、還是要多一間。
+- 沒有背景音樂；有題目的畫面不放會分心的動態。
+- 整個 App 只有一隻小熊；選錯時小熊說「在這裡！」，不說「不對」。出去玩那幾個流程的台詞是小熊講牠自己怎麼做，不叫小孩「不可以」。
+- 不存、不計小孩的表現給小孩看。照片和錄音預設只留在裝置上，不用帳號。
+- 年齡和難度的提案先看 `docs/specs/2026-12-23-三到四歲擴充.md`；做到一半和還沒定的看 `CLAUDE.md`「待辦／想法」和 `docs/等使用者決定.md`。
+
+**用語**：小熊、客廳／遊戲間／臥室、家門口／幼稚園／商店街／公園／博物館／工地；玩法用畫面上的名字（找一找、聽小熊說…），不用 level、關、得分這些字。寫給小孩聽的句子要短、口語、台灣講法。
+
+**提案放哪**：`docs/design/<日期>-<主題>.md`，討論檔同一個資料夾（公版的預設，2026-12-26 使用者說沒意見；這個資料夾還沒有，第一次寫的時候再建）。
+
+**提案另外要有的章節**（照這個專案以前的規格歸納的）：
+
+1. **小孩會看到什麼**：從哪一間、點哪樣東西進去，到怎麼離開，照順序講一遍。
+2. **鐵律對照**：一條一條講怎麼符合。
+3. **亂按和不按**：連點、點錯、放著不動時各發生什麼，多久給提示。
+4. **2～3 歲與 3～4 歲**：兩檔各是什麼；只有一檔就寫為什麼。
+5. **新圖和新台詞**：各幾張、幾句（中英各算一句），哪些要花額度。台詞清單加了、聲音還沒做之前不能上線（`web-pack.py` 會停）。
+6. **等使用者和小孩看過再調的**：只有人試過才知道的，列成清單。
+
+**Critic 另外要查的**：
+
+- 拿掉所有的字，不認字的小孩還知道要做什麼嗎？
+- 最小的那一檔，兩歲多的小孩手指點得到、拖得動嗎？（場景裡能點的東西，點擊範圍至少 160 單位）
+- 有沒有換個名字的分數、計時或懲罰（倒數、集滿、「再試一次」、失望的表情或聲音）？
+- 做對之後會不會太吵、太多慶祝，或反過來按了 100ms 內沒反應？
+- 說「小孩會學到」的，有沒有來源？研究報告裡沒有證據的就不要寫成事實。
+- 有沒有悄悄用到現在沒工具做的東西（兒歌旋律、介面音效、叫聲剪輯和調音量）？
+- 新語音要幾天？Gemini 語音一天 100 個請求（`CLAUDE.md`「素材現況」；額度會變，要用時再確認）。
+- 會讓舊 iPad 變慢嗎？（多一張 2048 的背景、多一批常駐的圖）
+
+**沒有依據、還沒定的**：會不會正式公開或上架、收不收費（待確認）。提案不要自己假設，碰到就列進「要使用者決定的事」。
+
+## 素材
+
+**風格**：平塗色塊、沒有框線、沒有漸層和陰影，邊緣像手剪的紙。各類拿一件現有的當基準：
+
+| 類別 | 風格基準 | 用什麼做 | 格式、尺寸 | 放哪、檔名 |
+|---|---|---|---|---|
+| 卡片圖（動物、水果、車、用品） | `web/assets/cards/animal_dog.png` | Gemini（提示詞固定用 `docs/AI圖片生成指南.md` 第 2 節）→ `tools/knockout-white.py` 去白底 | PNG 透明底，1024×1024；現有最大約 360 KB | `web/assets/cards/{cardId}.png` |
+| 卡片圖（顏色、身體、字母） | `color_red.png`、`body_ears.png`、`abc_n.png` | `tools/draw-colors.py`、`tools/bear-rig.py`、`tools/draw-abc.py` | PNG，512 或 1024 正方形 | 同上 |
+| 封面 | `web/assets/covers/cover_animals.png` | 同卡片圖 | PNG，多半 1024×1024 | `web/assets/covers/cover_{deckId}.png`（可以沒有） |
+| 小熊、同學、機械 | `web/assets/mascot/mascot_idle.png` | `tools/bear-rig.py`、`tools/doll-rig.py`、`tools/machine-rig.py` | 工具決定 | `web/assets/{mascot,dolls,site}/` |
+| 場景（首頁、出去玩、照顧小熊） | `web/assets/routines/routine_home_living_bg.webp` | `tools/paper-scenes.py`，新地點用 `shots.js` 的 `style: 'flat'` | WebP；背景 2048×1152 | `web/assets/routines/routine_{流程}_{地點}_*.webp` |
+| 配件、照顧小熊的工具、入口小圖 | `web/assets/outfits/outfit_cowboy.png`、`web/assets/care/care_syringe.png` | `tools/draw-outfits.py`、`draw-care.py`、`draw-sort.py`、`draw-listen.py` | PNG 透明底，512×512，置中 | `web/assets/{outfits,care,ui}/` |
+| 介面圖示 | `web/assets/ui/icon_house.png` | 大部分沒有工具了，要另外畫 | PNG，白色剪影、透明底、256×256 | `web/assets/ui/icon_*.png` |
+| 卡名、小熊台詞 | `web/assets/audio/cards/animal_dog.wav` | `tools/make-voices-gemini.py`（中英文都是 Zephyr；大野狼是 Umbriel） | WAV 24 kHz 單聲道 16-bit，-20 LUFS | `web/assets/audio/cards/{cardId}{,_en}.wav`、`audio/prompts/{代號}{,_en}.wav` |
+| 叫聲 | `web/assets/audio/cards/animal_duck_sound.wav` | 找錄音，剪輯和調音量目前沒有工具 | WAV 單聲道 16-bit，-19 LUFS，只播前 2.5 秒 | `web/assets/audio/cards/{cardId}_sound.wav` |
+| 介面音效、兒歌旋律 | `web/assets/audio/sfx/sfx_tap.wav` | 沒有工具了 | WAV 22050 Hz 單聲道 16-bit | `web/assets/audio/{sfx,songs}/` |
+
+**規矩**：
+
+- 檔名一律小寫，跟代號完全一樣；同一個名字不要放兩種副檔名。
+- **一組裡不混兩種畫法**：補圖要整組一致才放進 `web/assets/`。
+- 白色和很淡的顏色不要當主色（介面圖示除外，程式會染色；背景是淡色，又沒有框線，會看不見）；白色的東西畫成暖奶油色 `#f3eedf`。小熊和眼睛的顏色照 `tools/paper-scenes/bear.js` 的 `BEAR_COLORS`。
+- 卡片圖只有一個主體，置中、佔滿、沒有字，動物不穿衣服不站起來。身體卡和字母卡例外。
+- 工具產生的檔（`mascot/`、`dolls/`、`site/mach_*`、`routines/`、`*rig.js`）**不手改、不單獨換一張**；沒改到的也不要順手重畫。
+- 台詞先加進 `tools/prompts.csv`（中英各一列，句子有逗號要加引號）。語氣描述整批一模一樣，不要為了一句去改。
+- 單檔大小不訂上限（2026-12-26 使用者說沒意見）；上表是現有的樣子。`web/assets/` 現在約 83 MB，新素材會算進離線要存的量。
+
+**哪個說明是舊的**（照上表和工具本身為準）：`docs/AI圖片生成指南.md` 第 5 節寫用 Azure 做卡名語音；`tools/make-voices-gemini.py` 開頭寫英文還是 Azure；`CLAUDE.md` 說 `tools/gen-images.py` 整支還是舊的粗框線畫法，其實 `card` 已經換成現在的，只有 `tile`（入口圖）還是舊的，不要用。
+
+**花錢和下載**：Gemini 產圖、做語音都會用額度，每一批先問使用者；外面的素材先寫清楚來源和授權，由使用者決定要不要下載。產圖以後走 Gemini 網頁還是 API：待確認（`docs/等使用者決定.md` 第 12 條）。
+
+**授權**：每一件外來的或 AI 生成的都要記進 `docs/素材授權.md`。現在用到的外來素材只有 CC0、公有領域、CC BY、CC BY-SA（後兩種要標作者、改過要註明）；別種授權先問使用者。不放現有的角色、商標；歌詞的版權查不到，也不放。已知漏記：ABC 字母卡的公牛、女王（Gemini 生成，原圖在 `tools/abc-art/`）還沒寫進那份。
+
+**做好之後要接的**：跑 `python tools/web-manifest.py`，要印「沒有發現沒接上的東西」。新卡加 `tools/CardManifest.csv`；配件、場景、台詞還要接哪些地方，查 `web/README.md`「寫在兩個地方、要一起改的東西」。
+
+**不進版控的**：`tools/gemini-incoming/`、`tools/gemini-out/`、`tools/gemini-trial/`、`tools/azure-trial/`（原始檔、暫存、試聽），`Builds/` 的對照圖，授權不明的任何東西。
+
+**會寫檔、唯讀角色不能跑的**（除了下面那一節列的）：`tools/gen-images.py`、`tools/knockout-white.py`（直接蓋掉原檔）、`tools/fetch-commons-sounds.py`（還會連外下載）、`tools/ogg-strip-skeleton.py`。
+
+**素材規格放哪**：`docs/assets/<日期>-<主題>.md`（公版的預設，2026-12-26 使用者說沒意見；這個資料夾還沒有，第一次寫的時候再建）。
+
+## 審查
+
+Reviewer 可以跑的命令跟 Evaluator 一樣，再加 `node tools/doll-test.mjs`。除了通用的，**另外要查這個專案特別容易出事的地方**：
+
+1. **安靜地不見**：這個專案很多錯不會丟錯誤。圖沒接上，那張卡直接消失；語音沒接上，小熊只動不說；畫面少接一處，就是「有程式但進不去」。改到素材、台詞、畫面、房間的，接線一處一處對。
+2. **寫在兩個地方的東西**：`web/README.md` 那張表逐列看，這次改了哪一邊、另一邊有沒有跟著改（音符表和旋律檔、工具圖和 `tip`、`shots.js` 和 `homerooms.js`…）。工具產生的檔有沒有被手改。
+3. **三層的界線**：年齡組只能用 `core/`；`core/` 和 `shell/` 不能引用任何一組。`web-manifest.py` 會擋一般的 import。
+4. **已經在別人平板上的資料**：線上有人在用，改了就回不了頭。
+   - 設定是 localStorage 的 `babyapp.*`：改名、改值的意思，舊值讀進來會怎樣？壞掉的值有沒有退路？
+   - 照片和錄音在 IndexedDB `babyapp`（版本 1），路徑開頭是 `family/`、`recordings/`、`custom/`：改路徑或卡片代號，舊錄音就對不上了。備份檔也用同一組路徑，舊備份要還原得回來。
+   - 雲端同步的格式：`web/_worker.js`、`tools/web-serve.py` 的假後端、`tools/sync-test.mjs` 三個要一起改；新舊版會同時存在。本機沒有那個檔**不等於**刪掉了，只有真的刪過才能傳出刪除。
+5. **新舊版混在一起**：平板可能跑著舊程式、抓到新的圖。改了既有檔名的圖的尺寸或排法，舊程式拿到會不會變形（小熊重畫時發生過）？
+6. **計時和離開畫面**：協程、計時器、飛到一半的東西，離開畫面、連點、拖到一半失焦時有沒有收掉？換題有沒有等小熊講完（`VoiceService.waitForSpeech`），還是猜秒數？
+7. **聲音**：叫聲要用 `deck.soundFor(card)`，不直接讀 `card.sound`，不然自己錄的不會播。中文、英文兩種語言都要有。
+8. **現成的積木和 Pixi 的坑**：點擊用 `node.onTap`／`onDown`／`listen`，不直接 `node.on('pointertap', …)`；`ui.Node` 上的名字不能撞到 Pixi 的（`setSize`、`_sx`、`_sy`）；彈出面板用 `ui.dismissArea`；回首頁用 `app.goHome()`；版面用錨點，不寫死像素。
+9. **舊 iPad**：用到的瀏覽器功能 iPadOS 14 的 Safari 有沒有？麥克風和離線只有 HTTPS 才有。每一格有沒有在配置新物件？圖的快取約 96 MB，常駐的圖不算在內，多了一張大的常駐圖要講。
+10. **只抄不改的檔**：`web/src/core/skel2d.js` 的正本在別的專案，一個位元組都不能動（`tools/skel2d.sha256` 比對）；`docs/DEVELOPMENT_WORKFLOW.md`、`docs/SHARED_NOTES.md`、`docs/ROLE_FEEDBACK.md`、`.claude/agents/`、`.claude/skills/` 是公版同步來的。
+11. **隱私和外洩**（repo 是公開的）：金鑰、線上網址（`pages.dev`）、儲存桶名稱、家庭代碼、小孩或家人的個人資料，有沒有進到程式、文件、commit 訊息？`.gitignore` 沒有列 `.claude/launch.json` 和 `.claude/settings.local.json`，要自己看有沒有混進來。新加的對外連線送出了什麼？
+12. **鐵律**：有沒有分數、計時、懲罰、按鈕上只有字；有沒有偷偷多了 npm、打包工具、外部程式庫。
+
 ## 會寫檔的工具、對外的動作、不該進版控的東西
 
 - **會寫檔的工具**（planner 不跑；evaluator 只能跑上面寫明的 `web-manifest.py`）：`tools/web-manifest.py`、`tools/web-pack.py`、`tools/make-voices-azure.py`、`tools/make-voices-gemini.py`、`tools/bear-rig.py`、`tools/machine-rig.py`、`tools/doll-rig.py`、`tools/paper-scenes.py`、`tools/draw-*.py`。要知道素材狀況就直接讀 `web/assets/manifest.json`。**`tools/web-serve.py` 平常不寫檔，但有人打雲端同步的 API（`/api/sync/v1/…`）時會寫 `Builds/sync-fake/`**（假後端的資料：加密過的東西，路徑就是線上 R2 的 key；`--sync-dir` 可以換地方、`--no-sync` 整個不開；`Builds/` 不進版控）。
@@ -79,3 +199,4 @@
 - 2026-11-05 第一次用完整的驗收回報格式試跑（「驗收本輪 6 筆 commit」：21 項條件 18 PASS、1 NOT_RUN、2 項升級，抓出一筆 commit message 沒說明的夾帶改動）。
 - 2026-12-03 專案改成只有網頁版：驗收命令從 Unity 的選單與 Console 換成瀏覽器 `?debug` 的 `window.__babyapp.errors` ＋ `tools/web-manifest.py`／`web-pack.py` 的輸出。
 - 2026-12-11 流程和三個角色抽成公版（跟別的專案共用），BabyApp 自己的事集中到這一份。知識庫流程沒有啟用（專案沒有知識庫）。
+- 2026-12-25 照公版範本補上「企劃與質疑」「素材」「審查」三節和「試用與診斷怎麼跑」；沒有依據的標「（待確認）」。
