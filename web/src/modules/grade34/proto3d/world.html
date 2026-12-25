@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>營地 3D 世界試看</title>
+<!-- camp3d/world3d.js 的試看頁：不靠正式的營地畫面，用一張最小的 Pixi 畫布接手指，把 3D 世界整個跑起來。
+     按著拖＝搖桿、點地面＝走過去、點擺設／固定物／隊員各有反應、方向鍵也可以；上面的鈕試擺設、佈置、訪客、瓶子、盆栽、造型、動作。
+     自動檢查用 window.__w（advance(秒) 自己推時間）。 -->
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<style>
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+    background: linear-gradient(#8fd3f4 0%, #c9ecfb 45%, #eaf8ff 100%);
+    overscroll-behavior: none; -webkit-user-select: none; user-select: none; touch-action: none;
+    font: 15px/1.4 system-ui, "PingFang TC", "Microsoft JhengHei", sans-serif;
+  }
+  canvas { display: block; position: fixed; left: 0; top: 0; touch-action: none; outline: none; }
+  #bar { position: fixed; left: 10px; top: 10px; display: flex; flex-wrap: wrap; gap: 8px; max-width: 78vw; z-index: 5; }
+  #bar button { border: 0; border-radius: 14px; padding: 9px 13px; font: inherit; font-weight: 700; color: #fff; background: #1B2540; }
+  #bar button.on { background: #E8705F; }
+  #stat { position: fixed; left: 10px; bottom: 10px; padding: 8px 12px; border-radius: 12px; background: rgba(255,255,255,.85); color: #1B2540; white-space: pre; z-index: 5; pointer-events: none; }
+  #fatal { position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 14px; display: none; color: #7a1f1f; background: #ffe3e3; white-space: pre-wrap; z-index: 6; }
+</style>
+</head>
+<body>
+<div id="bar"></div>
+<div id="stat"></div>
+<div id="fatal"></div>
+<script type="module" src="./world.js"></script>
+</body>
+</html>

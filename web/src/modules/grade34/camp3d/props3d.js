@@ -1,4 +1,5 @@
 // 營地 3D 的東西：樹、灌木、石頭（InstancedMesh）和固定的幾樣（帳篷、告示板、營火、盆栽、石頭迷宮）。
+// createProps 另外回 trees／treeParts(i)／hideTree(i, on)／hiddenTrees：給 world3d 把擋住隊員的那一兩棵樹換成單獨的半透明 mesh（不叫就跟原本一樣）。
 import * as THREE from '../../../../vendor/three.module.min.js';
 import { hash2 } from '../campgrid.js';
 import { lambert, basic } from './bend.js';
@@ -39,20 +40,27 @@ export function createProps(map, CAMP_MAP) {
     const rock = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), lambert(0xffffff, { flatShading: true }), rocks.length * 2);
     const shadow = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 14).rotateX(-Math.PI / 2), basic(0x1f3a1a, { transparent: true, opacity: 0.2, depthWrite: false }), props.length);
     let li = 0, ci = 0, si = 0;
+    const treeInfo = [];             // 每一棵：位置、大小、在三個 InstancedMesh 裡是第幾個（給 hideTree／treeParts）
     trees.forEach((p, i) => {
         const x = p.c + 0.5 + (hash2(p.c, p.r, 1) - 0.5) * 0.3, z = p.r + 0.5 + (hash2(p.c, p.r, 2) - 0.5) * 0.3, k = 0.9 + hash2(p.c, p.r, 3) * 0.35;
         const green = GREENS[Math.floor(hash2(p.c, p.r, 4) * GREENS.length)];
+        const info = { x, z, k, pine: false, top: 0, r: 0, parts: [[trunk, i]] };
         if (hash2(p.c, p.r, 7) >= 0.34) {
             put(trunk, i, x, 0.5 * k, z, k, k, k);
+            info.parts.push([leaf, li], [leaf, li + 1], [leaf, li + 2]);
             put(leaf, li++, x, 1.45 * k, z, 0.7 * k, 0.66 * k, 0.7 * k, green);
             put(leaf, li++, x - 0.36 * k, 1.12 * k, z + 0.14 * k, 0.46 * k, 0.42 * k, 0.46 * k, green);
             put(leaf, li++, x + 0.38 * k, 1.16 * k, z + 0.1 * k, 0.48 * k, 0.44 * k, 0.48 * k, green);
+            info.top = 2.11 * k; info.r = 0.86 * k;
         } else {
             put(trunk, i, x, 0.3 * k, z, k * 0.9, k * 0.6, k * 0.9);
+            info.parts.push([cone, ci], [cone, ci + 1], [cone, ci + 2]);
             put(cone, ci++, x, 0.95 * k, z, 0.66 * k, 0.95 * k, 0.66 * k, 0x2F8F5B);
             put(cone, ci++, x, 1.45 * k, z, 0.52 * k, 0.85 * k, 0.52 * k, 0x38A067);
             put(cone, ci++, x, 1.9 * k, z, 0.36 * k, 0.7 * k, 0.36 * k, 0x45B274);
+            info.pine = true; info.top = 2.25 * k; info.r = 0.66 * k;
         }
+        treeInfo.push(info);
         put(shadow, si++, x, 0.02, z + 0.05, 0.62 * k, 1, 0.42 * k);
     });
     bushes.forEach((p) => {
@@ -69,7 +77,36 @@ export function createProps(map, CAMP_MAP) {
     });
     for (const m of [trunk, leaf, cone, rock, shadow]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; group.add(m); }
     group.traverse((o) => { o.frustumCulled = false; });
-    return { group, dispose() { disposeGroup(group); } };
+
+    // ---- 給 world3d 做「擋住隊員的樹變半透明」用（2026-12-25 加的；不叫這幾個的話跟原本一模一樣） ----
+    // 每一棵樹原本的矩陣先記下來；hideTree(i, true) 把它在整批裡的那幾個縮成 0，false 放回去。影子不動。
+    const saved = treeInfo.map((t) => t.parts.map(([m, idx]) => { const mm = new THREE.Matrix4(); m.getMatrixAt(idx, mm); return mm; }));
+    const hidden = new Set();
+    const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+    return {
+        group,
+        /** 每一棵樹：{ x, z, k, pine, top, r }（x、z＝樹幹的位置；top＝樹梢多高、r＝樹冠的半徑，格子單位）。不要改裡面的值。 */
+        trees: treeInfo.map((t) => ({ x: t.x, z: t.z, k: t.k, pine: t.pine, top: t.top, r: t.r })),
+        /** 第 i 棵樹的每一片：[{ geometry, matrix（Matrix4 複本）, color（Color 複本） }]。geometry 是整批共用的，不要 dispose。 */
+        treeParts(i) {
+            const t = treeInfo[i];
+            if (!t) return [];
+            return t.parts.map(([m, idx], j) => {
+                const color = new THREE.Color();
+                if (m.instanceColor) m.getColorAt(idx, color); else color.copy(m.material.color);
+                return { geometry: m.geometry, matrix: saved[i][j].clone(), color };
+            });
+        },
+        /** 把第 i 棵樹從整批裡藏起來（true）／放回去（false）。 */
+        hideTree(i, on) {
+            const t = treeInfo[i];
+            if (!t || hidden.has(i) === !!on) return;
+            if (on) hidden.add(i); else hidden.delete(i);
+            t.parts.forEach(([m, idx], j) => { m.setMatrixAt(idx, on ? ZERO : saved[i][j]); m.instanceMatrix.needsUpdate = true; });
+        },
+        get hiddenTrees() { return Array.from(hidden); },
+        dispose() { disposeGroup(group); }
+    };
 }
 
 /** 固定的東西：帳篷、告示板、營火、盆栽、石頭迷宮。各自一個 Group（位置在地圖上，影子在自己裡面）。 */

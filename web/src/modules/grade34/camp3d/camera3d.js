@@ -8,6 +8,9 @@ export const CAMS = {                       // dist 鏡頭離人多遠、pitch �
     far:  { label: '遠', dist: 19, pitch: 56, fov: 28, up: 0.4 }
 };
 const CAM_KEYS = ['dist', 'pitch', 'fov', 'up'];
+// 佈置模式的鏡頭（world3d.js 的 setCameraMode('decorate') 用）：比較俯視、比較不彎（radius 大），格子比較方正好瞄。
+// 起始值照規格 4.4，等使用者看過再調。這一段只是資料，rig 本身的行為沒有變。
+export const DECOR_CAM = { label: '佈置', dist: 17, pitch: 55, fov: 28, up: 0.3, radius: 40 };
 
 export function createCameraRig(camera) {
     // radius＝滾筒的半徑（越小越彎）；speed 是原型的走路速度，放在同一包好讓調整面板一起拉
