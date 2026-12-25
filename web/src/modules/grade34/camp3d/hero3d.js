@@ -4,7 +4,8 @@
 // 座標：y 往上、臉朝 +z、腳底在 y=0，整個人大約 1.25 高（頭佔快一半）。
 // 骨架（Group 的樹）：
 //   root（呼叫的人擺位置、轉方向）→ shadow（地上的影子）、body（跳、轉圈）
-//   body → hips（腿的關節那個高度）→ legL／legR、skirtPivot（裙子，會飄）、torso（身體，會彎腰）
+//   body → hips（腿的關節那個高度）→ legL／legR、skirtPivot（裙子，會飄）、shortsPivot（短褲的褲身和皮帶）、torso（身體，會彎腰）
+//   （skirtPivot、shortsPivot 跟著 torso 一起彎、歪、扭，上衣下襬和裙子、褲頭的相對位置才不會變——見 update 的「擺上去」）
 //   torso → armUpL／armUpR（肩膀）→ foreL／foreR（手肘）、head（脖子）→ headShape（頭的形狀：橫的比高的寬一點）
 //   headShape → 臉、頭髮、帽子、braidL／braidR（辮子，會晃）、hairBack（長髮的後面那一片，會晃）
 // L／R 是「面對鏡頭時畫面的左右」（L 在 -x），跟 avatar/painted.js 一樣。
@@ -25,9 +26,11 @@ const HEAD_SCALE = [1.05, 0.95, 0.97];
 const ELBOW = 0.12;               // 肩膀到手肘
 const LEG_X = 0.07;
 const SKIRT_TOP = 0.13;           // 裙子掛在 hips 裡多高（世界 0.43）
-// 皮帶、褲頭在 hips 裡多高（世界 0.352）：每一件上衣的下襬都在世界 0.37 以上（長版上衣 0.30，整條藏在裡面），
-// 所以這一條在下襬正下面、整條看得到；走路身體往前彎 0.1 的時候前面的下襬會蓋到上緣一點點
-const BAND_Y = 0.052;
+// 皮帶、褲頭在 hips 裡多高（世界 0.325，0.31～0.34）。短上衣的下襬站著在世界 0.37～0.38，從上面 38° 看，下襬比褲頭寬的那一截
+// 會再往下蓋 0.01，所以褲頭整條看得到；長版上衣下襬在 0.30，整條藏在裡面。
+// 原本在 0.352，又掛在不會彎的 hips：走路往前彎 0.1、跳舞往旁邊歪 0.1 的時候，那一邊的下襬往下掉 0.02，插進皮帶，
+// 只剩皮帶扣浮在外面、交界一排鋸齒。現在褲頭也跟著身體彎（shortsPivot／skirtPivot），兩邊只剩一點點相對移動
+const BAND_Y = 0.025;
 const ARM_REST = 0.28;            // 手放下來時往外張多少（弧度），手才不會插進裙子
 const BLINK_MIN = 2.2, BLINK_MAX = 5, BLINK_TIME = 0.12;
 const TAU = Math.PI * 2;
@@ -199,6 +202,7 @@ export function createHero(kit, initialLook) {
     group('legL', G.hips, -LEG_X, 0, 0);
     group('legR', G.hips, LEG_X, 0, 0);
     group('skirtPivot', G.hips, 0, SKIRT_TOP, 0);
+    group('shortsPivot', G.hips);
     group('torso', G.hips, 0, WAIST, 0);
     group('armUpL', G.torso, -SHOULDER_X, SHOULDER_Y, 0);
     group('armUpR', G.torso, SHOULDER_X, SHOULDER_Y, 0);
@@ -247,6 +251,25 @@ export function createHero(kit, initialLook) {
         const dx = v.x - cx, dz = v.z - cz, d = Math.hypot(dx, dz);
         if (d > r) { v.x = cx + dx * r / d; v.z = cz + dz * r / d; }
     }
+    // 登山頭盔：圓頂（半徑 R*1.2、往後仰 0.4）蓋到耳朵下面一點，後面的下緣很低。妹妹頭、長直髮那一整片殼是上下拉長的橢圓，
+    // 後腦勺下半部比頭盔的圓頂凸出去，頭盔下緣上面就會冒出一排頭髮的三角形。所以頭髮的每一個點換到頭盔自己的座標裡：
+    // 在下緣以上（和下緣下面一點點）的，離圓心不能超過圓頂的內切半徑；越往下緣下面放得越寬，頭髮在帽緣底下順順地接出來。
+    // 數字跟 buildHat 的 helmet 那一段一樣（圓心 (0, 0.01, -0.01)、仰 -0.4、半徑 R*1.2、下緣在圓頂的 0.56π）。
+    const HELMET = { cy: 0.01, cz: -0.01, tilt: -0.4, r: R * 1.2, th: Math.PI * 0.56 };
+    function helmetFit(v) {
+        const c = Math.cos(-HELMET.tilt), s = Math.sin(-HELMET.tilt);
+        const y0 = v.y - HELMET.cy, z0 = v.z - HELMET.cz;
+        const y = y0 * c - z0 * s, z = y0 * s + z0 * c;      // 頭盔自己的座標（把仰角轉回來）
+        const rim = HELMET.r * Math.cos(HELMET.th);
+        // 18×10 邊的圓頂，內切的地方大約是半徑的 0.975，再留一點空；下緣以下每往下 1 放寬 1.2
+        const allow = HELMET.r * 0.975 - 0.008 + Math.max(0, rim + 0.01 - y) * 1.2;
+        const d = Math.hypot(v.x, y, z);
+        if (d <= allow) return;
+        const k = allow / d, ny = y * k, nz = z * k;
+        v.x *= k;
+        v.y = HELMET.cy + ny * c + nz * s;
+        v.z = HELMET.cz - ny * s + nz * c;
+    }
     // 長直髮那一整片殼（妹妹頭也是）：從頭的中心往 (x, y, z) 這個方向走，多遠碰到殼的外面（髮夾貼在上面用）
     const SHELL = { c: [0, -0.03, -0.01], a: [R * 1.11, R * 1.11 * 1.12, R * 1.11] };
     function shellDist(x, y, z) {
@@ -263,10 +286,13 @@ export function createHero(kit, initialLook) {
         // 後腦勺那一團：往上往後移，下巴那一圈才不會露出頭髮的邊；戴帽子時小一點，才不會從帽子後面穿出來
         // （妹妹頭、長直髮用一整片殼包住，不要這一團：兩個球交錯會在後腦勺切出一排鋸齒）
         if (style.kind === 'braids') {
-            if (hatted) add('headShape', { g: sphere(R, 18, 12), m: T(0, 0.01, -0.045), c });
-            else add('headShape', { g: sphere(R * 1.04, 18, 12), m: T(0, 0.03, -0.06), c });
+            // 這兩團交錯的地方是後腦勺一條橫的接縫：兩顆球各自的法線在那裡差很多，亮暗一跳一跳的，看起來像鋸齒。
+            // 兩團的法線都改成從同一個點往外（形狀不變），交錯的地方兩邊亮暗一樣，接縫就看不出來
+            const blob = (v, n) => { n.set(v.x, v.y + 0.02, v.z + 0.07).normalize(); };
+            if (hatted) add('headShape', { g: sphere(R, 18, 12), m: T(0, 0.01, -0.045), c, warp: blob });
+            else add('headShape', { g: sphere(R * 1.04, 18, 12), m: T(0, 0.03, -0.06), c, warp: blob });
             // 後頸那一小團：後腦勺那團的下緣比頭的下緣高，從背後看頭髮和衣領中間會露出一圈頭的皮膚
-            add('headShape', { g: sphere(0.25, 12, 8), m: T(0, -0.06, -0.1, 0, 0, 0, 1.2, 1, 1), c });
+            add('headShape', { g: sphere(0.25, 12, 8), m: T(0, -0.06, -0.1, 0, 0, 0, 1.2, 1, 1), c, warp: blob });
         }
         if (!hatted && style.kind === 'braids') add('headShape', { g: sphere(R * 1.075, 20, 9, 0, TAU, 0, Math.PI * 0.56), m: T(0, 0, -0.005, -0.45), c }, 'double');
         G.braidL.visible = G.braidR.visible = style.kind === 'braids';
@@ -280,9 +306,12 @@ export function createHero(kit, initialLook) {
                 G[anchor].position.set(s * 0.25, -0.1, -0.09);
                 add(anchor, { g: sphere(0.074, 10, 8), m: T(0, 0, 0), c });
                 add(anchor, { g: sphere(0.068, 10, 8), m: T(0, -0.085, 0.006), c });
-                add(anchor, { g: sphere(0.06, 10, 8), m: T(0, -0.16, 0.01), c });
-                add(anchor, { g: cyl(0.034, 0.034, 0.03, 10), m: T(0, -0.212, 0.012), c: style.tie });
-                add(anchor, { g: sphere(0.048, 10, 8), m: T(0, -0.262, 0.014, 0, 0, 0, 1, 1.3, 1), c });
+                // 髮圈：上下兩團頭髮原本在髮圈的側面上交錯，紅色的上下緣變成一排鋸齒。
+                // 上下兩團各往外挪一點、髮圈粗一點，讓兩團在髮圈的上下平面就已經比髮圈細（上面 0.040、下面 0.035，髮圈 0.044）：
+                // 頭髮從平面中間穿出來，髮圈的側面整圈是乾淨的紅色
+                add(anchor, { g: sphere(0.06, 10, 8), m: T(0, -0.152, 0.01), c });
+                add(anchor, { g: cyl(0.044, 0.044, 0.03, 12), m: T(0, -0.212, 0.012), c: style.tie });
+                add(anchor, { g: sphere(0.048, 10, 8), m: T(0, -0.27, 0.014, 0, 0, 0, 1, 1.3, 1), c });
             }
         } else {
             // 齊瀏海（妹妹頭、長直髮）：額頭前面一片圓弧
@@ -305,7 +334,13 @@ export function createHero(kit, initialLook) {
                 add('headShape', { g: capsule(0.016, 0.05, 3, 8), m: onHead(cx, cy, clipLift, 0.6, 1, 1, 0.5), c: style.clip });
             }
         }
-        if (hat === 'feather' && b.headShape) for (const kind of Object.keys(b.headShape)) for (const p of b.headShape[kind]) p.warp = featherFit;
+        const fit = hat === 'feather' ? featherFit : hat === 'helmet' ? helmetFit : null;
+        if (fit && b.headShape) {
+            for (const kind of Object.keys(b.headShape)) for (const p of b.headShape[kind]) {
+                const own = p.warp;
+                p.warp = own ? (v, n) => { own(v, n); fit(v, n); } : fit;
+            }
+        }
         return b;
     }
 
@@ -448,7 +483,9 @@ export function createHero(kit, initialLook) {
         const cuff = t.cuff || shade(t.body, 0.88);
         // 條紋：袖子用切成好幾段的圓柱，每一段一個顏色（膠囊中間只有一段，切不出橫條）
         const ROW = 0.03;
-        const stripe = t.kind === 'stripe' ? (x, y) => (Math.floor((-y + ROW * 0.5) / ROW) % 2 === 0 ? t.stripe : t.body) : null;
+        // 肩膀那顆球的頂（肩膀關節以上）一律是衣服的底色，跟身體最上面那一圈接起來：原本負數取餘數（-2 % 2 是 -0，=== 0 成立）
+        // 讓球頂那一小撮變成淺色，三角形一個一個照中心點上色，看起來像一顆放射狀的星芒
+        const stripe = t.kind === 'stripe' ? (x, y) => { const i = Math.floor((-y + ROW * 0.5) / ROW); return i >= 0 && i % 2 === 0 ? t.stripe : t.body; } : null;
         // 探險背心沒有袖子：看到的袖子是裡面那件 T 恤的（under）
         const cloth = (piece) => (stripe ? Object.assign(piece, { face: stripe }) : Object.assign(piece, { c: t.under || t.body }));
         for (const s of ['L', 'R']) {
@@ -476,40 +513,48 @@ export function createHero(kit, initialLook) {
         return b;
     }
 
-    // 下身：裙子掛在 skirtPivot（會飄），短褲的褲頭在 hips；短褲的褲管在腿上（buildLegs）
+    // 裙子從哪裡開始飄（skirtPivot 裡的高度，往下是負的）：牛仔裙＝褲頭下緣再下面一點；百褶裙＝短上衣下襬再下面一點（世界 0.346）
+    const skirtFrom = bt => (bt.waist ? BAND_Y - SKIRT_TOP - 0.018 : 0.346 - HIP - SKIRT_TOP);
+    // 下身：裙子掛在 skirtPivot（會飄），短褲的褲身和褲頭在 shortsPivot；短褲的褲管在腿上（buildLegs）
     function buildBottom() {
         const { b, add } = bag(), bt = spec('bottom');
         if (bt.kind === 'skirt') {
             const top = 0.11, h = SKIRT_TOP - bt.hem, n = 20, step = TAU / n;
             const angle = (x, z) => { let a = Math.atan2(x, z); if (a < 0) a += TAU; return a; };
-            const piece = { g: cyl(top, bt.flare, h, n, 1, true), m: T(0, -h / 2, 0) };
-            if (bt.pleats) {
-                piece.warp = v => {
-                    const i = Math.round(angle(v.x, v.z) / step) % n, k = clamp(-v.y / h, 0, 1);
-                    if (i % 2) { v.x *= 1 + 0.08 * k; v.z *= 1 + 0.08 * k; }
-                };
-                piece.face = (x, y, z) => (Math.floor(angle(x, z) / step) % 2 ? shade(bt.color, 0.9) : bt.color);
-            } else piece.c = bt.color;
-            add('skirtPivot', piece, 'double');
+            const r = y => top + (bt.flare - top) * clamp(-y / h, 0, 1);
+            // 裙子布分兩段：腰那一段（不會飄）、下面那一段（會飄，切兩段），交界剛好在 skirtFrom（flareSkirt 從那裡開始動）
+            const from = skirtFrom(bt);
+            for (const [y0, y1, rows] of [[0, from, 1], [from, -h, 2]]) {
+                const piece = { g: cyl(r(y0), r(y1), y0 - y1, n, rows, true), m: T(0, (y0 + y1) / 2, 0) };
+                if (bt.pleats) {
+                    piece.warp = v => {
+                        const i = Math.round(angle(v.x, v.z) / step) % n, k = clamp(-v.y / h, 0, 1);
+                        if (i % 2) { v.x *= 1 + 0.08 * k; v.z *= 1 + 0.08 * k; }
+                    };
+                    piece.face = (x, y, z) => (Math.floor(angle(x, z) / step) % 2 ? shade(bt.color, 0.9) : bt.color);
+                } else piece.c = bt.color;
+                add('skirtPivot', piece, 'double');
+            }
             if (bt.waist) {
                 // 有褲頭的（牛仔裙）：褲頭和釦子放在上衣下襬的下面（BAND_Y），整條看得到；原本在裙子最上面，被上衣蓋住只剩釦子
-                const r = y => top + (bt.flare - top) * clamp(-y / h, 0, 1), wy = BAND_Y - SKIRT_TOP, bh = 0.028;
+                const wy = BAND_Y - SKIRT_TOP, bh = 0.028;
                 add('skirtPivot', { g: cyl(r(wy + bh / 2) + 0.004, r(wy - bh / 2) + 0.004, bh, n), m: T(0, wy, 0), c: bt.waist });
-                if (bt.button) add('skirtPivot', { g: sphere(0.012, 8, 6), m: T(0, wy, r(wy) + 0.008), c: bt.button });
+                // 釦子壓扁、貼著褲頭（凸出去 0.008），跟褲頭一起露出來、一起被蓋住
+                if (bt.button) add('skirtPivot', { g: sphere(0.012, 8, 6), m: T(0, wy, r(wy) + 0.0055, 0, 0, 0, 1, 1, 0.55), c: bt.button });
             } else add('skirtPivot', { g: cyl(top + 0.004, top + 0.004, 0.028, n), m: T(0, -0.012, 0), c: shade(bt.color, 0.92) });
             if (bt.button) add('skirtPivot', { g: box(0.006, 0.075, 0.006), m: T(0.012, -0.07, top + 0.022, -0.27), c: shade(bt.color, 0.82) });
         } else {
-            add('hips', { g: cyl(0.127, 0.148, 0.16, 16), m: T(0, 0.055, 0), c: bt.color });
+            add('shortsPivot', { g: cyl(0.127, 0.148, 0.16, 16), m: T(0, 0.055, 0), c: bt.color });
             // 皮帶／褲頭放在上衣下襬的下面（BAND_Y），整條連釦子都看得到；原本在短褲最上面，被上衣蓋住，只剩釦子浮在衣服外面
             const r = y => 0.148 + (0.127 - 0.148) * (y + 0.025) / 0.16, wy = BAND_Y;
             if (bt.belt) {
                 const rb = r(wy) + 0.004;
-                add('hips', { g: cyl(r(wy + 0.015) + 0.004, r(wy - 0.015) + 0.004, 0.03, 16), m: T(0, wy, 0), c: bt.belt });
-                add('hips', { g: box(0.045, 0.034, 0.012), m: T(0, wy, rb + 0.003), c: bt.buckle });
-                add('hips', { g: box(0.024, 0.016, 0.012), m: T(0, wy, rb + 0.007), c: bt.belt });
+                add('shortsPivot', { g: cyl(r(wy + 0.015) + 0.004, r(wy - 0.015) + 0.004, 0.03, 16), m: T(0, wy, 0), c: bt.belt });
+                add('shortsPivot', { g: box(0.045, 0.034, 0.012), m: T(0, wy, rb + 0.003), c: bt.buckle });
+                add('shortsPivot', { g: box(0.024, 0.016, 0.012), m: T(0, wy, rb + 0.007), c: bt.belt });
             } else {
-                add('hips', { g: cyl(r(wy + 0.013) + 0.004, r(wy - 0.013) + 0.004, 0.026, 16), m: T(0, wy, 0), c: shade(bt.color, 1.12) });
-                add('hips', { g: sphere(0.012, 8, 6), m: T(0, wy, r(wy) + 0.006), c: 0xC9A45C });
+                add('shortsPivot', { g: cyl(r(wy + 0.013) + 0.004, r(wy - 0.013) + 0.004, 0.026, 16), m: T(0, wy, 0), c: shade(bt.color, 1.12) });
+                add('shortsPivot', { g: sphere(0.012, 8, 6), m: T(0, wy, r(wy) + 0.0055, 0, 0, 0, 1, 1, 0.55), c: 0xC9A45C });
             }
         }
         return b;
@@ -643,9 +688,42 @@ export function createHero(kit, initialLook) {
         }
         topY = HIP + WAIST + NECK + HEAD_C + max * HEAD_SCALE[1];
     }
+    // 裙子飄起來：原本是整個 skirtPivot 放大（腰也跟著變寬），走路時（飄 0.11～0.16）、跳、轉圈（到 0.25）裙子的上緣
+    // 從上衣下襬裡面撐出來，下襬跟裙子交錯成一排鋸齒，牛仔裙的褲頭也被撐出長版上衣外面。
+    // 改成只動裙子布那一片的頂點：腰（上衣下襬會碰到的高度以上、牛仔裙是褲頭以上）不動，越往下飄越多，到裙襬跟原本一樣
+    let skirtCloth = null;      // { attr, rest, w, flare }
+    // 換了裙子或上衣都要重算（長版上衣下襬在世界 0.30，裙子要從那裡再下面才開始飄）
+    function setupSkirt() {
+        const bt = spec('bottom');
+        const mesh = bt.kind === 'skirt' && built.bottom ? built.bottom.meshes.filter(m => m.parent === G.skirtPivot && m.material === mats.double)[0] : null;
+        if (!mesh) { skirtCloth = null; return; }
+        const attr = mesh.geometry.attributes.position;
+        const rest = skirtCloth && skirtCloth.attr === attr ? skirtCloth.rest : attr.array.slice();      // 同一片布：用原本沒飄的位置
+        // 上衣的下襬往前彎、往旁邊歪的時候最低到哪（skirtPivot 裡的高度），再留一點
+        const hem = HIP + WAIST + torsoShape(spec('top')).y0 - 0.024 - HIP - SKIRT_TOP;
+        const h = SKIRT_TOP - bt.hem, from = Math.min(skirtFrom(bt), hem), w = new Float32Array(attr.count);
+        for (let i = 0; i < attr.count; i++) w[i] = clamp((from - rest[i * 3 + 1]) / (from + h), 0, 1);
+        skirtCloth = { attr, rest, w, flare: NaN, sway: 0 };      // NaN：下一次 update 一定重擺
+    }
+    // f＝飄多少（裙襬放大的比例）、sway＝走路時裙襬前後擺的角度（原本是整個 skirtPivot 轉，腰也跟著動；改成越下面擺越多）
+    function flareSkirt(f, sway) {
+        const c = skirtCloth;
+        if (!c || (Math.abs(f - c.flare) < 1e-5 && Math.abs(sway - c.sway) < 1e-5)) return;
+        c.flare = f; c.sway = sway;
+        const a = c.attr.array, rest = c.rest, w = c.w, sn = Math.sin(sway), cs = Math.cos(sway);
+        for (let i = 0; i < w.length; i++) {
+            const k = f * w[i], j = i * 3;
+            const x = rest[j] * (1 + k), y = rest[j + 1] * (1 - k * 0.3), z = rest[j + 2] * (1 + k);
+            // 繞腰（skirtPivot 的原點）轉 sway×w：跟原本整片轉同一個方向，到裙襬剛好是原本的角度
+            const s1 = sn * w[i], c1 = 1 + (cs - 1) * w[i];
+            a[j] = x; a[j + 1] = y * c1 - z * s1; a[j + 2] = y * s1 + z * c1;
+        }
+        c.attr.needsUpdate = true;
+    }
     function rebuild() {
         let changed = [];
         for (const name of Object.keys(PARTS)) if (buildPart(name)) changed.push(name);
+        if (changed.indexOf('bottom') >= 0 || changed.indexOf('torso') >= 0) setupSkirt();
         measureTop();
         return changed;
     }
@@ -662,6 +740,7 @@ export function createHero(kit, initialLook) {
     rebuild();
 
     // ---------- 動起來 ----------
+    let disposed = false;      // dispose() 叫過了沒
     const pose = REST_POSE();
     const st = {
         t: 0, action: null, actionTime: 0, loop: false, eyes: 'open', mouth: 'smile',
@@ -711,6 +790,7 @@ export function createHero(kit, initialLook) {
     // 壞的輸入（NaN、Infinity、不是數字）擋在門口：換成上一次的好值（或 0），不讓它跑進姿勢裡
     const finite = v => typeof v === 'number' && isFinite(v);
     function update(dt, state) {
+        if (disposed) return;
         state = state || {};
         dt = finite(dt) ? clamp(dt, 0, 0.05) : 0;
         st.t = finite(state.t) ? state.t : st.t + dt;
@@ -720,7 +800,11 @@ export function createHero(kit, initialLook) {
         const k = 1 - Math.exp(-dt * 16);
         st.moveY = lerp(st.moveY, moving, k);
 
-        // 小動作的計時
+        // 小動作的計時。
+        // 正在做動作、在走路的時候不開始小動作，而且把「下一個小動作」至少往後推到 2 秒以後（下面那個 else）：
+        // 所以動作播完、停下來之後，至少過 2 秒才會東張西望。這是故意的——小孩點了一個動作，播完馬上又轉頭歪頭，
+        // 看起來像抽一下，也會讓人以為又點到了什麼；走路停下來也一樣。代價是播過動作之後的小動作時間表跟沒播過的不一樣
+        // （只差在小動作什麼時候開始；姿勢本身播完 1 秒後就跟沒播過的一樣）。
         if (st.fidget) { st.fidget.t += dt; if (st.fidget.t >= st.fidget.dur) st.fidget = null; }
         else if (!st.action && moving < 0.05) {
             st.nextFidget -= dt;
@@ -813,8 +897,12 @@ export function createHero(kit, initialLook) {
         G.braidR.rotation.set(d.x, 0, d.z - A.head.z * 0.6);
         G.hairBack.rotation.set(clamp(d.x * 0.7, -0.1, 0.5), 0, -A.head.z * 0.5);
         const flare = clamp(st.flare.s, -0.05, 0.25);
-        G.skirtPivot.scale.set(1 + flare, 1 - flare * 0.3, 1 + flare);
-        G.skirtPivot.rotation.set(-sw * 0.05, 0, 0);
+        flareSkirt(flare, -sw * 0.05);
+        // 裙子跟著身體一起彎、一起歪、一起扭（走路時裙襬的前後小擺動在 flareSkirt 裡）：上衣掛在 torso、裙子掛在 hips，身體往前彎的時候
+        // 上衣下襬的前面往下往裡收，會插進裙子裡交錯成鋸齒；裙子跟著轉，下襬和裙子的相對位置就不變
+        G.skirtPivot.rotation.set(A.lean.x, A.lean.y, A.lean.z);
+        // 短褲也一樣，但繞腿的關節那個高度轉（褲管在腿上，褲身的下緣幾乎不動，才不會露出褲管的頂）
+        G.shortsPivot.rotation.set(A.lean.x, A.lean.y, A.lean.z);
 
         // 表情、眨眼
         st.nextBlink -= dt;
@@ -832,6 +920,7 @@ export function createHero(kit, initialLook) {
 
     /** 播一次性的動作；回大約幾秒（認不得的、idle／walk 回 0）。opts.loop＝一直重複到 stop()。 */
     function play(name, opts) {
+        if (disposed) return 0;
         name = ALIASES[name] || name;
         if (!ACTIONS[name]) { if (name === 'idle' || name === 'walk') stop(); return 0; }
         if (st.action || st.recover) beginRecover();      // 打斷另一個動作：從現在的樣子補間過去
@@ -849,20 +938,21 @@ export function createHero(kit, initialLook) {
         st.recover = { t: 0, dur: RECOVER_TIME, from, y: st.bodyY, spin: st.bodySpin };
     }
     function stop() {
+        if (disposed) return;
         if (st.action) beginRecover();
         st.action = null; st.loop = false;
     }
 
     /** 換造型（可以只給要換的那幾類）；只重做有變的部分。opts.spin＝換完轉一圈。回這次重做了哪幾部分。 */
     function setLook(next, opts) {
+        if (disposed) return [];      // 拆掉之後：什麼都不做（不在拆掉的 root 上重新做 mesh、不用已經釋放的材質）
         look = resolveLook(Object.assign({}, look, next || {}));
         const changed = rebuild();
         if (opts && opts.spin) play('spin');
         return changed;
     }
 
-    // 可以重複叫：第二次以後什麼都不做
-    let disposed = false;
+    // 可以重複叫：第二次以後什麼都不做。拆掉之後 setLook／play／update／stop 都是安靜的空動作（disposed 在上面宣告）
     function dispose() {
         if (disposed) return;
         disposed = true;
@@ -880,7 +970,10 @@ export function createHero(kit, initialLook) {
         get busy() { return !!st.action; },
         get action() { return st.action; },
         get look() { return Object.assign({}, look); },
+        // 頭（含頭髮、帽子）的頂離腳底多高。是「站好、沒在動」那個姿勢的固定值（換造型時重算）：
+        // 不跟著呼吸（待機時頭頂其實會上下 ±0.01）、走路的彈跳、跳、彎腰、轉頭這些變。要放名牌、對話框的高度用它就好
         get height() { return topY; },
+        /** 同 height：站姿的頭頂高度，不跟著呼吸和動作變。 */
         headTop() { return topY; },
         get shadow() { return shadow; },
         debug: { st, pose, nodes: G, built, faceMeshes, counts, ACTIONS }
