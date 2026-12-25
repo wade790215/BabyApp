@@ -40,7 +40,8 @@ export function pickBoxes(boxes, px, py) {
     return best ? best.id : null;
 }
 
-/** 把地上的目標點夾在地圖裡（離邊緣至少 margin 格；地圖比兩倍 margin 小就取中間）。map 要有 cols、rows。 */
+/** 把地上的目標點夾在地圖裡（離邊緣至少 margin 格；地圖比兩倍 margin 小就取中間）。map 要有 cols、rows。
+ *  回傳的是連續座標，範圍是 [margin, cols - margin]、[margin, rows - margin]（上界是 cols／rows 不是 cols-1），不要直接當格子索引用。 */
 export function clampTarget(x, z, map, margin = 0) {
     const fit = (v, size) => {
         const lo = margin, hi = size - margin;

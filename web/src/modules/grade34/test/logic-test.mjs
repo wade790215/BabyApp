@@ -775,6 +775,28 @@ console.log('營地 3D 的數學');
         check(w2.facing === 'right', 'walker：照路走的時候面向走的方向');
     }
 
+    {   // goTo 會把路拉直（smoothPath）
+        const w = createWalker(map, getOcc), from = { x: 4.5, y: 9.5 }, goal = { c: 18, r: 13 };
+        w.place(from.x, from.y);
+        const raw = Grid.findPath(map, occ, from, goal), smooth = Grid.smoothPath(map, occ, from, raw, null);
+        w.goTo(goal);
+        const len = (pts) => { let d = 0, p = from; for (const q of pts) { d += Math.hypot(q.x - p.x, q.y - p.y); p = q; } return d; };
+        const straight = Math.hypot(goal.c + 0.5 - from.x, goal.r + 0.5 - from.y);
+        check(raw.length > 3 && w.path.length < raw.length && w.path.length === smooth.length, 'walker.goTo：路拉直了（點數比 findPath 原始的少、等於 smoothPath 的結果）');
+        check(len(w.path) <= straight * 1.05 && len(w.path) >= straight - 1e-6, 'walker.goTo：空地上斜著走，走的距離不超過直線的 1.05 倍');
+    }
+    {   // goTo 會繞過擺設（occ）
+        const o = {};
+        for (const c of [11, 12, 13]) for (const r of [11, 12, 13]) o[K(c, r)] = 'make-' + c + r;
+        const w = createWalker(map, () => o);
+        w.place(5.5, 12.5);
+        let done = 0, stepped = 0, inside = false;
+        const ok = w.goTo({ c: 20, r: 12 }, () => done++);
+        check(ok === true && !Grid.footBlocked(map, o, w.x, w.y), 'walker.goTo：路中間擋了擺設，還是找得到繞路');
+        for (let i = 0; i < 4000 && !done; i++) { w.step(0.02); stepped++; if (Grid.footBlocked(map, o, w.x, w.y)) inside = true; }
+        check(done === 1 && !inside && Math.abs(w.x - 20.5) < 1e-9 && Math.abs(w.y - 12.5) < 1e-9, 'walker.goTo：繞過擺設走到終點，一路上腳沒踩進被佔的格');
+    }
+
     // nearest：公式照 2D 的 findNear
     {
         const hero = { x: 5.5, y: 5.5 };
