@@ -720,9 +720,40 @@ export function createHero(kit, initialLook) {
         }
         c.attr.needsUpdate = true;
     }
+    // 短褲的褲身跟著身體彎：shortsPivot 繞腿的關節（hips 的原點）轉，torso 繞腰（hips 裡高 WAIST）轉，轉的角度一樣、軸心差 WAIST。
+    // 兩個轉法差一個平移 (I−R)·(0, −WAIST, 0)：往前彎 0.1 的時候，褲身整片比上衣往前多跑 0.01，
+    // 短上衣（T 恤這類，下襬半徑 0.145）在褲身頂（世界 0.435）那一圈只比褲身寬 0.009，褲身的上緣就從上衣前面穿出來一條。
+    // 所以褲身的每一個點照高度混兩個軸心：上緣（上衣蓋得到的高度）跟 torso 完全同一個轉法，下緣還是繞腿的關節（褲管的頂才不會露出來）。
+    const SHORTS_LOW = -0.025, SHORTS_HIGH = 0.07;      // 褲身下緣（hips 裡的高度）→ 0；最低的短上衣下襬（襯衫、運動衫 0.07）以上 → 1
+    let shortsCloth = null;      // { attr, rest, w, dx, dy, dz }
+    function setupShorts() {
+        const mesh = spec('bottom').kind === 'shorts' && built.bottom ? built.bottom.meshes.filter(m => m.parent === G.shortsPivot)[0] : null;
+        if (!mesh) { shortsCloth = null; return; }
+        const attr = mesh.geometry.attributes.position, rest = attr.array.slice(), w = new Float32Array(attr.count);
+        for (let i = 0; i < attr.count; i++) w[i] = clamp((rest[i * 3 + 1] - SHORTS_LOW) / (SHORTS_HIGH - SHORTS_LOW), 0, 1);
+        shortsCloth = { attr, rest, w, dx: NaN, dy: NaN, dz: NaN };
+    }
+    const SQ = new THREE.Quaternion(), SV = new THREE.Vector3();
+    // shortsPivot 的 rotation 擺好之後叫：權重 w 的點要擺在 R(p − w·c) + w·c（c＝腰），換回 shortsPivot 自己的座標是 p + w·(R⁻¹c − c)
+    function bendShorts() {
+        const c = shortsCloth;
+        if (!c) return;
+        SQ.setFromEuler(G.shortsPivot.rotation).invert();
+        SV.set(0, WAIST, 0).applyQuaternion(SQ);
+        const dx = SV.x, dy = SV.y - WAIST, dz = SV.z;
+        if (Math.abs(dx - c.dx) < 1e-7 && Math.abs(dy - c.dy) < 1e-7 && Math.abs(dz - c.dz) < 1e-7) return;
+        c.dx = dx; c.dy = dy; c.dz = dz;
+        const a = c.attr.array, rest = c.rest, w = c.w;
+        for (let i = 0; i < w.length; i++) {
+            const j = i * 3, k = w[i];
+            a[j] = rest[j] + k * dx; a[j + 1] = rest[j + 1] + k * dy; a[j + 2] = rest[j + 2] + k * dz;
+        }
+        c.attr.needsUpdate = true;
+    }
     function rebuild() {
         let changed = [];
         for (const name of Object.keys(PARTS)) if (buildPart(name)) changed.push(name);
+        if (changed.indexOf('bottom') >= 0) setupShorts();
         if (changed.indexOf('bottom') >= 0 || changed.indexOf('torso') >= 0) setupSkirt();
         measureTop();
         return changed;
@@ -901,8 +932,10 @@ export function createHero(kit, initialLook) {
         // 裙子跟著身體一起彎、一起歪、一起扭（走路時裙襬的前後小擺動在 flareSkirt 裡）：上衣掛在 torso、裙子掛在 hips，身體往前彎的時候
         // 上衣下襬的前面往下往裡收，會插進裙子裡交錯成鋸齒；裙子跟著轉，下襬和裙子的相對位置就不變
         G.skirtPivot.rotation.set(A.lean.x, A.lean.y, A.lean.z);
-        // 短褲也一樣，但繞腿的關節那個高度轉（褲管在腿上，褲身的下緣幾乎不動，才不會露出褲管的頂）
+        // 短褲也一樣，但繞腿的關節那個高度轉（褲管在腿上，褲身的下緣幾乎不動，才不會露出褲管的頂）；
+        // 褲身上半截再照高度挪回跟 torso 同一個軸心（bendShorts），上緣才不會從上衣前面穿出來
         G.shortsPivot.rotation.set(A.lean.x, A.lean.y, A.lean.z);
+        bendShorts();
 
         // 表情、眨眼
         st.nextBlink -= dt;
