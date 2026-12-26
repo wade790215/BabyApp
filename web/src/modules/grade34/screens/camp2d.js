@@ -12,7 +12,9 @@ import { VoiceService } from '../../../core/audio.js';
 import { T, background, button, sheet, shake } from '../theme.js';
 import { Save } from '../save.js';
 import { Daily } from '../daily.js';
-import { findById, ownedFinds, factVisible, diary } from '../finds.js';
+import { findById, ownedFinds, ownedDeco, STARTER_CELLS, factVisible, diary } from '../finds.js';
+import { decorateHint, bagHint, greetings, starterNote, starterAlso, starterWhere, welcomeExtra, FIXED_HINT } from '../camphints.js';
+import { planStarters } from '../starterplan.js';
 import { CAMP_MAP } from '../campmap.js';
 import { parseMap, GROUND_MAX, isBlocked, placeable, spotOfCell, nearestFree, nearestWalk, resolveItems, whyNot, findPath, smoothPath, standFor, slide, footBlocked, facingOf, clampCamera } from '../campgrid.js';
 import { createGround, propNode } from './campground.js';
@@ -37,7 +39,7 @@ const DRAG_LIFT = 60;        // 拖的時候圖浮在手指上方多高
 const EDGE_SCROLL = 0.12;    // 佈置時拖到離畫面邊多近，鏡頭自己捲
 const BAG_PAGE = 8;
 const WHY = { full: '那一格已經有東西了。', ground: '那裡不能放東西。', path: '放在那裡會把路擋住。', out: '那裡太遠了，放不到。' };
-const GREETINGS = ['今天想去哪一座島？', '走到帳篷可以換造型。', '按「佈置」，東西就可以搬去別的地方。', '告示板上寫著今天島上的事。', '卡住了就按提示，沒關係的！', '探險隊，出發！'];
+const GREETINGS_N = 6;       // 點隊員輪流念的話有幾句（句子在 camphints.js 的 greetings，看地上和背包有沒有東西）
 
 const shuffled = list => { const a = list.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; } return a; };
 const K = (c, r) => c + ',' + r;
@@ -124,12 +126,13 @@ export function create(parent, nav) {
     Object.assign(hero, { path: null, then: null, walking: false, facing: 'down' });
     const avatar = hero.node.avatar;
     let greeting = -1;
+    let fixedTaps = 0;      // 佈置時點到固定物（給了回饋）的次數，除錯用
     function greet() {
-        greeting = (greeting + 1) % GREETINGS.length;
+        greeting = (greeting + 1) % GREETINGS_N;
         face('down');
         avatar.play('cheer');
         VoiceService.playBloop(1.3);
-        say({ text: GREETINGS[greeting], seconds: 5 });
+        say({ text: greetings(items().length, bagged().length)[greeting], seconds: 5 });
     }
     function face(dir) {
         if (hero.facing === dir) return;
@@ -338,7 +341,15 @@ export function create(parent, nav) {
             if (mode === 'decorate') {
                 const t = pickAt(e.global, 'item');
                 if (t) { selected = selected === t ? null : t; VoiceService.playTap(); return; }
-                if (selected) moveItem(selected, Math.floor(pt.x), Math.floor(pt.y));
+                if (selected) {
+                    // 點在帳篷、告示板這些固定物上：不搬（點到的格子會是它後面的地面）。那件晃一下、維持選取
+                    if (pickAt(e.global, 'fix')) { shake(selected.node); VoiceService.playBloop(0.7); say({ text: WHY.ground, seconds: 4 }); return; }
+                    moveItem(selected, Math.floor(pt.x), Math.floor(pt.y));
+                    return;
+                }
+                // 點（不是拖）帳篷、告示板這些固定物：它晃一下、說不能搬。拖它還是移鏡頭（onBegin 的 pan）
+                const f = pickAt(e.global, 'fix');
+                if (f) { bounce(f.node); VoiceService.playBloop(0.7); say({ text: FIXED_HINT, seconds: 4 }); fixedTaps++; }
                 return;
             }
             const t = pickAt(e.global);
@@ -394,6 +405,8 @@ export function create(parent, nav) {
         bubbleAction.setActive(!!options.action);
         if (options.action) bubbleAction.setCaption(options.action.caption);
         bubbleFn = options.action ? options.action.fn : null;
+        // 佈置時泡泡不擋手指（它蓋在帳篷上，點下去要照樣給固定物回饋、拖擺設拖畫面也不能被泡泡吃掉）；有按鈕的泡泡和平常照舊
+        bubble.setInteractable(!(mode === 'decorate' && !options.action));
         bubble.setActive(true);
         if (bubbleTimer) screen.stop(bubbleTimer);
         bubbleTimer = screen.start(function* () { yield options.seconds || 9; bubble.setActive(false); });
@@ -437,7 +450,7 @@ export function create(parent, nav) {
         go.setActive(!on); bookButton.setActive(!on);
         titleText.setText(on ? '佈置中' : '探險隊營地');
         chip.setActive(false);
-        if (on) say({ text: '按著東西拖去別的地方。綠色的格子可以放；拖到「背包」上就收起來。', seconds: 8 });
+        if (on) say({ text: decorateHint(items().length, bagged().length), seconds: 8 });
     }
 
     // ----- 擺設 -----
@@ -450,6 +463,7 @@ export function create(parent, nav) {
             lookAt(t);
             bounce(t.node);
             VoiceService.playBloop(1.1);
+            if (find.starter) { say({ title: find.name, text: find.fact, seconds: 10 }); return; }       // 基本擺設不在圖鑑裡：沒有「看過」、沒有圖鑑的鈕
             Save.markSeen(find.id);
             refreshDot();
             say({ title: find.name, text: shown ? find.fact : '（這一樣的小知識，等大人看過就會出現。）', action: { caption: '看圖鑑 ›', fn: () => nav.show('book', { find: find.id }) }, seconds: 12 });
@@ -498,7 +512,7 @@ export function create(parent, nav) {
     }
     /** 照存檔把地上的擺設排好：每件站哪一格用 resolveItems 算（撞到的會挪開）；新拿到的放在帳篷前面的空格（地上滿了就進背包）。回這次新放的。 */
     function syncItems() {
-        const owned = ownedFinds((g, l) => Save.stars(g, l)).filter(f => f.kind === 'deco');
+        const owned = ownedDeco((g, l) => Save.stars(g, l));
         const ownedIds = {};
         for (const f of owned) ownedIds[f.id] = true;
         const once = {};
@@ -507,12 +521,24 @@ export function create(parent, nav) {
             once[t.id] = true;
         }
         const entries = [];
-        for (const f of owned) { const s = Save.spot(f.id); if (s && !s.bag) entries.push({ id: f.id, u: s.u, v: s.v, at: s.at }); }
+        for (const f of owned) { const s = Save.spot(f.id); if (s && !s.bag) entries.push({ id: f.id, u: s.u, v: s.v, at: s.at, auto: !!f.starter && !(s.at > 0) }); }
         const solved = resolveItems(map, entries), taken = solved.taken;
-        const fresh = [];
+        const fresh = [], starters = [], starterBagged = [];
         let stowed = 0, count = entries.length;
+        // 基本擺設（新存檔送的，舊存檔第一次進來也補）：還沒有位置的，擺到帳篷前面約定的格子；放不下進背包。不算「帶回來的」，不落下、不 announce。
+        // 怎麼挑格子在 starterplan.js（純函式，2D 共用）；寫進存檔時帶 auto（時間記 0，輸給任何一台上人動過的安排）。
+        const plan = planStarters(map, { starters: owned, hasSpot: id => !!Save.spot(id), occ: Object.assign({}, occ(), taken), count, cells: STARTER_CELLS, fallback: FRESH_FROM });
+        for (const p of plan.placed) {
+            taken[K(p.cell.c, p.cell.r)] = p.find.id;
+            Save.placeItem(p.find.id, p.u, p.v, { auto: true });
+            count++;
+            starters.push(p.find);
+            entries.push({ id: p.find.id, u: p.u, v: p.v, at: 0, auto: true });
+            solved.cells[p.find.id] = p.cell;
+        }
+        for (const find of plan.bagged) { Save.bagItem(find.id, { auto: true }); starterBagged.push(find); }
         for (const find of owned) {
-            if (Save.spot(find.id)) continue;
+            if (find.starter || Save.spot(find.id)) continue;
             const cell = count < GROUND_MAX && fresh.length < FRESH_MAX ? nearestFree(map, FRESH_FROM[0], FRESH_FROM[1], taken) : null;
             if (!cell) { Save.bagItem(find.id); stowed++; continue; }
             taken[K(cell.c, cell.r)] = find.id;
@@ -530,6 +556,8 @@ export function create(parent, nav) {
         }
         resortAll();
         fresh.stowed = stowed;
+        fresh.starters = starters; fresh.starterBagged = starterBagged;
+        fresh.starterWhere = starterWhere(plan.placed);
         return fresh;
     }
     const refreshDot = () => bookDot.setActive(ownedFinds((g, l) => Save.stars(g, l)).some(f => !Save.seen(f.id)));
@@ -548,7 +576,7 @@ export function create(parent, nav) {
     const bagNext = button('Next', bagSheet.panel, '›', T.panelLight, { textColor: T.ink, fontSize: 44 });
     ui.anchor(bagNext, [0.83, 0.04], [0.95, 0.17]);
     let bagPage = 0, bagTiles = [];
-    const bagged = () => ownedFinds((g, l) => Save.stars(g, l)).filter(f => f.kind === 'deco' && Save.spot(f.id) && Save.spot(f.id).bag);
+    const bagged = () => ownedDeco((g, l) => Save.stars(g, l)).filter(f => Save.spot(f.id) && Save.spot(f.id).bag);
     function refreshBag() {
         const n = bagged().length;
         bagButton.setCaption(n ? '背包 ' + n : '背包');
@@ -584,7 +612,7 @@ export function create(parent, nav) {
         });
         bagPrev.setActive(pages > 1);
         bagNext.setActive(pages > 1);
-        bagNote.setText(list.length ? '點一樣，就放回營地。' : '背包是空的。按「佈置」，把東西拖到「背包」上就能收起來。');
+        bagNote.setText(bagHint(items().length, list.length));
     }
     bagPrev.onPress(() => { bagPage--; renderBag(); });
     bagNext.onPress(() => { bagPage++; renderBag(); });
@@ -806,7 +834,7 @@ export function create(parent, nav) {
         if (fresh.length) announce(fresh);
     };
     function announce(fresh) {
-        say({ title: '帶回來了！', text: fresh.map(f => '「' + f.name + '」').join('、') + '放在帳篷前面了。想搬去別的地方就按「佈置」。' + (fresh.stowed ? '其他 ' + fresh.stowed + ' 樣先放在背包裡。' : ''), seconds: 12 });
+        say({ title: '帶回來了！', text: fresh.map(f => '「' + f.name + '」').join('、') + '放在帳篷前面了。想搬去別的地方就按「佈置」。' + (fresh.stowed ? '其他 ' + fresh.stowed + ' 樣先放在背包裡。' : '') + starterAlso(fresh.starters, fresh.starterBagged), seconds: 12 });
     }
     screen.open = () => {
         avatar.setLook(myLook());
@@ -827,7 +855,8 @@ export function create(parent, nav) {
         ground.update(cam, view(), 12);
         const owned = ownedFinds((g, l) => Save.stars(g, l)).length;
         if (fresh.length) announce(fresh);
-        else if (!owned) say({ title: '這裡是你的營地', text: '按著畫面拖就可以走。按「出發」去島上闖關，每過一關新的，就會帶一樣東西回來擺。', seconds: 12 });
+        else if (!owned) say({ title: '這裡是你的營地', text: '按著畫面拖就可以走。按「出發」去島上闖關，每過一關新的，就會帶一樣東西回來擺。' + welcomeExtra(fresh.starters.length, fresh.starterBagged.length), seconds: 12 });
+        else if (fresh.starters.length || fresh.starterBagged.length) say({ title: '營地多了新東西', text: starterNote(fresh.starters, fresh.starterBagged, fresh.starterWhere), seconds: 12 });
         else hush();
     };
     screen.onDisable(() => {
@@ -860,6 +889,7 @@ export function create(parent, nav) {
         get fireCards() { return fireNodes.map(n => n.findId); },
         get asking() { return asking ? { title: asking.options.title, text: asking.options.text, solved: asking.solved, wrong: asking.wrong, fact: asking.options.fact } : null; },
         get fixed() { return { bottle: bottleNode.active, visitor: visitorNode.active, plant: Daily.plant() }; },
+        get fixedTaps() { return fixedTaps; },
         decorate(on) { setMode(on ? 'decorate' : 'walk'); },
         tapCell(c, r) { hush(); walkToPoint({ x: c + 0.5, y: r + 0.5 }); },
         tapThing(id) { const t = things.find(x => x.id === id && x.kind !== 'prop'); if (t) tapThing(t); return !!t; },

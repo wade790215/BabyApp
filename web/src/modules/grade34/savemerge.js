@@ -79,6 +79,10 @@ export function cleanBundle(raw) {
     return out;
 }
 
+/** 一個擺設位置這次要記的時間：照一般是「現在」（而且比舊的至少多 1，同一台連動幾次也排得出先後）。
+ *  auto＝程式自動送的（基本擺設第一次補上）而且原本沒有位置：記 0，合併時永遠輸給任何一台上「人真的動過」（搬過、收過都算）的安排。 */
+export const spotStamp = (old, now, auto) => (auto && !old ? 0 : Math.max(now, old ? old.at + 1 : 0));
+
 const earliest = (a, b) => (a && b ? Math.min(a, b) : a || b);
 const laterSpot = (a, b) => {
     if (a.at !== b.at) return a.at > b.at ? a : b;

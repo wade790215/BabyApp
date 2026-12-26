@@ -89,9 +89,10 @@ export function nearestFree(map, c, r, taken, ok) {
 }
 
 /** 地上每件擺設實際站哪一格。entries: [{ id, u, v, at }]。比較晚擺的先拿它要的格；那一格不能擺或被拿走了就挪到最近的空格。
+ *  時間一樣時，entry.auto（程式自動送的基本擺設、人沒動過）排在後面：讓位的是自動送的那一件，不會把人擺好的東西擠走。
  *  只看輸入、跟順序無關，所以兩台合併完各自算出來一樣。結果只拿來顯示，不寫回存檔。 */
 export function resolveItems(map, entries) {
-    const list = entries.slice().sort((a, b) => (b.at || 0) - (a.at || 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    const list = entries.slice().sort((a, b) => (b.at || 0) - (a.at || 0) || (a.auto ? 1 : 0) - (b.auto ? 1 : 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     const taken = {}, cells = {}, moved = [];
     for (const e of list) {
         const want = cellOfSpot(map, e.u, e.v);
@@ -130,6 +131,13 @@ export function whyNot(map, occ, c, r) {
     if (occ && occ[key(c, r)]) return 'full';
     if (!keepsReach(map, occ, c, r)) return 'path';
     return '';
+}
+
+/** 基本擺設（新存檔送的）放哪一格：先試想放的那一格（want＝[c, r]），被佔了、放了會把路堵住就找離它最近的、放得下的一格；整張地圖都沒有回 null。
+ *  occ＝現在佔著的格子（{ 'c,r': id }，含這次已經放的）。 */
+export function starterCell(map, occ, want) {
+    const fits = (c, r) => placeable(map, c, r) && !occ[key(c, r)] && keepsReach(map, occ, c, r);
+    return fits(want[0], want[1]) ? { c: want[0], r: want[1] } : nearestFree(map, want[0], want[1], null, fits);
 }
 
 /** A*：八個方向、不切角。from 是小數位置、goal 是格子。回一串格子中心 [{ x, y }]（不含起點）；到不了回 null。

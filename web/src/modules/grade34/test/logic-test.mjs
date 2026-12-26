@@ -12,9 +12,9 @@ import { SUDOKU_LEVELS, generate as makeSudoku, boxOf, countSolutions, clash, ea
 import { SCALE_LEVELS, SCALE_ROUND, makeScaleRound, sideWeight } from '../games/scalelogic.js';
 import { CUBES_LEVELS, CUBES_ROUND, makeCubesRound, total, topView, frontView, rightView } from '../games/cubeslogic.js';
 import { SPEAK_LEVELS, compare, bestMatch, displayWords, speakStars } from '../games/speaklogic.js';
-import { mergeBundles, sameBundle, cleanBundle, totalStars, exportText, importText } from '../savemerge.js';
+import { mergeBundles, sameBundle, cleanBundle, totalStars, exportText, importText, spotStamp } from '../savemerge.js';
 import { parseWords, buildQuestion, blanked, WEEK_MAX, WEEK_CHOICES } from '../games/weekwords.js';
-import { FINDS, FIND_LIMITS, ISLANDS, findFor, ownedFinds, nextFind, factVisible, quizFinds, progressLine, diary } from '../finds.js';
+import { FINDS, STARTERS, STARTER_CELLS, ownedDeco, findById, FIND_LIMITS, ISLANDS, findFor, ownedFinds, nextFind, factVisible, quizFinds, progressLine, diary } from '../finds.js';
 import { STORIES, STORY_LIMIT, revealPoints, revealed, justRevealed, storyDone } from '../story.js';
 import { LETTERS, PLANT } from '../letters.js';
 import { dayKey, pickTasks, POOL, hash, bottleIndex } from '../today.js';
@@ -22,6 +22,8 @@ import { clampSpot, scaleAt, freeSpot, depthOrder, nearSide } from '../campmodel
 import { GAMES_COUNT } from './gamecount.mjs';
 import { CAMP_MAP, LEGEND, TILE } from '../campmap.js';
 import * as Grid from '../campgrid.js';
+import { decorateHint, bagHint, greetings, starterNote, starterAlso, starterWhere, welcomeExtra, FIXED_HINT } from '../camphints.js';
+import { planStarters } from '../starterplan.js';
 import { groundFromRay, pickBoxes, clampTarget, bendFlat } from '../camp3d/pick3d.js';
 import { createWalker, nearest, FACE_ANGLE } from '../camp3d/walker.js';
 
@@ -813,6 +815,180 @@ console.log('營地 3D 的數學');
         const tie = nearest([{ id: 'p', x: 6.5, y: 5.9, half: 0.5 }, { id: 'q', x: 4.5, y: 5.9, half: 0.5 }], hero, 5);
         check(tie.id === 'p', 'nearest：一樣近挑清單前面的');
     }
+}
+
+console.log('基本擺設（新存檔送的三件）');
+{
+    const map = Grid.parseMap(CAMP_MAP);
+    check(STARTERS.length === 3, '基本擺設三件');
+    const ids = STARTERS.map(f => f.id), finds = new Set(FINDS.map(f => f.id));
+    check(new Set(ids).size === 3 && ids.every(id => !finds.has(id) && /^[a-z0-9-]{1,32}$/.test(id)), '基本擺設的 id 不重複、不跟任何一關的撞、符合存檔認的格式');
+    check(STARTERS.every(f => f.kind === 'deco' && f.starter && f.icon && !f.wear && !f.quiz), '基本擺設都是擺設、有圖、沒有考考你');
+    check(STARTERS.every(f => f.name.length <= FIND_LIMITS.name && f.fact.length <= FIND_LIMITS.fact && f.ask.length <= FIND_LIMITS.ask), '基本擺設的名字、事實、問話沒超過字數');
+    check(STARTERS.every(f => factVisible(f, false)), '基本擺設的事實直接顯示（不用等大人看過）');
+    const icons = new Set(FINDS.map(f => f.icon).filter(Boolean));
+    check(STARTERS.every(f => !icons.has(f.icon)) && new Set(STARTERS.map(f => f.icon)).size === 3, '基本擺設的圖跟現有每一關的擺設都不重複');
+    check(FINDS.length === 142 && ownedFinds(() => 0).length === 0, '基本擺設不在 FINDS 裡：關卡的發現還是 142 筆、沒過關是 0 件');
+    check(STARTERS.every(f => findById(f.id) === f), 'findById 找得到基本擺設');
+    check(ownedDeco(() => 0).map(f => f.id).join() === ids.join(), '什麼都沒過：營地上只有這三件');
+    const stars = (g, l) => (g === 'make' && l === 0) || (g === 'glyph' && l === 0) ? 3 : 0;
+    check(ownedDeco(stars).length === 5 && ownedDeco(stars).slice(3).map(f => f.id).join() === 'make-1,glyph-1', '過了兩關：三件加上帶回來的兩件，每過一關一定多一件');
+    // 約定的格子
+    const cells = STARTERS.map(f => STARTER_CELLS[f.id]);
+    check(cells.every(c => c && Grid.placeable(map, c[0], c[1])), '三件約定的格子都在院子裡、擺得下');
+    check(new Set(cells.map(c => c.join())).size === 3, '三個格子不重複');
+    const o = {};
+    let ok = true;
+    for (const f of STARTERS) {
+        const c = Grid.starterCell(map, o, STARTER_CELLS[f.id]);
+        if (!c || c.c !== STARTER_CELLS[f.id][0] || c.r !== STARTER_CELLS[f.id][1]) ok = false; else o[c.c + ',' + c.r] = f.id;
+    }
+    check(ok, '空的營地：三件各自擺在約定的格子');
+    check(!Grid.whyNot(map, {}, cells[0][0], cells[0][1]) && Object.keys(o).length === 3, '三件擺下去之後，家和每個固定物的路還是通的');
+    let reach = true;
+    for (const id of Object.keys(map.places)) { const st = map.places[id].stand; if (!Grid.findPath(map, o, { x: map.home.c + 0.5, y: map.home.r + 0.5 }, { c: st[0], r: st[1] })) reach = false; }
+    check(reach, '三件擺下去之後，家走得到每個固定物');
+    check(cells.every(c => !(c[0] === map.home.c && c[1] === map.home.r)), '沒有一件擺在隊員一開始站的那一格');
+    // 約定的格子被佔了：找最近的
+    const taken = { [cells[0].join()]: 'x' };
+    const alt = Grid.starterCell(map, taken, cells[0]);
+    check(alt && (alt.c !== cells[0][0] || alt.r !== cells[0][1]) && Math.abs(alt.c - cells[0][0]) <= 1 && Math.abs(alt.r - cells[0][1]) <= 1 && Grid.placeable(map, alt.c, alt.r), '約定的格子被佔了：換到旁邊最近的空格');
+    // 整個院子都滿了：回 null（呼叫的人會放進背包）
+    const full = {};
+    for (let r = 0; r < map.rows; r++) for (let c = 0; c < map.cols; c++) if (Grid.placeable(map, c, r)) full[c + ',' + r] = 'x';
+    check(Grid.starterCell(map, full, cells[1]) === null, '院子都滿了：回 null');
+    // 放在會把路堵死的格子：不放
+    let blockedOk = true;
+    for (const id of Object.keys(map.places)) {
+        const st = map.places[id].stand, bad = Grid.starterCell(map, {}, st);
+        if (bad && bad.c === st[0] && bad.r === st[1]) blockedOk = false;      // 站的那一格放東西會讓路到不了（或剛好也是固定物的格子）
+    }
+    check(blockedOk, '想放在固定物要站的那一格：不放在那裡，換別格');
+    // 那一格本身擺得下，但放下去會把路堵住（盆栽站的那一格 (4,8) 只剩 (4,9) 一條路進去）：改放旁邊
+    const plantStand = map.places.plant.stand;
+    const choke = { '3,8': 'x', '5,8': 'y' };
+    check(plantStand.join() === '4,8' && Grid.placeable(map, 4, 9) && !choke['4,9'] && !Grid.keepsReach(map, choke, 4, 9), '（前提）(4,9) 本身擺得下，可是放下去盆栽就走不到了');
+    const around = Grid.starterCell(map, choke, [4, 9]);
+    check(around && !(around.c === 4 && around.r === 9) && Grid.keepsReach(map, choke, around.c, around.r) && Math.abs(around.c - 4) <= 1 && Math.abs(around.r - 9) <= 1, '格子本身可以放、但放下去會堵路：改放旁邊最近、不堵路的一格');
+}
+
+console.log('基本擺設怎麼補（planStarters，3D、2D 共用）');
+{
+    const map = Grid.parseMap(CAMP_MAP);
+    const plan = opts => planStarters(map, Object.assign({ starters: STARTERS, hasSpot: () => false, occ: {}, count: 0, cells: STARTER_CELLS, fallback: [12, 9] }, opts));
+    const cellsOf = r => r.placed.map(p => p.cell.c + ',' + p.cell.r).join(' ');
+    const wantOf = f => STARTER_CELLS[f.id].join(',');
+    // 全新存檔
+    let r = plan();
+    check(r.placed.length === 3 && r.bagged.length === 0 && r.placed.every(p => p.atWant && p.cell.c + ',' + p.cell.r === wantOf(p.find)), '全新存檔：三件各放在約定的格子');
+    check(r.placed.every(p => { const s = Grid.spotOfCell(map, p.cell.c, p.cell.r); return p.u === s.u && p.v === s.v; }), '回的 (u, v) 就是那一格的中心');
+    // 已經有位置的不動、不重複送（含已經在背包裡的）
+    r = plan({ hasSpot: id => id === 'camp-basket' || id === 'camp-flower' });
+    check(r.placed.length === 1 && r.placed[0].find.id === 'camp-boots' && r.bagged.length === 0, '已經有其中兩件（一件在地上、一件在背包）：只補另外那一件');
+    r = plan({ hasSpot: () => true });
+    check(r.placed.length === 0 && r.bagged.length === 0, '三件都有位置：什麼都不補、不重複送');
+    // 想放的格子被佔了：換最近的；而且那一件算「不在約定的格子」
+    const first = STARTER_CELLS['camp-basket'];
+    r = plan({ occ: { [first.join()]: 'make-1' } });
+    const basket = r.placed.find(p => p.find.id === 'camp-basket');
+    check(basket && !basket.atWant && Math.abs(basket.cell.c - first[0]) <= 1 && Math.abs(basket.cell.r - first[1]) <= 1 && r.placed.filter(p => p.atWant).length === 2, '約定的格子被別的擺設佔了：換到旁邊，atWant＝false，其他兩件照舊');
+    check(new Set(r.placed.map(p => p.cell.c + ',' + p.cell.r)).size === 3 && !r.placed.some(p => p.cell.c + ',' + p.cell.r === first.join()), '三件不會放同一格、也不會放在被佔的那一格');
+    // 地上已經 80 件：全部進背包
+    r = plan({ count: Grid.GROUND_MAX });
+    check(r.placed.length === 0 && r.bagged.length === 3, '地上已經滿了（80 件）：三件都進背包');
+    r = plan({ count: Grid.GROUND_MAX - 2 });
+    check(r.placed.length === 2 && r.bagged.length === 1 && r.bagged[0].id === 'camp-boots', '地上只剩兩個位置：前兩件放地上、最後一件進背包');
+    // 院子全滿：進背包
+    const full = {};
+    for (let rr = 0; rr < map.rows; rr++) for (let c = 0; c < map.cols; c++) if (Grid.placeable(map, c, rr)) full[c + ',' + rr] = 'x';
+    r = plan({ occ: full });
+    check(r.placed.length === 0 && r.bagged.length === 3, '院子都被佔滿：三件都進背包');
+    // 不改傳進來的 occ；非基本擺設忽略
+    const occ0 = { '1,1': 'z' };
+    plan({ occ: occ0 });
+    check(JSON.stringify(occ0) === '{"1,1":"z"}', '不會改到傳進來的 occ');
+    r = plan({ starters: [{ id: 'make-1', name: '不是基本款' }].concat(STARTERS) });
+    check(r.placed.length === 3 && !r.placed.some(p => p.find.id === 'make-1'), '沒有 starter 記號的（一般過關帶回的）擺設不在這裡處理');
+    check(cellsOf(plan()) === cellsOf(plan()), '同樣的輸入每次同樣的結果');
+}
+
+console.log('基本擺設跟多台裝置合併（人動過的安排永遠贏）');
+{
+    const map = Grid.parseMap(CAMP_MAP);
+    const spot = (c, r, at) => Object.assign(Grid.spotOfCell(map, c, r), { at });
+    const bundle = camp => ({ v: 2, progress: {}, look: null, lookAt: 0, world: { camp, seen: [], days: {}, queue: {} } });
+    const T = 1700000000000;
+    // 新裝置 B 第一次開營地：照真的流程算出三件放哪、用 spotStamp 記時間（自動送的記 0）
+    const autoCamp = (now, extra) => {
+        const r = planStarters(map, { starters: STARTERS, hasSpot: id => !!(extra && extra[id]), occ: {}, count: 0, cells: STARTER_CELLS, fallback: [12, 9] });
+        const camp = {};
+        for (const p of r.placed) camp[p.find.id] = { u: p.u, v: p.v, at: spotStamp(null, now, true) };
+        for (const f of r.bagged) camp[f.id] = { bag: 1, at: spotStamp(null, now, true) };
+        return camp;
+    };
+    check(spotStamp(null, 1234, true) === 0 && spotStamp(null, 1234, false) === 1234 && spotStamp({ at: 9000 }, 1234, true) === 9001 && spotStamp({ at: 9000 }, 1234, false) === 9001 && spotStamp({ at: 10 }, 1234, false) === 1234, '時間戳：自動送（原本沒有位置）記 0；人擺的記現在、而且比舊的多 1');
+    // 舊裝置 A：人動過三件（搬走、收進背包、搬走），另外有一件過關擺設 make-1 在 (10,9)
+    const A = bundle({ 'camp-basket': spot(3, 3, T), 'camp-flower': { bag: 1, at: T + 5 }, 'camp-boots': spot(20, 12, T + 9), 'make-1': spot(10, 9, T - 1000) });
+    const B = bundle(autoCamp(T + 777777));
+    check(Object.keys(B.world.camp).length === 3 && Object.keys(B.world.camp).every(id => B.world.camp[id].at === 0) && B.world.camp['camp-basket'].u === Grid.spotOfCell(map, 10, 9).u, '（前提）B 自動送的三件時間是 0、basket 在 (10,9)');
+    const m1 = mergeBundles(A, B), m2 = mergeBundles(B, A);
+    check(sameBundle(m1, m2), '兩邊順序對調：合併結果一樣');
+    const c = m1.world.camp;
+    check(JSON.stringify(c['camp-basket']) === JSON.stringify(A.world.camp['camp-basket']) && c['camp-flower'].bag === 1 && c['camp-flower'].at === T + 5 && JSON.stringify(c['camp-boots']) === JSON.stringify(A.world.camp['camp-boots']), '三件都是 A 的安排（搬走的在新位置、收進背包的沒有跑回地上）');
+    const entries = ids => ids.filter(id => c[id] && !c[id].bag).map(id => ({ id, u: c[id].u, v: c[id].v, at: c[id].at, auto: /^camp-/.test(id) && !(c[id].at > 0) }));
+    let res = Grid.resolveItems(map, entries(Object.keys(c)));
+    check(res.cells['make-1'].c === 10 && res.cells['make-1'].r === 9 && res.moved.indexOf('make-1') < 0, 'make-1 還在 (10,9)，沒有被擠走');
+    check(res.cells['camp-basket'].c === 3 && res.cells['camp-basket'].r === 3 && res.cells['camp-boots'].c === 20 && res.cells['camp-boots'].r === 12 && !res.cells['camp-flower'], '畫面上：basket、boots 在 A 擺的格子，flower 在背包（不在地上）');
+    // 舊裝置從來沒有基本擺設（沒有那三件的記錄），只有 make-1 在 (10,9)：自動送的讓位
+    const A2 = bundle({ 'make-1': spot(10, 9, T - 1000) });
+    const m3 = mergeBundles(A2, B), m4 = mergeBundles(B, A2);
+    check(sameBundle(m3, m4), '（A 沒有基本擺設的記錄）兩邊順序對調：一樣');
+    const c3 = m3.world.camp;
+    res = Grid.resolveItems(map, Object.keys(c3).map(id => ({ id, u: c3[id].u, v: c3[id].v, at: c3[id].at, auto: /^camp-/.test(id) && !(c3[id].at > 0) })));
+    check(res.cells['make-1'].c === 10 && res.cells['make-1'].r === 9 && res.moved.indexOf('make-1') < 0 && res.moved.indexOf('camp-basket') >= 0 && res.cells['camp-basket'].c + ',' + res.cells['camp-basket'].r !== '10,9', '自動送的 basket 想放 (10,9)：讓位的是 basket，make-1 不動');
+    // 時間一樣小（舊存檔沒寫 at＝0）的擺設遇到自動送的：自動送的讓位（id 排序 camp- 在前面，所以靠 auto 這一欄才不會輸）
+    const A3 = bundle({ 'make-1': spot(10, 9, 0) });
+    const m5 = mergeBundles(A3, B);
+    const c5 = m5.world.camp;
+    res = Grid.resolveItems(map, Object.keys(c5).map(id => ({ id, u: c5[id].u, v: c5[id].v, at: c5[id].at, auto: /^camp-/.test(id) && !(c5[id].at > 0) })));
+    check(res.cells['make-1'].c === 10 && res.cells['make-1'].r === 9 && res.moved.indexOf('make-1') < 0, '時間同樣是 0 的 make-1 遇到自動送的 basket：讓位的是 basket');
+    res = Grid.resolveItems(map, Object.keys(c5).map(id => ({ id, u: c5[id].u, v: c5[id].v, at: c5[id].at })));
+    check(res.moved.indexOf('make-1') >= 0, '（對照）沒標 auto 時 id 排序 camp- 在前，make-1 會被擠走：所以 auto 這一欄是必要的');
+    // 兩邊都只是自動送、沒人動過：穩定、跟順序無關
+    const B2 = bundle(autoCamp(T + 1));
+    const B3 = bundle(Object.assign(autoCamp(T + 2), { 'camp-flower': Object.assign(Grid.spotOfCell(map, 13, 10), { at: 0 }) }));      // 另一台因為格子被佔，flower 被擠到別格
+    const mm1 = mergeBundles(B, B2), mm2 = mergeBundles(B2, B), mm3 = mergeBundles(B, B3), mm4 = mergeBundles(B3, B);
+    check(sameBundle(mm1, mm2) && sameBundle(mm1, B) && sameBundle(mm3, mm4), '兩邊都只是自動送：結果跟合併順序無關；同樣的位置合起來還是一樣');
+    check(Object.keys(mm3.world.camp).length === 3 && Object.keys(mm3.world.camp).every(id => mm3.world.camp[id].at === 0), '兩邊都只是自動送：合起來時間還是 0（沒有人把它變成「人動過」）');
+    check(sameBundle(mergeBundles(mergeBundles(B, B3), B2), mergeBundles(B, mergeBundles(B3, B2))), '三份自動送的合併：先合哪兩份都一樣（結合）');
+    // 人動過一件之後，那件就贏過自動送的
+    const moved = bundle({ 'camp-flower': spot(15, 12, T + 3) });
+    const mm5 = mergeBundles(B, moved);
+    check(mm5.world.camp['camp-flower'].at === T + 3 && mm5.world.camp['camp-basket'].at === 0, '人搬過 flower：它贏過自動送的，另外兩件還是自動送的');
+}
+
+console.log('營地的提示字');
+{
+    check(decorateHint(3, 0).includes('拖') && decorateHint(0, 0).includes('出發') && !decorateHint(0, 0).includes('拖'), '佈置的提示：有東西叫人拖；什麼都沒有叫人去出發、不叫人拖');
+    check(decorateHint(0, 2).includes('背包') && !decorateHint(0, 2).includes('出發'), '佈置的提示：地上沒東西、背包有：叫人去背包拿');
+    check(bagHint(0, 0).includes('出發') && bagHint(0, 0) === decorateHint(0, 0), '空背包、地上也沒東西：跟佈置同一句，指向出發');
+    check(bagHint(2, 0).includes('佈置') && bagHint(2, 1).includes('放回'), '空背包但地上有東西：舊的那句；背包有東西：叫人點一樣放回');
+    check(greetings(0, 0).length === 6 && greetings(1, 0).length === 6 && greetings(0, 0)[2].includes('出發') && greetings(1, 0)[2].includes('佈置') && greetings(0, 1)[2].includes('佈置'), '點隊員：地上和背包都沒東西時，第三句改成講怎麼拿到東西');
+    check(greetings(0, 0).filter((t, i) => i !== 2).join() === greetings(5, 5).filter((t, i) => i !== 2).join(), '點隊員：其他五句不變');
+    const A1 = { name: '甲' }, B1 = { name: '乙' }, C1 = { name: '丙' };
+    check(starterNote([A1, B1], [], 'front').includes('帳篷前面') && starterNote([A1], [B1], 'front').includes('「乙」先收在背包裡'), '舊存檔補了基本擺設：都在約定的格子：講帳篷前面；有進背包的講哪幾樣');
+    const allBag = starterNote([], [A1, B1, C1], 'ground');
+    check(allBag.includes('按「背包」') && !allBag.includes('按「佈置」') && !allBag.includes('帳篷前面'), '三件全進背包：叫人按「背包」拿出來（不是叫人按「佈置」），也不講放在帳篷前面');
+    const moved = starterNote([A1, B1], [C1], 'ground');
+    check(!moved.includes('帳篷前面') && moved.includes('已經擺在地上') && moved.includes('「丙」先收在背包裡') && moved.includes('按「佈置」'), '有被擠到別處的：不講「放在帳篷前面」，改講擺在地上');
+    const mixFront = starterNote([A1, B1], [C1], 'front');
+    check(mixFront.includes('「甲」、「乙」放在帳篷前面') && mixFront.includes('「丙」先收在背包裡') && !mixFront.includes('。放在帳篷前面'), '一部分進背包、地上的都在約定格：講清楚哪兩件在帳篷前面、哪件在背包');
+    check(starterNote([A1, B1], [C1], 'ground').includes('「甲」、「乙」已經擺在地上') && starterWhere([{ atWant: true }, { atWant: false }]) === 'ground' && starterWhere([{ atWant: true }]) === 'front', '一部分進背包、地上有不在約定格的：講「已經擺在地上」；共用的 starterWhere 判斷');
+    check(starterAlso([], []) === '' && starterAlso([A1, B1], []).includes('營地也多了「甲」、「乙」') && starterAlso([A1], [B1]).includes('「乙」在背包裡') && starterAlso([A1, B1, C1], []).length <= 24, '帶回新東西時補的那一小句：沒補就空、有補就提到名字、很短');
+    check(welcomeExtra(2, 0).includes('佈置') && welcomeExtra(0, 3).includes('按「背包」') && welcomeExtra(0, 0) === '', '歡迎詞後面那一小句：有放在地上叫人佈置、全進背包叫人按背包、都沒有就空');
+    check(FIXED_HINT.includes('不能搬') && FIXED_HINT.length <= 30, '固定物不能搬的那一句');
+    const all = [decorateHint(0, 0), bagHint(0, 0), ...greetings(0, 0), FIXED_HINT, welcomeExtra(1, 0), welcomeExtra(0, 1)];
+    check(all.every(t => t.length <= 36), '每一句都不長（小孩看得完）');
 }
 
 console.log(failed === 0 ? '全部通過（' + checks + ' 項）' : failed + ' 項沒過（共 ' + checks + ' 項）');

@@ -69,7 +69,8 @@ import { VoiceService } from '../../../core/audio.js';
 import { T, button, sheet, shake } from '../theme.js';
 import { Save } from '../save.js';
 import { Daily } from '../daily.js';
-import { findById, ownedFinds, factVisible, diary } from '../finds.js';
+import { findById, ownedFinds, ownedDeco, factVisible, diary } from '../finds.js';
+import { decorateHint, bagHint } from '../camphints.js';
 import { paintedNode } from '../avatar/painted.js';
 import { myLook } from '../avatar/mylook.js';
 import { iconNode } from '../avatar/itemart.js';
@@ -139,6 +140,8 @@ export function createCampPanels(screen, nav, host) {
         bubbleAction.setActive(!!options.action);
         if (options.action) bubbleAction.setCaption(options.action.caption);
         bubbleFn = options.action ? options.action.fn : null;
+        // 佈置時泡泡不擋手指（它蓋在帳篷上，點下去要照樣給固定物回饋、拖擺設拖畫面也不能被泡泡吃掉）；有按鈕的泡泡和平常照舊
+        bubble.setInteractable(!(host.mode() === 'decorate' && !options.action));
         bubble.setActive(true);
         if (bubbleTimer) screen.stop(bubbleTimer);
         bubbleTimer = screen.start(function* () { yield options.seconds || 9; bubble.setActive(false); });
@@ -179,7 +182,7 @@ export function createCampPanels(screen, nav, host) {
         go.setActive(!on); bookButton.setActive(!on);
         titleText.setText(on ? '佈置中' : '探險隊營地');
         chip(null);
-        if (on) say({ text: '按著東西拖去別的地方。綠色的格子可以放；拖到「背包」上就收起來。', seconds: 8 });
+        if (on) say({ text: decorateHint(groundCount(), bagged().length), seconds: 8 });
     }
 
     const refreshDot = () => bookDot.setActive(ownedFinds((g, l) => Save.stars(g, l)).some(f => !Save.seen(f.id)));
@@ -198,7 +201,9 @@ export function createCampPanels(screen, nav, host) {
     const bagNext = button('Next', bagSheet.panel, '›', T.panelLight, { textColor: T.ink, fontSize: 44 });
     ui.anchor(bagNext, [0.83, 0.04], [0.95, 0.17]);
     let bagPage = 0, bagTiles = [];
-    const bagged = () => ownedFinds((g, l) => Save.stars(g, l)).filter(f => f.kind === 'deco' && Save.spot(f.id) && Save.spot(f.id).bag);
+    const bagged = () => ownedDeco((g, l) => Save.stars(g, l)).filter(f => Save.spot(f.id) && Save.spot(f.id).bag);
+    /** 地上現在有幾件擺設（畫面給；沒給就當作有，講舊的那句）。 */
+    const groundCount = () => (typeof host.groundCount === 'function' ? host.groundCount() : 1);
     function refreshBag() {
         const n = bagged().length;
         bagButton.setCaption(n ? '背包 ' + n : '背包');
@@ -221,7 +226,7 @@ export function createCampPanels(screen, nav, host) {
         });
         bagPrev.setActive(pages > 1);
         bagNext.setActive(pages > 1);
-        bagNoteText.setText(list.length ? '點一樣，就放回營地。' : '背包是空的。按「佈置」，把東西拖到「背包」上就能收起來。');
+        bagNoteText.setText(bagHint(groundCount(), list.length));
     }
     bagPrev.onPress(() => { bagPage--; renderBag(); });
     bagNext.onPress(() => { bagPage++; renderBag(); });

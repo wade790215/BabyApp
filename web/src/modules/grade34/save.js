@@ -3,7 +3,7 @@
 // core 整理好共用的存檔之後，換掉這一支裡面的讀寫就好，外面的用法不用變。
 import { prefs } from '../../core/settings.js';
 import { Store } from '../../core/store.js';
-import { mergeBundles, sameBundle, cleanBundle } from './savemerge.js';
+import { mergeBundles, sameBundle, cleanBundle, spotStamp } from './savemerge.js';
 
 // 雲端同步：進度另外抄一份到檔案櫃的 g34/progress.json，core/sync.js 會把它跟家人照片一起同步。
 // 這台的進度還是以 localStorage 為準，那個檔只是拿來搬的：別台的檔進來就合併（每關取星星多的，savemerge.js），
@@ -88,14 +88,17 @@ export const Save = {
     world() { return loadWorld(); },
     /** 這件發現在營地的哪裡：{ u, v, at }、{ bag: 1, at } 或 null（還沒放過）。 */
     spot(id) { return loadWorld().camp[id] || null; },
-    placeItem(id, u, v) {
+    /** opts.auto＝程式自動送的（基本擺設第一次補上）：時間記成 0，合併時永遠輸給任何一台上「人真的動過」的安排（搬過、收過都算）。 */
+    placeItem(id, u, v, opts) {
         const w = loadWorld(), old = w.camp[id];
-        w.camp[id] = { u: Math.round(Math.max(0, Math.min(1, u)) * 1000) / 1000, v: Math.round(Math.max(0, Math.min(1, v)) * 1000) / 1000, at: Math.max(Date.now(), old ? old.at + 1 : 0) };
+        const at = spotStamp(old, Date.now(), !!(opts && opts.auto));
+        w.camp[id] = { u: Math.round(Math.max(0, Math.min(1, u)) * 1000) / 1000, v: Math.round(Math.max(0, Math.min(1, v)) * 1000) / 1000, at };
         saveWorld();
     },
-    bagItem(id) {
+    bagItem(id, opts) {
         const w = loadWorld(), old = w.camp[id];
-        w.camp[id] = { bag: 1, at: Math.max(Date.now(), old ? old.at + 1 : 0) };
+        const at = spotStamp(old, Date.now(), !!(opts && opts.auto));
+        w.camp[id] = { bag: 1, at };
         saveWorld();
     },
     seen(id) { return loadWorld().seen.indexOf(id) >= 0; },

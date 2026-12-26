@@ -224,6 +224,19 @@ web/
   要在本機測離線：`python tools/web-pack.py`，再 `python tools/web-serve.py 8138 Builds/web-site`，開 `http://localhost:8138/?sw`
   （網址沒有 `?sw` 的話它會把自己拆掉）。2026-12-03 這樣驗過：450 個檔存齊 → 關掉伺服器 → 重新整理照樣開得起來、圖與聲音都拿得到；
   改一個檔重新打包 → 第一次開還是舊的、新版在等 → 第二次開自動重新整理成新的，快取裡仍然是 450 筆。
+- **Cloudflare 會轉址（2026-12-26 修的坑）**：Pages 把任何一層的 `xxx/index.html` 308 轉到 `xxx/`、把 `xxx/yyy.html` 308 轉到 `xxx/yyy`
+  （官方文件「Serving Pages → Route matching」）。以前 `sw.js` 一律不收轉址過的回應，三四年級模組進來之後清單裡多了
+  `src/modules/grade34/index.html` 和 `proto3d/` 的幾個 `.html`，安裝時這幾個抓不到＝核心沒抓齊＝**新版永遠裝不起來**（舊裝置停在舊版）。現在：
+  - 任何一層的 `index.html` 都直接抓資料夾的網址（`xxx/`），兩邊的伺服器都不轉址；其他 `.html` 照原路徑抓，
+    **只收「同一個網站、轉到不帶 `.html` 的同一個網址」那一種轉址**，轉到別的地方照舊不收（整個安裝失敗，下次再裝）。
+  - 不管有沒有轉址，存進快取、交給網頁的都是照內容重新做的一個乾淨的回應：瀏覽器規定轉址過的回應不能拿來回答「開網頁」，
+    存進快取也帶著那個記號，離線時一樣會開不起來。內容的指紋照樣要對得上清單（擋住轉到錯誤頁、別的檔）。
+  - 網址列上的 `xxx/`（資料夾）和 `xxx/yyy`（不帶副檔名）離線時也認得，對到清單裡的 `xxx/index.html`、`xxx/yyy.html`。
+    沒有斜線的資料夾網址（`/src/modules/grade34`）不認，離線時打不開，要帶斜線。
+  - `src/modules/grade34/proto3d/` 是開發時看 3D 零件的試看頁，**不進離線清單**（`tools/web-pack.py` 的 `NOT_CACHED_FOLDERS`；照樣上傳、線上打得開）。
+  - 三四年級模組（`/src/modules/grade34/`）自己不註冊 Service Worker，但它在同一個網站底下：從首頁開過、存好之後，它也能離線開。
+  - 驗法：用一支照上面規則轉址的小伺服器送 `Builds/web-site`，舊的 `sw.js` 60 秒還裝不起來；新的一秒內就接手、檔存齊、關掉伺服器之後
+    `/?sw` 和 `/src/modules/grade34/` 都開得起來。
 - 一個本機才會遇到的坑：Python 的伺服器只用「檔案的修改時間」判斷有沒有變，打包又會保留原本的修改時間，
   所以瀏覽器的 HTTP 快取可能拿舊內容充數。`sw.js` 抓檔一律跳過 HTTP 快取（`cache: 'reload'`）就是為了這個。
 - 區網的 `http://192.168…` 沒有離線（瀏覽器不給 Service Worker）。

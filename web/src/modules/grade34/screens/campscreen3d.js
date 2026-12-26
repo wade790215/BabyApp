@@ -10,7 +10,9 @@ import { VoiceService } from '../../../core/audio.js';
 import { T } from '../theme.js';
 import { Save } from '../save.js';
 import { Daily } from '../daily.js';
-import { findById, ownedFinds, factVisible } from '../finds.js';
+import { findById, ownedFinds, ownedDeco, STARTERS, STARTER_CELLS, factVisible } from '../finds.js';
+import { greetings, starterNote, starterAlso, starterWhere, welcomeExtra, FIXED_HINT } from '../camphints.js';
+import { planStarters } from '../starterplan.js';
 import { CAMP_MAP } from '../campmap.js';
 import { parseMap, GROUND_MAX, placeable, spotOfCell, nearestFree, resolveItems, whyNot, findPath, standFor, footBlocked, keepsReach, clampCamera } from '../campgrid.js';
 import { myLook } from '../avatar/mylook.js';
@@ -39,7 +41,7 @@ const BUBBLE_TOP = 0.855, BUBBLE_LOW = 0.12; // 泡泡上緣最高到哪（右�
 const FIXED_IDS = ['tent', 'sign', 'fire', 'plant', 'bottle', 'visitor', 'ruins'];
 // #11 留在畫面的字串（照 camp2d.js 搬）
 const WHY = { full: '那一格已經有東西了。', ground: '那裡不能放東西。', path: '放在那裡會把路擋住。', out: '那裡太遠了，放不到。' };
-const GREETINGS = ['今天想去哪一座島？', '走到帳篷可以換造型。', '按「佈置」，東西就可以搬去別的地方。', '告示板上寫著今天島上的事。', '卡住了就按提示，沒關係的！', '探險隊，出發！'];
+const GREETINGS_N = 6;       // 點隊員輪流念的話有幾句（句子在 camphints.js 的 greetings，看地上和背包有沒有東西）
 
 const K = (c, r) => c + ',' + r;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -70,6 +72,7 @@ export function create(parent, nav) {
         let selected = null;        // 佈置時點起來的那一件（擺設的 t）
         let drag = null;            // 佈置時正在拖的 { t, from, cell, why, overBag, edge, at }
         let pan = false;            // 佈置時拖空地移鏡頭
+        let fixedTaps = 0;          // 佈置時點到固定物（給了回饋）的次數，除錯用
         let near = null;            // 現在亮著的那一樣 { id, kind, x, y, half, t? }
         let greeting = -1;
         let panels = null;          // HUD 和面板（下面建；先宣告，前面的函式才拿得到）
@@ -105,11 +108,11 @@ export function create(parent, nav) {
 
         // ----- 隊員 -----
         function greet() {
-            greeting = (greeting + 1) % GREETINGS.length;
+            greeting = (greeting + 1) % GREETINGS_N;
             walker.face('down');
             world.hero.play('cheer');
             VoiceService.playBloop(1.3);
-            panels.say({ text: GREETINGS[greeting], seconds: 5 });
+            panels.say({ text: greetings(items().length, panels.bagged().length)[greeting], seconds: 5 });
         }
         function stopWalk() { walker.stop(); }
         const lookAt = t => walker.lookAt(t.c + 0.5, t.r + ITEM_FOOT - 0.3);
@@ -189,9 +192,15 @@ export function create(parent, nav) {
                     const id = world.pick(e.global, ['item']), t = id ? itemOf(id) : null;
                     if (t) { selected = selected === t ? null : t; VoiceService.playTap(); return; }
                     if (selected) {
+                        // 點在帳篷、告示板這些固定物看得到的形狀上：射線會穿過去打到後面的地面，不能把東西搬去那裡。那件晃一下、維持選取
+                        if (world.pick(e.global, ['fix'])) { world.shake(selected.id); VoiceService.playBloop(0.7); panels.say({ text: WHY.ground, seconds: 4 }); return; }
                         const pt = world.pointAt(e.global);
                         moveItem(selected, pt ? Math.floor(pt.x) : -1, pt ? Math.floor(pt.y) : -1);
+                        return;
                     }
+                    // 點（不是拖）帳篷、告示板這些固定物：它晃一下、說不能搬。拖它還是移鏡頭（onBegin 的 panStart）
+                    const fid = world.pick(e.global, ['fix']);
+                    if (fid) { world.bounce(fid); VoiceService.playBloop(0.7); panels.say({ text: FIXED_HINT, seconds: 4 }); fixedTaps++; }
                     return;
                 }
                 const id = world.pick(e.global);
@@ -238,6 +247,7 @@ export function create(parent, nav) {
             tendPlant: () => tendPlant(),
             refreshFixed: () => refreshFixed(),
             mode: () => mode,
+            groundCount: () => items().length,
             setMode: next => setMode(next)
         });
 
@@ -275,6 +285,7 @@ export function create(parent, nav) {
                 lookAt(t);
                 world.bounce(t.id);
                 VoiceService.playBloop(1.1);
+                if (find.starter) { panels.say({ title: find.name, text: find.fact, seconds: 10 }); return; }       // 基本擺設不在圖鑑裡：沒有「看過」、沒有圖鑑的鈕
                 Save.markSeen(find.id);       // #9
                 panels.refreshDot();
                 panels.say({ title: find.name, text: shown ? find.fact : '（這一樣的小知識，等大人看過就會出現。）', action: { caption: '看圖鑑 ›', fn: () => nav.show('book', { find: find.id }) }, seconds: 12 });
@@ -315,7 +326,7 @@ export function create(parent, nav) {
         }
         /** 照存檔把地上的擺設排好（照 camp2d.js 的 syncItems）。回這次新放的。 */
         function syncItems() {
-            const owned = ownedFinds((g, l) => Save.stars(g, l)).filter(f => f.kind === 'deco');
+            const owned = ownedDeco((g, l) => Save.stars(g, l));
             const ownedIds = {};
             for (const f of owned) ownedIds[f.id] = true;
             const once = {};
@@ -324,12 +335,24 @@ export function create(parent, nav) {
                 once[t.id] = true;
             }
             const entries = [];
-            for (const f of owned) { const s = Save.spot(f.id); if (s && !s.bag) entries.push({ id: f.id, u: s.u, v: s.v, at: s.at }); }
+            for (const f of owned) { const s = Save.spot(f.id); if (s && !s.bag) entries.push({ id: f.id, u: s.u, v: s.v, at: s.at, auto: !!f.starter && !(s.at > 0) }); }
             const solved = resolveItems(map, entries), taken = solved.taken;
-            const fresh = [];
+            const fresh = [], starters = [], starterBagged = [];
             let stowed = 0, count = entries.length;
+            // 基本擺設（新存檔送的，舊存檔第一次進來也補）：還沒有位置的，擺到帳篷前面約定的格子；放不下進背包。不算「帶回來的」，不落下、不 announce。
+            // 怎麼挑格子在 starterplan.js（純函式，2D 共用）；寫進存檔時帶 auto（時間記 0，輸給任何一台上人動過的安排）。
+            const plan = planStarters(map, { starters: owned, hasSpot: id => !!Save.spot(id), occ: Object.assign({}, occ(), taken), count, cells: STARTER_CELLS, fallback: FRESH_FROM });
+            for (const p of plan.placed) {
+                taken[K(p.cell.c, p.cell.r)] = p.find.id;
+                Save.placeItem(p.find.id, p.u, p.v, { auto: true });
+                count++;
+                starters.push(p.find);
+                entries.push({ id: p.find.id, u: p.u, v: p.v, at: 0, auto: true });
+                solved.cells[p.find.id] = p.cell;
+            }
+            for (const find of plan.bagged) { Save.bagItem(find.id, { auto: true }); starterBagged.push(find); }
             for (const find of owned) {
-                if (Save.spot(find.id)) continue;
+                if (find.starter || Save.spot(find.id)) continue;
                 const cell = count < GROUND_MAX && fresh.length < FRESH_MAX ? nearestFree(map, FRESH_FROM[0], FRESH_FROM[1], taken) : null;
                 if (!cell) { Save.bagItem(find.id); stowed++; continue; }
                 taken[K(cell.c, cell.r)] = find.id;
@@ -346,6 +369,8 @@ export function create(parent, nav) {
                 else if (!drag || drag.t !== had) { had.c = cell.c; had.r = cell.r; world.placeItem(had.id, cell.c, cell.r); }
             }
             fresh.stowed = stowed;
+            fresh.starters = starters; fresh.starterBagged = starterBagged;
+            fresh.starterWhere = starterWhere(plan.placed);
             return fresh;
         }
 
@@ -629,7 +654,7 @@ export function create(parent, nav) {
             if (fresh.length) announce(fresh);
         };
         function announce(fresh) {
-            panels.say({ title: '帶回來了！', text: fresh.map(f => '「' + f.name + '」').join('、') + '放在帳篷前面了。想搬去別的地方就按「佈置」。' + (fresh.stowed ? '其他 ' + fresh.stowed + ' 樣先放在背包裡。' : ''), seconds: 12 });
+            panels.say({ title: '帶回來了！', text: fresh.map(f => '「' + f.name + '」').join('、') + '放在帳篷前面了。想搬去別的地方就按「佈置」。' + (fresh.stowed ? '其他 ' + fresh.stowed + ' 樣先放在背包裡。' : '') + starterAlso(fresh.starters, fresh.starterBagged), seconds: 12 });
         }
         /** #6：先自己的 setMode('walk')，再 hideAll、refreshBag、refreshDot，最後歡迎詞／announce／hush。 */
         screen.open = () => {
@@ -649,7 +674,8 @@ export function create(parent, nav) {
             world.follow(null, null, { snap: true });
             const owned = ownedFinds((g, l) => Save.stars(g, l)).length;
             if (fresh.length) announce(fresh);
-            else if (!owned) panels.say({ title: '這裡是你的營地', text: '按著畫面拖就可以走。按「出發」去島上闖關，每過一關新的，就會帶一樣東西回來擺。', seconds: 12 });
+            else if (!owned) panels.say({ title: '這裡是你的營地', text: '按著畫面拖就可以走。按「出發」去島上闖關，每過一關新的，就會帶一樣東西回來擺。' + welcomeExtra(fresh.starters.length, fresh.starterBagged.length), seconds: 12 });
+            else if (fresh.starters.length || fresh.starterBagged.length) panels.say({ title: '營地多了新東西', text: starterNote(fresh.starters, fresh.starterBagged, fresh.starterWhere), seconds: 12 });
             else panels.hush();
         };
         screen.onDisable(() => {
@@ -700,6 +726,7 @@ export function create(parent, nav) {
             get lost() { return { lost: !!(world.stage && world.stage.lost), seconds: lostState.for, button: reload.active, shown: lostState.shown, center: reload.active ? (() => { const r = reload.rect, p = reload.toWorld(r.centerX, r.centerY); return { x: p.x, y: p.y }; })() : null }; },
             /** 重新整理的鈕按下去叫的（測試可以換掉） */
             reloadNow() { location.reload(); },
+            get fixedTaps() { return fixedTaps; },
             decorate(on) { setMode(on ? 'decorate' : 'walk'); },
             tapCell(c, r) { panels.hush(); walker.walkToPoint({ x: c + 0.5, y: r + 0.5 }); },
             tapThing(id) { const ok = id === 'hero' || !!itemOf(id) || !!map.places[id]; if (ok) tapThing(id); return ok; },
