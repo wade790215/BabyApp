@@ -67,7 +67,7 @@ const ACTIONS = {
     // 想一想：右手托下巴、頭歪一邊、往上看
     think: { time: 2.6, pose(t) {
         return { armR: { up: -0.35, fwd: 1.75, bend: 0, bendF: 0.6 }, armL: { up: 0.22, fwd: 0.05 }, head: { x: -0.12, z: -0.14 + Math.sin(t * 1.6) * 0.03, y: 0.1 },
-            lean: { z: 0.02 }, mouth: 'flat' };
+            lean: { z: 0.02 }, mouth: 'flat', brows: 'focus' };
     } },
     sad: { time: 1.6, pose() {
         return { armL: { up: 0.1, fwd: 0.12 }, armR: { up: 0.1, fwd: 0.12 }, head: { x: 0.26 }, lean: { x: 0.08 }, y: -0.01, squash: 0.03, eyes: 'sad', mouth: 'sad' };
@@ -86,8 +86,18 @@ const ACTIONS = {
     spin: { time: 0.7, pose(t) {
         const p = clamp(t / 0.6, 0, 1);
         return { armL: { up: 1.0, bend: 0.2 }, armR: { up: 1.0, bend: 0.2 }, y: Math.sin(p * Math.PI) * 0.13, spin: ease(p) * TAU, eyes: 'happy', mouth: 'open' };
+    } },
+    // 放下（S2，佈置時頂在頭上的擺設放好）：兩手從舉高往前放下來、身體往前彎一下
+    putdown: { time: 0.45, pose(t) {
+        const p = clamp(t / 0.45, 0, 1), s = Math.sin(Math.PI * p);
+        const arm = { up: lerp(CARRY_POSE.armL.up, 0.6, p), fwd: lerp(CARRY_POSE.armL.fwd, 0.9, p), bend: lerp(CARRY_POSE.armL.bend, 0.2, p), bendF: 0 };
+        return { armL: arm, armR: Object.assign({}, arm), lean: { x: 0.18 * s }, squash: 0.05 * s, mouth: 'open' };
     } }
 };
+// 頂在頭上（S2，setCarry）：兩手往上舉到頭的兩側、往前一點、手肘微彎、抬一點頭。腿照走路的擺；手不再前後擺。
+// 2 頭身的手舉到最高只到頭的兩側，碰不到頭上的東西（東西是頂在頭頂上方，像頂著一個籃子）
+const CARRY_POSE = { armL: { up: 2.65, fwd: 0.25, bend: 0.55, bendF: 0 }, armR: { up: 2.65, fwd: 0.25, bend: 0.55, bendF: 0 }, head: { x: -0.06 } };
+const CARRY_RATE = 10;      // st.carry 每秒追 carryTarget 多少（0→1 約 0.1 秒）
 const ALIASES = { surprise: 'surprised' };
 
 const REST_POSE = () => ({
@@ -103,9 +113,12 @@ export function createHero(kit, initialLook) {
     let look = resolveLook(initialLook);
 
     // ---------- 材質（只有這四個，全部從 kit 拿） ----------
+    // solid、double 是卡通明暗（kit.toon，見 bend.js；kit 沒有就是原本的 Lambert）；face（不受光）、shadow 不動。
+    // 換裝只換 geometry 不換材質，所以衣櫃每一樣都自動是卡通的
+    const solidMat = kit.toon || kit.lambert;
     const mats = {
-        solid: kit.lambert(0xffffff, { vertexColors: true }),
-        double: kit.lambert(0xffffff, { vertexColors: true, side: THREE.DoubleSide }),
+        solid: solidMat(0xffffff, { vertexColors: true }),
+        double: solidMat(0xffffff, { vertexColors: true, side: THREE.DoubleSide }),
         face: kit.basic(0xffffff, { vertexColors: true }),
         shadow: kit.basic(0x1f3a1a, { transparent: true, opacity: 0.2, depthWrite: false })
     };
@@ -214,6 +227,7 @@ export function createHero(kit, initialLook) {
     group('braidL', G.headShape);
     group('braidR', G.headShape);
     group('hairBack', G.headShape);
+    group('eyeRig', G.headShape);       // 所有眼睛的 mesh 掛在這裡：看旁邊＝整組繞頭的中心轉一點點（眉毛不跟著動）
 
     // ---------- 每一部分怎麼做：回 { 節點名字: { solid: [形狀], double: [形狀] } } ----------
     const spec = slot => lookSpec(slot, look[slot]);
@@ -235,7 +249,7 @@ export function createHero(kit, initialLook) {
         add('headShape', { g: sphere(R, 22, 16), c: skin });
         for (const s of [-1, 1]) {
             add('headShape', { g: sphere(0.065, 10, 8), m: T(s * (R - 0.012), -0.035, -0.01, 0, 0, 0, 0.45, 0.8, 0.65), c: skin });
-            add('headShape', { g: sphere(0.05, 10, 6), m: onHead(s * 0.178, -0.075, -0.008, 0, 1, 0.6, 0.26), c: mix(skin, 0xF4807A, 0.45) });
+            add('headShape', { g: sphere(0.05, 10, 6), m: onHead(s * 0.178, -0.075, -0.008, 0, 1.2, 0.6, 0.26), c: mix(skin, 0xF4807A, 0.6) });      // 腮紅（S1b：濃一點、寬一點）
         }
         add('headShape', { g: sphere(0.022, 8, 6), m: onHead(0, -0.058, -0.008, 0, 1.25, 0.9, 0.8), c: mix(skin, 0xC98468, 0.18) });
         return b;
@@ -594,46 +608,64 @@ export function createHero(kit, initialLook) {
     }
 
     // 表情：每一種眼睛、每一種嘴各一個小 mesh（不跟著造型變，做一次）
-    const faceMeshes = { eyes: {}, mouth: {} };
+    // 2026-12-26 S1b 臉加料：常駐的眉毛四種（同時只開一組，多 1 個 draw call）、open／wide 外上角兩根睫毛（合進眼睛的 mesh）、
+    // 大亮點加大、眼珠下半一片稍亮的月牙、笑的嘴線粗一點；眼睛全部掛在 eyeRig（看旁邊用）
+    const faceMeshes = { eyes: {}, mouth: {}, brows: {} };
     function buildFace() {
-        const faceMesh = (kind, name, pieces) => {
+        const faceMesh = (kind, name, pieces, parent) => {
             const mesh = new THREE.Mesh(merge(pieces), mats.face);
             mesh.name = kind + '_' + name;
             mesh.frustumCulled = false;
             mesh.visible = false;
-            G.headShape.add(mesh);
+            (parent || G.headShape).add(mesh);
             faceMeshes[kind][name] = mesh;
         };
-        const EX = 0.105, EY = -0.012;
+        const EX = 0.105, EY = -0.012, BROW_Y = 0.064;
         // 亮點：壓扁、貼著黑眼珠的表面（只高出一點點）。原本是整顆小球浮在眼睛前面 0.01 多，側面看會跑到臉的輪廓外面
         const EYE_LIFT = -0.006, GLINT_Z = 0.3, GLINT_OUT = 0.0012;
-        const glint = (s, r, sy, dx, dy, gr, ws, hs) => {
+        // c＝顏色（沒給是白）、out＝高出眼珠表面多少（月牙比亮點低，亮點才蓋在上面）、sx／sy＝扁的比例
+        const glint = (s, r, sy, dx, dy, gr, ws, hs, c, out, gsx, gsy) => {
             const ax = r * 0.82, ay = r * sy, az = r * 0.32;
             const onEye = az * Math.sqrt(Math.max(0, 1 - (dx / ax) * (dx / ax) - (dy / ay) * (dy / ay)));      // 眼珠在那一點高出眼珠中心多少
             const sag = (dx * dx + dy * dy) / (2 * R);                                                         // 頭是圓的：離開眼珠中心那一點，頭的表面低一點
-            return { g: sphere(gr, ws, hs), m: onHead(s * EX + dx, EY + dy, EYE_LIFT + onEye + sag + GLINT_OUT - gr * GLINT_Z, 0, 1, 1, GLINT_Z), c: WHITE };
+            return { g: sphere(gr, ws, hs), m: onHead(s * EX + dx, EY + dy, EYE_LIFT + onEye + sag + (out === undefined ? GLINT_OUT : out) - gr * GLINT_Z, 0, gsx || 1, gsy || 1, GLINT_Z), c: c === undefined ? WHITE : c };
         };
-        const eyes = (r, sy) => {
+        const eyes = (r, sy, lashes) => {
             const out = [];
             for (const s of [-1, 1]) {
                 out.push({ g: sphere(r, 12, 10), m: onHead(s * EX, EY, EYE_LIFT, 0, 0.82, sy, 0.32), c: DARK });
-                out.push(glint(s, r, sy, 0.013, r * 0.55, r * 0.31, 8, 6));
+                out.push(glint(s, r, sy, 0, -r * sy * 0.5, r * 0.5, 8, 4, 0x5A3A46, 0.0004, 1.25, 0.5));      // 下半的月牙
+                out.push(glint(s, r, sy, 0.013, r * 0.55, r * 0.38, 8, 6));
                 out.push(glint(s, r, sy, -0.012, -r * 0.5, r * 0.15, 6, 5));
+                if (lashes) {
+                    // 外上角兩根：從眼睛的邊往外上撇（s＝1 是畫面右邊那一隻，外面是 +x）
+                    const ax = r * 0.82, ay = r * sy;
+                    for (const a of [0.5, 0.95]) {
+                        const ex = s * ax * Math.cos(a) * 0.96, ey = ay * Math.sin(a) * 0.96, L = 0.025;
+                        const dx = s * Math.cos(a + 0.15), dy = Math.sin(a + 0.15);
+                        out.push({ g: capsule(0.005, L, 1, 4), m: onHead(s * EX + ex + dx * L * 0.55, EY + ey + dy * L * 0.55, 0.001, Math.atan2(-dx, dy)), c: DARK });
+                    }
+                }
             }
             return out;
         };
-        faceMesh('eyes', 'open', eyes(0.046, 1.28));
-        faceMesh('eyes', 'wide', eyes(0.052, 1.32));
+        faceMesh('eyes', 'open', eyes(0.046, 1.28, true), G.eyeRig);
+        faceMesh('eyes', 'wide', eyes(0.052, 1.32, true), G.eyeRig);
         const arcs = (rz, dy) => [-1, 1].map(s => ({ g: torus(0.033, 0.0095, 4, 10, Math.PI), m: onHead(s * EX, EY + dy, 0.002, rz), c: DARK }));
-        faceMesh('eyes', 'happy', arcs(0, -0.02));      // ∩：笑瞇眼
-        faceMesh('eyes', 'closed', arcs(Math.PI, 0.012));      // ∪：閉眼（眨眼）
-        // 難過：眼睛小一點，上面兩道往外垂的眉毛
-        const sad = eyes(0.04, 1.15);
-        for (const s of [-1, 1]) sad.push({ g: capsule(0.007, 0.04, 2, 5), m: onHead(s * 0.1, 0.06, 0.004, Math.PI / 2 - s * 0.38), c: DARK });
-        faceMesh('eyes', 'sad', sad);
+        faceMesh('eyes', 'happy', arcs(0, -0.02), G.eyeRig);      // ∩：笑瞇眼
+        faceMesh('eyes', 'closed', arcs(Math.PI, 0.012), G.eyeRig);      // ∪：閉眼（眨眼）
+        // 難過：眼睛小一點（眉毛搬到 brows 的 sad）
+        faceMesh('eyes', 'sad', eyes(0.04, 1.15, false), G.eyeRig);
+        // 眉毛：兩條深色小膠囊；rz＝π/2 − s·δ 是外端往下（δ 負的是外端往上）
+        const brow = (x, y, tiltL, tiltR, yR) => [-1, 1].map(s => ({ g: capsule(0.0075, 0.042, 2, 5), m: onHead(s * x, s > 0 && yR !== undefined ? yR : y, 0.004, Math.PI / 2 - s * (s < 0 ? tiltL : tiltR)), c: DARK }));
+        // 高度比方案的（0.075／0.09）低一點：辮子的瀏海蓋到眼睛上緣（0.047）再上面一點，0.075 整條藏在頭髮底下
+        faceMesh('brows', 'soft', brow(0.105, BROW_Y, 0.12, 0.12));
+        faceMesh('brows', 'up', brow(0.105, BROW_Y + 0.01, 0.05, 0.05));
+        faceMesh('brows', 'sad', brow(0.1, BROW_Y - 0.004, 0.38, 0.38));
+        faceMesh('brows', 'focus', brow(0.105, BROW_Y, 0, -0.2, BROW_Y + 0.01));      // 想一想：左平、右邊往上挑
         const MY = -0.112;
-        const arc = (L, center, r, y) => ({ g: torus(r, 0.008, 4, 10, L), m: onHead(0, y, 0.002, center - L / 2), c: MOUTH });
-        faceMesh('mouth', 'smile', [arc(Math.PI * 0.7, -Math.PI / 2, 0.034, MY + 0.03)]);
+        const arc = (L, center, r, y, tube) => ({ g: torus(r, tube || 0.008, 4, 10, L), m: onHead(0, y, 0.002, center - L / 2), c: MOUTH });
+        faceMesh('mouth', 'smile', [arc(Math.PI * 0.7, -Math.PI / 2, 0.034, MY + 0.03, 0.0095)]);
         faceMesh('mouth', 'sad', [arc(Math.PI * 0.6, Math.PI / 2, 0.028, MY - 0.03)]);
         faceMesh('mouth', 'flat', [{ g: capsule(0.007, 0.036, 2, 5), m: onHead(0, MY, 0.003, Math.PI / 2), c: MOUTH }]);
         faceMesh('mouth', 'o', [{ g: new THREE.CircleGeometry(0.022, 14), m: onHead(0, MY - 0.004, 0.004, 0, 1, 1.25, 1), c: MOUTH_IN }]);
@@ -642,6 +674,8 @@ export function createHero(kit, initialLook) {
             { g: new THREE.CircleGeometry(0.02, 10, Math.PI, Math.PI), m: onHead(0, MY - 0.014, 0.0055, 0, 1.15, 0.9, 1), c: TONGUE }
         ]);
     }
+    // 眼睛 → 眉毛（setFace 沒給第三個參數時照這張表挑）
+    const BROWS_OF = { open: 'soft', closed: 'soft', happy: 'soft', wide: 'up', sad: 'sad' };
 
     // ---------- 哪一部分看哪幾類（只有那幾類變了才重做） ----------
     const PARTS = {
@@ -779,8 +813,17 @@ export function createHero(kit, initialLook) {
         fidget: null, nextFidget: 4 + Math.random() * 4,
         y: 0, vy: 0, spin: 0, lastSpin: 0, spinSpeed: 0,
         phase: 0, moveY: 0, bodyY: 0, bodySpin: 0, recover: null,
-        dangle: { x: 0, vx: 0, z: 0, vz: 0 }, flare: { v: 0, s: 0 }, counts: { blinks: 0, plays: 0, fidgets: 0 }
+        dangle: { x: 0, vx: 0, z: 0, vz: 0 }, flare: { v: 0, s: 0 }, counts: { blinks: 0, plays: 0, fidgets: 0, lands: 0 },
+        // S1c：sq＝壓扁的底（順順跟上的那一份，pose.squash＝它＋落地的那一下）；land＝落地壓扁還剩幾秒；air＝動作把人帶離地面了沒；
+        // spring＝手前後擺、頭歪的彈簧（停下來會多擺一點）；look＝眼睛往旁邊看多少（-1～1）；turn＝這一幀轉身多快（弧度／秒）
+        sq: 0, land: 0, air: false, jump: 0, look: 0, lookTarget: 0, turn: 0, brows: 'soft',
+        // S2：carry＝頂在頭上的份量（0～1，每秒 CARRY_RATE 追 carryTarget）
+        carry: 0, carryTarget: 0,
+        spring: { armL: { x: 0, v: 0 }, armR: { x: 0, v: 0 }, head: { x: 0, v: 0 } }
     };
+    const LAND_TIME = 0.12, LAND_SQUASH = 0.06, SQUASH_MIN = -0.02, SQUASH_MAX = 0.07;
+    const SPRING_K = 60, SPRING_D = 7;          // 手擺、頭歪的彈簧：剛性、阻尼（停下來多擺一點再停）
+    const LOOK_ANGLE = 0.04;                    // 眼睛看旁邊：eyeRig 繞頭的中心轉多少（約等於橫移 0.012）
     const POSE_KEYS = ['armL', 'armR', 'legL', 'legR', 'head', 'lean'];
     const RECOVER_TIME = 0.15;      // stop() 或換動作的時候，從原本的樣子補間回去要幾秒
 
@@ -796,13 +839,18 @@ export function createHero(kit, initialLook) {
         p.lean.x = 0.1 * m;
         p.head.x = -0.06 * m;
         p.head.z = Math.sin(ph) * 0.035 * m;
+        // 走路的彈性（S1c）：腳著地（cos≈0，身體最低）壓扁 0.025、最高點拉長 0.015；站著時照舊呼吸。
+        // 彈性放在 p.bounce、不放進 p.squash：squash 會經過 st.sq 的低通（k≈16/秒），走路一伸一縮的頻率高，
+        // 放進去會被壓到剩三分之一；bounce 在 update 裡直接加（它本身乘了 st.moveY，停下來會順順地收掉）
         p.squash = (1 - m) * br * 0.008;
+        p.bounce = lerp(0.025, -0.015, Math.abs(Math.cos(ph))) * st.moveY;
         p.y = Math.abs(Math.cos(ph)) * 0.032 * st.moveY;
+        st.lookTarget = 0;
         // 待機的小動作：東張西望、歪頭、身體晃一下（沒在走、沒在做動作時才會開始）
         const f = st.fidget;
         if (f) {
             const k = Math.sin(clamp(f.t / f.dur, 0, 1) * Math.PI) * (1 - m);
-            if (f.kind === 'look') { p.head.y += f.side * 0.4 * k; p.head.x -= 0.05 * k; }
+            if (f.kind === 'look') { p.head.y += f.side * 0.4 * k; p.head.x -= 0.05 * k; st.lookTarget = f.side * k; }
             else if (f.kind === 'tilt') { p.head.z += f.side * 0.16 * k; }
             else if (f.kind === 'sway') { p.lean.z += f.side * 0.05 * k; p.armL.up += 0.08 * k; p.armR.up += 0.08 * k; }
             else if (f.kind === 'bounce') { p.y += Math.abs(Math.sin(f.t * 9)) * 0.025 * k; }
@@ -828,6 +876,7 @@ export function createHero(kit, initialLook) {
         if (state.phase === undefined) st.phase = 0;
         else if (finite(state.phase)) st.phase = state.phase;
         const moving = finite(state.moving) ? clamp(state.moving, 0, 1) : 0, phase = st.phase;
+        st.turn = finite(state.turn) ? state.turn : 0;
         const k = 1 - Math.exp(-dt * 16);
         st.moveY = lerp(st.moveY, moving, k);
 
@@ -836,8 +885,12 @@ export function createHero(kit, initialLook) {
         // 所以動作播完、停下來之後，至少過 2 秒才會東張西望。這是故意的——小孩點了一個動作，播完馬上又轉頭歪頭，
         // 看起來像抽一下，也會讓人以為又點到了什麼；走路停下來也一樣。代價是播過動作之後的小動作時間表跟沒播過的不一樣
         // （只差在小動作什麼時候開始；姿勢本身播完 1 秒後就跟沒播過的一樣）。
+        // S2：頂在頭上的份量，線性追（每秒 CARRY_RATE）
+        { const dc = st.carryTarget - st.carry, mx = CARRY_RATE * dt; st.carry = Math.abs(dc) <= mx ? st.carryTarget : st.carry + (dc > 0 ? mx : -mx); }
+        if (!finite(st.carry)) st.carry = st.carryTarget;
+        const carrying = st.carry > 0.05;
         if (st.fidget) { st.fidget.t += dt; if (st.fidget.t >= st.fidget.dur) st.fidget = null; }
-        else if (!st.action && moving < 0.05) {
+        else if (!st.action && moving < 0.05 && !carrying) {
             st.nextFidget -= dt;
             if (st.nextFidget <= 0) {
                 const kinds = ['look', 'tilt', 'sway', 'bounce'];
@@ -846,10 +899,17 @@ export function createHero(kit, initialLook) {
                 st.counts.fidgets++;
             }
         } else st.nextFidget = Math.max(st.nextFidget, 2);
-        if (st.action || moving > 0.3) st.fidget = null;
+        if (st.action || moving > 0.3 || carrying) st.fidget = null;
 
         const target = locomotion(moving, phase);
-        let y = target.y, spin = 0, eyes = null, mouth = null;
+        // 轉身（S1c）：身體往內側傾、頭稍慢（往反方向留一點）
+        target.lean.z += clamp(-st.turn * 0.03, -0.08, 0.08);
+        target.head.y += clamp(-st.turn * 0.04, -0.12, 0.12);
+        // 頂在頭上（S2）：在走路之後、動作之前混進去（放下、想一想這些動作會蓋過它）
+        if (st.carry > 0) blendPose(target, CARRY_POSE, st.carry);
+        const locoY = target.y;
+        let y = target.y, spin = 0, eyes = null, mouth = null, brows = null;
+        let bounceW = 1;            // 走路彈性的份量：動作蓋過去多少就少多少、補間中跟著補間
         if (st.action) {
             const a = ACTIONS[st.action];
             st.actionTime += dt;
@@ -859,9 +919,10 @@ export function createHero(kit, initialLook) {
             if (st.action) {
                 const over = a.pose(at), w = st.loop ? Math.min(1, st.actionTime / 0.12) : Math.min(1, at / 0.12, (a.time - at) / 0.2);
                 blendPose(target, over, clamp(w, 0, 1));
+                bounceW = 1 - clamp(w, 0, 1);
                 y += (over.y || 0) * (st.action === 'spin' ? 1 : clamp(w * 1.5, 0, 1));
                 spin = over.spin || 0;
-                if (w > 0.3) { eyes = over.eyes || null; mouth = over.mouth || null; }
+                if (w > 0.3) { eyes = over.eyes || null; mouth = over.mouth || null; brows = over.brows || null; }
             }
         }
 
@@ -872,7 +933,8 @@ export function createHero(kit, initialLook) {
             r.t += dt;
             const e = ease(clamp(r.t / r.dur, 0, 1));
             for (const key of POSE_KEYS) for (const f of Object.keys(pose[key])) pose[key][f] = lerp(r.from[key][f], target[key][f], e);
-            pose.squash = lerp(r.from.squash, target.squash, e);
+            st.sq = lerp(r.from.squash, target.squash, e);
+            bounceW *= e;
             if (e < 1) {
                 let dS = (spin - r.spin) % TAU;
                 if (dS > Math.PI) dS -= TAU; else if (dS < -Math.PI) dS += TAU;
@@ -881,12 +943,46 @@ export function createHero(kit, initialLook) {
             } else st.recover = null;
         } else {
             for (const key of POSE_KEYS) for (const f of Object.keys(pose[key])) pose[key][f] = lerp(pose[key][f], target[key][f], k);
-            pose.squash = lerp(pose.squash, target.squash, k);
+            st.sq = lerp(st.sq, target.squash, k);
         }
+        // 手前後擺、頭歪（S1c）：彈簧（剛性 SPRING_K、阻尼 SPRING_D）。走路走得夠快時照原本的擺法（彈簧追週期性的擺動會慢半拍，
+        // 手跟腳就對不上），彈簧只是跟著記位置和速度；慢下來（moving < 0.65）就交給彈簧：它帶著停下來那一刻擺的速度追目標，
+        // 會多擺過頭一點再停。站著時歪頭也走彈簧（多晃一下）。動作、補間的時候彈簧跟著現在的樣子走、速度歸零
+        // 頂著東西（S2）的時候手不走彈簧（不會被甩開）：彈簧跟著現在的樣子、速度歸零
+        const sp = st.spring, free = !st.action && !st.recover && dt > 0 && !carrying;
+        const walkW = clamp((moving - 0.35) / 0.3, 0, 1);
+        const springTo = (o, want, walkVal) => {
+            if (walkW >= 1) { o.v = (walkVal - o.x) / dt; o.x = walkVal; }
+            else { o.v += ((want - o.x) * SPRING_K - o.v * SPRING_D) * dt; o.x += o.v * dt; }
+            if (!(finite(o.x) && finite(o.v))) { o.x = want; o.v = 0; }
+            return lerp(o.x, walkVal, walkW);
+        };
+        if (free) {
+            pose.armL.fwd = springTo(sp.armL, target.armL.fwd, pose.armL.fwd);
+            pose.armR.fwd = springTo(sp.armR, target.armR.fwd, pose.armR.fwd);
+            pose.head.z = springTo(sp.head, target.head.z, pose.head.z);
+        } else {
+            sp.armL.x = pose.armL.fwd; sp.armR.x = pose.armR.fwd; sp.head.x = pose.head.z;
+            sp.armL.v = sp.armR.v = sp.head.v = 0;
+        }
+        // 落地壓扁（S1c）：動作把人帶起來（> 0.02）之後落回地面而且往下夠快（> 0.5），壓一下 LAND_TIME 秒。
+        // 「回到地面」用 ≤ 0.012（方案寫 0.005）：一幀只取樣一次，跳的動作落地那一幀常常還在 0.005～0.012，會整個錯過
+        const jump = y - locoY, jumpV = dt > 0 ? (jump - st.jump) / dt : 0;
+        if (jump > 0.02) st.air = true;
+        else if (st.air && jump <= 0.012 && dt > 0) {
+            st.air = false;
+            if (jumpV < -0.5) { st.land = LAND_TIME; st.counts.lands++; }
+        }
+        st.jump = jump;
+        let landSq = 0;
+        if (st.land > 0) { landSq = Math.sin(clamp(1 - st.land / LAND_TIME, 0, 1) * Math.PI) * LAND_SQUASH; st.land -= dt; }
+        const bounce = finite(target.bounce) ? target.bounce * bounceW : 0;
+        pose.squash = clamp(st.sq + bounce + landSq, SQUASH_MIN, SQUASH_MAX);
         // 保險：萬一還是算出 NaN，那一節直接用目標（再不行就站姿），不讓它永遠壞掉
         let rest = null;
         for (const key of POSE_KEYS) for (const f of Object.keys(pose[key])) if (!finite(pose[key][f])) pose[key][f] = finite(target[key][f]) ? target[key][f] : (rest || (rest = REST_POSE()))[key][f];
         if (!finite(pose.squash)) pose.squash = 0;
+        if (!finite(st.sq)) st.sq = 0;
         if (!finite(y)) y = 0;
         if (!finite(spin)) spin = 0;
         st.bodyY = y;
@@ -941,15 +1037,35 @@ export function createHero(kit, initialLook) {
         st.nextBlink -= dt;
         if (st.nextBlink <= 0) { st.blink = BLINK_TIME; st.nextBlink = BLINK_MIN + Math.random() * (BLINK_MAX - BLINK_MIN); st.counts.blinks++; }
         if (st.blink > 0) st.blink -= dt;
-        setFace(eyes || (st.blink > 0 ? 'closed' : 'open'), mouth || 'smile');
+        setFace(eyes || (st.blink > 0 ? 'closed' : 'open'), mouth || 'smile', brows);
+        // 眼睛看旁邊（S1b）：待機小動作 look 時，眼睛整組繞頭的中心往那一邊轉一點點（貼著頭，不會浮起來或陷進去）
+        st.look = lerp(st.look, st.lookTarget, k);
+        if (!finite(st.look)) st.look = 0;
+        G.eyeRig.rotation.y = st.look * LOOK_ANGLE;
     }
 
-    function setFace(eyes, mouth) {
-        if (eyes === st.eyes && mouth === st.mouth && faceMeshes.eyes[eyes].visible) return;
-        st.eyes = eyes; st.mouth = mouth;
+    /** 換表情：眼睛、嘴、眉毛（沒給照 BROWS_OF 挑；笑瞇眼時眉毛往上 0.01）。 */
+    function setFace(eyes, mouth, brows) {
+        if (!faceMeshes.eyes[eyes]) eyes = 'open';
+        if (!faceMeshes.mouth[mouth]) mouth = 'smile';
+        if (!brows || !faceMeshes.brows[brows]) brows = BROWS_OF[eyes] || 'soft';
+        if (eyes === st.eyes && mouth === st.mouth && brows === st.brows && faceMeshes.eyes[eyes].visible && faceMeshes.brows[brows].visible) return;
+        st.eyes = eyes; st.mouth = mouth; st.brows = brows;
         for (const n of Object.keys(faceMeshes.eyes)) faceMeshes.eyes[n].visible = n === eyes;
         for (const n of Object.keys(faceMeshes.mouth)) faceMeshes.mouth[n].visible = n === mouth;
+        for (const n of Object.keys(faceMeshes.brows)) faceMeshes.brows[n].visible = n === brows;
+        faceMeshes.brows.soft.position.y = eyes === 'happy' ? 0.01 : 0;
     }
+
+    /** 卡通明暗開關（shader 編不過時 world 叫 setToon(false) 退回原本的 Lambert）；回現在有沒有用卡通。 */
+    function setToon(on) {
+        if (disposed) return false;
+        if (on && kit.toonPatch) {
+            if (!(kit.toonPatch(mats.solid) && kit.toonPatch(mats.double)) && kit.untoon) { kit.untoon(mats.solid); kit.untoon(mats.double); }
+        } else if (!on && kit.untoon) { kit.untoon(mats.solid); kit.untoon(mats.double); }
+        return toonActive();
+    }
+    const toonActive = () => !!(mats.solid.userData.toon && mats.double.userData.toon);
 
     /** 播一次性的動作；回大約幾秒（認不得的、idle／walk 回 0）。opts.loop＝一直重複到 stop()。 */
     function play(name, opts) {
@@ -975,6 +1091,14 @@ export function createHero(kit, initialLook) {
         if (st.action) beginRecover();
         st.action = null; st.loop = false;
     }
+    /** S2：頂著東西（兩手舉到頭的兩側）開／關；每秒 CARRY_RATE 慢慢換過去。snap＝馬上換好（離開營地、拆掉之前收尾用）。 */
+    function setCarry(on, snap) {
+        if (disposed) return;
+        // 開始舉的時候，正在做的動作（剛進營地的揮手、上一次的放下…）收掉：動作會蓋過舉著的姿勢，手會在東西頂在頭上時放下來
+        if (on && st.action) stop();
+        st.carryTarget = on ? 1 : 0;
+        if (snap) st.carry = st.carryTarget;
+    }
 
     /** 換造型（可以只給要換的那幾類）；只重做有變的部分。opts.spin＝換完轉一圈。回這次重做了哪幾部分。 */
     function setLook(next, opts) {
@@ -999,8 +1123,10 @@ export function createHero(kit, initialLook) {
 
     update(0, {});
     return {
-        root, setLook, update, play, stop, dispose,
+        root, setLook, update, play, stop, dispose, setToon, setFace, setCarry,
         get busy() { return !!st.action; },
+        /** S2：現在頂著東西的份量（0～1）。 */
+        get carry() { return st.carry; },
         get action() { return st.action; },
         get look() { return Object.assign({}, look); },
         // 頭（含頭髮、帽子）的頂離腳底多高。是「站好、沒在動」那個姿勢的固定值（換造型時重算）：
@@ -1009,7 +1135,7 @@ export function createHero(kit, initialLook) {
         /** 同 height：站姿的頭頂高度，不跟著呼吸和動作變。 */
         headTop() { return topY; },
         get shadow() { return shadow; },
-        debug: { st, pose, nodes: G, built, faceMeshes, counts, ACTIONS }
+        debug: { st, pose, nodes: G, built, faceMeshes, counts, ACTIONS, mats, get toon() { return toonActive(); } }
     };
 }
 

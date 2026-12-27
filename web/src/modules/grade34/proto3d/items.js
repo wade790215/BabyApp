@@ -7,6 +7,7 @@ import { LOG, bend, bendPoint, lambert, basic } from '../camp3d/bend.js';
 import { createGround } from '../camp3d/ground3d.js';
 import { CAMS, createCameraRig } from '../camp3d/camera3d.js';
 import { createItems3d } from '../camp3d/items3d.js';
+import { ITEM_ACTS, TAP_KINDS } from '../itemacts.js';
 
 const errors = [];
 const fatal = document.getElementById('fatal');
@@ -71,8 +72,23 @@ const acts = {
     '浮起來': () => { acts._lift = !acts._lift; items.lift(live[0].id, acts._lift ? 1.6 : 0); items.lift(live[1].id, acts._lift ? 0.8 : 0); },
     '拿掉一半': removeHalf,
     '加回來': addBack,
-    '換圖示': () => items.setIcon(live[2].id, '🐙')
+    '換圖示': () => items.setIcon(live[2].id, '🐙'),
+    // ---- S3a：互動擺設（15 件各有自己的 idle、點了做的事、燈） ----
+    '互動擺設': () => {
+        clearAll();
+        let i = 0;
+        for (const [fid, a] of Object.entries(ITEM_ACTS)) {
+            const p = spot(i++ + 12);
+            if (!items.add(fid, a.icon, p.x, p.z)) continue;
+            live.push({ id: fid, slotPos: i });
+            if (a.idle) items.setIdle(fid, a.idle);
+            if (a.light) items.setLight(fid, true);
+        }
+    },
+    '全部做 tap': () => { for (const [fid, a] of Object.entries(ITEM_ACTS)) if (items.has(fid)) items.act(fid, a.tap); },
+    'idle 開關': () => { items.idleOn = !items.idleOn; }
 };
+for (const kind of TAP_KINDS) acts['act ' + kind] = () => { for (const [fid, a] of Object.entries(ITEM_ACTS)) if (a.tap === kind && items.has(fid)) items.act(fid, kind); };
 const bar = document.getElementById('bar');
 for (const [k, fn] of Object.entries(acts)) { if (k[0] === '_') continue; const b = document.createElement('button'); b.textContent = k; b.onclick = () => { try { fn(); } catch (e) { report(e); } }; bar.appendChild(b); }
 
@@ -98,5 +114,5 @@ window.__items = {
     get calls() { return renderer.info.render.calls; },
     get stage() { return { webgl2: renderer.capabilities.isWebGL2, textures: renderer.info.memory.textures, size: [innerWidth, innerHeight] }; },
     advance(sec) { for (let t = 0; t < sec; t += 1 / 60) step(1 / 60); renderer.render(scene, camera); },
-    clearAll, fill, addBack, removeHalf
+    clearAll, fill, addBack, removeHalf, ITEM_ACTS
 };

@@ -9,6 +9,7 @@ import { PLANT } from '../letters.js';
 import { createWorld3d } from '../camp3d/world3d.js';
 import { createWalker, nearest } from '../camp3d/walker.js';
 import { HERO_LOOKS, HERO_ACTIONS } from '../camp3d/hero3d.js';
+import { ITEM_ACTS, ITEM_MODELS } from '../itemacts.js';
 
 const errors = [];
 const fatal = document.getElementById('fatal');
@@ -61,8 +62,48 @@ async function start() {
     // ---------- 鈕 ----------
     const bar = document.getElementById('bar');
     const buttons = {};
+    // 互動擺設（S3a）：把 itemacts.js 的 15 件全擺出來，各自 idle、燈亮著；點它（走過去之後）做它的事
+    function addActs() {
+        const taken = occ();
+        let added = 0;
+        for (const fid of Object.keys(ITEM_ACTS)) {
+            if (live.has(fid)) continue;
+            const a = ITEM_ACTS[fid];
+            const cell = nearestFree(map, 12, 9, taken, (c, r) => placeable(map, c, r) && !taken[K(c, r)] && !whyNot(map, taken, c, r));
+            if (!cell) break;
+            if (!world.addItem(fid, a.icon, cell.c, cell.r, { drop: 0.1 + added * 0.05 })) break;
+            taken[K(cell.c, cell.r)] = fid;
+            live.set(fid, { id: fid, icon: a.icon, c: cell.c, r: cell.r });
+            if (a.idle) world.itemIdle(fid, a.idle);
+            if (a.light) world.itemLight(fid, true);
+            added++;
+        }
+        return added;
+    }
+    // 立體擺設（S3b）：itemacts.js 的 ITEM_MODELS 五件用立體的擺出來（已經是看板的那幾件拿掉重放）；燈籠、氣球照 ITEM_ACTS 晃、亮
+    const MODEL_ICONS = { 'camp-basket': '🧺', 'glyph-3': '🍄', 'cubes-2': '📦' };
+    function addModels() {
+        let added = 0;
+        for (const fid of Object.keys(ITEM_MODELS)) {
+            if (live.has(fid)) { world.removeItem(fid); live.delete(fid); }
+            const taken = occ(), a = ITEM_ACTS[fid], icon = a ? a.icon : MODEL_ICONS[fid];
+            const cell = nearestFree(map, 12, 9, taken, (c, r) => placeable(map, c, r) && !taken[K(c, r)] && !whyNot(map, taken, c, r));
+            if (!cell) break;
+            if (!world.addItem(fid, icon, cell.c, cell.r, { drop: 0.1 + added * 0.05, model: ITEM_MODELS[fid] })) break;
+            live.set(fid, { id: fid, icon, c: cell.c, r: cell.r });
+            if (a && a.idle) world.itemIdle(fid, a.idle);
+            if (a && a.light) world.itemLight(fid, true);
+            added++;
+        }
+        return added + ' 件；world.models：' + (world.models ? world.models.ids.join(',') : 'null（?nomodel）');
+    }
+    const doAct = id => { const a = ITEM_ACTS[id]; if (a && a.tap && world.itemAct(id, a.tap)) return true; world.bounce(id); return false; };
     const acts = {
         '加 20 件擺設': () => addMany(20),
+        '互動擺設': () => addActs(),
+        '立體擺設': () => addModels(),
+        '全部做 tap': () => { for (const id of Object.keys(ITEM_ACTS)) if (live.has(id)) doAct(id); },
+        'idle 開關': () => { world.idleOn = !world.idleOn; },
         '佈置模式': () => setMode(state.mode === 'walk' ? 'decorate' : 'walk'),
         '訪客': () => { state.visitor = !state.visitor; world.setFixedActive('visitor', state.visitor); if (state.visitor) world.setFixedIcon('visitor', VISITORS[state.visitorIdx++ % VISITORS.length]); },
         '瓶子': () => { state.bottle = !state.bottle; world.setFixedActive('bottle', state.bottle); },
@@ -73,6 +114,8 @@ async function start() {
             world.hero.setLook(look, { spin: true });
             return look;
         },
+        '營火火星': () => { if (world.ambient) world.ambient.burst('fire'); else return '（?noambient）'; },
+        '放小鳥': () => { if (world.ambient) world.ambient.burst('birds'); },
         '播動作': () => { const name = HERO_ACTIONS[(acts._a = ((acts._a || 0) + 1)) % HERO_ACTIONS.length]; world.hero.play(name); return name; }
     };
     for (const k of Object.keys(acts)) {
@@ -123,7 +166,7 @@ async function start() {
         if (id && live.has(id)) {
             const t = live.get(id);
             const at = standFor(map, occ(), { c: t.c, r: t.r }, walker);
-            const done = () => { walker.lookAt(t.c + 0.5, t.r + 0.5); world.bounce(id); world.hero.play('cheer'); };
+            const done = () => { walker.lookAt(t.c + 0.5, t.r + 0.5); doAct(id); world.hero.play('cheer'); };
             if (at) walker.goTo(at, done, at.path); else done();
             return;
         }

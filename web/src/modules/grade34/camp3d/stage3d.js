@@ -4,7 +4,7 @@
 // 一次只會有一個舞台：detach() 會把 Pixi 背景調回不透明，兩個同時存在的話一個收起來會蓋住另一個。
 // 約定：一格＝1 單位，x 往右、z 往畫面這一邊、y 往上（跟原型一樣）。
 import * as THREE from '../../../../vendor/three.module.min.js';
-import { LOG, bend, bendPoint, lambert, basic } from './bend.js';
+import { LOG, bend, bendPoint, lambert, basic, toon, TOON, toonPatch, untoon, onToonProblem } from './bend.js';
 import { env } from '../../../core/ui.js';
 
 /** 建不起 WebGL 時會丟錯，給選擇器接住、退回 2D。網址加 ?nogl 就假裝建不起來。 */
@@ -36,6 +36,7 @@ export function createStage3d({ pixi, report }) {
     let released = false;
     let disposed = false;
     let last = { w: 0, h: 0, turned: false, ratio: 0 };
+    let renderMs = 0;           // 最近一次 renderer.render 花的毫秒
     let drawn = null;           // 最近一次 render 的 renderer.info，給 info 用
     let savedBg = null;         // attach 前 Pixi 的背景色（數字），null＝沒動過
     const reported = new Set(); // render 報過的訊息，同一個錯只報一次
@@ -47,11 +48,35 @@ export function createStage3d({ pixi, report }) {
     sun.position.set(-4, 10, 6);
     scene.add(sun);
 
+    // shader 編不過：three 預設只 console.error（headless 看不到）。掛了 onShaderError 之後 three 不再自己印，所以這裡一定要報。
+    const shaderHooks = [];
+    function onShaderError(gl, program, vs, fs) {
+        const cut = t => String(t || '').trim().slice(0, 300);
+        let info = null;
+        try {
+            info = {
+                program: cut(gl.getProgramInfoLog(program)), vertex: cut(gl.getShaderInfoLog(vs)), fragment: cut(gl.getShaderInfoLog(fs)),
+                fragmentSource: String(gl.getShaderSource(fs) || ''), vertexSource: String(gl.getShaderSource(vs) || '')
+            };
+        } catch (e) { info = { program: '（讀不到 log：' + String((e && e.message) || e) + '）', vertex: '', fragment: '', fragmentSource: '', vertexSource: '' }; }
+        fail(new Error('shader 編不過｜program：' + info.program + '｜vertex：' + info.vertex + '｜fragment：' + info.fragment));
+        for (const fn of shaderHooks.slice()) { try { fn(info); } catch (e) { fail(e); } }
+    }
+
     const onLost = () => { lost = true; };
     const onRestored = () => { lost = false; };
 
     function build() {
-        renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });       // 建不起來時 three 自己會丟錯
+        if (query.has('webgl1')) {
+            // 強制 WebGL 1（檢查舊 iPad 的寫法用）：自己建 context 交給 three；建不起來就丟錯，一樣退回 2D
+            const c = document.createElement('canvas');
+            const gl = c.getContext('webgl', { antialias: true, alpha: true });
+            if (!gl) throw new Error('網址帶了 ?webgl1，但建不起 WebGL 1 的 context');
+            renderer = new THREE.WebGLRenderer({ canvas: c, context: gl, antialias: true, alpha: true });
+        } else {
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });       // 建不起來時 three 自己會丟錯
+        }
+        renderer.debug.onShaderError = onShaderError;
         renderer.setPixelRatio(pixelRatio());
         renderer.setClearColor(0x000000, 0);
         canvas = renderer.domElement;
@@ -116,7 +141,9 @@ export function createStage3d({ pixi, report }) {
                 const aspect = last.w / last.h;
                 if (Math.abs(camera.aspect - aspect) > 1e-6) { camera.aspect = aspect; camera.updateProjectionMatrix(); }
             }
+            const t0 = performance.now();
             renderer.render(scene, camera);
+            renderMs = performance.now() - t0;
             drawn = { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
             return true;
         } catch (e) {
@@ -149,8 +176,12 @@ export function createStage3d({ pixi, report }) {
     const stage = {
         THREE,
         scene,
-        kit: { THREE, lambert, basic, bend, bendPoint, LOG },
+        kit: { THREE, lambert, basic, bend, bendPoint, LOG, toon, TOON, toonPatch, untoon, onToonProblem },      // toon…＝卡通明暗（S1a，見 bend.js）
         attach, detach, sync, render, release, dispose,
+        /** shader 編不過時叫 fn(info)（info：program／vertex／fragment 的 log、fragmentSource、vertexSource）；回傳取消用的函式。 */
+        onShaderError(fn) { shaderHooks.push(fn); return () => { const i = shaderHooks.indexOf(fn); if (i >= 0) shaderHooks.splice(i, 1); }; },
+        /** 最近一次畫圖花的毫秒（只量 renderer.render 自己，給 world.frameInfo）。 */
+        get renderMs() { return renderMs; },
         viewOf(global) { return globalToView(global.x, global.y, window.innerWidth, window.innerHeight, !!env.turned); },
         globalOf(x, y) { return viewToGlobal(x, y, window.innerWidth, window.innerHeight, !!env.turned); },
         get renderer() { return renderer; },

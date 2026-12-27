@@ -20,12 +20,15 @@
 // world.hero.set(x, y, angle, moved)   畫面每幀把走路規則算出來的結果交進來：位置（格子單位小數）、面向角度（弧度，atan2(vx, vz)，0＝朝鏡頭）、
 //                                       這一幀走了幾格。world 自己把 moved 累成走路的相位、決定 moving（走路動畫的份量），轉身走最短的那一邊、慢慢轉
 // world.hero.place(x, y, angle)        直接站過去、直接轉好（不慢慢轉；開場、傳送用）【規格沒有】
-// world.hero.play(name, opts) → 秒     轉給 hero3d（cheer、wave、nod、think、sad、surprised、dance、spin；認不得的回 0）
+// world.hero.play(name, opts) → 秒     轉給 hero3d（cheer、wave、nod、think、sad、surprised、dance、spin、putdown；認不得的回 0）
 // world.hero.stop()                    轉給 hero3d：停掉正在播的動作（補間回原本的樣子）【規格沒有】
 // world.hero.setLook(look, opts) → 這次重做了哪幾部分   轉給 hero3d（opts.spin＝換完轉一圈）
 // world.hero.x / y / angle / face / moving / busy / height / inner（hero3d 回的那個物件）【除了 set／play／setLook 都是規格沒有】
 // ---- 擺設（items3d 看板；id 是 find.id，不能用 '#' 開頭——'#plant'、'#visitor' 是保留給盆栽和訪客的） ----
-// world.addItem(id, icon, c, r, { drop, onLand, size }) → bool    站在 (c+0.5, r+ITEM_Z)；drop ≥ 0＝延遲幾秒從上面落下，落地叫 onLand(id)
+// world.addItem(id, icon, c, r, { drop, onLand, size, model }) → bool    站在 (c+0.5, r+ITEM_Z)；drop ≥ 0＝延遲幾秒從上面落下，落地叫 onLand(id)
+//                                       model＝立體模型的名字（S3b，models3d.js 的 MODEL_KINDS；itemacts.js 的 ITEM_MODELS）：那一件畫成立體小模型、看板不畫
+//                                       （落下、彈、晃、搖、idle、act、燈、影子、浮起來、頂在頭上、點擊都照常）。網址 ?nomodel 不建模型、全部用看板；
+//                                       模型建不起來（丟錯）那一件退回看板、errors 報一次
 //                                       還在等著落下（看不到）的點不到；落下中的框跟著它現在的高度。id 用 '#' 開頭會走 report 報錯、回 false
 //                                       下面那幾個（removeItem、hasItem、placeItem、liftItem）收到 '#' 開頭的 id 安靜地什麼都不做／回 false
 // world.removeItem(id); world.hasItem(id)【hasItem 規格沒有】
@@ -35,7 +38,12 @@
 //                                       items3d 裡原本那一份浮著的期間藏起來（落到底才放回去）；最多 2 件同時這樣（兩根手指），第三件以後照原本的畫法
 // world.cancelDrag()                   收尾：浮著的擺設全部放下（lift 歸零）、收掉 marks.decor。切模式、離開畫面時叫（不會把擺設搬回原本那一格，那是畫面的事）【規格沒有】
 // world.dragging → [id…]               現在浮著（lift > 0）的擺設；dispose() 之後是空陣列【規格沒有】
+// world.carry(id | null, { snap })     S2 舉在頭上搬：隊員兩手舉起（hero3d.setCarry）；她離那一件（在手指那一格）CARRY_GRAB 格以內，拖著的那一份畫在她頭頂上，
+//                                       遠了（離開 CARRY_LET）就在手指那一格。null＝放手：頭上那一件拋回自己的位置。snap＝馬上收好。
+//                                       removeItem、addItem 同一個 id、cancelDrag、dispose 都會清掉。只影響「畫在哪」：點擊、框、matrixOf 照舊是手指那一格
+// world.carryInfo → { id, k, want, held }   除錯：k＝0 在手指那一格～1 在頭上
 // world.bounce(id) / shake(id)         擺設、盆栽、訪客走 items3d；帳篷、告示板、營火、瓶子、石頭迷宮整組彈一下／晃一下（以自己的中心為支點）；'hero' 點頭
+// world.itemAct(id, kind, onEvent) → bool / itemIdle(id, kind) / itemLight(id, on) / itemState(id) / idleOn【S3a 擺設互動，轉給 items3d；kind 見 items3d.js 檔頭、哪一件做什麼在 itemacts.js；world 不出聲】
 // world.wobble(on, exceptId)           佈置模式：地上的擺設輕輕搖（盆栽、訪客不搖——它們放在另一份 items3d 裡）
 // ---- 固定物（id：tent、sign、fire、plant、bottle、visitor、ruins；位置照 campmap.js 的 places） ----
 // world.setFixedActive(id, on)         瓶子、訪客出現／不見（其他的也可以藏，但平常不用）。訪客一開始是不見的、瓶子也是
@@ -96,17 +104,22 @@
 //                                       除錯：固定物遮擋最近一次量到的比例、細零件碰不碰到頭（gap＝最近一次量到離頭的輪廓幾格、behind＝幾片在頭後面、
 //                                       ppu＝頭那裡一格幾像素、lead＝往前拉了幾像素）、重算幾次（細零件另外算 thinRuns）、遮擋那一段花的時間；
 //                                       world.resetFadeInfo() 把次數和時間歸零【規格沒有】
+// world.frameInfo → { frames, avgMs, maxMs, steps: { sync, camera, hero, … 每段平均毫秒 }, renderMs }  最近 120 幀、不含畫圖的 JS 時間（S0）
 // world.info → stage.info 再加 { items, heroMeshes, mode, fallback: null }
 // world.stage / camera / scene / THREE  除錯用【規格沒有】
 // world.parts → { items, deco, props, places, marks, hero, bottle, ground }   除錯、自動檢查用：裡面的零件（不要拿來改東西）【規格沒有】
+// world.ambient → null | { info, burst(kind), positions(kind), update, group, dispose }   會動的小東西（S4）；?noambient 時是 null
+// world.models → null | { ids, info, kindOf(id), groupOf(id) }   立體擺設（S3b）；?nomodel 時是 null。info＝{ count, calls, triangles, per }【規格沒有】
 // world.dispose()                      自己建的全部放掉（連舞台），之後不能再用
 import { createStage3d } from './stage3d.js';
 import { LOG, LOG_MAX, bendPoint } from './bend.js';
 import { createGround } from './ground3d.js';
 import { createProps, createPlaces, blobShadow } from './props3d.js';
 import { CAMS, DECOR_CAM, createCameraRig } from './camera3d.js';
-import { createItems3d } from './items3d.js';
+import { createItems3d, LIGHT_DIM } from './items3d.js';
+import { createModels3d } from './models3d.js';
 import { createMarks3d } from './marks3d.js';
+import { createAmbient3d } from './ambient3d.js';
 import { createHero } from './hero3d.js';
 import { groundFromRay, pickBoxes, clampTarget } from './pick3d.js';
 import { CAMP_MAP } from '../campmap.js';
@@ -161,6 +174,14 @@ const STRIDE = 5.2;             // 走一格，走路的相位走多少（跟原
 const BOUNCE_TIME = 0.3;
 const DRAG_SHOW = 0.02;         // 浮起來超過這麼高，就另外畫一份在最上面
 const DRAG_SLOTS = 2;           // 最多同時幾件這樣畫（兩根手指）
+// S2 舉在頭上搬：隊員離拖著的那一件（它現在在手指那一格）CARRY_GRAB 格以內，就頂到她頭上；已經頂著的要離開 CARRY_LET 格以外才放回手指那裡
+// （遲滯：手指在相鄰兩格之間來回時不會一下頭上一下手指）。CARRY_GRAB = 0＝退路：永遠不往頭上收，擺設照原本跟著手指飄（她還是會舉手跑過去）
+const CARRY_GRAB = 1.6, CARRY_LET = 2.2;
+const CARRY_RATE = 8;           // k 追 want 的快慢（每秒）
+const CARRY_DROP = 10;          // 放手之後 k 歸零的快慢（每秒）
+const CARRY_ABOVE = 0.08;       // 頂在頭頂上方多高
+const CARRY_SCALE = 0.8;        // 頂在頭上時縮成幾倍
+const CARRY_ARC = 0.3;          // 放下時多往上拋多高（拋物線）
 // 表情符號怎麼畫在一格裡：跟 items3d.js 的 paint／writeUV 同一組數字（點擊看不透明處、拖著的那一份都要畫得一模一樣）
 const EMOJI_FONT = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
 const CELL = 96, CELL_PAD = 1.5;
@@ -325,9 +346,29 @@ export function createWorld3d(opts) {
     const deco = createItems3d(kit, { capacity: 4, atlas: 2 * CELL, cell: CELL });
     built.push(() => deco.dispose());
     scene.add(deco.group);
+    // S3b 立體擺設：網址 ?nomodel（或 opts.models === false）就不建，addItem 給的 model 一律不理、照舊畫看板
+    let models = null;
+    if (opts.models !== false && !/[?&]nomodel(&|=|$)/.test(String(window.location.search))) {
+        try {
+            models = createModels3d(kit);
+            scene.add(models.group);
+            built.push(() => { if (models) models.dispose(); });
+        } catch (e) { fail(e, 'models'); models = null; }
+    }
+    const isModel = id => !!models && models.has(id);
     const marks = createMarks3d(kit);
     built.push(() => marks.dispose());
     scene.add(marks.group);
+    // 會動的小東西（蝴蝶、火星、落葉…）：純裝飾；網址加 ?noambient 或 opts.ambient === false 就不建。建不起來報錯、世界照樣開
+    let ambient = null;
+    const ambCtx = { hero: { x: 0, y: 0 }, cam: { x: 0, y: 0 } };
+    if (opts.ambient !== false && !/[?&]noambient(&|=|$)/.test(String(window.location.search))) {
+        try {
+            ambient = createAmbient3d(kit, map, { trees: props.trees });
+            scene.add(ambient.group);
+            built.push(() => { if (ambient) ambient.dispose(); });
+        } catch (e) { fail(e, 'ambient'); ambient = null; }
+    }
 
     // 瓶子：props3d 沒有，用幾個基本形狀組（材質一律走 kit，才會跟著彎）
     const bottle = new THREE.Group();
@@ -478,7 +519,14 @@ export function createWorld3d(opts) {
     const treeList = props.trees || [];
 
     // ---------- 隊員 ----------
+    // 卡通明暗（S1a）：補丁打不上（three 換版找不到原文）報一筆；隊員的卡通 shader 編不過就自動退回原本的 Lambert、再報一筆
+    if (kit.onToonProblem) built.push(kit.onToonProblem(msg => { if (!disposed) fail(new Error(msg), 'toon'); }));
     const hero = createHero(kit, opts.look);
+    built.push(stage.onShaderError(info => {
+        if (disposed || !hero.debug.toon || String(info.fragmentSource || '').indexOf('uToonMix') < 0) return;
+        hero.setToon(false);
+        fail(new Error('卡通明暗的 shader 編不過，隊員退回原本的 Lambert（?toon=0 是原本的樣子）'), 'toon');
+    }));
     built.push(() => hero.dispose());
     scene.add(hero.root);
     const hs = { x: map.home.c + 0.5, y: map.home.r + 0.5, angle: 0, face: 0, moved: 0, moving: 0, phase: 0, t: 0, speed: 0 };     // speed＝這一幀走的速度（格／秒），細零件的遮擋往前看用
@@ -517,6 +565,30 @@ export function createWorld3d(opts) {
     }
     const lifted = new Set();       // liftItem 給過 h > 0、還沒放下的
     const iconOf = {};              // 擺設 id → 表情符號（拖的那一份、點擊看不透明處要用）
+    // S2 舉在頭上搬：id＝現在要舉的（carry(null) 之後是 null）；held＝畫在頭上（k > 0）的那一件，放手之後還要飛回去，k 歸零才清；
+    // want＝1 頂在頭上、0 在手指那一格；k＝兩者之間（0～1）
+    const carry = { id: null, held: null, k: 0, want: 0, hands: false };
+    const CP = new THREE.Vector3(), CQ = new THREE.Quaternion(), CS = new THREE.Vector3(), CM = new THREE.Matrix4();
+    /** 開始／結束舉著（world.carry 和收尾共用）。snap＝馬上收好（不飛回去、隊員的手馬上放下）。 */
+    function setCarry(id, snap) {
+        if (id !== null && !items.has(id)) id = null;
+        if (id !== null) {
+            if (carry.held !== null && carry.held !== id) carryClear();       // 換一件：舊的那件直接回去
+            carry.id = id; carry.held = id;
+            // 手不在這裡舉：擺設真的頂到頭上（want = 1）才舉，見 updateCarry（走不到、被手指甩開時擺設在手指那裡，她的手是放下的）
+            return;
+        }
+        carry.id = null; carry.want = 0; carry.hands = false;
+        hero.setCarry(false, !!snap);
+        if (snap) carryClear();
+    }
+    /** 頭上那一件放回自己的位置（光暈也回去），k 歸零。 */
+    function carryClear() {
+        const id = carry.held;
+        carry.held = null; carry.k = 0; carry.want = 0;
+        if (carry.hands) { carry.hands = false; hero.setCarry(false); }
+        if (id !== null && items.has(id) && itemMatrix(id, CM)) items.haloAt(id, CM);
+    }
 
     // ---------- 投影 ----------
     const V = new THREE.Vector3(), O = new THREE.Vector3(), D = new THREE.Vector3();
@@ -563,6 +635,13 @@ export function createWorld3d(opts) {
     /** 擺設的看板（往後仰）上「畫著表情符號的那一塊」的四個角（看板四周是透明的留白，算進去的話前排會把後排整個蓋住）。 */
     function itemBox(id) {
         const m = itemMatrix(id, M4);
+        if (m && isModel(id)) {             // S3b：立體的照模型的外框（手指那一格的姿勢，跟看板一樣不跟著頂到頭上）
+            const pts = models.boxPoints(id, items.poseOf(id));
+            if (!pts) return null;
+            let cx = 0, cy = 0, cz = 0;
+            for (const q of pts) { cx += q[0] / 8; cy += q[1] / 8; cz += q[2] / 8; }
+            return boxFromPoints(pts, -camDist(cx, cy, cz));
+        }
         if (m) {
             const hw = ITEM_HIT_W / 2, pts = [];
             for (const ly of ITEM_HIT_Y) for (const lx of [-hw, hw]) { boardPoint(m, lx, ly, P3); pts.push([P3.x, P3.y, P3.z]); }
@@ -713,6 +792,7 @@ export function createWorld3d(opts) {
             if (fades[id] && fades[id].alpha < 0.9) for (let j = 0; j < t.length; j++) t[j] += 1000;      // 變半透明的：後面看得到的東西優先
             return t;
         }
+        if (isModel(id)) return rayMeshes(models.groupOf(id), o, dirs);       // S3b：立體的打模型本身
         return rayBoard(id, iconOf[id], o, dirs);
     }
     // 一個像素裡的四個取樣點（跟 4x 反鋸齒同一種排法）：畫面上那一個像素只要蓋到一點點就算「畫著」
@@ -774,10 +854,12 @@ export function createWorld3d(opts) {
         hs.moving += ((walking ? 1 : 0) - hs.moving) * Math.min(1, dt * 12);
         if (!walking && hs.moving < 0.05) hs.phase += (Math.round(hs.phase / Math.PI) * Math.PI - hs.phase) * Math.min(1, dt * 10);
         hs.moved = 0;
+        const faceWas = hs.face;
         hs.face = wrapAngle(turnTo(hs.face, hs.angle, Math.min(1, dt * TURN_EASE)));
         hero.root.position.set(hs.x, 0, hs.y);
         hero.root.rotation.y = hs.face;
-        hero.update(dt, { moving: hs.moving, phase: hs.phase });
+        // turn＝這一幀轉身多快（弧度／秒），hero3d 拿去讓身體往內側傾、頭稍慢（S1c）
+        hero.update(dt, { moving: hs.moving, phase: hs.phase, turn: dt > 0 ? wrapAngle(hs.face - faceWas) / dt : 0 });
     }
     function updateFixed(dt) {
         places.update(clock);
@@ -1131,22 +1213,54 @@ export function createWorld3d(opts) {
             for (const m of s.meshes) m.material.opacity = s.alpha;
         }
     }
-    const floating = id => { const b = items.box(id); return !!b && b.lift > DRAG_SHOW; };
-    function updateDrag() {
+    // 頂在頭上的那一件（k > 0.01）就算已經放手、lift 落到底了也當成浮著：不然放手時會從頭上啪一下跳回格子
+    const floating = id => { const b = items.box(id); return !!b && (b.lift > DRAG_SHOW || (id === carry.held && carry.k > 0.01)); };
+    /** S2：k 追 want（隊員離那一件夠近＝1）；放手之後 k 歸零才把 held 清掉。 */
+    function updateCarry(dt) {
+        if (carry.held === null) return;
+        if (!items.has(carry.held)) { carry.id = null; hero.setCarry(false); carryClear(); return; }
+        if (carry.id !== null) {
+            const b = items.box(carry.id), d = Math.hypot(hs.x - b.x, hs.y - b.z);
+            carry.want = CARRY_GRAB > 0 && (d < CARRY_GRAB || (carry.want === 1 && d < CARRY_LET)) ? 1 : 0;
+            // 手跟著 want（遲滯已經在上面的門檻裡）：頂得到才舉，擺設掉回手指那裡就放下，追上了再舉
+            if ((carry.want === 1) !== carry.hands) { carry.hands = carry.want === 1; hero.setCarry(carry.hands); }
+            const dk = carry.want - carry.k, mx = CARRY_RATE * dt;
+            carry.k = Math.abs(dk) <= mx ? carry.want : carry.k + (dk > 0 ? mx : -mx);
+        } else {
+            carry.k = Math.max(0, carry.k - CARRY_DROP * dt);
+            if (carry.k <= 0.01) carryClear();
+        }
+    }
+    /** 頂在頭上那一件這一幀的矩陣：自己的矩陣（手指那一格、浮著、含動作）拆開，位置往隊員頭頂混 k、縮一點，旋轉照抄；寫進 CM 回 CM。 */
+    function carryMatrix(m) {
+        const k = carry.k;
+        m.decompose(CP, CQ, CS);
+        const hy = hero.headTop() + hero.debug.st.bodyY + CARRY_ABOVE;
+        CP.x += (hs.x - CP.x) * k; CP.y += (hy - CP.y) * k; CP.z += (hs.y - CP.z) * k;
+        if (carry.want === 0) CP.y += CARRY_ARC * Math.sin(Math.PI * (1 - k));
+        CS.multiplyScalar(1 + (CARRY_SCALE - 1) * k);
+        return CM.compose(CP, CQ, CS);
+    }
+    function updateDrag(dt) {
+        updateCarry(dt || 0);
         // 浮起來的（還浮著的、正在放下但還沒落到底的）另外畫一份在最上面，原本那一份藏起來；落到底之後放回去。
-        // 已經在畫的那幾件先留著（不會因為又有新的浮起來就換掉），空出來的格子給最近 liftItem 的
+        // 已經在畫的那幾件先留著（不會因為又有新的浮起來就換掉），空出來的格子給頂在頭上的、再來是最近 liftItem 的
+        // 立體的（S3b）不佔這兩格：模型自己畫在最上面（updateModels）
+        const slotable = id => floating(id) && !isModel(id);
         const want = [];
-        for (const s of dragSlots) if (s.id !== null && floating(s.id)) want.push(s.id);
+        for (const s of dragSlots) if (s.id !== null && slotable(s.id)) want.push(s.id);
+        if (carry.held !== null && want.length < DRAG_SLOTS && want.indexOf(carry.held) < 0 && slotable(carry.held)) want.push(carry.held);
         const list = Array.from(lifted);
-        for (let i = list.length - 1; i >= 0 && want.length < DRAG_SLOTS; i--) if (want.indexOf(list[i]) < 0 && floating(list[i])) want.push(list[i]);
+        for (let i = list.length - 1; i >= 0 && want.length < DRAG_SLOTS; i--) if (want.indexOf(list[i]) < 0 && slotable(list[i])) want.push(list[i]);
         for (const s of dragSlots) if (s.id !== null && want.indexOf(s.id) < 0) dragFree(s);
         for (const id of want) {
             let slot = null;
             for (const s of dragSlots) if (s.id === id) slot = s;
             if (!slot) for (const s of dragSlots) if (!slot && s.id === null) slot = s;
             if (!slot) continue;
-            const m = itemMatrix(id, M4);
+            let m = itemMatrix(id, M4);
             if (!m) { dragFree(slot); continue; }
+            if (id === carry.held && carry.k > 0) { m = carryMatrix(m); items.haloAt(id, m); }      // 頂在頭上：光暈也跟過去
             const icon = iconOf[id] || '❔';
             if (slot.id !== id || slot.icon !== icon) {
                 if (slot.icon !== icon) { paintEmoji(slot.canvas.getContext('2d'), icon, 0, 0); slot.tex.needsUpdate = true; slot.icon = icon; }
@@ -1156,6 +1270,29 @@ export function createWorld3d(opts) {
             slot.mesh.matrix.copy(m);
             slot.mesh.matrixWorldNeedsUpdate = true;
             slot.mesh.visible = true;
+            const st = items.stateOf(id), dim = !!st && st.light === false;       // 暗著的燈拖起來也是暗的（S3a）
+            slot.mesh.material.color.setRGB(dim ? LIGHT_DIM[0] : 1, dim ? LIGHT_DIM[1] : 1, dim ? LIGHT_DIM[2] : 1);
+        }
+    }
+    // S3b：立體擺設每一幀照 items3d 算好的姿勢擺；浮著的畫在最上面，頂在頭上的照 carryMatrix 同一種混法搬到隊員頭頂
+    const carryOver = { x: 0, y: 0, z: 0, s: 1 };
+    function updateModels() {
+        if (!models) return;
+        for (const id of models.ids) {
+            const p = items.poseOf(id);
+            if (!p) continue;
+            p.top = floating(id);
+            let over = null;
+            if (id === carry.held && carry.k > 0) {
+                const k = carry.k, hy = hero.headTop() + hero.debug.st.bodyY + CARRY_ABOVE;
+                carryOver.x = p.x + (hs.x - p.x) * k; carryOver.y = p.y + (hy - p.y) * k; carryOver.z = p.z + (hs.y - p.z) * k;
+                if (carry.want === 0) carryOver.y += CARRY_ARC * Math.sin(Math.PI * (1 - k));
+                carryOver.s = 1 + (CARRY_SCALE - 1) * k;
+                over = carryOver;
+                const m = itemMatrix(id, M4);
+                if (m) items.haloAt(id, carryMatrix(m));                // 光暈也跟到頭上（跟看板那一份一樣）
+            }
+            models.pose(id, p, over);
         }
     }
     /** 某一件拿掉、換圖的時候：佔著的那一格收起來。 */
@@ -1165,20 +1302,41 @@ export function createWorld3d(opts) {
         ['hero', updateHero],
         ['items', dt => { items.update(dt, clock); deco.update(dt, clock); }],
         ['marks', () => marks.update(clock)],
+        ['ambient', dt => {
+            if (!ambient) return;
+            ambCtx.hero.x = hs.x; ambCtx.hero.y = hs.y; ambCtx.cam.x = rig.target.x; ambCtx.cam.y = rig.target.z;
+            ambient.update(dt, clock, ambCtx);
+        }],
         ['fixed', updateFixed],
         ['fades', updateFades],
         ['trees', updateTrees],
-        ['drag', updateDrag]
+        ['drag', updateDrag],
+        ['models', updateModels]
     ];
+    // 每幀量時間：最近 FRAME_KEEP 幀的環形陣列，開機就配好，每幀不配置物件；算平均和最大值在讀 frameInfo 的時候才做
+    const FRAME_KEEP = 120;
+    const stepNames = ['sync'].concat(steps.map(s => s[0]));
+    const stepMs = stepNames.map(() => new Float64Array(FRAME_KEEP));
+    const jsMs = new Float64Array(FRAME_KEEP);          // 一幀裡 sync＋所有 steps 的 JS 時間（不含畫圖）
+    const drawMs = new Float64Array(FRAME_KEEP);        // renderer.render 自己
+    let frameN = 0;                                     // 累計幀數；寫入位置是 frameN % FRAME_KEEP
     function frame(dt, o) {
         if (disposed) return;
         dt = clamp(+dt || 0, 0, 0.1);
         clock += dt;
+        const at = frameN % FRAME_KEEP;
+        const t0 = performance.now();
+        let t = t0;
         try { prepCamera(); } catch (e) { fail(e, 'sync'); }
+        let t2 = performance.now(); stepMs[0][at] = t2 - t; t = t2;
         for (let i = 0; i < steps.length; i++) {
             try { steps[i][1](dt); } catch (e) { fail(e, steps[i][0]); }
+            t2 = performance.now(); stepMs[i + 1][at] = t2 - t; t = t2;
         }
-        if (!o || o.render !== false) stage.render(camera);
+        jsMs[at] = t - t0;
+        drawMs[at] = 0;
+        if (!o || o.render !== false) { stage.render(camera); drawMs[at] = stage.renderMs; }
+        frameN++;
     }
 
     // ---------- 對外 ----------
@@ -1196,7 +1354,18 @@ export function createWorld3d(opts) {
         attach() { if (!disposed) { stage.attach(); prepCamera(); } },
         detach() { stage.detach(); },
         get active() { return stage.active; },
+        /** 會動的小東西（ambient3d）；?noambient 或建不起來時是 null。 */
+        get ambient() { return disposed ? null : ambient; },
         frame,
+        /** 最近 120 幀（沒那麼多就有幾幀算幾幀）的 JS 時間：avgMs／maxMs 是不含畫圖的整幀，steps 是每一段的平均，renderMs 是畫圖的平均。headless 的畫圖（swiftshader）沒有參考價值。 */
+        get frameInfo() {
+            const n = Math.min(frameN, FRAME_KEEP);
+            const mean = a => { let sum = 0; for (let i = 0; i < n; i++) sum += a[i]; return n ? sum / n : 0; };
+            let max = 0; for (let i = 0; i < n; i++) if (jsMs[i] > max) max = jsMs[i];
+            const out = {};
+            for (let i = 0; i < stepNames.length; i++) out[stepNames[i]] = mean(stepMs[i]);
+            return { frames: frameN, avgMs: mean(jsMs), maxMs: max, steps: out, renderMs: mean(drawMs) };
+        },
         hero: {
             set(x, y, angle, moved) {
                 if (Number.isFinite(x)) hs.x = x;
@@ -1226,10 +1395,18 @@ export function createWorld3d(opts) {
         addItem(id, icon, c, r, o) {
             if (!checkItemId(id, 'addItem')) return false;
             o = o || {};
+            if (carry.held === id || carry.id === id) setCarry(null, true);      // 重加：頭上那一份也不算了
             dragDrop(id);                   // 同一個 id 重加：items3d 會換一件新的，藏著的那一份不算了
             const drop = o.drop === undefined ? -1 : o.drop, onLand = o.onLand;
             const land = drop >= 0 ? (x => { pending.delete(id); if (onLand) onLand(x); }) : onLand;
+            if (models) models.remove(id);   // 同一個 id 重加：舊的模型不算了
             const ok = items.add(id, icon, c + 0.5, r + ITEM_Z, { size: o.size || ITEM_SIZE, drop, onLand: land });
+            if (ok && o.model && models) {
+                // S3b：建模型；建不起來（丟錯）這一件退回看板、報一次（同一個錯只報一次）
+                let made = false;
+                try { made = models.add(id, o.model); } catch (e) { fail(e, 'models'); try { models.remove(id); } catch (e2) { /* 已經壞了 */ } made = false; }
+                if (made) { items.setModel(id, true); models.pose(id, items.poseOf(id), null); }
+            }
             if (ok) {
                 itemIds.delete(id); itemIds.add(id);
                 iconOf[id] = icon;
@@ -1240,7 +1417,9 @@ export function createWorld3d(opts) {
         },
         removeItem(id) {
             if (reservedId(id) || disposed) return;
+            if (carry.held === id || carry.id === id) setCarry(null, true);
             dragDrop(id);
+            if (models) models.remove(id);
             items.remove(id);
             itemIds.delete(id); pending.delete(id); lifted.delete(id); delete iconOf[id];
         },
@@ -1254,11 +1433,32 @@ export function createWorld3d(opts) {
         },
         cancelDrag() {
             if (disposed) return;
+            setCarry(null, true);
             lifted.forEach(id => items.lift(id, 0));
             lifted.clear();
             marks.decor({});
         },
         get dragging() { return disposed ? [] : Array.from(lifted); },
+        /** S2 舉在頭上搬：id＝開始舉那一件（隊員兩手舉起；離它 CARRY_GRAB 格以內就頂到頭上，遠了它跟著手指那一格）；
+         *  null＝放手（頭上那一件拋回自己的位置、手放下）。opts.snap＝馬上收好不演（離開畫面用）。 */
+        carry(id, o) {
+            if (disposed) return;
+            setCarry(reservedId(id) || id === undefined ? null : id, !!(o && o.snap));
+        },
+        /** { id, k, want }：id＝正在舉的（放手後馬上 null）；k＝0 在手指那一格～1 在頭上；want＝現在要去哪（1 頭上）。held＝還畫在頭上的那一件（放手後 k 歸零才清）。 */
+        get carryInfo() { return { id: carry.id, k: carry.k, want: carry.want, held: carry.held, hands: carry.hands }; },
+        /** 除錯（自動檢查用）：頭上那一份最低點的 y（bottom）和隊員（含帽子）最高點的 y（head）；沒頂著、量不到回 null */
+        get carryHeight() {
+            if (disposed || carry.held === null || carry.k <= 0.01) return null;
+            let bottom = null;
+            if (models && isModel(carry.held)) {
+                const gr = models.groupOf(carry.held);
+                if (gr) { gr.updateWorldMatrix(true, true); bottom = new THREE.Box3().setFromObject(gr).min.y; }
+            } else for (const sl of dragSlots) if (sl.id === carry.held) bottom = sl.mesh.matrix.elements[13];
+            if (bottom === null) return null;
+            hero.root.updateMatrixWorld(true);
+            return { bottom, head: new THREE.Box3().setFromObject(hero.root).max.y };
+        },
         bounce(id) {
             if (id === 'hero') { hero.play('nod'); return; }
             if (RESERVED[id]) { deco.bounce(RESERVED[id]); return; }
@@ -1274,6 +1474,18 @@ export function createWorld3d(opts) {
         wobble(on, exceptId) {
             items.wobble(on, exceptId);
         },
+        // ---- 擺設互動（S3a，轉給 items3d；world 不出聲，聲音由畫面那一支照 itemacts.js 的 sfx 叫） ----
+        /** 擺設那一件做一件事（kind 見 items3d 檔頭）；回有沒有開始。onEvent('land')：火箭落地。 */
+        itemAct(id, kind, onEvent) { return !reservedId(id) && !disposed && items.act(id, kind, onEvent); },
+        /** 平常自己動（null＝不動）。 */
+        itemIdle(id, kind) { if (!reservedId(id) && !disposed) items.setIdle(id, kind); },
+        /** 燈亮（true）／暗（false）。 */
+        itemLight(id, on) { if (!reservedId(id) && !disposed) items.setLight(id, on); },
+        /** { idle, act, light, flipped }；沒有這一件回 null。 */
+        itemState(id) { return reservedId(id) || disposed ? null : items.stateOf(id); },
+        /** 所有擺設 idle 的總開關（自動檢查要站著不動時關掉）。 */
+        get idleOn() { return items.idleOn; },
+        set idleOn(v) { items.idleOn = v; },
         setFixedActive(id, on) {
             const f = fixed[id];
             if (!f) return;
@@ -1298,6 +1510,7 @@ export function createWorld3d(opts) {
             if (fixed[id]) { const s = FIXED_BOX[id]; return { w: s.w, h: s.h, d: s.d }; }
             if (typeof id === 'string' && id.charAt(0) === '#') return null;
             const b = items.box(id);
+            if (b && isModel(id)) return models.sizeOf(id, b.w);          // S3b：立體的照模型的外框
             return b ? { w: b.w, h: b.h, d: 0.2 } : null;
         },
         // ---- 鏡頭 ----
@@ -1467,7 +1680,13 @@ export function createWorld3d(opts) {
         get info() {
             let heroMeshes = 0;
             hero.root.traverse(o => { if (o.isMesh && o.visible) heroMeshes++; });
-            return Object.assign({}, stage.info, { items: items.info, heroMeshes, mode: cam.mode, fallback: null });
+            return Object.assign({}, stage.info, { items: items.info, heroMeshes, mode: cam.mode, fallback: null, models: models ? models.info : null });
+        },
+        /** 立體擺設（S3b）；?nomodel、建不起來、dispose 之後是 null。 */
+        get models() {
+            if (disposed || !models) return null;
+            const m = models;
+            return { get ids() { return m.ids; }, get info() { return m.info; }, kindOf: id => m.kindOf(id), groupOf: id => m.groupOf(id) };
         },
         dispose() {
             if (disposed) return;
@@ -1475,12 +1694,15 @@ export function createWorld3d(opts) {
             stage.detach();
             try {
                 for (const s of dragSlots) { s.id = null; s.mesh.visible = false; }
+                carry.id = carry.held = null; carry.k = carry.want = 0; carry.hands = false;
                 lifted.clear(); pending.clear(); itemIds.clear();
                 for (const s of treeSlots) slotFree(s);
                 hero.dispose();
                 items.dispose();
+                if (models) { models.dispose(); models = null; }
                 deco.dispose();
                 marks.dispose();
+                if (ambient) { ambient.dispose(); ambient = null; }
                 ground.dispose();
                 props.dispose();
                 places.dispose();

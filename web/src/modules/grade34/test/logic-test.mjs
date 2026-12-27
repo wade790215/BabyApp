@@ -24,8 +24,14 @@ import { CAMP_MAP, LEGEND, TILE } from '../campmap.js';
 import * as Grid from '../campgrid.js';
 import { decorateHint, bagHint, greetings, starterNote, starterAlso, starterWhere, welcomeExtra, FIXED_HINT } from '../camphints.js';
 import { planStarters } from '../starterplan.js';
+import { ITEM_ACTS, IDLE_KINDS, TAP_KINDS, SFX_NAMES, ITEM_MODELS } from '../itemacts.js';
+import { createModels3d, MODEL_KINDS, MODEL_SPECS, MODEL_BASE, modelTriangles, modelBounds } from '../camp3d/models3d.js';
+import * as THREE_ITEMS from '../../../../vendor/three.module.min.js';
+import { basic as itemBasic, lambert as itemLambert, bend as itemBend, bendPoint as itemBendPoint, LOG as itemLOG } from '../camp3d/bend.js';
+import { createItems3d, LIGHT_DIM } from '../camp3d/items3d.js';
 import { groundFromRay, pickBoxes, clampTarget, bendFlat } from '../camp3d/pick3d.js';
 import { createWalker, nearest, FACE_ANGLE } from '../camp3d/walker.js';
+import { ambientSpots, pickTarget, nearSolid, solidDist, segmentClear, segmentOut, fleeTarget, blockersOf, hiddenAt, waterClearance, createAmbient3d, COUNTS as AMBIENT_COUNTS } from '../camp3d/ambient3d.js';
 
 let failed = 0, checks = 0;
 function check(ok, message) {
@@ -989,6 +995,352 @@ console.log('營地的提示字');
     check(FIXED_HINT.includes('不能搬') && FIXED_HINT.length <= 30, '固定物不能搬的那一句');
     const all = [decorateHint(0, 0), bagHint(0, 0), ...greetings(0, 0), FIXED_HINT, welcomeExtra(1, 0), welcomeExtra(0, 1)];
     check(all.every(t => t.length <= 36), '每一句都不長（小孩看得完）');
+}
+
+console.log('營地的小東西（ambient3d）');
+{
+    const amap = Grid.parseMap(CAMP_MAP);
+    const sp = ambientSpots(amap);
+    check(sp.flowers.length === 4 && sp.flowers.every(f => amap.flowers[Math.floor(f.x) + ',' + Math.floor(f.z)]), 'ambientSpots：花叢四格、都是地圖上的花');
+    check(sp.shore.length >= 5 && sp.shore.every(s => amap.ground[s.r][s.c] === 'water' && s.r >= 15 && s.r <= 17), 'ambientSpots：岸邊的水格不是空的、都是水、在 15～17 列');
+    check(sp.shore.every(s => [[-1, 0], [1, 0], [0, -1], [0, 1]].some(d => (amap.ground[s.r + d[1]] || [])[s.c + d[0]] === 'sand')), 'ambientSpots：每一格水都跟沙相鄰');
+    const f = CAMP_MAP.places.fire.cells;
+    check(sp.fire.x === f[0] + 0.5 && sp.fire.z === f[1] + 0.5, 'ambientSpots：營火在 (13.5, 8.5)');
+    const rnd = seeded(77);
+    let bad = 0;
+    for (let i = 0; i < 1000; i++) {
+        const around = { x: 2 + rnd() * 24, y: 1 + rnd() * 14 };
+        const p = pickTarget(rnd, around, amap);
+        const c = Math.floor(p.x), r = Math.floor(p.z);
+        if (!Grid.inYard(amap, c, r) || amap.ground[r][c] !== 'grass' || amap.solid[c + ',' + r] || !Number.isFinite(p.x + p.z)) bad++;
+    }
+    check(bad === 0, 'pickTarget：一千次都落在院子裡的草地上、不是擋路的格子（壞了 ' + bad + ' 次）');
+    const home = pickTarget(() => 0.5, { x: -50, y: -50 }, amap);
+    check(home.x === amap.home.c + 0.5 && home.z === amap.home.r + 0.5, 'pickTarget：附近挑不到就回家那一格');
+    check(AMBIENT_COUNTS.butterfly === 5 && AMBIENT_COUNTS.spark === 8 && AMBIENT_COUNTS.sparkPool === 16 && AMBIENT_COUNTS.smoke === 3 && AMBIENT_COUNTS.leaf === 4 && AMBIENT_COUNTS.ripple === 5 && AMBIENT_COUNTS.bird === 2, '數量表：5／8（池 16）／3／4／5／2');
+    // ---- S4 修正（2026-12-26）：路徑不穿固定物、波紋整圈在水上、落葉落在看得到的地方、小鳥跟著鏡頭 ----
+    const isWater = (x, z) => amap.ground[Math.max(0, Math.min(amap.rows - 1, Math.floor(z)))][Math.max(0, Math.min(amap.cols - 1, Math.floor(x)))] === 'water';
+    const ringOnWater = (x, z, r) => { if (!isWater(x, z)) return false; for (let k = 0; k < 32; k++) { const an = k / 32 * Math.PI * 2; if (!isWater(x + Math.cos(an) * r, z + Math.sin(an) * r)) return false; } return true; };
+    check(sp.ripples.length >= 20 && sp.ripples.every(q => q.max >= 0.3 && q.max <= 0.6 && ringOnWater(q.x, q.z, q.max) && waterClearance(amap, q.x, q.z) >= q.max + 0.33), 'ambientSpots：波紋的候選點（' + sp.ripples.length + ' 個）最大的圈整個在水格上、離岸邊的浪花還有 0.33 以上');
+    check(segmentClear(amap, 9, 6, 16.5, 6, 0.45) === false && segmentClear(amap, 13.5, 4, 13.5, 9.5, 0.45) === false, 'segmentClear：橫過帳篷、直直穿過營火都是不通');
+    check(segmentClear(amap, 3.5, 11.5, 9, 11.5, 0.45) === true && nearSolid(amap, 12.5, 6, 0.1) === true && nearSolid(amap, 6.5, 11.5, 0.45) === false, 'segmentClear／nearSolid：空草地是通的、帳篷裡面是擋的');
+    let pbad = 0, pstay = 0;
+    {
+        const r2 = seeded(5150);
+        for (let i = 0; i < 1000; i++) {
+            const from = pickTarget(r2, { x: 2 + r2() * 24, y: 1 + r2() * 14 }, amap);
+            const p = pickTarget(r2, { x: from.x + (r2() - 0.5) * 8, y: from.z + (r2() - 0.5) * 8 }, amap, 5, { x: from.x, z: from.z });
+            if (p.x === from.x && p.z === from.z) { pstay++; continue; }
+            if (nearSolid(amap, p.x, p.z, 0.45) || !segmentClear(amap, from.x, from.z, p.x, p.z, 0.45)) pbad++;
+        }
+    }
+    check(pbad === 0 && pstay < 100, 'pickTarget（帶 from）：一千次挑到的點離不能走的格子 0.45 以上、從 from 過去的直線也是通的（壞了 ' + pbad + ' 次、原地不動 ' + pstay + ' 次）');
+    // ---- 蝴蝶停在固定物的邊界帶（離固定物 0.35～0.449）時，隊員貼過去也要飛得開；pickTarget 帶 from 也挑得到下一個目標 ----
+    {
+        const r3 = seeded(909), band = [], near = [];
+        const yardGrass = (x, z) => { const c = Math.floor(x), r = Math.floor(z); return Grid.inYard(amap, c, r) && amap.ground[r][c] === 'grass' && !amap.solid[c + ',' + r]; };
+        for (let x = 2; x < 26; x += 0.05) for (let z = 2; z < 15; z += 0.05) {
+            if (!yardGrass(x, z)) continue;
+            const d = solidDist(amap, x, z, 1);
+            if (d < 0.35 || d >= 0.9) continue;
+            const q = { x, z, d };
+            if (Object.keys(amap.places).some(id => { const c = amap.places[id].cells; return Math.hypot(Math.max(c[0] - x, 0, x - (c[0] + c[2])), Math.max(c[1] - z, 0, z - (c[1] + c[3]))) < 1.6; })) near.push(q);
+            if (d < 0.45) band.push(q);
+        }
+        const flee = pool => {
+            let ok = 0, through = 0;
+            for (let i = 0; i < 200; i++) {
+                const b = pool[Math.floor(r3() * pool.length)], a = r3() * Math.PI * 2, hero = { x: b.x + Math.cos(a) * 0.3, z: b.z + Math.sin(a) * 0.3 };
+                const t = fleeTarget(amap, r3, b, hero);
+                if (Math.hypot(t.x - hero.x, t.z - hero.z) - 0.3 >= 1.0) ok++;
+                if (!(segmentOut(amap, b.x, b.z, t.x, t.z, 0.45) || (t.x === b.x && t.z === b.z))) through++;
+                for (let k = 0; k <= 20; k++) if (nearSolid(amap, b.x + (t.x - b.x) * k / 20, b.z + (t.z - b.z) * k / 20, 0.1)) { through++; break; }
+            }
+            return { ok, through };
+        };
+        const fb = flee(band), fn = flee(near);
+        check(band.length > 500 && near.length > 500 && fb.ok === 200 && fn.ok === 200 && fb.through === 0 && fn.through === 0,
+            'fleeTarget：邊界帶 ' + band.length + ' 個位置、營火帳篷告示板旁 ' + near.length + ' 個位置，隊員從隨機角度貼臉各 200 次，都往外飛開 1 格以上（' + fb.ok + '／' + fn.ok + '）、路上不穿固定物（' + (fb.through + fn.through) + ' 次）');
+        {   // 營火四周的泥地圈（0.3～0.6 格）：起點在泥地上也一定挑得到逃跑目標、飛開 1 格以上、路不穿固定物
+            const fc = amap.places.fire.cells, fx = fc[0] + fc[2] / 2, fz = fc[1] + fc[3] / 2;
+            let n = 0, ok = 0, mud = 0, bad = 0;
+            for (let guard = 0; n < 300 && guard < 20000; guard++) {
+                const an = r3() * Math.PI * 2, dd = 0.6 + r3() * 0.3, b = { x: fx + Math.cos(an) * dd, z: fz + Math.sin(an) * dd };
+                const c = Math.floor(b.x), rr = Math.floor(b.z);
+                if (!Grid.inYard(amap, c, rr) || amap.solid[c + ',' + rr] || amap.ground[rr][c] === 'water' || nearSolid(amap, b.x, b.z, 0.1)) continue;
+                n++; if (amap.ground[rr][c] !== 'grass') mud++;
+                const a2 = r3() * Math.PI * 2, hero = { x: b.x + Math.cos(a2) * 0.3, z: b.z + Math.sin(a2) * 0.3 }, t = fleeTarget(amap, r3, b, hero);
+                if (Math.hypot(t.x - hero.x, t.z - hero.z) - 0.3 >= 1.0) ok++;
+                if (!(segmentOut(amap, b.x, b.z, t.x, t.z, 0.45) || (t.x === b.x && t.z === b.z))) bad++;
+            }
+            check(n === 300 && mud > 100 && ok === 300 && bad === 0, 'fleeTarget：營火四周的泥地圈 300 個起點（' + mud + ' 個在非草地上），每一個都挑得到目標、離隊員多 1 格以上（' + ok + '／300）、路上不穿固定物（' + bad + ' 次）');
+        }
+        let pk = 0;
+        for (let i = 0; i < 1000; i++) { const f = band[Math.floor(r3() * band.length)], p = pickTarget(r3, { x: f.x, y: f.z }, amap, 6, { x: f.x, z: f.z }); if (!(p.x === f.x && p.z === f.z)) pk++; }
+        check(pk > 800, 'pickTarget（起點在邊界帶裡）：一千次有 ' + pk + ' 次挑得到別的點（要 > 800）');
+        check(segmentOut(amap, 14.6, 6.35, 14.5, 3.9, 0.45) === true && segmentOut(amap, 14.6, 6.35, 15.5, 6.35, 0.45) === false && segmentOut(amap, 13.5, 8.5, 13.5, 4, 0.45) === false, 'segmentOut：邊界帶裡沿著邊滑開是通的、往固定物裡鑽不通、起點在固定物裡不通');
+    }
+    const blk = blockersOf(amap, null);
+    check(hiddenAt(blk, 12.5, 3.2) === true && hiddenAt(blk, 12.5, 9.5) === false && hiddenAt(blk, 4.5, 12.5) === false, 'hiddenAt：帳篷正後面（北邊）會被擋住、營火南邊和空草地不會');
+    // 整個模擬一遍（假的 kit：真的 three，不畫圖）：10 分鐘，鏡頭輪流看院子各處、隊員貼過去嚇一下
+    {
+        const kit = { THREE: THREE_ITEMS, basic: itemBasic, bend: itemBend };
+        const trees = amap.props.filter(q => q.kind === 'tree').map(q => ({ x: q.c + 0.5, z: q.r + 0.5, top: 2.2, r: 0.9 }));
+        const amb = createAmbient3d(kit, amap, { trees, seed: 4242 });
+        const camSpots = [[13, 10], [6, 5], [20, 5], [6, 11], [20, 11], [13, 13], [4, 8], [18, 8]];
+        const bl = blockersOf(amap, trees);
+        let cam = { x: 13, y: 10 }, hero = { x: 11.5, y: 8.5 }, t = 0;
+        const S = { butterIn: 0, butterN: 0, leafFall: 0, leafLie: 0, leafHidden: 0, leafOut: 0, leafCenterFall: 0, ripBad: 0, ripN: 0, triMax: 0, sparkMax: 0, birdN: 0, birdBad: 0, birdFlights: 0 };
+        let birdPrev = 0;
+        for (let step = 0; step < 18000; step++) {
+            const sec = step / 30;
+            if (step % 900 === 0) { const q = camSpots[(step / 900) % camSpots.length]; cam = { x: q[0], y: q[1] }; }
+            if (step % 600 === 300) { const b = amb.positions('butterfly')[(step / 600 | 0) % 5]; hero = { x: b.x + 0.3, y: b.z }; } else if (step % 600 === 330) hero = { x: 11.5, y: 8.5 };
+            t += 1 / 30;
+            amb.update(1 / 30, t, { hero, cam });
+            for (const p of amb.positions('butterfly')) { S.butterN++; if (nearSolid(amap, p.x, p.z, 0.15)) S.butterIn++; }
+            for (const p of amb.positions('leaf')) {
+                if (p.y > 0.06) { S.leafFall++; if (cam.x === 13 && cam.y === 10) S.leafCenterFall++; }
+                else if (p.y < 0.0401) { S.leafLie++; const c = Math.floor(p.x), r = Math.floor(p.z); if (!Grid.inYard(amap, c, r) || amap.ground[r][c] !== 'grass') S.leafOut++; if (hiddenAt(bl, p.x, p.z)) S.leafHidden++; }
+            }
+            for (const p of amb.positions('ripple')) { S.ripN++; if (!ringOnWater(p.x, p.z, p.r)) S.ripBad++; }
+            const birds = amb.positions('bird');
+            for (const p of birds) { S.birdN++; if (Math.abs(p.z - cam.y - (p.z - cam.y > 2.2 ? 2.4 : 2)) > 0.3 || p.y < 1.3 || p.y > 1.8 || Math.abs(p.x - cam.x) > 9) S.birdBad++; }
+            if (birds.length && !birdPrev) S.birdFlights++;
+            birdPrev = birds.length;
+            S.triMax = Math.max(S.triMax, amb.info.triangles); S.sparkMax = Math.max(S.sparkMax, amb.info.sparks);
+        }
+        check(S.butterN === 90000 && S.butterIn === 0, '蝴蝶 10 分鐘：沒有一次落在離不能走的格子 0.15 以內（' + S.butterIn + ' / ' + S.butterN + '）');
+        check(S.leafFall > 2000 && S.leafLie > 1500 && S.leafCenterFall > 300, '落葉 10 分鐘：掉落中 ' + S.leafFall + '、躺著 ' + S.leafLie + ' 次，鏡頭在營地中央時掉落中 ' + S.leafCenterFall + ' 次（營地中央也有）');
+        check(S.leafOut === 0 && S.leafHidden === 0, '落葉躺著的地方：都在院子裡的草地上（' + S.leafOut + ' 次不是）、都沒被樹和固定物的影子區蓋住（' + S.leafHidden + ' 次被蓋）');
+        check(S.ripN > 500 && S.ripBad === 0, '波紋 10 分鐘：每一個圈整圈都在水格上（' + S.ripBad + ' / ' + S.ripN + ' 壞）');
+        check(S.birdFlights >= 8 && S.birdBad === 0, '小鳥 10 分鐘：飛了 ' + S.birdFlights + ' 趟，位置都是鏡頭看點加偏移（前面 2 格、高 1.5，左右 9 格內；壞了 ' + S.birdBad + ' 次）');
+        check(S.triMax <= 600 && S.sparkMax <= 16, '小東西的三角形最多 ' + S.triMax + '（≤ 600）、火星最多 ' + S.sparkMax + '（≤ 16）');
+        amb.dispose();
+    }
+}
+
+console.log('擺設互動（itemacts、items3d）');
+{
+    const ids = Object.keys(ITEM_ACTS);
+    check(ids.length >= 10 && ids.length <= 15, 'ITEM_ACTS 有 10～15 筆（現在 ' + ids.length + '）');
+    check(ids.every(id => findById(id) && findById(id).icon === ITEM_ACTS[id].icon), '每一筆的 id 都找得到那一件、圖（表情符號）跟 finddata 對得上');
+    check(new Set(ids.map(id => ITEM_ACTS[id].icon)).size === ids.length, '每一筆的圖都不一樣');
+    check(ids.every(id => findById(id).kind === 'deco'), '都是擺設（不是衣服）');
+    check(ids.every(id => !ITEM_ACTS[id].idle || IDLE_KINDS.includes(ITEM_ACTS[id].idle)), 'idle 都在允許的名單裡');
+    check(ids.every(id => TAP_KINDS.includes(ITEM_ACTS[id].tap)), 'tap 都有寫、都在允許的名單裡');
+    check(ids.every(id => (ITEM_ACTS[id].tap === 'light') === (ITEM_ACTS[id].light === true)), '會亮暗的（tap 是 light）剛好就是 light: true 的那幾件');
+    const sfxOk = (s, long) => Array.isArray(s) && SFX_NAMES.includes(s[0])
+        && (Array.isArray(s[1]) ? s[1].length > 0 && s[1].every(x => x > 0 && x < 4) : s[1] > 0 && s[1] < 4)
+        && (long ? (s[2] === undefined || (Number.isInteger(s[2]) && s[2] >= 1 && s[2] <= 4)) && (s[3] === undefined || (s[3] >= 0.05 && s[3] <= 0.5)) : s.length === 2);
+    check(ids.every(id => sfxOk(ITEM_ACTS[id].sfx, true)), 'sfx 格式對：[木頭聲名字, 音高（或一串）, 響幾聲, 隔幾秒]');
+    check(ids.every(id => !ITEM_ACTS[id].land || sfxOk(ITEM_ACTS[id].land, false)) && ITEM_ACTS['make-18'].land, 'land（落地的聲音）格式對、火箭有');
+    check(Object.keys(ITEM_ACTS).every(id => /^[a-z]+-\d+$/.test(id) || STARTERS.some(f => f.id === id)), 'id 是關卡的發現或基本擺設');
+    check(STARTERS.some(f => f.id === 'camp-flower') && ITEM_ACTS['camp-flower'], '新存檔就有的小野花會互動');
+    const sfxDir = new URL('../../../../assets/audio/sfx/', import.meta.url);
+    check(SFX_NAMES.every(n => fs.existsSync(new URL('sfx_' + n + '.wav', sfxDir))), '六個木頭聲的檔都在 assets/audio/sfx');
+
+    // items3d：假的 canvas，量矩陣
+    const fakeCanvas = () => ({ width: 0, height: 0, getContext: () => ({ clearRect() {}, fillText() {}, fillRect() {}, createRadialGradient: () => ({ addColorStop() {} }) }) });
+    const hadDoc = typeof globalThis.document !== 'undefined';
+    if (!hadDoc) globalThis.document = { createElement: fakeCanvas };
+    const kit = { THREE: THREE_ITEMS, lambert: itemLambert, basic: itemBasic, bend: itemBend, bendPoint: itemBendPoint, LOG: itemLOG };
+    const it = createItems3d(kit);
+    let clock = 0;
+    const step = sec => { for (let i = 0; i < Math.round(sec * 60); i++) { clock += 1 / 60; it.update(1 / 60, clock); } };
+    let col = 0;
+    for (const id of ids) { it.add(id, ITEM_ACTS[id].icon, 5 + col++ * 1.1, 4); if (ITEM_ACTS[id].idle) it.setIdle(id, ITEM_ACTS[id].idle); if (ITEM_ACTS[id].light) it.setLight(id, true); }
+    step(0.5);
+    const M = new THREE_ITEMS.Matrix4(), M0 = new THREE_ITEMS.Matrix4();
+    const diff = () => { let d = 0; for (let j = 0; j < 16; j++) d += Math.abs(M.elements[j] - M0.elements[j]); return d; };
+    check(it.info.halo === 3 && it.info.calls === 3, '三盞燈亮著：有光暈（3 個），draw call 2＋1');
+    let bad = [];
+    for (const id of ids) {
+        const a = ITEM_ACTS[id];
+        it.idleOn = false; step(0.1);
+        it.matrixOf(id, M0);
+        const ok = it.act(id, a.tap, () => {});
+        const st = it.stateOf(id);
+        let end = -1, peak = 0;
+        const t0 = clock;
+        for (let i = 0; i < 200 && end < 0; i++) { step(1 / 60); it.matrixOf(id, M); peak = Math.max(peak, diff()); if (!it.stateOf(id).act) end = clock - t0; }
+        step(0.6);
+        it.matrixOf(id, M);
+        const home = diff() < 1e-6 || id === 'measure-9';
+        if (!ok || !st.act || end < 0 || end > 2.5 || peak < 0.05 || !home) bad.push(id + '(' + [ok, st.act, end.toFixed(2), peak.toFixed(2), home].join(',') + ')');
+        it.idleOn = true;
+    }
+    check(bad.length === 0, '每件做完 tap：開始了、狀態有 act、2.5 秒內結束、動過、做完回原位（沙漏除外）' + (bad.length ? '：' + bad.join(' ') : ''));
+    check(it.stateOf('measure-9').flipped === true, '沙漏點一次：翻面（flipped）');
+    it.act('measure-9', 'flip'); step(0.8);
+    check(it.stateOf('measure-9').flipped === false, '沙漏再點一次：翻回來');
+    check(['make-13', 'route-6', 'glyph-16'].every(id => it.stateOf(id).light === false), '三盞燈各點了一次：都暗了');
+    check(it.info.halo === 0 && it.info.calls === 2, '燈全暗：光暈 0 個、不花 draw call（2）');
+    it.act('make-13', 'light'); step(0.5);
+    check(it.stateOf('make-13').light === true && it.info.halo === 1 && it.info.calls === 3, '再點一次：燈回到亮著，光暈 1 個');
+    // 燈暗＝看板的 instanceColor 變暗
+    const colors = it.group.children.find(c => c.isInstancedMesh && c.instanceColor && c.name !== 'itemHalo');
+    const idx = it.indexOf('route-6'), idx2 = it.indexOf('make-13');
+    check(colors && Math.abs(colors.instanceColor.getX(idx) - LIGHT_DIM[0]) < 1e-6 && colors.instanceColor.getX(idx2) === 1, '看板的顏色：暗的燈是 LIGHT_DIM、亮的是 1');
+    // idle：2 秒內矩陣有變；idleOn=false 就不動；佈置模式不動
+    const idleIds = ids.filter(id => ITEM_ACTS[id].idle);
+    it.idleOn = true; step(0.3);
+    const before = idleIds.map(id => { it.matrixOf(id, M); return M.elements.slice(); });
+    const movedSet = new Set();
+    for (let f = 0; f < 120; f++) { step(1 / 60); idleIds.forEach((id, i) => { it.matrixOf(id, M); if (M.elements.some((v, j) => Math.abs(v - before[i][j]) > 1e-4)) movedSet.add(id); }); }
+    const moved = idleIds.filter(id => movedSet.has(id));
+    check(moved.length === idleIds.length, '有 idle 的 ' + idleIds.length + ' 件，2 秒內矩陣都變了（沒變的：' + idleIds.filter(i => !moved.includes(i)).join(',') + '）');
+    it.idleOn = false; step(0.2);
+    const frozen = idleIds.map(id => { it.matrixOf(id, M); return M.elements.slice(); });
+    step(1);
+    check(idleIds.every((id, i) => { it.matrixOf(id, M); return M.elements.every((v, j) => v === frozen[i][j]); }), 'idleOn=false：全部停住');
+    it.idleOn = true; it.wobble(true, null); step(0.2); it.wobble(false); step(0.2);
+    it.matrixOf('route-5', M);
+    const e0 = M.elements.slice();
+    step(1);
+    it.matrixOf('route-5', M);
+    check(M.elements.some((v, j) => Math.abs(v - e0[j]) > 1e-4), '佈置模式（wobble）收起來之後 idle 又動了');
+    // 火箭：落地叫 land；停下來之後回到 y＝0
+    let landed = 0;
+    check(it.act('make-18', 'launch', ev => { if (ev === 'land') landed++; }) && !it.act('make-18', 'launch'), '火箭：點一下起飛、在空中再點不算');
+    step(1.5);
+    check(landed === 1 && it.stateOf('make-18').act === null, '火箭：落地叫了一次 land、act 清掉');
+    // 拿掉一件：光暈、狀態都跟著；加回來是新的一件
+    it.remove('make-13'); it.remove('route-1');
+    check(it.stateOf('make-13') === null && it.info.halo === 0 && it.info.count === ids.length - 2, '拿掉一盞亮著的燈：光暈收掉');
+    check(it.act('nope', 'ring') === false && it.act('route-12', 'nope') === false, '沒有的件、沒有的 kind：回 false 不丟錯');
+    it.dispose();
+    if (!hadDoc) delete globalThis.document;
+}
+
+console.log('立體擺設（S3b：itemacts 的 ITEM_MODELS、models3d、items3d.setModel／poseOf）');
+{
+    const mids = Object.keys(ITEM_MODELS);
+    check(mids.length === 5 && ['camp-basket', 'glyph-3', 'cubes-2', 'glyph-16', 'scale-3'].every(id => mids.includes(id)), 'ITEM_MODELS 剛好是野餐籃、香菇、紙箱、燈籠、氣球五件');
+    check(mids.every(id => MODEL_KINDS.includes(ITEM_MODELS[id])), 'ITEM_MODELS 的名字都在 MODEL_KINDS 裡');
+    check(new Set(mids.map(id => ITEM_MODELS[id])).size === mids.length, '五件各用不同的模型');
+    check(mids.every(id => findById(id) && findById(id).kind === 'deco'), '五件都找得到、都是擺設');
+    check(Object.keys(ITEM_ACTS).every(id => !ITEM_ACTS[id].model || (MODEL_KINDS.includes(ITEM_ACTS[id].model) && ITEM_MODELS[id] === ITEM_ACTS[id].model)), 'ITEM_ACTS 每個 model 都在 MODEL_KINDS、跟 ITEM_MODELS 同一個名字');
+    check(mids.every(id => !ITEM_ACTS[id] || ITEM_ACTS[id].model === ITEM_MODELS[id]), '有互動又有模型的（燈籠、氣球）兩張表都寫了');
+    const kit = { THREE: THREE_ITEMS, lambert: itemLambert, basic: itemBasic, bend: itemBend, bendPoint: itemBendPoint, LOG: itemLOG };
+    const tris = {};
+    for (const k of MODEL_KINDS) tris[k] = modelTriangles(kit, k);
+    console.log('    三角形：' + MODEL_KINDS.map(k => k + ' ' + tris[k]).join('、'));
+    check(MODEL_KINDS.every(k => tris[k] > 20 && tris[k] <= 800), '每一種模型 20～800 個三角形（' + JSON.stringify(tris) + '）');
+    check(MODEL_KINDS.every(k => { const s = MODEL_SPECS[k]; return s.w <= 0.8 && s.d <= 0.8 && s.h <= 1.1 && s.w > 0.3 && s.h > 0.3; }), '大小在一格裡（寬、進深 ≤ 0.8，高 ≤ 1.1）');
+    check(MODEL_KINDS.every(k => MODEL_SPECS[k].parts.length >= 1 && MODEL_SPECS[k].parts.length <= 3), '每一種 1～3 個部分（draw call）');
+    check(modelTriangles(kit, 'nope') === null, '不認得的模型回 null');
+
+    const fakeCanvas = () => ({ width: 0, height: 0, getContext: () => ({ clearRect() {}, fillText() {}, fillRect() {}, createRadialGradient: () => ({ addColorStop() {} }) }) });
+    const hadDoc = typeof globalThis.document !== 'undefined';
+    if (!hadDoc) globalThis.document = { createElement: fakeCanvas };
+    // 1. 沒叫 setModel 的那幾件：輸出（看板、影子的每一個數字）跟沒有任何一件是立體的時候一模一樣
+    const A = createItems3d(kit), B = createItems3d(kit);
+    const all = ['make-13', 'glyph-16', 'scale-3', 'camp-basket', 'route-5', 'glyph-3', 'cubes-2', 'route-12'];
+    const icon = id => findById(id).icon;
+    let clk = 0;
+    for (const X of [A, B]) all.forEach((id, i) => { X.add(id, icon(id), 4 + i, 5, { drop: 0.05 * i }); if (ITEM_ACTS[id] && ITEM_ACTS[id].idle) X.setIdle(id, ITEM_ACTS[id].idle); if (ITEM_ACTS[id] && ITEM_ACTS[id].light) X.setLight(id, true); });
+    for (const id of mids) B.setModel(id, true);
+    const run2 = sec => { for (let i = 0; i < Math.round(sec * 60); i++) { clk += 1 / 60; A.update(1 / 60, clk); B.update(1 / 60, clk); } };
+    run2(1.2);
+    A.bounce('route-5'); B.bounce('route-5'); A.wobble(true, 'route-12'); B.wobble(true, 'route-12'); run2(0.3); A.wobble(false); B.wobble(false);
+    A.act('glyph-16', 'light'); B.act('glyph-16', 'light'); A.act('scale-3', 'rise'); B.act('scale-3', 'rise'); A.lift('cubes-2', 0.6); B.lift('cubes-2', 0.6);
+    run2(0.5);
+    const board = X => X.group.children.find(c => c.isInstancedMesh && c.geometry.attributes.instUV);
+    const shadowOf = X => X.group.children.find(c => c.isInstancedMesh && !c.geometry.attributes.instUV && c.name !== 'itemHalo');
+    const Ma = new THREE_ITEMS.Matrix4(), Mb = new THREE_ITEMS.Matrix4();
+    const same = (ma, mb) => ma.elements.every((v, j) => v === mb.elements[j]);
+    let diffs = [];
+    for (const id of all) {
+        const ia = A.indexOf(id), ib = B.indexOf(id);
+        shadowOf(A).getMatrixAt(ia, Ma); shadowOf(B).getMatrixAt(ib, Mb);
+        if (!same(Ma, Mb)) diffs.push(id + ' 影子');
+        A.matrixOf(id, Ma); B.matrixOf(id, Mb);
+        if (!same(Ma, Mb)) diffs.push(id + ' matrixOf');
+        board(A).getMatrixAt(ia, Ma); board(B).getMatrixAt(ib, Mb);
+        const isM = mids.includes(id);
+        if (!isM && !same(Ma, Mb)) diffs.push(id + ' 看板');
+        if (isM && Mb.elements.slice(0, 12).some(v => v !== 0)) diffs.push(id + ' 立體的看板沒有縮成 0');
+    }
+    check(diffs.length === 0, '設成立體的五件看板縮成 0；其他件看板、影子、matrixOf 每一個數字都跟沒設時一樣；五件的影子和 matrixOf 也一樣' + (diffs.length ? '：' + diffs.join('、') : ''));
+    check(A.poseOf('scale-3') === null && B.poseOf('route-5') === null && B.poseOf('scale-3') !== null, 'poseOf：只有立體的那幾件有');
+    const pb = B.poseOf('scale-3');
+    check(pb.oy > 0.3 && pb.y >= pb.oy - 1e-9 && pb.visible === true, '氣球升起來：poseOf 的 oy 有值（' + pb.oy.toFixed(3) + '）、y 含 oy');
+    const pc = B.poseOf('cubes-2');
+    check(Math.abs(pc.lift - 0.6) < 0.05 && pc.y > 0.5, '浮起來：poseOf 的 lift、y 跟著');
+    // 拿回看板：跟 A 一樣
+    B.setModel('glyph-3', false);
+    board(A).getMatrixAt(A.indexOf('glyph-3'), Ma); board(B).getMatrixAt(B.indexOf('glyph-3'), Mb);
+    check(same(Ma, Mb) && B.poseOf('glyph-3') === null, 'setModel(false)：看板回來、跟沒設過的一模一樣');
+
+    // 2. models3d：照 poseOf 擺
+    const md = createModels3d(kit);
+    check(mids.every(id => md.add(id, ITEM_MODELS[id])) && !md.add('x', 'nope'), 'add 五種都建得起來；不認得的回 false');
+    check(md.ids.length === 5 && md.info.count === 5, 'ids／info.count 是 5');
+    B.setModel('glyph-3', true);
+    for (const id of mids) md.pose(id, B.poseOf(id), null);
+    const inf = md.info;
+    check(inf.calls === MODEL_KINDS.reduce((n, k) => n + MODEL_SPECS[k].parts.length, 0), 'draw call＝每一種的部分數加起來（' + inf.calls + '）');
+    check(inf.triangles === MODEL_KINDS.reduce((n, k) => n + tris[k], 0), '三角形總數對得上（' + inf.triangles + '）');
+    const bp = md.boxPoints('camp-basket', B.poseOf('camp-basket'));
+    const ys = bp.map(q => q[1]), xs = bp.map(q => q[0]);
+    check(Math.abs(Math.min.apply(null, ys)) < 1e-6 && Math.max.apply(null, ys) > 0.5 && Math.abs((Math.min.apply(null, xs) + Math.max.apply(null, xs)) / 2 - (4 + all.indexOf('camp-basket'))) < 1e-6, '野餐籃的外框：底在地上、中心在那一件的 x');
+    // 燈籠：swing 的 rc 給吊點那一層；燈亮著有 emissive、暗了乘 LIGHT_DIM
+    const lan = md.groupOf('glyph-16');
+    const lampMesh = lan.getObjectByName('model_lantern_swing');
+    const fakeP = Object.assign({}, B.poseOf('glyph-16'), { rc: 0.2, light: true });
+    md.pose('glyph-16', fakeP, null);
+    check(Math.abs(lampMesh.parent.rotation.z - 0.2) < 1e-9 && lan.rotation.z === fakeP.rz, '燈籠：rc 轉的是吊點那一層（整個燈籠繞橫桿尖晃），木架不轉');
+    check(lampMesh.material.emissive.getHex() !== 0 && lampMesh.material !== lan.getObjectByName('model_lantern_body').material, '燈籠亮著：紙燈自己發光（emissive），材質不跟木架共用');
+    md.pose('glyph-16', Object.assign({}, fakeP, { light: false }), null);
+    check(lampMesh.material.emissive.getHex() === 0 && Math.abs(lampMesh.material.color.r - LIGHT_DIM[0]) < 1e-6, '燈籠暗了：不發光、顏色乘 LIGHT_DIM（跟看板一樣）');
+    // 氣球：往上飄只給氣球，繩子伸長，木樁留在地上
+    const bal = md.groupOf('scale-3'), str = bal.getObjectByName('model_balloon_string'), sw = bal.getObjectByName('model_balloon_swing').parent;
+    const p0 = Object.assign({}, B.poseOf('scale-3'), { oy: 0, y: 0, lift: 0 }), p1 = Object.assign({}, p0, { oy: 1, y: 1 });
+    md.pose('scale-3', p0, null); const len0 = str.scale.y, root0 = bal.position.y;
+    md.pose('scale-3', p1, null);
+    check(bal.position.y === root0 && sw.position.y > 0.9 && str.scale.y > len0 + 0.9, '氣球升起來：木樁不動、氣球往上、繩子伸長（' + len0.toFixed(2) + ' → ' + str.scale.y.toFixed(2) + '）');
+    // 還在等著落下：看不到
+    md.pose('glyph-3', Object.assign({}, B.poseOf('glyph-3'), { visible: false }), null);
+    check(md.groupOf('glyph-3').visible === false && md.boxPoints('glyph-3', Object.assign({}, B.poseOf('glyph-3'), { visible: false })) === null, '還在等著落下：模型不畫、沒有框');
+    // 頂在頭上：over 換掉位置、縮一點；浮著畫在最上面（renderOrder）
+    md.pose('cubes-2', Object.assign({}, B.poseOf('cubes-2'), { top: true }), { x: 9, y: 2, z: 9, s: 0.8 });
+    const boxG = md.groupOf('cubes-2');
+    check(boxG.position.x === 9 && boxG.position.y === 2 && Math.abs(boxG.scale.x - 0.8) < 1e-9 && boxG.children[0].children[0].children[0].renderOrder === 990, '頂在頭上：位置換到頭頂、縮成 0.8、畫在最上面');
+    md.pose('cubes-2', B.poseOf('cubes-2'), null);
+    check(boxG.children[0].children[0].children[0].renderOrder === 0, '放下來：回到平常的前後順序');
+    check(md.sizeOf('camp-basket', 0.9).w === MODEL_SPECS.basket.w && Math.abs(md.sizeOf('camp-basket', 1.8).h - 2 * MODEL_SPECS.basket.h) < 1e-9, 'sizeOf 照 size 縮放');
+    // S3b 修正：點擊的外框包住畫出來的每一處；浮著的先打開深度寫入再清深度（每一幀只清一次，沒浮著不清）
+    const bnd = {}; for (const k of MODEL_KINDS) bnd[k] = modelBounds(kit, k);
+    check(MODEL_KINDS.every(k => { const b = bnd[k], sp = MODEL_SPECS[k]; return sp.w >= b.max[0] - b.min[0] - 1e-6 && sp.h >= b.max[1] - 1e-6 && sp.d >= b.max[2] - b.min[2] - 1e-6; }), 'MODEL_SPECS 的 w／h／d 都不比畫出來的範圍小');
+    for (const id of mids) md.pose(id, B.poseOf(id), null);
+    check(mids.every(id => { const kind = ITEM_MODELS[id], pts = md.boxPoints(id, B.poseOf(id)), p = B.poseOf(id), k = p.size / MODEL_BASE, b = bnd[kind];
+        const xs = pts.map(q => q[0] - p.x), zs = pts.map(q => q[2] - p.z);
+        const lo = Math.min.apply(null, xs), hi = Math.max.apply(null, xs), zlo = Math.min.apply(null, zs), zhi = Math.max.apply(null, zs);
+        return Math.abs(lo - b.min[0] * k * p.sx) < 1e-6 && Math.abs(hi - b.max[0] * k * p.sx) < 1e-6 && Math.abs(zlo - b.min[2] * k * p.sx) < 1e-6 && Math.abs(zhi - b.max[2] * k * p.sx) < 1e-6; }), 'boxPoints 是靜止時畫出來的範圍（紙箱蓋子、燈籠木架都在裡面），不是手寫的 w／d');
+    {
+        const log = [];
+        const fake = { info: { render: { frame: 1 } }, state: { buffers: { depth: { setMask: v => log.push('mask' + v) } } }, clearDepth: () => log.push('clear') };
+        const bm = md.groupOf('cubes-2').children[0].children[0].children[0];
+        md.pose('cubes-2', B.poseOf('cubes-2'), null);
+        bm.onBeforeRender(fake); check(log.length === 0, '沒浮著：onBeforeRender 什麼都不做（不清深度）');
+        md.pose('cubes-2', Object.assign({}, B.poseOf('cubes-2'), { top: true }), null);
+        bm.onBeforeRender(fake); bm.onBeforeRender(fake);
+        check(log.join() === 'masktrue,clear', '浮著：先打開深度寫入再清深度，同一幀只清一次（' + log.join() + '）');
+        fake.info.render.frame = 2; bm.onBeforeRender(fake);
+        check(log.join() === 'masktrue,clear,masktrue,clear', '下一幀再清一次');
+        md.pose('cubes-2', B.poseOf('cubes-2'), null);
+    }
+    md.remove('glyph-16');
+    check(!md.has('glyph-16') && md.groupOf('glyph-16') === null && md.info.count === 4, 'remove：拿掉了');
+    let threw = null;
+    try { md.dispose(); A.dispose(); B.dispose(); } catch (e) { threw = e; }
+    check(threw === null, 'dispose 不丟錯');
+    if (!hadDoc) delete globalThis.document;
+    // 3. 舊 iPad 的寫法：新檔裡沒有不能用的語法
+    const src = fs.readFileSync(new URL('../camp3d/models3d.js', import.meta.url), 'utf8').replace(/\/\/.*$/gm, '');
+    check(!/\?\.|\?\?|\.at\(|structuredClone|replaceAll|Object\.hasOwn|#[a-zA-Z_]\w*\s*[=(;]/.test(src) && !/^\s*await\b/m.test(src), 'models3d.js 沒有舊 iPad 不能用的寫法（?.、??、.at(、structuredClone、replaceAll、Object.hasOwn、#私有、頂層 await）');
+    check(!/from ['"][^'"]*three/.test(src), 'models3d.js 不 import three（THREE 從 kit 拿）');
 }
 
 console.log(failed === 0 ? '全部通過（' + checks + ' 項）' : failed + ' 項沒過（共 ' + checks + ' 項）');

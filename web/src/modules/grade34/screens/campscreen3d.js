@@ -13,8 +13,9 @@ import { Daily } from '../daily.js';
 import { findById, ownedFinds, ownedDeco, STARTERS, STARTER_CELLS, factVisible } from '../finds.js';
 import { greetings, starterNote, starterAlso, starterWhere, welcomeExtra, FIXED_HINT } from '../camphints.js';
 import { planStarters } from '../starterplan.js';
+import { ITEM_ACTS, ITEM_MODELS } from '../itemacts.js';
 import { CAMP_MAP } from '../campmap.js';
-import { parseMap, GROUND_MAX, placeable, spotOfCell, nearestFree, resolveItems, whyNot, findPath, standFor, footBlocked, keepsReach, clampCamera } from '../campgrid.js';
+import { parseMap, GROUND_MAX, placeable, spotOfCell, nearestFree, nearestWalk, resolveItems, whyNot, findPath, standFor, footBlocked, keepsReach, clampCamera } from '../campgrid.js';
 import { myLook } from '../avatar/mylook.js';
 import { createWorld3d } from '../camp3d/world3d.js';
 import { createWalker, nearest } from '../camp3d/walker.js';
@@ -27,6 +28,8 @@ const STICK_DEAD = 0.18;     // 搖桿推不到這麼多不算
 const NEAR = 1.45;           // 離多近（格）東西會亮起來
 const DRAG_LIFT = 0.6;       // 拖的時候擺設浮起來多高（格；2D 是 60 像素）
 const EDGE_SCROLL = 0.12;    // 佈置時拖到離畫面邊多近，鏡頭自己捲
+const CARRY_SPEED = 5.4;     // S2：佈置時拖擺設，隊員跑過去舉起來的速度（格／秒；平常走路是 walker 自己的 3.6）
+const CARRY_REGOAL = 0.2;    // S2：手指換了格，至少隔幾秒（遊戲時間）才重算一次隊員要站哪
 const MIN_ITEM_BOX = 80;     // 擺設在螢幕上點得到的框，寬高各至少幾個設計單位（交給 world.setMinItemBox 補大；layout 也照這個量）
 const MIN_ITEM_DRAWN = 60;   // layout 檢查：擺設「畫出來」的框最短邊至少幾個設計單位（點擊框可以補，畫出來的不行）
 const ITEM_CHECK_R = 3;      // layout 檢查：只量隊員身邊幾格以內的擺設
@@ -97,6 +100,35 @@ export function create(parent, nav) {
             return o;
         }
         const walker = createWalker(map, () => occ(drag ? drag.t : null));
+        const WALK_SPEED = walker.speed;
+        let clock = 0;              // 這個畫面的遊戲時間（onUpdate 的 dt 累加；S2 隔多久重算站位用，不看牆上時鐘）
+        let carryGoals = 0;         // S2：拖的時候算過幾次「隊員要站哪」（除錯）
+        let noReach = false;        // S2 除錯：假裝隊員走不到（standFor 回 null 那條路），自動檢查「走不到也不卡住」用
+
+        // ----- S2 舉在頭上搬：佈置時拖擺設，隊員跑到手指那一格旁邊，把它頂在頭上 -----
+        /** 隊員往拖著的那一件現在那一格的旁邊跑（standFor：四個鄰格裡路最短的；都走不到就不動，擺設照樣跟著手指）。 */
+        function carryGoal() {
+            if (!drag) return;
+            drag.goalAt = clock; drag.goalCell = { c: drag.cell.c, r: drag.cell.r }; drag.goalStale = false;
+            carryGoals++;
+            const s = noReach ? null : standFor(map, occ(drag.t), drag.cell, walker);
+            if (s) walker.goTo({ c: s.c, r: s.r }, () => walker.face('down'), s.path);
+            else walker.stop();
+            drag.goal = s ? { c: s.c, r: s.r } : null;
+        }
+        /** 放手、取消之後：隊員腳下如果壓到擺設（拖的時候她可以走過那一件原本的格子），走到 cell 旁邊；沒有那種格子就走到最近能站的地方。 */
+        function stepAside(cell) {
+            const o = occ();
+            if (!footBlocked(map, o, walker.x, walker.y)) return;
+            const s = cell ? standFor(map, o, cell, walker) : null;
+            if (s) walker.goTo({ c: s.c, r: s.r }, null, s.path);
+            else walker.walkToPoint({ x: walker.x, y: walker.y });
+        }
+        /** 拖的那一件收尾：放手（world 的頭上那一份拋回去）、速度換回平常。snap＝馬上收好（離開畫面）。 */
+        function carryEnd(snap) {
+            world.carry(null, snap ? { snap: true } : undefined);
+            walker.speed = WALK_SPEED;
+        }
 
         function dropThing(t) {
             const i = things.indexOf(t);
@@ -157,6 +189,10 @@ export function create(parent, nav) {
                 drag.why = whyNot(map, occ(t), cell.c, cell.r);
             } else drag.why = 'out';       // 拖到天上：留在上一格、算放不下
             world.placeItem(t.id, drag.cell.c, drag.cell.r);
+            // S2：手指換了格就重算隊員要站哪（太密的話先記著，onUpdate 等滿 CARRY_REGOAL 秒再算）
+            if (!drag.goalCell || drag.goalCell.c !== drag.cell.c || drag.goalCell.r !== drag.cell.r) {
+                if (clock - drag.goalAt >= CARRY_REGOAL) carryGoal(); else drag.goalStale = true;
+            } else drag.goalStale = false;
             const bag = panels.buttons.bag, over = bag.containsWorld(global);
             drag.overBag = over;
             bag.setFace(over ? T.yellow : T.panel, over ? T.dark : T.ink);       // #8
@@ -168,6 +204,7 @@ export function create(parent, nav) {
         function dragEnd() {
             const d = drag, t = d.t;
             drag = null;
+            carryEnd();             // S2：頭上那一份拋回去（收進背包時 world.removeItem 會直接收掉）
             world.liftItem(t.id, 0);
             world.wobble(mode === 'decorate');
             panels.buttons.bag.setFace(T.panel, T.ink);       // #8
@@ -177,16 +214,27 @@ export function create(parent, nav) {
                 world.shake(t.id);
                 VoiceService.playBloop(0.7);
                 panels.say({ text: WHY[d.why] || WHY.out, seconds: 4 });
+                // S2：放不下＝擺設飛回原本那一格，她停下來想一下（不用 sad，免得像在罰她）
+                walker.stop();
+                stepAside(d.from);
+                world.hero.play('think');
                 return;
             }
             settle(t, d.cell);
+            // S2：放下的動作；她如果還在路上（或剛好踩在那一格），改走到那一件旁邊
+            world.hero.play('putdown');
+            if (walker.path || footBlocked(map, occ(), walker.x, walker.y)) {
+                const s = standFor(map, occ(), d.cell, walker);
+                if (s) walker.goTo({ c: s.c, r: s.r }, () => walker.face('down'), s.path);
+                else stepAside(null);
+            }
         }
         /** 搖桿：手指移動的量換成 3D 畫布上的方向（直拿時 Pixi 轉了 90 度，用 world.stage.viewOf 才是眼睛看到的上下左右）。 */
         function viewDelta(global) {
             const a = world.stage.viewOf({ x: steer.stick.x, y: steer.stick.y }), b = world.stage.viewOf(global);
             return { dx: b.x - a.x, dy: b.y - a.y };
         }
-        ui.draggable(touch, {
+        const touchDrag = ui.draggable(touch, {
             onTap: e => {
                 if (mode === 'decorate') {
                     const id = world.pick(e.global, ['item']), t = id ? itemOf(id) : null;
@@ -215,9 +263,14 @@ export function create(parent, nav) {
                 if (mode === 'decorate') {
                     const id = world.pick(e.global, ['item']), t = id ? itemOf(id) : null;
                     if (t) {
-                        drag = { t, from: { c: t.c, r: t.r }, cell: { c: t.c, r: t.r }, why: '', overBag: false, edge: { x: 0, y: 0 }, at: { x: e.global.x, y: e.global.y } };
+                        drag = { t, from: { c: t.c, r: t.r }, cell: { c: t.c, r: t.r }, why: '', overBag: false, edge: { x: 0, y: 0 }, at: { x: e.global.x, y: e.global.y },
+                            goal: null, goalCell: null, goalAt: -1e9, goalStale: false };
                         selected = null;
                         world.liftItem(t.id, DRAG_LIFT);
+                        // S2：隊員兩手舉起、跑過去（離得近就頂到頭上，遠了擺設照樣跟著手指）
+                        world.carry(t.id);
+                        walker.speed = CARRY_SPEED;
+                        carryGoal();
                         world.wobble(true, t.id);
                         panels.hush();       // #3
                         VoiceService.playTap();
@@ -253,11 +306,14 @@ export function create(parent, nav) {
 
         /** #5：畫面這一半——停下走路、放掉搖桿（連圈圈）、鍵盤歸零、清掉選到的和拖到一半的、鏡頭；最後交給 panels。 */
         function setMode(next) {
+            const back = drag ? drag.from : null;
             if (drag) { world.liftItem(drag.t.id, 0); world.placeItem(drag.t.id, drag.from.c, drag.from.r); panels.buttons.bag.setFace(T.panel, T.ink); }
+            carryEnd();             // S2：拖到一半按「完成」：頭上那一件飛回原本那一格、手放下、速度換回來
             mode = next;
             const on = mode === 'decorate';
             selected = null; drag = null; pan = false; world.panEnd();
             stopWalk(); steer.keys = {}; stickEnd(); walker.steer(0, 0);
+            if (back) stepAside(back);      // 她剛好站在那一件原本的格子上：讓開
             // 進佈置時記下「2D 這時候鏡頭看哪一格」和 3D 鏡頭看的點：之後背包拿出來的起點＝2D 的那一點＋3D 鏡頭後來移了多少（見 takeOut）
             decorFrom = on ? { base: cam2dCells(), t0: world.cameraTarget } : null;
             world.setCameraMode(on ? 'decorate' : 'walk');
@@ -283,8 +339,7 @@ export function create(parent, nav) {
             const at = standFor(map, occ(), { c: t.c, r: t.r }, walker);
             const arrived = () => {
                 lookAt(t);
-                world.bounce(t.id);
-                VoiceService.playBloop(1.1);
+                if (!actItem(t)) { world.bounce(t.id); VoiceService.playBloop(1.1); }       // 有互動的（itemacts.js）做它自己的事，沒有的照舊彈一下
                 if (find.starter) { panels.say({ title: find.name, text: find.fact, seconds: 10 }); return; }       // 基本擺設不在圖鑑裡：沒有「看過」、沒有圖鑑的鈕
                 Save.markSeen(find.id);       // #9
                 panels.refreshDot();
@@ -292,13 +347,37 @@ export function create(parent, nav) {
             };
             if (at) walker.goTo(at, arrived, at.path); else arrived();
         }
+        // 擺設的互動（S3a）：itemacts.js 的 tap 做動作、sfx 出聲（world 不出聲）。沒登記的、做不起來的回 false，由呼叫的人彈一下
+        const pianoAt = {};
+        function actSound(id, s) {
+            if (!s) return;
+            let rate = s[1];
+            if (Array.isArray(rate)) { const n = pianoAt[id] | 0; rate = rate[n % rate.length]; pianoAt[id] = n + 1; }
+            const times = s[2] || 1, gap = s[3] || 0.12;
+            for (let i = 0; i < times; i++) {
+                if (i === 0) VoiceService.playEffect(s[0], rate);
+                else setTimeout(() => VoiceService.playEffect(s[0], rate), i * gap * 1000);
+            }
+        }
+        function actItem(t) {
+            const a = ITEM_ACTS[t.id];
+            if (!a || !a.tap) return false;
+            const ok = world.itemAct(t.id, a.tap, ev => { if (ev === 'land' && a.land) VoiceService.playEffect(a.land[0], a.land[1]); });
+            if (!ok) return false;
+            actSound(t.id, a.sfx);
+            return true;
+        }
         function addItem(find, cell, fresh) {
             const t = { id: find.id, kind: 'item', find, c: cell.c, r: cell.r };
             // 新帶回來的從上面落下來（2D 是 0.25 秒起、一件晚 0.18 秒）；落地的木頭聲照 2D
-            const ok = world.addItem(find.id, find.icon, cell.c, cell.r, fresh ? { drop: 0.25 + (fresh - 1) * 0.18, onLand: () => VoiceService.playBloop(0.9) } : {});
+            const o = fresh ? { drop: 0.25 + (fresh - 1) * 0.18, onLand: () => VoiceService.playBloop(0.9) } : {};
+            if (ITEM_MODELS[find.id]) o.model = ITEM_MODELS[find.id];          // S3b：這幾件畫成立體模型（?nomodel 時 world 不理）
+            const ok = world.addItem(find.id, find.icon, cell.c, cell.r, o);
             // 3D 放不上去也照樣記進 things：存檔裡它就在這一格（規則照算它佔著，跟 2D 一樣），
             // layout() 的「在清單上、3D 裡沒有」才抓得到（以前不記，存檔有、地上沒有，layout 看不出來）
             if (!ok) console.warn('[G34] 3D 營地放不下擺設 ' + find.id);
+            const act = ITEM_ACTS[find.id];
+            if (ok && act) { if (act.idle) world.itemIdle(find.id, act.idle); if (act.light) world.itemLight(find.id, true); }
             things.push(t);
             return t;
         }
@@ -430,7 +509,7 @@ export function create(parent, nav) {
         acts.tent = () => { VoiceService.playPage(); nav.show('dressup'); };
         acts.sign = () => { VoiceService.playPage(); panels.openToday(); };
         acts.ruins = () => { VoiceService.playPage(); nav.show('build'); };
-        acts.fire = () => { VoiceService.playPage(); panels.openFire(); };
+        acts.fire = () => { VoiceService.playPage(); if (world && world.ambient) world.ambient.burst('fire'); panels.openFire(); };
         acts.plant = () => {
             const before = Daily.plant();
             const now = before.watered || before.grown ? before : Daily.water();
@@ -625,7 +704,9 @@ export function create(parent, nav) {
         }
 
         // ----- 每一幀：走路 → 交給 world → 靠近誰 → 字牌、亮圈 → 畫 -----
-        screen.onUpdate(dt => {
+        // 每一幀做的事抽成 tick：除錯的 game.simulate 用同一段、用固定的 dt 推（量測不靠牆上時鐘）
+        function tick(dt, render) {
+            clock += dt;
             if (mode === 'walk') {
                 if (steering()) panels.hush();       // #3：推搖桿的每一幀
                 const r = walker.step(dt);
@@ -634,16 +715,21 @@ export function create(parent, nav) {
             } else {
                 near = null;
                 if (drag && drag.edge && (drag.edge.x || drag.edge.y)) { world.edgeScroll(drag.edge.x, drag.edge.y, dt); dragTo(drag.at); }
+                if (drag && drag.goalStale && clock - drag.goalAt >= CARRY_REGOAL) carryGoal();
+                // S2：佈置時隊員也會走（跑去舉拖著的那一件、放完讓開）；沒有路要走時什麼都不動
+                const r = walker.step(dt);
+                world.hero.set(walker.x, walker.y, walker.angle, r.moved);
             }
             // #2：字牌藏不藏每幀決定
             panels.chip(near && mode === 'walk' && !panels.anyOpen() ? '點一下：' + nearName(near) : null);
             showNearMark();
             showDecor();
             syncMinItemBox();       // 畫面大小變了（轉向、改視窗）就重給；沒變不叫
-            world.frame(dt);
+            world.frame(dt, render === false ? { render: false } : undefined);
             placeBubble(dt);
             watchLost(dt);
-        });
+        }
+        screen.onUpdate(dt => tick(dt));
         // 3D 的畫布跟著這個畫面開關（nav.show 會先關掉別的畫面再開要去的那個，所以切走的每一條路都會走 onDisable）
         screen.onEnable(() => { world.attach(); minItemPx = 0; syncMinItemBox(); });
 
@@ -686,12 +772,36 @@ export function create(parent, nav) {
                 panels.buttons.bag.setFace(T.panel, T.ink);      // #8
             }
             drag = null; pan = false; world.panEnd();
+            // S2：馬上收好（畫面關著不會再推時間）：頭上那一件回去、手放下、速度換回來；她踩在擺設上（拖的時候可以走過擺設原本的格子）就直接站到最近能站的格子
+            carryEnd(true);
+            if (footBlocked(map, occ(), walker.x, walker.y)) {
+                const c = nearestWalk(map, occ(), Math.floor(walker.x), Math.floor(walker.y));
+                if (c) { walker.place(c.c + 0.5, c.r + 0.5); world.hero.place(walker.x, walker.y, walker.angle); }
+            }
             world.detach();
         });
         // 鍵盤、失焦（2D 和 3D 只會建一個，所以不會兩邊都掛；最後才掛，前面丟錯就不會留下監聽）
         window.addEventListener('keydown', onKey(true));
         window.addEventListener('keyup', onKey(false));
-        window.addEventListener('blur', () => { steer.keys = {}; stickEnd(); walker.steer(0, 0); });
+        // 失焦、切到別的分頁（visibilitychange 變 hidden）：同一套收尾
+        function windowLost() {
+            steer.keys = {}; stickEnd(); walker.steer(0, 0);
+            // S2：拖到一半視窗失焦／頁面被藏起來（切到別的 App、別的分頁、系統跳出東西），放手的事件可能永遠不會來：安靜地放回原本那一格
+            // （不出聲、不跳字），觸控層也放掉這根手指，免得擺設一直浮著、隊員一直舉著手
+            if (drag) {
+                touchDrag.cancel();
+                const d = drag;
+                drag = null;
+                carryEnd();
+                world.liftItem(d.t.id, 0);
+                world.placeItem(d.t.id, d.from.c, d.from.r);
+                world.wobble(mode === 'decorate');
+                panels.buttons.bag.setFace(T.panel, T.ink);
+                stepAside(d.from);
+            }
+        }
+        window.addEventListener('blur', windowLost);
+        document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') windowLost(); });
 
         // ----- 除錯（名字跟 2D 一樣；多 renderer、view3d、pick、cellAt；ground 回 null） -----
         // #12（比 2D 多：renderer、fallback、world、view3d、pick、cellAt、minItemBox、bubbleAt、lost、reloadNow）
@@ -702,7 +812,16 @@ export function create(parent, nav) {
             world,
             get view3d() { return world.info; },
             get items() { return items().map(t => ({ id: t.id, c: t.c, r: t.r })); },
-            get hero() { return { x: walker.x, y: walker.y, angle: walker.angle, facing: walker.facing, walking: walker.walking, path: walker.path ? walker.path.length : 0, avatar: world.hero.inner }; },
+            /** 擺設現在的互動狀態：{ idle, act, light, flipped }（S3a）；沒有這一件回 null */
+            itemState(id) { return world.itemState(id); },
+            /** 不走路，直接做那一件的互動（itemacts.js 的 tap＋聲音）；回有沒有開始 */
+            tryAct(id) { const t = itemOf(id); return !!t && actItem(t); },
+            get hero() { return { x: walker.x, y: walker.y, angle: walker.angle, facing: walker.facing, walking: walker.walking, path: walker.path ? walker.path.length : 0,
+                to: walker.path && walker.path.length ? { x: walker.path[walker.path.length - 1].x, y: walker.path[walker.path.length - 1].y } : null, avatar: world.hero.inner }; },
+            /** 除錯：隊員直接站到 (x, y)（格子單位小數），不走路、不檢查能不能站 */
+            placeHero(x, y) { walker.stop(); walker.place(x, y); world.hero.place(x, y, walker.angle); },
+            /** 「背包」鈕的中心（Pixi global，測試拖擺設進背包用） */
+            get bagCenter() { const b = panels.buttons.bag, r = b.rect, p = b.toWorld(r.centerX, r.centerY); return { x: p.x, y: p.y }; },
             get camera() { const ct = world.cameraTarget, i = world.stage.info; return { x: ct.x, y: ct.y, mode: world.cameraMode, view: { w: i.w, h: i.h } }; },
             get near() { return near ? near.id : null; },
             get mode() { return mode; },
@@ -716,7 +835,22 @@ export function create(parent, nav) {
             get asking() { return panels.asking; },
             get fixed() { return { bottle: fixedOn.bottle, visitor: fixedOn.visitor, plant: Daily.plant() }; },
             get chip() { return panels.chipActive; },
-            get drag() { return drag ? { id: drag.t.id, cell: { c: drag.cell.c, r: drag.cell.r }, why: drag.why, overBag: drag.overBag, edge: drag.edge } : null; },
+            get drag() { return drag ? { id: drag.t.id, cell: { c: drag.cell.c, r: drag.cell.r }, why: drag.why, overBag: drag.overBag, edge: drag.edge, goal: drag.goal ? { c: drag.goal.c, r: drag.goal.r } : null } : null; },
+            /** S2 舉在頭上搬：world.carryInfo（{ id, k, want, held }）加上隊員現在的速度、算過幾次站位 */
+            get carry() { const c = world.carryInfo; c.speed = walker.speed; c.goals = carryGoals; return c; },
+            /** S2 除錯：頭上那一份最低點的 y 和隊員（含帽子）最高點的 y（沒頂著回 null） */
+            get carryHeight() { return world.carryHeight; },
+            /** S2 除錯：true＝假裝隊員走不到拖著那一件的旁邊（走 standFor 回 null 的那條路：她不動，擺設照樣跟著手指、放得下） */
+            get noReach() { return noReach; },
+            set noReach(v) { noReach = !!v; },
+            /** 用固定的 dt 推這個畫面 sec 秒（跟每一幀同一段：走路、交給 world、亮圈；不畫圖）。自動檢查量「幾秒內」用，不看牆上時鐘。
+             *  each(秒) 每一步之後叫一次，回 true 就提早停；回推了幾秒。 */
+            simulate(sec, each, dt) {
+                dt = dt || 1 / 60;
+                let t = 0;
+                for (let i = 0, n = Math.round(sec / dt); i < n; i++) { tick(dt, false); t += dt; if (each && each(t)) break; }
+                return t;
+            },
             get panning() { return pan; },
             /** 最近一次交給 world.setMinItemBox 的像素（0＝還沒給過，或 world 沒有這個成員） */
             get minItemBox() { return minItemPx; },

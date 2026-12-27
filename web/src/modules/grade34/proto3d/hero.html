@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>3D 探險隊員 試看</title>
-<!-- 3D 探險隊員（camp3d/hero3d.js）的試看頁：換衣櫃裡的每一樣、播每一個動作、走路、全部排出來對照。沒有接存檔。 -->
+<!-- 3D 探險隊員（camp3d/hero3d.js）的試看頁：換衣櫃裡的每一樣、播每一個動作、走路、全部排出來對照、卡通明暗切換與調整（?toon=0 原本）。沒有接存檔。 -->
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <style>
@@ -29,6 +29,7 @@
   #bar { position: fixed; left: 10px; right: 320px; bottom: 10px; display: flex; flex-wrap: wrap; gap: 6px; }
   #bar button { background: rgba(255,255,255,.9); }
   #bar button.on { background: #1B2540; color: #fff; }
+  #bar .num { align-self: center; padding: 4px 8px; border-radius: 10px; background: rgba(255,255,255,.8); font-variant-numeric: tabular-nums; font-weight: 700; }
   #info { position: fixed; left: 10px; top: 10px; padding: 6px 10px; border-radius: 10px; background: rgba(255,255,255,.8); font-variant-numeric: tabular-nums; }
   #labels { position: fixed; left: 0; top: 0; pointer-events: none; }
   #labels div { position: absolute; transform: translate(-50%, 0); font-size: 12px; font-weight: 700; white-space: nowrap; background: rgba(255,255,255,.75); padding: 1px 5px; border-radius: 6px; }

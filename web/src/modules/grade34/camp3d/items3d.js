@@ -4,6 +4,14 @@
 // 座標：x 往右、z 往畫面這一邊、y 往上；看板底邊在 y=0、面朝 +z、往後仰一點。
 // 圖集用的格子是回收的：拿掉的格子下一個新的表情符號會接著用；同一個表情符號兩件共用一格（用計數）。
 // 2026-12-25 只加不改（給 world3d）：indexOf(id)、matrixOf(id, out)、setVisible(id, on)、hidden(id)——不叫的話跟原本一模一樣。
+// 2026-12-26（營地 3D 第二輪 S3a）只加不改：setIdle(id, kind)、act(id, kind, onEvent)、setLight(id, on)、stateOf(id)、idleOn——都不叫的話跟原本一模一樣
+//   （沒有 instanceColor、沒有光暈、write() 疊上去的偏移全是 0）。偏移疊進 write() 算出來的矩陣，一樣寫回 it.m，所以 matrixOf、點擊、框、拖著的那一份自動跟著動。
+//   idle（平常自己動）：sway swing tick turn whirl bob flutter hover；佈置模式（wobble）和 idleOn=false 時不動。
+//   act（點了做的事，做完自己清掉）：light ring hop spin settle flip rise loop waggle launch nod。
+//   燈（setLight）：看板的 instanceColor 變暗／恢復，亮著的燈背後多一圈暖光（另一個 InstancedMesh，沒有燈亮時 visible=false、不花 draw call）。
+// 2026-12-27（S2 舉在頭上搬）只加不改：haloAt(id, m)——world 把拖著的那一件畫在隊員頭上時，光暈那一幀跟過去。不叫的話跟原本一模一樣。
+// 2026-12-27（S3b 立體擺設）只加不改：setModel(id, on)、poseOf(id)——那一件改由 models3d 畫：看板縮成 0 不畫（影子、光暈、it.m 照常），
+//   write() 順便把算好的姿勢（位置、繞底邊轉、繞 pf 高度轉、縮放、idle 往上飄多少、燈）記下來給 poseOf。沒叫 setModel 的跟原本一模一樣。
 
 const EMOJI_FONT = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';   // 跟 avatar/itemart.js 同一串
 const TILT = 0.3;            // 往後仰幾弧度（抵銷鏡頭俯角造成的壓扁）
@@ -15,6 +23,12 @@ const WOBBLE_TURN = 0.09;    // 佈置時輕輕搖的角度
 const LIFT_FOLLOW = 14;      // 浮起來／放下去追目標的快慢
 const SHADOW_COLOR = [0x1f / 255, 0x3a / 255, 0x1a / 255];     // 影子的顏色（跟 props3d 的 blobShadow 一樣）
 const GRASS_COLOR = [0x8e / 255, 0xd3 / 255, 0x6b / 255];      // 浮起來時影子往草地的顏色靠＝變淡
+export const LIGHT_DIM = [0.5, 0.5, 0.55];                     // 燈暗下來的時候看板的顏色（world3d 拖著的那一份也用）
+const HALO_MAX = 8;          // 同時最多幾盞亮著的燈有光暈
+const TWO_PI = Math.PI * 2;
+// 每一種 act 做多久（秒）；launch 是安全上限（落地就結束）
+const ACT_DUR = { light: 0.4, ring: 0.8, hop: HOP_TIME, spin: 1.5, settle: 1.2, flip: 0.55, rise: 2.0, loop: 1.6, waggle: 2.0, nod: 1.2, launch: 2.5 };
+const ease = p => p * p * (3 - 2 * p);
 
 export function createItems3d(kit, { capacity = 96, cell = 96, atlas = 1024 } = {}) {
     const { THREE } = kit;
@@ -113,11 +127,69 @@ export function createItems3d(kit, { capacity = 96, cell = 96, atlas = 1024 } = 
         instUV.setXYZW(it.idx, (x0 + p) / s, 1 - (y0 + cell - p) / s, (cell - 2 * p) / s, (cell - 2 * p) / s);   // canvas 的上方是 v=1
         instUV.needsUpdate = true;
     }
+    // ---- S3a：idle 和 act 疊上去的偏移（共用一個物件，不在每一幀配置東西） ----
+    // oy／ox／oz 平移（格）；rz 繞底邊轉（跟 shake 同一種）；rc 繞看板上 pf 那一高度（0 底邊、0.5 中心、1 頂）轉；sx／sy 乘上去
+    const fx = { oy: 0, ox: 0, oz: 0, rz: 0, rc: 0, pf: 0.5, sx: 1, sy: 1 };
+    let clockT = 0, idleOn = true, halo = null;
+    const lit = [];                  // 有光暈的那幾件（hidx＝在光暈 InstancedMesh 裡的第幾個）
+    const hm4 = new THREE.Matrix4();
+    const HALO_LOCAL = new THREE.Matrix4().compose(new THREE.Vector3(0, 0.5, -0.02), new THREE.Quaternion(), new THREE.Vector3(1.8, 1.8, 1));
+    function idleFx(it) {
+        const T = clockT, ph = it.phase * TWO_PI;
+        switch (it.idle) {
+            case 'sway': fx.rz += 0.07 * Math.sin(T * 1.8 + ph); break;
+            case 'swing': fx.rc += 0.12 * Math.sin(T * 1.5 + ph); fx.pf = 0.92; break;
+            case 'tick': {
+                const k = Math.floor(T), f = T - k, dir = (k & 1) ? 1 : -1, e = ease(Math.min(1, f * 10));
+                fx.rc += 0.07 * (-dir + 2 * dir * e); fx.pf = 0.1; break;
+            }
+            case 'turn': fx.rc += (T * 0.6 + ph) % TWO_PI; break;
+            case 'whirl': fx.rc -= (T * 1.2 + ph) % TWO_PI; break;
+            case 'bob': fx.oy += 0.08 * (1 + Math.sin(T * TWO_PI / 2.4 + ph)); break;
+            case 'flutter': {
+                fx.oy += 0.03 * (1 + Math.sin(T * 2.6 + ph));                       // 停著也輕輕飄；每隔幾秒拍三下翅膀
+                const per = 3 + 2 * it.phase, tl = (T + ph) % per;
+                if (tl < 0.5) { const s = Math.sin(Math.PI * 3 * tl / 0.5); fx.sx *= 1 - 0.3 * s * s; }
+                break;
+            }
+            case 'hover': fx.oy += 0.05 * (1 + Math.sin(T * 14 + ph)); fx.ox += 0.012 * Math.sin(T * 9 + ph); break;
+        }
+    }
+    function actFx(it) {
+        const a = it.act;
+        if (!a) return;
+        const t = a.t, p = Math.min(1, t / a.dur);
+        switch (a.kind) {
+            case 'light': { const s = 1 + 0.12 * Math.sin(Math.PI * p); fx.sx *= s; fx.sy *= s; break; }
+            case 'ring': fx.rc += 0.4 * (1 - p) * Math.sin(t * 44); fx.pf = 0.85; break;
+            case 'spin': fx.rc += a.sign * TWO_PI * (p * (2 - p)); break;
+            case 'settle': fx.rc += 6 * Math.PI * (1 - Math.pow(1 - p, 3)) + 0.15 * (1 - p) * (1 - p) * Math.sin(p * 18); break;
+            case 'flip': { const ang = a.from + (a.to - a.from) * ease(p); it.flipNow = ang; fx.rc += ang; fx.oy += 0.15 * Math.sin(Math.PI * p); break; }
+            case 'rise': fx.oy += t < 0.8 ? 1.2 * Math.sin(Math.PI / 2 * t / 0.8) : 1.2 * Math.cos(Math.PI / 2 * Math.min(1, (t - 0.8) / 1.2)); break;
+            case 'loop': {
+                const th = TWO_PI * p;
+                fx.ox += 0.4 * Math.sin(th); fx.oz -= 0.4 * (1 - Math.cos(th)); fx.oy += 0.5 * Math.sin(Math.PI * p);
+                fx.sx *= 0.85 + 0.15 * Math.cos(t * 30);
+                break;
+            }
+            case 'waggle': {
+                const ph = 2 * TWO_PI * p;
+                fx.ox += 0.3 * Math.sin(ph); fx.oz -= 0.18 * Math.sin(2 * ph); fx.oy += 0.12 * Math.sin(Math.PI * p) + 0.04 * Math.sin(ph * 4);
+                fx.rc += 0.2 * Math.sin(ph * 2);
+                break;
+            }
+            case 'nod': fx.rz += 0.25 * (1 - p) * Math.sin(t * 18); break;
+        }
+    }
     function isBusy(it) {
-        return it.delay > 0 || it.falling || it.hop >= 0 || it.shake >= 0 || Math.abs(it.liftNow - it.lift) > 1e-3;
+        return it.delay > 0 || it.falling || it.hop >= 0 || it.shake >= 0 || Math.abs(it.liftNow - it.lift) > 1e-3 || !!it.act || (!!it.idle && idleOn);
     }
     function write(it, t) {
         let y = it.y, rz = 0, ox = 0, sx = 1, sy = 1, lifted = it.liftNow;
+        fx.oy = fx.ox = fx.oz = fx.rz = fx.rc = 0; fx.pf = 0.5; fx.sx = fx.sy = 1;
+        if (it.idle && idleOn && !wobbling) idleFx(it);
+        if (it.act) actFx(it);
+        if (it.flipped && !(it.act && it.act.kind === 'flip')) fx.rc += Math.PI;
         if (it.delay > 0) { sx = sy = 0; }
         if (it.hop >= 0) {
             const p = it.hop / HOP_TIME;
@@ -131,15 +203,30 @@ export function createItems3d(kit, { capacity = 96, cell = 96, atlas = 1024 } = 
             ox += Math.sin(p * 26 + 1) * 0.07 * fall;
         }
         if (wobbling && it.id !== wobbleExcept) rz += Math.sin(t * 9 + it.phase * 6.283) * WOBBLE_TURN;
-        const h = y + lifted;
+        // S3a：idle／act 的偏移（全是 0 的時候跟原本一模一樣）
+        y += fx.oy; rz += fx.rz; sx *= fx.sx; sy *= fx.sy;
+        let px = it.x + ox + fx.ox, pz = it.z + fx.oz, h = y + lifted;
+        if (it.model) {                              // S3b：立體的那一件要的是還沒換算成看板之前的姿勢
+            const ps = it.pose;
+            ps.x = px; ps.y = h; ps.z = pz; ps.rz = rz; ps.rc = fx.rc; ps.pf = fx.pf; ps.sx = sx; ps.sy = sy; ps.oy = fx.oy;
+            ps.size = it.size; ps.visible = !(it.delay > 0); ps.light = it.light; ps.lift = lifted;
+        }
+        if (fx.rc !== 0) {                           // 繞看板上某一高度轉：換算成「繞底邊轉」加一小段平移（先在看板的平面裡算，再跟著往後仰）
+            const P = fx.pf * it.size * sy, a = fx.rc;
+            const tx = P * Math.sin(a), ty = P * (1 - Math.cos(a)), cr = Math.cos(rz), sr = Math.sin(rz);
+            const lx = tx * cr - ty * sr, ly = tx * sr + ty * cr;
+            px += lx; h += ly * Math.cos(TILT); pz -= ly * Math.sin(TILT);
+            rz += a;
+        }
         q.setFromEuler(e3.set(-TILT, 0, rz));
-        m4.compose(pv.set(it.x + ox, h, it.z), q, sv.set(it.size * sx, it.size * sy, 1));
+        m4.compose(pv.set(px, h, pz), q, sv.set(it.size * sx, it.size * sy, 1));
         it.m.copy(m4);                               // 沒藏之前的矩陣（matrixOf 回這個）
-        mesh.setMatrixAt(it.idx, it.hidden ? ZERO : m4);
+        mesh.setMatrixAt(it.idx, it.hidden || it.model ? ZERO : m4);
+        if (it.hidx >= 0) { hm4.copy(it.m).multiply(HALO_LOCAL); halo.mesh.setMatrixAt(it.hidx, hm4); halo.mesh.instanceMatrix.needsUpdate = true; }
         // 影子：留在地上，越高越小越淡；還在等落下的不畫
         const fade = Math.max(0, 1 - h / (it.size * 4 + 2));
         const k = it.delay > 0 ? 0 : (0.45 + 0.55 * fade);
-        shadow.setMatrixAt(it.idx, m4.compose(pv.set(it.x, 0.03, it.z + 0.04), q.identity(), sv.set(it.size * 0.36 * k, 1, it.size * 0.15 * k)));
+        shadow.setMatrixAt(it.idx, m4.compose(pv.set(it.x + fx.ox, 0.03, it.z + 0.04 + fx.oz), q.identity(), sv.set(it.size * 0.36 * k, 1, it.size * 0.15 * k)));
         const lf = Math.min(1, lifted * 0.7 + (y > 0 ? Math.min(1, y * 0.3) : 0)) * 0.6;
         shadow.instanceColor.setXYZ(it.idx,
             SHADOW_COLOR[0] + (GRASS_COLOR[0] - SHADOW_COLOR[0]) * lf, SHADOW_COLOR[1] + (GRASS_COLOR[1] - SHADOW_COLOR[1]) * lf, SHADOW_COLOR[2] + (GRASS_COLOR[2] - SHADOW_COLOR[2]) * lf);
@@ -148,6 +235,77 @@ export function createItems3d(kit, { capacity = 96, cell = 96, atlas = 1024 } = 
         shadow.instanceColor.needsUpdate = true;
     }
     function sync() { mesh.count = shadow.count = list.length; }
+
+    // ---- S3a：燈（明暗＋光暈） ----
+    let colorAttr = null;            // 看板的 instanceColor：第一次有燈的時候才建（沒人叫 setLight 就跟原本一樣）
+    function ensureColor() {
+        if (colorAttr) return;
+        colorAttr = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3).fill(1), 3);
+        colorAttr.setUsage(THREE.DynamicDrawUsage);
+        mesh.instanceColor = colorAttr;
+    }
+    function writeColor(it) {
+        if (!colorAttr) return;
+        const dim = it.light === false;
+        colorAttr.setXYZ(it.idx, dim ? LIGHT_DIM[0] : 1, dim ? LIGHT_DIM[1] : 1, dim ? LIGHT_DIM[2] : 1);
+        colorAttr.needsUpdate = true;
+    }
+    function ensureHalo() {
+        if (halo) return;
+        const cv = document.createElement('canvas');
+        cv.width = cv.height = 64;
+        const c = cv.getContext('2d'), gr = c.createRadialGradient(32, 32, 2, 32, 32, 32);
+        gr.addColorStop(0, 'rgba(255,228,140,0.95)'); gr.addColorStop(0.5, 'rgba(255,200,90,0.5)'); gr.addColorStop(1, 'rgba(255,190,80,0)');
+        c.fillStyle = gr; c.fillRect(0, 0, 64, 64);
+        const tex = new THREE.CanvasTexture(cv);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        const hmat = kit.basic(0xffffff, { map: tex, transparent: true, depthWrite: false });
+        const hgeo = new THREE.PlaneGeometry(1, 1);
+        const hmesh = new THREE.InstancedMesh(hgeo, hmat, HALO_MAX);
+        hmesh.count = 0; hmesh.visible = false; hmesh.frustumCulled = false; hmesh.renderOrder = 0.5; hmesh.name = 'itemHalo';
+        hmesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        group.add(hmesh);
+        halo = { mesh: hmesh, mat: hmat, geo: hgeo, tex };
+    }
+    /** 亮著的燈各分一個光暈的位置（最多 HALO_MAX 盞）；沒有燈亮 visible=false（不花 draw call）。 */
+    function rebuildHalo() {
+        if (!halo) { if (!list.some(i => i.light === true)) return; ensureHalo(); }
+        let n = 0;
+        lit.length = 0;
+        for (const it of list) {
+            if (it.light === true && n < HALO_MAX) { it.hidx = n++; lit.push(it); } else it.hidx = -1;
+        }
+        halo.mesh.count = n;
+        halo.mesh.visible = n > 0;
+        for (const it of lit) { hm4.copy(it.m).multiply(HALO_LOCAL); halo.mesh.setMatrixAt(it.hidx, hm4); }
+        halo.mesh.instanceMatrix.needsUpdate = true;
+    }
+    function startAct(it, kind, onEvent) {
+        if (kind === 'launch') {
+            if (it.falling) return false;
+            it.falling = true; it.vy = -10;                          // 往上衝（最高約 2.1 格），落地用原本的落下程式，彈一下
+            it.onLand = () => { it.act = null; if (onEvent) { try { onEvent('land'); } catch (e) { console.error(e); } } };
+        } else if (kind === 'hop') {
+            it.hop = 0;
+        } else if (kind === 'light') {
+            it.light = it.light === null ? false : !it.light;        // 沒登記過的算亮著，點一下就暗
+            ensureColor(); writeColor(it); rebuildHalo();
+            if (it.pose) it.pose.light = it.light;                   // S3b：立體的燈籠下一次 pose 就換亮暗
+        }
+        const a = { kind, t: 0, dur: ACT_DUR[kind], sign: it.idle === 'whirl' ? -1 : 1, from: 0, to: 0 };
+        if (kind === 'flip') {
+            a.from = it.act && it.act.kind === 'flip' ? it.flipNow : (it.flipped ? Math.PI : 0);
+            it.flipped = !it.flipped;
+            a.to = it.flipped ? Math.PI : 0;
+        }
+        it.act = a;
+        active.add(it);
+        return true;
+    }
+    function finishAct(it) {
+        if (it.act && it.act.kind === 'flip') it.flipNow = it.flipped ? Math.PI : 0;
+        it.act = null;
+    }
 
     const items = {
         group,
@@ -158,10 +316,10 @@ export function createItems3d(kit, { capacity = 96, cell = 96, atlas = 1024 } = 
             if (list.length >= capacity) { console.warn('items3d：擺設滿了（' + capacity + '）'); return false; }
             const entry = acquire(icon);
             if (!entry) return false;                           // 圖集的格子用完了
-            const it = { id, x, z, size, y: 0, vy: 0, lift: 0, liftNow: 0, delay: 0, falling: false, hop: -1, shake: -1, onLand: onLand || null, phase: hash(String(id)), idx: list.length, entry, hidden: false, m: new THREE.Matrix4() };
+            const it = { id, x, z, size, y: 0, vy: 0, lift: 0, liftNow: 0, delay: 0, falling: false, hop: -1, shake: -1, onLand: onLand || null, phase: hash(String(id)), idx: list.length, entry, hidden: false, m: new THREE.Matrix4(), idle: null, act: null, light: null, flipped: false, flipNow: 0, hidx: -1 };
             if (drop >= 0) { it.delay = Math.max(1e-4, drop); it.y = DROP_FROM; }
             list.push(it); byId.set(id, it);
-            writeUV(it); sync();
+            writeUV(it); sync(); writeColor(it);
             write(it, 0);
             if (isBusy(it)) active.add(it);
             return true;
@@ -174,9 +332,10 @@ export function createItems3d(kit, { capacity = 96, cell = 96, atlas = 1024 } = 
             const last = list.pop();
             if (last !== it) {                                  // 最後一個搬到空出來的位置
                 last.idx = it.idx; list[it.idx] = last;
-                writeUV(last); write(last, 0);
+                writeUV(last); writeColor(last); write(last, 0);
             }
             sync();
+            if (halo || it.hidx >= 0) rebuildHalo();
             mesh.instanceMatrix.needsUpdate = true; shadow.instanceMatrix.needsUpdate = true; shadow.instanceColor.needsUpdate = true;
         },
         has(id) { return byId.has(id); },
@@ -211,16 +370,71 @@ export function createItems3d(kit, { capacity = 96, cell = 96, atlas = 1024 } = 
             const it = byId.get(id);
             if (!it || it.hidden === !on) return;
             it.hidden = !on;
-            mesh.setMatrixAt(it.idx, it.hidden ? ZERO : it.m);
+            mesh.setMatrixAt(it.idx, it.hidden || it.model ? ZERO : it.m);
             mesh.instanceMatrix.needsUpdate = true;
         },
         /** 那一件現在是不是藏著（setVisible(id, false)）；沒有回 false。 */
         hidden(id) { const it = byId.get(id); return !!(it && it.hidden); },
         /** 平的世界座標和看板的寬高，給 world 投影成螢幕框。 */
         box(id) { const it = byId.get(id); return it ? { x: it.x, z: it.z, w: it.size, h: it.size, lift: it.liftNow } : null; },
+        // ---- 2026-12-26 加的（S3a，只加不改） ----
+        /** 平常自己動（kind 見檔頭；null＝不動）。佈置模式和 idleOn=false 時不動。 */
+        setIdle(id, kind) {
+            const it = byId.get(id);
+            if (!it) return;
+            it.idle = kind || null;
+            if (it.idle) active.add(it); else write(it, clockT);
+        },
+        /** 做一件事（kind 見檔頭），做完自己清掉；回有沒有開始（沒這一件、還在等落下、火箭還在空中回 false）。
+         *  onEvent('land')：火箭落地時叫一次。 */
+        act(id, kind, onEvent) {
+            const it = byId.get(id);
+            if (!it || it.delay > 0 || !ACT_DUR[kind]) return false;
+            return startAct(it, kind, onEvent);
+        },
+        /** 燈亮（true）／暗（false）：看板變暗或恢復，亮著的有一圈暖光。 */
+        setLight(id, on) {
+            const it = byId.get(id);
+            if (!it) return;
+            it.light = !!on;
+            ensureColor(); writeColor(it); rebuildHalo();
+            if (it.pose) it.pose.light = it.light;
+        },
+        /** { idle, act, light, flipped }：idle／act 是名字或 null；light 是 true／false，沒當過燈的 null。沒有這一件回 null。 */
+        stateOf(id) {
+            const it = byId.get(id);
+            return it ? { idle: it.idle, act: it.act ? it.act.kind : null, light: it.light, flipped: it.flipped } : null;
+        },
+        /** 所有 idle 的總開關（自動檢查要「站著不動」的時候關掉）。 */
+        get idleOn() { return idleOn; },
+        set idleOn(v) { idleOn = !!v; for (const it of list) if (it.idle) active.add(it); },
+        // ---- 2026-12-27 加的（S2 舉在頭上搬，只加不改） ----
+        /** 這一件的光暈這一幀改畫在 m（看板的矩陣，跟 matrixOf 同一種）那裡：world 把擺設畫在隊員頭上時，光暈跟過去。
+         *  只改這一幀已經寫好的光暈位置（之後 write() 會照它自己的位置重寫）；沒有光暈（沒亮）的什麼都不做。回有沒有改。 */
+        haloAt(id, m) {
+            const it = byId.get(id);
+            if (!it || it.hidx < 0 || !halo) return false;
+            hm4.copy(m).multiply(HALO_LOCAL); halo.mesh.setMatrixAt(it.hidx, hm4); halo.mesh.instanceMatrix.needsUpdate = true;
+            return true;
+        },
+        // ---- 2026-12-27 加的（S3b 立體擺設，只加不改） ----
+        /** 這一件改由立體模型畫（true）／回到看板（false）：看板縮成 0 不畫，影子、光暈、落下、彈、晃、搖、idle、act、浮起來照常在算。 */
+        setModel(id, on) {
+            const it = byId.get(id);
+            if (!it || it.model === !!on) return;
+            it.model = !!on;
+            if (it.model && !it.pose) it.pose = { x: 0, y: 0, z: 0, rz: 0, rc: 0, pf: 0.5, sx: 1, sy: 1, oy: 0, size: it.size, visible: false, light: null, lift: 0 };
+            write(it, clockT);
+        },
+        /** 立體的那一件這一刻的姿勢（write() 算的，跟看板同一份數字、只是沒換算成往後仰的看板）：
+         *  { x, y, z 底部中心（y 含落下、彈、浮起來、idle 往上飄）, rz 繞底邊轉, rc 繞 pf 那一高度（0 底～1 頂）轉, pf, sx, sy 縮放, oy idle／act 往上飄多少,
+         *    size, visible（false＝還在等著落下）, light, lift }。不是立體的、沒有這一件回 null。回的物件會被下一幀蓋掉，要留就自己抄。 */
+        poseOf(id) { const it = byId.get(id); return it && it.model ? it.pose : null; },
         update(dt, t) {
+            clockT = t;
             if (wobbling) for (const it of list) active.add(it);
             for (const it of active) {
+                if (it.act) { it.act.t += dt; if (it.act.t >= it.act.dur) finishAct(it); }
                 if (it.delay > 0) { it.delay -= dt; if (it.delay <= 0) { it.delay = 0; it.falling = true; it.vy = 0; } }
                 if (it.falling) {
                     it.vy += GRAVITY * dt; it.y -= it.vy * dt;
@@ -239,13 +453,15 @@ export function createItems3d(kit, { capacity = 96, cell = 96, atlas = 1024 } = 
                 write(it, t);
                 if (!isBusy(it) && !wobbling) active.delete(it);
             }
+            if (halo && halo.mesh.visible) halo.mat.opacity = 0.8 + 0.2 * Math.sin(t * TWO_PI * 2);     // 光暈微微脹縮（2 Hz）
         },
-        get info() { return { count: list.length, slots: byIcon.size, calls: 2 }; },
+        get info() { return { count: list.length, slots: byIcon.size, calls: 2 + (halo && halo.mesh.visible ? 1 : 0), halo: halo ? halo.mesh.count : 0 }; },
         dispose() {
             group.removeFromParent();
             geo.dispose(); mat.dispose(); texture.dispose();
             shadow.geometry.dispose(); shadow.material.dispose();
             mesh.dispose(); shadow.dispose();
+            if (halo) { halo.mesh.removeFromParent(); halo.geo.dispose(); halo.mat.dispose(); halo.tex.dispose(); halo.mesh.dispose(); halo = null; }
             list.length = 0; byId.clear(); active.clear(); byIcon.clear();
         },
         canvas       // 除錯：看圖集長怎樣
