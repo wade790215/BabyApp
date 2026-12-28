@@ -4,7 +4,10 @@
 //     node tools/g34-camp-check.mjs                  走三輪；都好印「都過了。」結束碼 0，有一項不過列出來、結束碼 1
 //       --port N        用已經開著的伺服器（要能開 /src/modules/grade34/），不自己開
 //       --size 1024x768 螢幕大小（預設 1600x900）
-//       --only 段名     只走這幾段（逗號隔開）：輪名 3d,2d,nogl,gl1,noambient,nomodel,toon0,gl1all,toonbad；或段名 boot,fixed,panels,decorate,fingers,carry,nav,acts,models,full
+//       --only 段名     只走這幾段（逗號隔開）：輪名 3d,2d,nogl,gl1,noambient,nomodel,nohut,noflower,toon0,gl1all,toonbad；或段名 boot,fixed,panels,decorate,fingers,carry,nav,acts,models,full,hut,garden
+//                       （hut、garden＝營地小屋與種花，2026-12-27；S1 的 hut 是地圖、搬家、存檔那幾步，garden 還是空的；
+//                        S2 的 hut 在 3d、gl1 兩輪多看小屋畫出來、+2 draw call、會彎、擋住隊員時淡掉、點了走到門口；nohut 那一輪是 ?nohut 不建小屋；
+//                        S7 的 garden 在 3d、gl1 兩輪看花圃和花（draw call、像素、顏色、彎曲、存檔改了畫面跟著換、點花圃走到站位）；noflower 那一輪是 ?noflower 不建花）
 //                       （models＝S3b 五件立體擺設，在 3d、gl1 兩輪走；nomodel 那一輪是 ?nomodel 五件照舊用看板）
 //                       （carry＝S2 舉在頭上搬，只在 3d、gl1 兩輪走）
 //                       （開機和放進存檔那兩步一定會走）
@@ -19,6 +22,7 @@
 //   nogl  ?debug&nogl     假裝建不起 WebGL：要退回 2D、fallback 有寫原因、告示板走得到
 //   gl1   ?debug&webgl1   強制 WebGL 1（舊 iPad 的寫法要在這裡編得過）：renderer 要是 3d、view3d.webgl2 要是 false、errors 空，走跟 3d 那一輪一樣的步驟
 //   nomodel ?debug&nomodel  （S3b）五件立體擺設照舊畫看板：world.models 是 null、看板畫著、點得到
+//   nohut ?debug&nohut      （營地小屋 S2）不建小屋：world.hut 是 null、draw call 跟 3d 那一輪把小屋藏起來時一樣
 // 每一輪最後印「畫了多少」：draw call 最大值、三角形數、frameInfo.avgMs（不含畫圖的 JS 毫秒，headless 桌機）。只印；三角形超過 10 萬、avgMs 超過 4 標警告（不算失敗），draw call 照舊 ≤ 120。
 // 自己開一個本機伺服器（空的埠）和一個用完就丟設定檔的 Chrome／Edge，走完只關自己開的那兩個；不需要 npm，要 Node 22 以上。
 // 手指是 Chrome 除錯協定的滑鼠事件（跟真的手指一樣會變成 PointerEvent，Pixi 收得到），座標用 game.center／world.screenOfPoint。
@@ -310,10 +314,18 @@ function pageTools() {
             const dist = (p, q) => Math.hypot(p.x - q.x, p.z - q.z);
             out.calls = a.info.calls;
             out.counts = a.info.counts;
-            const b0 = a.positions('butterfly')[0];
-            adv(2);
-            const b1 = a.positions('butterfly')[0];
-            out.moved = dist(b0, b1);
+            // 蝴蝶 0 號 2 秒（120 幀）畫出來的路徑長＋有在變的幀數（2026-12-28 改：原本量頭尾兩點的距離，飛到目標停著飄、或飛一圈回來時，
+            // 兩點剛好很近——Node 模擬三千次裡約 0.8% 小於 0.05，跟停花無關；路徑長五千次最小 0.117）。
+            // 停花的時候蝴蝶本來就不動，所以同時記這 2 秒有沒有開的花頂、0 號有沒有在往花飛或停著（ambientStep 那一步要兩個都是 0，存檔剛清過、還沒種花）
+            { let prev = a.positions('butterfly')[0], path = 0, live = 0, perchF = 0, perches = 0;
+              for (let i = 0; i < 120; i++) {
+                  w.frame(1 / 60, { render: false });
+                  const q = a.positions('butterfly')[0], st = a.perch, d = dist(prev, q);
+                  path += d; if (d > 1e-5) live++;
+                  perches = Math.max(perches, st.perches); if (st.list.some(z => z.i === 0)) perchF++;
+                  prev = q;
+              }
+              out.moved = path; out.movedFrames = live; out.movedPerch = { perches, frames: perchF }; }
             // 連跑 60 秒：沒有 NaN、數量不漏不爆
             const mx = { spark: 0, smoke: 0, butterfly: 0, leaf: 0, ripple: 0, bird: 0 };
             let nan = 0, over = [];
@@ -346,14 +358,16 @@ function pageTools() {
             N = N || 200;
             const g = game(), w = g.world, a = w.ambient, AM = await import('/src/modules/grade34/camp3d/ambient3d.js');
             const adv = (sec, dt = 1 / 60) => { for (let i = 0, n = Math.round(sec / dt); i < n; i++) w.frame(dt, { render: false }); };
-            const keep = { x: w.hero.x, y: w.hero.y }, map = g.map;
+            // S9（2026-12-28）：ambient 用的是 softBeds 的地圖（花圃不算擋路），量法跟著用同一份
+            const keep = { x: w.hero.x, y: w.hero.y }, map = (await import('/src/modules/grade34/campgrid.js')).softBeds(g.map);
             let seed = 20261227; const rng = () => { seed = (seed + 0x6D2B79F5) >>> 0; let t = seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
             const grass = (x, z) => { const c = Math.floor(x), r = Math.floor(z); return map.ground[r] && map.ground[r][c] === 'grass' && !map.solid[c + ',' + r] && c >= map.yard.c && r >= map.yard.r && c < map.yard.c + map.yard.cols && r < map.yard.r + map.yard.rows; };
             const nearPlace = (x, z, id) => { const c = map.places[id].cells; return Math.hypot(Math.max(c[0] - x, 0, x - (c[0] + c[2])), Math.max(c[1] - z, 0, z - (c[1] + c[3]))) < 1.6; };
             const pools = { fire: [], tent: [], sign: [], band: [], any: [], mud: [] };
             const mudAt = (x, z) => { const c = Math.floor(x), r = Math.floor(z); return map.ground[r] && map.ground[r][c] !== 'grass' && map.ground[r][c] !== 'water' && !map.solid[c + ',' + r] && c >= map.yard.c && r >= map.yard.r && c < map.yard.c + map.yard.cols && r < map.yard.r + map.yard.rows; };
             for (let x = 2; x < 26; x += 0.05) for (let z = 2; z < 15; z += 0.05) {
-                if (mudAt(x, z)) { const dm = AM.solidDist(map, x, z, 1); if (dm >= 0.3 && dm < 0.6) pools.mud.push({ x, z, d: dm }); continue; }
+                // S9：營火四周是泥地，原本 fire 這一池只有 bedB 邊上 9 個草地點（測的其實是花圃的邊）；花圃不算擋路之後那幾點沒了，改成營火旁邊的泥地也算
+                if (mudAt(x, z)) { const dm = AM.solidDist(map, x, z, 1); if (dm >= 0.3 && dm < 0.6) pools.mud.push({ x, z, d: dm }); if (dm >= 0.34 && dm < 0.9 && map.places.fire && nearPlace(x, z, 'fire')) pools.fire.push({ x, z, d: dm }); continue; }
                 if (!grass(x, z)) continue;
                 const d = AM.solidDist(map, x, z, 1);
                 if (d < 0.34) continue;
@@ -494,8 +508,9 @@ function pageTools() {
             return res;
         },
         /** 蝴蝶 5 分鐘（鏡頭輪流看院子各處、隊員偶爾貼過去嚇一下）：位置落在不能走的格子裡（樹、石頭、帳篷、營火、水…）的次數，離格子邊 0.15 內的次數。 */
-        ambientButterflyPath() {
-            const g = game(), w = g.world, a = w.ambient, map = g.map, home = { x: w.hero.x, y: w.hero.y };
+        async ambientButterflyPath() {
+            // S9（2026-12-28）：ambient 用的是 softBeds 的地圖（花圃不算擋路，蝴蝶飛得過去、停得到花），量法跟著用同一份
+            const g = game(), w = g.world, a = w.ambient, map = (await import('/src/modules/grade34/campgrid.js')).softBeds(g.map), home = { x: w.hero.x, y: w.hero.y };
             const spots = [[12, 8], [6, 5], [20, 5], [6, 11], [20, 11], [13, 13], [4, 8], [18, 8]];
             const solid = (x, z, pad) => {
                 let kind = null;
@@ -582,6 +597,171 @@ function pageTools() {
             w.hero.place(keep.x, keep.y, 0);
             return out;
         },
+        /** S9（2026-12-28）：小鳥、落葉、蝴蝶不穿過小屋（另外量帳篷、石頭迷宮、告示板）。隊員站 9 個地方各 90 秒（鏡頭跟著她、每 20 秒放一趟小鳥），
+         *  每 2 幀量一次：在不在小屋的實體裡＝x 16～22、z 2～8、y 比那一點從上往下打射線打到的屋頂（shell＋lid）低。掉落中的葉子才算（躺著的貼地）。 */
+        ambientHut() {
+            const g = game(), w = g.world, a = w.ambient, h = w.hut, T = w.THREE, keep = { x: w.hero.x, y: w.hero.y };
+            if (!a || !h) return null;
+            w.scene.updateMatrixWorld(true);
+            const ray = new T.Raycaster(), DOWN = new T.Vector3(0, -1, 0), O = new T.Vector3(), memo = {};
+            const hutObjs = [h.shell, h.lid], other = [], things = w.parts.places && w.parts.places.things;
+            if (things) for (const id of ['tent', 'ruins', 'sign']) if (things[id]) things[id].traverse(m => { if (m.isMesh && !m.isInstancedMesh) other.push(m); });
+            const box = new T.Box3();
+            for (const m of other) box.expandByObject(m);
+            const topOf = (objs, x, z, tag) => { const k = tag + Math.round(x * 50) + ',' + Math.round(z * 50); if (k in memo) return memo[k]; ray.set(O.set(x, 20, z), DOWN); const hit = ray.intersectObjects(objs, false); return (memo[k] = hit.length ? hit[0].point.y : 0); };
+            const inHut = p => p.x >= 16 && p.x <= 22 && p.z >= 2 && p.z <= 8 && p.y < topOf(hutObjs, p.x, p.z, 'h');
+            const inOther = p => other.length && p.x >= box.min.x && p.x <= box.max.x && p.z >= box.min.z && p.z <= box.max.z && p.y < box.max.y && p.y < topOf(other, p.x, p.z, 'o');
+            const near = p => p.x > 15 && p.x < 23 && p.z > 1.5 && p.z < 9;
+            const S = { ex: [] }, kinds = [['bird', 'bird'], ['leaf', 'leaf'], ['butterfly', 'butter']];
+            for (const [, k] of kinds) { S[k] = 0; S[k + 'Near'] = 0; S[k + 'In'] = 0; S[k + 'Other'] = 0; }
+            const lifted0 = a.birdLane.lifted;
+            for (const [c, r] of [[14, 4], [14, 2], [15, 5], [24, 4], [18, 9], [20, 9], [23, 6], [12, 4], [22, 10]]) {
+                w.hero.place(c + 0.5, r + 0.5, 0);
+                w.follow(null);
+                for (let i = 0; i < 90 * 30; i++) {
+                    if (i % 600 === 0) a.burst('birds');
+                    w.frame(1 / 30, { render: false });
+                    if (i % 2) continue;
+                    for (const [kind, k] of kinds) for (const p of a.positions(kind)) {
+                        if (kind === 'leaf' && p.y <= 0.0401) continue;
+                        S[k]++;
+                        if (near(p)) S[k + 'Near']++;
+                        if (inHut(p)) { S[k + 'In']++; if (S.ex.length < 4) S.ex.push(kind + ' (' + p.x.toFixed(2) + ',' + p.y.toFixed(2) + ',' + p.z.toFixed(2) + ')'); }
+                        else if (inOther(p)) { S[k + 'Other']++; if (S.ex.length < 4) S.ex.push(kind + ' 在帳篷／迷宮／告示板裡 (' + p.x.toFixed(2) + ',' + p.y.toFixed(2) + ',' + p.z.toFixed(2) + ')'); }
+                    }
+                }
+            }
+            w.hero.place(keep.x, keep.y, 0);
+            w.follow(null);
+            S.lifted = a.birdLane.lifted - lifted0;
+            S.maxH = a.solids ? +a.solids.maxH.toFixed(2) : null;
+            S.otherMeshes = other.length;
+            return S;
+        },
+        /** S9：蝴蝶停花。mode 'row'＝bedA 五朵開花、'bud'＝30 格都是花苞。隊員站在 (11.5, 8.5)（離 bedA 4 格以上），推 sec 秒：
+         *  停了幾次、停著時離花頂（沒有搖的位置）的平面距離、是不是在現在的花頂上（跟著搖）。 */
+        async ambientPerch(mode, sec) {
+            const g = game(), w = g.world, a = w.ambient;
+            if (!a) return null;
+            await window.__c.seedGarden(mode);
+            w.hero.place(11.5, 8.5, 0);
+            w.follow(null);
+            const v0 = a.perch.visits;
+            let sitF = 0, far = 0, off = 0, maxD = 0, going = 0;
+            for (let i = 0; i < sec * 30; i++) {
+                w.frame(1 / 30, { render: false });
+                const f = game().world.flowers, still = f ? f.perches() : [], live = f ? f.perches(true) : [], pos = a.positions('butterfly');
+                for (const q of a.perch.list) {
+                    going++;
+                    if (!q.sitting) continue;
+                    sitF++;
+                    const s = still.find(z => z.slot === q.slot), l = live.find(z => z.slot === q.slot), p = pos[q.i];
+                    const d = s ? Math.hypot(p.x - s.x, p.z - s.z) : 99;
+                    maxD = Math.max(maxD, d);
+                    if (d >= 0.15) far++;
+                    if (!l || Math.abs(p.y - l.y) > 0.05 || Math.hypot(p.x - l.x, p.z - l.z) > 0.02) off++;
+                }
+            }
+            return { visits: a.perch.visits - v0, sitF, far, off, maxD: +maxD.toFixed(3), going, perches: a.perch.perches, leaves: a.perch.leaves, same: game().world.ambient === a };
+        },
+        /** S9：先推到有一隻停在花上（最多 120 秒），kind 'scare'＝隊員走到牠旁邊 0.3 格、1 秒；'pull'＝把那一朵從存檔拔掉＋refresh（照真的那條路）、再推 2 秒。 */
+        async ambientPerchPoke(kind) {
+            const g = game(), w = g.world, a = w.ambient;
+            let sat = null;
+            for (let i = 0; i < 120 * 30 && !sat; i++) { w.frame(1 / 30, { render: false }); sat = a.perch.list.find(q => q.sitting) || null; }
+            if (!sat) return { sat: null };
+            const out = { sat: sat.slot };
+            if (kind === 'scare') {
+                const b0 = a.positions('butterfly')[sat.i], s0 = a.perch.leaves.scared, hx = b0.x + 0.3, hz = b0.z;
+                w.hero.place(hx, hz, 0);
+                for (let i = 0; i < 30; i++) w.frame(1 / 30, { render: false });
+                const b1 = a.positions('butterfly')[sat.i];
+                out.scared = a.perch.leaves.scared - s0;
+                out.stillOn = a.perch.list.some(q => q.i === sat.i && q.sitting);
+                out.gain = +(Math.hypot(b1.x - hx, b1.z - hz) - Math.hypot(b0.x - hx, b0.z - hz)).toFixed(2);
+                w.hero.place(11.5, 8.5, 0);
+                w.follow(null, null, { snap: true });          // 鏡頭馬上回到隊員身上（不然還停在後排花圃，下一步的版面檢查量到的擺設太小）
+                for (let i = 0; i < 30; i++) w.frame(1 / 30, { render: false });
+            } else {
+                const g0 = a.perch.leaves.gone;
+                const { Save } = window.__g34, gd = JSON.parse(JSON.stringify(Save.garden()));
+                delete gd.plots[sat.slot];
+                Save.setGarden(gd);
+                window.__g34.screens.camp.refresh();
+                let onIt = 0, stuck = 0;
+                const a2 = game().world.ambient;
+                for (let i = 0; i < 60; i++) {
+                    game().world.frame(1 / 30, { render: false });
+                    for (const q of a2.perch.list) if (q.slot === sat.slot) onIt++;
+                    // 0.33 秒之後原本停著的那一隻還記著那一格（ambient.perch.list 是蝴蝶自己的狀態：b.perch 還沒清掉）＝停在空氣中。
+                    // 不用「離原本的花頂 0.05 內」去猜：別隻剛好飛過、或那一隻起飛得慢，都會被算成還停著（2026-12-28 修正 4 改的）
+                    if (i >= 10 && a2.perch.list.some(q => q.i === sat.i && q.slot === sat.slot)) stuck++;
+                }
+                out.same = a2 === a;
+                out.gone = a2.perch.leaves.gone - g0;
+                out.onIt = onIt; out.stuck = stuck;
+                out.planted = game().world.flowers.plants.some(p => p.slot === sat.slot);
+            }
+            return out;
+        },
+        /** S9 補（2026-12-28）：停著的蝴蝶在一般鏡頭下看不看得出來。bedA 五格都種 kind、開了，隊員在 4 格外；推到有一隻停穩（最多 180 秒），
+         *  鏡頭照平常的距離對準牠（只平移、不拉近），量螢幕上：蝴蝶中心離花心中心幾像素、翅膀張開時多寬、停著時放大幾倍、蝴蝶跟花瓣／花心的色差。回截圖的中心。 */
+        async ambientPerchLook(kind) {
+            const g = game(), w = g.world, a = w.ambient;
+            if (!a) return null;
+            const { colorGap } = await import('/src/modules/grade34/camp3d/ambient3d.js');
+            const { Save } = window.__g34, now = Date.now(), plots = {};
+            for (let i = 0; i < 5; i++) plots['A' + i] = { k: kind, at: now, g: 2 };
+            Save.setGarden({ seeds: {}, plots, ext: {} });
+            window.__g34.screens.camp.refresh();
+            w.hero.place(11.5, 8.5, 0);
+            w.follow(null, null, { snap: true });
+            const zoom0 = w.camera && w.camera.zoom !== undefined ? w.camera.zoom : null;
+            for (let i = 0; i < 180 * 30; i++) {
+                w.frame(1 / 30, { render: false });
+                const q0 = a.perch.list.find(z => z.sitting);
+                if (!q0) continue;
+                for (let k = 0; k < 8; k++) w.frame(1 / 30, { render: false });
+                const q = a.perch.list.find(z => z.i === q0.i && z.sitting);
+                if (!q) continue;
+                const b = a.positions('butterfly')[q.i];
+                w.follow(b.x, b.z, { snap: true });
+                w.frame(0, { render: false });
+                const top = w.flowers.perches(true).find(p => p.slot === q.slot);
+                const cx = top.cx !== undefined ? top.cx : top.x, cy = top.cy !== undefined ? top.cy : top.y, cz = top.cz !== undefined ? top.cz : top.z;
+                const sb = w.screenOfPoint(b.x, b.z, b.y), sc = w.screenOfPoint(cx, cz, cy);
+                const s = q.scale || 1, yaw = q.yaw || 0, half = 0.112 * s, ux = Math.cos(yaw), uz = -Math.sin(yaw);
+                const wa = w.screenOfPoint(b.x + ux * half, b.z + uz * half, b.y), wb = w.screenOfPoint(b.x - ux * half, b.z - uz * half, b.y);
+                const gap = q.color !== undefined && top.petal !== undefined ? colorGap(q.color, top) : null;
+                return { kind, slot: q.slot, i: q.i, s: sb, px: +Math.hypot(sb.x - sc.x, sb.y - sc.y).toFixed(1), up: +(sc.y - sb.y).toFixed(1), width: +Math.hypot(wa.x - wb.x, wa.y - wb.y).toFixed(1),
+                    scale: +s.toFixed(2), gap: gap === null ? null : +gap.toFixed(1), color: q.color, zoom: zoom0, waited: +(i / 30).toFixed(1) };
+            }
+            return { kind, s: null };
+        },
+        /** S9 截圖用：鏡頭和隊員擺好、推到那個樣子（kind 'perch'＝一隻停在花上；'bird'＝小鳥在小屋上面；'leaf'＝一片葉子在小屋旁邊掉落中）。回要放大的螢幕座標。 */
+        ambientPose(kind) {
+            const g = game(), w = g.world, a = w.ambient;
+            const adv = n => { for (let i = 0; i < n; i++) w.frame(1 / 30, { render: false }); };
+            if (kind === 'perch') {
+                for (let i = 0; i < 120 * 30; i++) { adv(1); const q = a.perch.list.find(z => z.sitting); if (q) { adv(10); const p = a.positions('butterfly')[q.i]; if (!a.perch.list.some(z => z.i === q.i && z.sitting)) continue; w.follow(p.x, p.z, { snap: true }); return { s: w.screenOfPoint(p.x, p.z, p.y), slot: q.slot }; } }
+                return null;
+            }
+            if (kind === 'bird') { w.hero.place(14.5, 4.5, 0); w.follow(18.5, 3, { snap: true }); }      // 鏡頭看小屋後半：小鳥那條線（鏡頭前 2 格）剛好在屋脊附近
+            else { w.hero.place(24.5, 6.5, 0); w.follow(24.5, 6.5, { snap: true }); }                  // 小屋右邊：原本葉子會穿過屋頂和右牆的那一側（鏡頭釘住，截圖時不會跑掉）
+            const seen = { birds: 0, leaves: 0 };
+            for (let tries = 0; tries < 40; tries++) {
+                if (kind === 'bird') {
+                    // 小鳥在小屋上空、因為前面有屋頂而飛高（y 比平常的 1.5～1.66 高）的那一刻
+                    a.burst('birds');
+                    for (let i = 0; i < 30 * 12; i++) { adv(1); const p = a.positions('bird')[0]; if (p) seen.birds++; if (p && p.x > 17 && p.x < 21 && p.z > 2.5 && p.z < 7.5 && p.y > 2) return { s: w.screenOfPoint(p.x, p.z, p.y), x: +p.x.toFixed(2), y: +p.y.toFixed(2), z: +p.z.toFixed(2) }; }
+                } else {
+                    // 一片掉落中的葉子在小屋右牆旁邊（1.5 格內）；截圖的中心放在葉子和右牆中間，兩個都拍得到
+                    adv(10);
+                    for (const p of a.positions('leaf')) { if (p.y > 0.04) seen.leaves++; if (p.y > 0.3 && p.y < 1.6 && p.x > 21.9 && p.x < 23.5 && p.z > 5.5 && p.z < 9) return { s: w.screenOfPoint((p.x + 21.6) / 2, p.z, (p.y + 1) / 2), x: +p.x.toFixed(2), y: +p.y.toFixed(2), z: +p.z.toFixed(2) }; }
+                }
+            }
+            return { s: null, seen, cam: { x: +w.hero.x.toFixed(2), z: +w.hero.y.toFixed(2) } };
+        },
         heroDist(c, r) { const h = game().hero; return near({ x: h.x, y: h.y }, { x: c + 0.5, y: r + 0.5 }); },
         /** S3a：存檔清掉、把 itemacts.js 那 15 件的關卡都給三顆星（基本擺設不用給）；回 15 件的 id、每件的 idle／tap／light。 */
         async actsSeed() {
@@ -608,14 +788,22 @@ function pageTools() {
             for (const k of ['bottle', 'visitor']) if (g.fixed[k]) occ[g.map.places[k].cells[0] + ',' + g.map.places[k].cells[1]] = '@' + k;
             const free = (c, r) => !cg.whyNot(g.map, occ, c, r);
             const home = g.map.home;
-            let best = null;
+            // 2026-12-28 修正 5：花圃站位換到側邊之後 bedB 的站位 (15,11) 佔掉原本那一排（r11 c6～15）的一格，離家最近的一排變成 r11 c5～14，
+            // 1024×768 上最左邊那一件在畫面外（x≈−93；原本那一排最左邊也只在 x≈10），後面幾步的手指按不到。
+            // 所以照現在的鏡頭量每一排離畫面邊最近的那一件（格子中心、高 0.5）：離邊 ≥ 40 像素的排法裡挑離家最近的，都沒有就挑離邊最遠的
+            const edge = (c, r) => { const p = g.world && g.world.screenOfPoint ? g.world.screenOfPoint(c + 0.5, r + 0.5, 0.5) : null; return p ? Math.min(p.x, W - p.x, p.y, H - p.y) : 1e9; };
+            let best = null, bestSeen = null, bestEdge = null;
             for (let r = 1; r < g.map.rows - 2; r++) for (let c = 0; c + 2 * (ids.length - 1) < g.map.cols; c++) {
-                let ok = true;
-                for (let i = 0; i < ids.length && ok; i++) { const x = c + 2 * i; ok = free(x, r) && free(x, r + 1) && free(x + 1, r) && free(x + 1, r + 1); }
+                let ok = true, m = 1e9;
+                for (let i = 0; i < ids.length && ok; i++) { const x = c + 2 * i; ok = free(x, r) && free(x, r + 1) && free(x + 1, r) && free(x + 1, r + 1); m = Math.min(m, edge(x, r)); }
                 if (!ok) continue;
                 const d = Math.hypot(c + ids.length - home.c, r - home.r);
                 if (!best || d < best.d) best = { c, r, d };
+                if (m >= 40 && (!bestSeen || d < bestSeen.d)) bestSeen = { c, r, d };
+                if (!bestEdge || m > bestEdge.m) bestEdge = { c, r, d, m };
             }
+            if (bestSeen) best = bestSeen;
+            else if (bestEdge) best = bestEdge;
             if (!best) return null;
             const out = [];
             ids.forEach((id, i) => { const c = best.c + 2 * i, spot = cg.spotOfCell(g.map, c, best.r); Save.placeItem(id, spot.u, spot.v); out.push({ id, c, r: best.r }); });
@@ -755,11 +943,16 @@ function pageTools() {
         look(id) {
             const g = game(), w = g.world, cv = w.stage.canvas, b = w.boxOf(id), c = g.center(id);
             if (!b || !c || !b.drawn) return null;
-            w.frame(0, { render: true });
+            // 修正 3（2026-12-28）：量的這一幀把隊員（含影子）和小東西（小鳥、蝴蝶…）藏起來，畫完、讀完再放回去。
+            // 以前隊員站在燈的南邊（畫面上在燈前面）就蓋住量測框，暗／亮比時好時壞（約 0.92 > 0.85 算不過）；量的是燈自己，跟她站哪無關
+            const hr = w.hero && w.hero.inner ? w.hero.inner.root : null, amb = w.ambient ? w.ambient.group : null;
+            const hv = hr ? hr.visible : true, av = amb ? amb.visible : true;
+            if (hr) hr.visible = false;
+            if (amb) amb.visible = false;
             const k = cv.width / innerWidth, tmp = document.createElement('canvas');
             tmp.width = cv.width; tmp.height = cv.height;
             const x = tmp.getContext('2d', { willReadFrequently: true });
-            x.drawImage(cv, 0, 0);
+            try { w.frame(0, { render: true }); x.drawImage(cv, 0, 0); } finally { if (hr) hr.visible = hv; if (amb) amb.visible = av; }
             const size = b.drawn.w / 0.84, mean = (cx, cy, hw, hh) => {
                 const px = Math.round((cx - hw) * k), py = Math.round((cy - hh) * k), pw = Math.max(1, Math.round(hw * 2 * k)), ph = Math.max(1, Math.round(hh * 2 * k));
                 const d = x.getImageData(Math.max(0, px), Math.max(0, py), pw, ph).data;
@@ -779,6 +972,133 @@ function pageTools() {
             const n = g.view3d.calls;
             if (a) a.group.visible = true;
             return n;
+        },
+        /** 營地小屋 S2：同一個工作裡畫兩幀（小屋在、小屋整個藏起來）比 draw call；小東西照 callsStable 先藏起來。 */
+        hutCalls() {
+            const g = game(), w = g.world, h = w.hut;
+            if (!h) return null;
+            const a = w.ambient, was = h.group.visible;
+            if (a) a.group.visible = false;
+            w.frame(0, { render: true });
+            const on = g.view3d.calls;
+            h.group.visible = false;
+            w.frame(0, { render: true });
+            const off = g.view3d.calls;
+            h.group.visible = was;
+            if (a) a.group.visible = true;
+            return { on, off, info: h.info };
+        },
+        /** 營地小屋 S2：整張畫面跟「小屋藏起來」那一張比，差了幾個像素（layers 藏，不動 visible）。 */
+        hutPixels() {
+            const w = game().world, h = w.hut;
+            if (!h) return null;
+            const inside = o => { for (let p = o; p; p = p.parent) if (p === h.group) return true; return false; };
+            const s = this.layerShots([() => true, o => !inside(o)]);
+            const A = s.out[0], B = s.out[1];
+            let n = 0;
+            for (let i = 0; i < A.length; i += 4) if (Math.abs(A[i] - B[i]) + Math.abs(A[i + 1] - B[i + 1]) + Math.abs(A[i + 2] - B[i + 2]) > 24) n++;
+            return { px: n, total: A.length / 4 };
+        },
+        /** 營地小屋 S2：三個 mesh 的材質是不是 kit 的（world.hut.bent）、編譯之後有沒有滾筒彎曲的 uniform（interior 暫時打開畫一幀再合上）、frustumCulled。 */
+        hutBend() {
+            const w = game().world, h = w.hut, r = w.stage.renderer;
+            if (!h) return null;
+            const meshes = { shell: h.shell, lid: h.lid, interior: h.interior }, out = { bent: h.bent, culled: {}, uniforms: {} };
+            for (const k of Object.keys(meshes)) out.culled[k] = meshes[k].frustumCulled;
+            h.setOpen(1);
+            w.frame(0, { render: true });
+            const u1 = r.properties.get(h.interior.material).uniforms;
+            out.uniforms.interior = !!(u1 && u1.uLogZ && u1.uLogR);
+            h.setOpen(0);
+            w.frame(0, { render: true });
+            for (const k of ['shell', 'lid']) { const u = r.properties.get(meshes[k].material).uniforms; out.uniforms[k] = !!(u && u.uLogZ && u.uLogR); }
+            out.closed = h.info.visible;
+            return out;
+        },
+        /** 營地小屋 S3：室內的擺設現在真的畫不畫——讀 InstancedMesh 那一格的矩陣（看板、影子）、模型的 root 往上每一層的 visible，不看旗子。
+         *  回 { id: { board, shadow, model } }：board／shadow＝那一格的矩陣有沒有縮成 0（true＝畫得出來）；model＝null（不是模型）或模型畫不畫。 */
+        hutDrawn() {
+            const w = game().world, it = w.parts.items;
+            const ims = it.group.children.filter(c => c.isInstancedMesh);
+            const board = ims.find(c => c.material && c.material.map && c.name !== 'itemHalo'), shadow = ims.find(c => c.renderOrder === -1);
+            const M = new w.THREE.Matrix4(), out = {};
+            const size = (mesh, i) => {
+                if (!mesh || i < 0 || i >= mesh.count) return 0;
+                mesh.getMatrixAt(i, M);
+                const e = M.elements;
+                return Math.hypot(e[0], e[1], e[2]);       // 縮成 0 的那一格整個是 0；畫得出來的寬一定 > 0
+            };
+            for (const id of (w.hut ? w.hut.indoor : [])) {
+                const i = it.indexOf(id), root = w.models ? w.models.groupOf(id) : null;
+                let model = null;
+                if (root) { model = true; for (let p = root; p; p = p.parent) if (!p.visible) { model = false; break; } }
+                out[id] = { board: size(board, i) > 1e-8, shadow: size(shadow, i) > 1e-8, model };
+            }
+            return out;
+        },
+        /** 小事 C：小屋淡掉時真的透明——三張圖（全部、不畫隊員、不畫小屋）：小屋畫到的像素裡，隊員有沒有改到顏色（看得到後面的隊員）。
+         *  同一個工作裡再把小屋 shell、lid 的材質暫時改成不透明（world.hut 沒有開 setFade；下一幀 world 的淡掉不會蓋回去：alpha 已經等於 want）量一次當對照，量完放回去。 */
+        hutSeeThrough() {
+            const w = game().world, h = w.hut;
+            if (!h) return null;
+            const hr = w.hero.inner.root;
+            const inside = (o, a) => { for (let p = o; p; p = p.parent) if (p === a) return true; return false; };
+            // 三張：全部、不畫隊員、不畫小屋（隊員的影子 renderOrder < 0 不算隊員）
+            const shots = () => this.layerShots([() => true, o => !(inside(o, hr) && o.renderOrder >= 0), o => !inside(o, h.group)]).out;
+            const d = (a, b, i) => Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]);
+            const a = h.fade, mat = h.shell.material, mats = [h.shell.material, h.lid.material];
+            const T = shots();
+            const keep = mats.map(m => ({ o: m.opacity, t: m.transparent, d: m.depthWrite }));
+            mats.forEach(m => { m.opacity = 1; m.transparent = false; m.depthWrite = true; m.needsUpdate = true; });
+            let O;
+            let held = false;
+            try { O = shots(); held = !mats[0].transparent && mats[0].opacity === 1; }      // world 的淡掉在這幾幀裡沒有把材質改回去（還在補間就會改回去，量到的不算數）
+            finally { mats.forEach((m, i) => { m.opacity = keep[i].o; m.transparent = keep[i].t; m.depthWrite = keep[i].d; m.needsUpdate = true; }); }
+            // hut＝不透明時小屋畫到的像素；through＝其中淡掉時跟不透明時顏色不一樣的（後面的東西透出來）；
+            // hero／heroOpaque＝小屋畫到的像素裡，隊員畫不畫會改到顏色的（淡掉時、不透明時；隊員一直畫在最上面的部分兩邊都會算到）
+            let hut = 0, through = 0, hero = 0, heroOpaque = 0;
+            for (let i = 0; i < O[0].length; i += 4) {
+                if (d(O[0], O[2], i) <= 30) continue;
+                hut++;
+                if (d(T[0], O[0], i) > 30) through++;
+                if (d(T[0], T[1], i) > 30) hero++;
+                if (d(O[0], O[1], i) > 30) heroOpaque++;
+            }
+            return { fade: a, transparent: mat.transparent, opacity: mat.opacity, lidOpacity: h.lid.material.opacity, hut, through, hero, heroOpaque, held };
+        },
+        /** 小事 C：小屋三個 mesh 每一個三角形的三條邊，沿 z 最長多少（滾筒彎要每 ≤0.5 切一段）。 */
+        hutZEdges() {
+            const h = game().world.hut;
+            if (!h) return null;
+            const out = {};
+            for (const k of ['shell', 'lid', 'interior']) {
+                const g = h[k].geometry, P = g.attributes.position, I = g.index;
+                const n = I ? I.count : P.count, at = i => (I ? I.getX(i) : i);
+                let max = 0, tris = 0;
+                for (let i = 0; i + 2 < n; i += 3) {
+                    const z = [P.getZ(at(i)), P.getZ(at(i + 1)), P.getZ(at(i + 2))];
+                    max = Math.max(max, Math.abs(z[0] - z[1]), Math.abs(z[1] - z[2]), Math.abs(z[2] - z[0]));
+                    tris++;
+                }
+                out[k] = { max: Math.round(max * 1e4) / 1e4, tris };
+            }
+            return out;
+        },
+        /** S5：小屋那張 512×256 的 canvas，左半（牆）和右半（地板）各縮成 8×8 個平均顏色，當成「這一款長什麼樣子」的指紋。 */
+        hutTex() {
+            const h = game().world.hut;
+            if (!h) return null;
+            const cv = h.interior.material.map.image, x = cv.getContext('2d');
+            const sig = x0 => {
+                const d = x.getImageData(x0, 0, 256, 256).data, out = [];
+                for (let by = 0; by < 8; by++) for (let bx = 0; bx < 8; bx++) {
+                    let r = 0, g = 0, b = 0, n = 0;
+                    for (let y = by * 32; y < by * 32 + 32; y += 2) for (let xx = bx * 32; xx < bx * 32 + 32; xx += 2) { const i = (y * 256 + xx) * 4; r += d[i]; g += d[i + 1]; b += d[i + 2]; n++; }
+                    out.push(Math.round(r / n), Math.round(g / n), Math.round(b / n));
+                }
+                return out;
+            };
+            return { wall: sig(0), floor: sig(256), uuid: h.interior.material.map.uuid, version: h.interior.material.map.version };
         },
         /** 用模擬時間（game.simulate，固定 1/60 秒）推 sec 秒，量那一件擺設的高度（matrixOf 的 y）最高減最低。 */
         bobRange(id, sec) {
@@ -801,6 +1121,173 @@ function pageTools() {
                 out.push([t.id, g.world.pick({ x: p.x, y: p.y }, ['item'])]);      // 只在擺設之間比（隊員站在上面時 pick 先給隊員）
             }
             return out;
+        },
+        // ---------- 營地小屋與種花 S7：花圃和花 ----------
+        /** 花的存檔（S6 的格式）：'all'＝30 格五種輪流、階段每 5 格換一次（每一塊花圃兩種階段、五種×三階段各 2 朵）；
+         *  'sprout'／'bud'／'bloom'＝30 格都是那一階；'row'＝A0..A4 五種各一朵開花；'empty'＝沒有花。寫進存檔再叫 screen.refresh()（照真的那條路）。 */
+        async seedGarden(mode) {
+            const { FLOWERS, ALL_SLOTS } = await import('/src/modules/grade34/garden.js');
+            const { Save } = window.__g34, kinds = FLOWERS.map(f => f.id), plots = {}, now = Date.now();
+            const stage = mode === 'sprout' ? 0 : mode === 'bud' ? 1 : 2;
+            if (mode === 'row') kinds.forEach((k, i) => { plots['A' + i] = { k, at: now, g: 2 }; });
+            else if (mode !== 'empty') ALL_SLOTS.forEach((s, i) => { plots[s] = { k: kinds[i % kinds.length], at: now, g: mode === 'all' ? Math.floor(i / kinds.length) % 3 : stage }; });
+            Save.setGarden({ seeds: {}, plots, ext: {} });
+            window.__g34.screens.camp.refresh();
+            const f = game().world.flowers;
+            return f ? { info: f.info, plants: f.plants.length } : null;
+        },
+        /** 同一個工作裡畫三幀：全部、花藏起來（花圃在）、花和花圃都藏起來；小東西照 callsStable 先藏起來。 */
+        flowerCalls() {
+            const g = game(), w = g.world, f = w.flowers, b = w.beds, a = w.ambient;
+            if (a) a.group.visible = false;
+            w.frame(0, { render: true });
+            const all = g.view3d.calls;
+            if (f) f.group.visible = false;         // 整個 group 藏起來（不是 setVisible）：花底下多出來的任何東西都算進去
+            w.frame(0, { render: true });
+            const bedOnly = g.view3d.calls;
+            if (b) b.group.visible = false;
+            w.frame(0, { render: true });
+            const none = g.view3d.calls;
+            if (b) b.group.visible = true;
+            if (f) f.group.visible = true;
+            if (a) a.group.visible = true;
+            return { all, bedOnly, none, info: f ? f.info : null, bedTriangles: b ? b.triangles : null };
+        },
+        /** 每一個 mesh（花圃、莖、平開、杯形、花心）藏起來前後差幾個像素（隊員不畫，免得站在花圃前面擋住）。 */
+        flowerPixels() {
+            const w = game().world, f = w.flowers, b = w.beds, hr = w.hero.inner ? w.hero.inner.root : null, amb = w.ambient ? w.ambient.group : null;
+            const inside = (o, r) => { for (let p = o; p; p = p.parent) if (p === r) return true; return false; };
+            // 隊員、會動的小東西（蝴蝶、落葉、小鳥自己照時間飛，兩張之間會挪一點）都不畫——量的是花圃和花
+            const noHero = o => !(hr && inside(o, hr)) && !(amb && inside(o, amb));
+            const parts = { bed: b ? b.mesh : null };
+            if (f) for (const k of ['stem', 'flat', 'cup', 'center']) parts[k] = f.meshes[k];
+            const keys = Object.keys(parts).filter(k => parts[k]);
+            // 每一張「藏起一個」前面緊跟著一張「都畫」（最前面多畫一張暖身）：鏡頭、淡出這種還在慢慢收的東西不會算成花的像素
+            const preds = [noHero];
+            for (const k of keys) preds.push(noHero, o => noHero(o) && o !== parts[k]);
+            const s = this.layerShots(preds), out = {};
+            keys.forEach((k, j) => {
+                const A = s.out[1 + j * 2], B = s.out[2 + j * 2];
+                let n = 0;
+                for (let i = 0; i < A.length; i += 4) if (Math.abs(A[i] - B[i]) + Math.abs(A[i + 1] - B[i + 1]) + Math.abs(A[i + 2] - B[i + 2]) > 24) n++;
+                out[k] = n;
+            });
+            return out;
+        },
+        /** 'row' 那五朵：每一朵頭附近，「有花／沒有花」兩張不一樣的像素平均起來是什麼顏色（隊員不畫）。 */
+        flowerColors() {
+            const w = game().world, f = w.flowers, hr = w.hero.inner ? w.hero.inner.root : null;
+            if (!f) return null;
+            const inside = (o, r) => { for (let p = o; p; p = p.parent) if (p === r) return true; return false; };
+            const noHero = o => !(hr && inside(o, hr));
+            const flowerMesh = o => o === f.meshes.flat || o === f.meshes.cup || o === f.meshes.center;
+            const s = this.layerShots([noHero, o => noHero(o) && !flowerMesh(o)]);
+            const A = s.out[0], B = s.out[1], W = s.w, H = s.h, k = s.k, out = [];
+            for (const p of f.perches()) {
+                const plant = f.plants.find(q => q.slot === p.slot);
+                const c = w.screenOfPoint(p.x, p.z, p.y - 0.06), e = w.screenOfPoint(p.x + 0.3, p.z, p.y - 0.06);
+                if (!c || !e) continue;
+                const R = Math.max(4, Math.abs(e.x - c.x) * k), cx = c.x * k, cy = c.y * k;
+                let r = 0, gg = 0, bb = 0, n = 0;
+                for (let y = Math.max(0, Math.floor(cy - R)); y < Math.min(H, cy + R); y++) for (let x = Math.max(0, Math.floor(cx - R)); x < Math.min(W, cx + R); x++) {
+                    const i = (y * W + x) * 4;
+                    if (Math.abs(A[i] - B[i]) + Math.abs(A[i + 1] - B[i + 1]) + Math.abs(A[i + 2] - B[i + 2]) <= 24) continue;
+                    r += A[i]; gg += A[i + 1]; bb += A[i + 2]; n++;
+                }
+                out.push({ slot: p.slot, k: plant ? plant.k : '?', n, rgb: n ? [Math.round(r / n), Math.round(gg / n), Math.round(bb / n)] : null, at: [Math.round(c.x), Math.round(c.y)] });
+            }
+            return out;
+        },
+        /** InstancedMesh 的滾筒彎對不對：每一個 InstancedMesh 的每一個 instance 各放一個一般 Mesh（同一個 geometry、同一個材質、
+         *  矩陣＝mesh.matrixWorld × instanceMatrix），兩張「只畫這一種」的圖蓋到的像素要一樣；另外看材質是不是 kit 的、編譯後有沒有 uLogZ／uLogR。 */
+        flowerBend() {
+            const w = game().world, f = w.flowers, T = w.THREE, r = w.stage.renderer;
+            if (!f) return null;
+            const out = { bent: f.bent, culled: {}, uniforms: {}, parts: {} };
+            const probes = [];
+            const M = new T.Matrix4();
+            const kinds = ['stem', 'flat', 'cup', 'center'];
+            w.frame(0, { render: true });
+            for (const k of ['bed'].concat(kinds)) {
+                const m = f.meshes[k];
+                out.culled[k] = m.frustumCulled;
+                const u = m.visible ? r.properties.get(m.material).uniforms : null;
+                out.uniforms[k] = m.visible ? !!(u && u.uLogZ && u.uLogR) : null;
+            }
+            for (const k of kinds) {
+                const im = f.meshes[k];
+                for (let i = 0; i < im.count; i++) {
+                    im.getMatrixAt(i, M);
+                    const p = new T.Mesh(im.geometry, im.material);
+                    p.matrixAutoUpdate = false;
+                    p.matrix.multiplyMatrices(im.matrixWorld, M);
+                    p.frustumCulled = false;
+                    p.userData.kind = k;
+                    w.scene.add(p);
+                    probes.push(p);
+                }
+            }
+            try {
+                const preds = [() => false];
+                for (const k of kinds) { preds.push(o => o === f.meshes[k]); preds.push(o => probes.indexOf(o) >= 0 && o.userData.kind === k); }
+                const s = this.layerShots(preds), bg = s.out[0];
+                const on = (img, i) => Math.abs(img[i] - bg[i]) + Math.abs(img[i + 1] - bg[i + 1]) + Math.abs(img[i + 2] - bg[i + 2]) > 24;
+                kinds.forEach((k, j) => {
+                    const A = s.out[1 + j * 2], B = s.out[2 + j * 2];
+                    let a = 0, b = 0, x = 0;
+                    for (let i = 0; i < bg.length; i += 4) { const ia = on(A, i), ib = on(B, i); if (ia) a++; if (ib) b++; if (ia !== ib) x++; }
+                    out.parts[k] = { inst: a, mesh: b, diff: x };
+                });
+            } finally { for (const p of probes) w.scene.remove(p); }
+            return out;
+        },
+        /** 每一塊花圃在螢幕上的框（Pixi global；地面到 0.9 高）。 */
+        bedRect(id) {
+            const w = game().world, b = w.beds;
+            if (!b || !b.rects[id]) return null;
+            const R = b.rects[id];
+            let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+            for (const c of [R.c, R.c + R.w]) for (const r of [R.r, R.r + R.h]) for (const h of [0, 0.9]) {
+                const p = w.screenOfPoint(c, r, h);
+                if (!p) continue;
+                x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y);
+            }
+            return x1 > x0 ? { x0, y0, x1, y1 } : null;
+        },
+        /** 某一塊花圃的框裡，花藏起來前後差幾個像素（隊員不畫）。 */
+        flowerPixelsIn(id) {
+            const w = game().world, f = w.flowers, hr = w.hero.inner ? w.hero.inner.root : null;
+            const box = this.bedRect(id);
+            if (!f || !box) return null;
+            const inside = (o, r) => { for (let p = o; p; p = p.parent) if (p === r) return true; return false; };
+            const noHero = o => !(hr && inside(o, hr));
+            const isFlower = o => inside(o, f.group);
+            const s = this.layerShots([noHero, o => noHero(o) && !isFlower(o)]);
+            const A = s.out[0], B = s.out[1], W = s.w, H = s.h, k = s.k;
+            let n = 0;
+            for (let y = Math.max(0, Math.floor(box.y0 * k)); y < Math.min(H, box.y1 * k); y++) for (let x = Math.max(0, Math.floor(box.x0 * k)); x < Math.min(W, box.x1 * k); x++) {
+                const i = (y * W + x) * 4;
+                if (Math.abs(A[i] - B[i]) + Math.abs(A[i + 1] - B[i + 1]) + Math.abs(A[i + 2] - B[i + 2]) > 24) n++;
+            }
+            return { px: n, box };
+        },
+        /** set 100 次（每 10 次畫一幀）前後 renderer.info.memory 的 geometries、textures。 */
+        flowerMemory() {
+            const g = game(), w = g.world, f = w.flowers, info = w.stage.renderer.info.memory;
+            if (!f) return null;
+            const keep = f.plants;
+            w.frame(0, { render: true });
+            const before = { geometries: info.geometries, textures: info.textures };
+            const slots = []; for (const l of 'ABC') for (let i = 0; i < 10; i++) slots.push(l + i);
+            const kinds = ['sunflower', 'tulip', 'cosmos', 'hibiscus', 'rose'];
+            for (let n = 0; n < 100; n++) {
+                const list = slots.filter((s, i) => (i + n) % 3 !== 0).map((s, i) => ({ slot: s, k: kinds[(i + n) % 5], g: (i + n) % 3 }));
+                f.set(list);
+                if (n % 10 === 9) w.frame(1 / 60, { render: true });
+            }
+            f.set(keep);
+            w.frame(0, { render: true });
+            return { before, after: { geometries: info.geometries, textures: info.textures } };
         }
     };
 }
@@ -967,6 +1454,9 @@ async function main() {
             const n = await G('({ items: g.items.length, bag: g.bag.length })');
             note('地上 ' + n.items + ' 件、背包 ' + n.bag + ' 件');
             if (n.bag < 1) return '背包是空的（要有擺設放不下才有）';
+            // 營地小屋與種花 S0：這一輪開營地、擺設落完時畫了多少（2D 沒有 view3d，不印）
+            const m = await sampleNow();
+            if (m) say('      開營地（地上 ' + n.items + ' 件）：draw call ' + m.calls + '｜三角形 ' + m.triangles);
         }, { always: true });
     }
 
@@ -1185,8 +1675,2860 @@ async function main() {
         };
     }
 
+    /**
+     * 營地小屋與種花 S1（段名 hut）：存在小屋格子裡的舊擺設開營地時會搬走；擺在小屋裡（{ bag: 1, in: 'hut', … }）的不算在背包、也不在地上。
+     * 3d 和 2d 兩輪各走一次。最後把小屋裡那一件收回背包、重開一次營地，後面的步驟看到的跟這一段之前一樣多件。
+     */
+    async function hutSteps() {
+        const reopen = async () => { await run('__g34.nav.show("hub"); __g34.nav.show("camp")'); await sleep(1500); };
+        let ids = null;
+        await step('hut', '存在小屋格子 (18,4) 的擺設：開營地時搬走（game.evicted 有它、站在能擺的格子上、存檔是地上）', async () => {
+            ids = await run(`(async () => {
+                const { Save } = window.__g34, g = __g34.screens.camp.game;
+                const cg = await import('/src/modules/grade34/campgrid.js');
+                const list = g.items.map(t => t.id).sort();
+                if (list.length < 2) return null;
+                const s = cg.spotOfCell(g.map, 18, 4);
+                Save.placeItem(list[0], s.u, s.v);
+                Save.placeIndoor(list[1], 0.42, 0.58);
+                return { a: list[0], b: list[1] };
+            })()`);
+            if (!ids) return '地上不到兩件，沒辦法測';
+            await reopen();
+            const r = await run(`(async () => {
+                const { Save } = window.__g34, g = __g34.screens.camp.game;
+                const cg = await import('/src/modules/grade34/campgrid.js');
+                const ev = g.evicted, it = g.items.find(t => t.id === ${JSON.stringify(ids.a)});
+                const occ = {}; for (const t of g.items) if (t.id !== ${JSON.stringify(ids.a)}) occ[t.c + ',' + t.r] = t.id;
+                return { ev, it: it ? { c: it.c, r: it.r } : null, ok: it ? cg.placeable(g.map, it.c, it.r) && !occ[it.c + ',' + it.r] : false, where: Save.where(${JSON.stringify(ids.a)}), hut: g.map.places.hut ? g.map.places.hut.cells : null };
+            })()`);
+            note('搬了 ' + JSON.stringify(r.ev) + '；' + ids.a + ' 現在在 ' + JSON.stringify(r.it));
+            if (!r.hut || r.hut.join() !== '16,2,6,6') return '地圖上沒有小屋（places.hut：' + JSON.stringify(r.hut) + '）';
+            const e = (r.ev || []).find(x => x.id === ids.a);
+            if (!e) return 'game.evicted 裡沒有 ' + ids.a + '：' + JSON.stringify(r.ev);
+            if (e.to === 'bag') return ids.a + ' 被收進背包了（院子還有空位，應該搬到旁邊）';
+            if (!r.it) return ids.a + ' 不在地上';
+            if (!r.ok) return ids.a + ' 站在 (' + r.it.c + ',' + r.it.r + ')，那一格不能擺或跟別的疊在一起';
+            if (r.it.c >= 16 && r.it.c <= 21 && r.it.r >= 1 && r.it.r <= 7) return ids.a + ' 還在小屋那一塊裡 (' + r.it.c + ',' + r.it.r + ')';
+            if (r.where !== 'ground') return 'Save.where 是 ' + r.where;
+        });
+        await step('hut', '擺在小屋裡的一件（{bag:1,in:hut}）：不在 game.bag、不在地上；收回背包之後就在 game.bag', async () => {
+            if (!ids) return '上一步沒有準備好';
+            const r = await G(`({ bag: g.bag.slice(), onGround: g.items.some(t => t.id === ${JSON.stringify(ids.b)}), where: __g34.Save.where(${JSON.stringify(ids.b)}), spot: __g34.Save.spot(${JSON.stringify(ids.b)}) })`);
+            note(ids.b + '：' + JSON.stringify(r.spot) + '；背包 ' + r.bag.length + ' 件');
+            const why = [];
+            if (r.where !== 'hut') why.push('Save.where 是 ' + r.where + '（要 hut）');
+            if (r.bag.indexOf(ids.b) >= 0) why.push('背包裡有它（小屋裡的不該算在背包）');
+            if (r.onGround) why.push('它在地上');
+            await run('(__g34.Save.bagItem(' + JSON.stringify(ids.b) + '), true)');
+            await reopen();
+            const back = await G('g.bag.indexOf(' + JSON.stringify(ids.b) + ') >= 0');
+            if (!back) why.push('收回背包之後 game.bag 裡還是沒有它');
+            if (why.length) return why.join('；');
+        });
+        // S1 修正 2：舊存檔擺得好好的擺設剛好把新的站位圍死：開營地要把它搬開，
+        // 不然 keepsReach 對每一格都是 false——佈置時搬到哪裡都說「路被擋住」、layout 報走不到。
+        // 2026-12-28 修正 5：bedA 的站位改到側邊 (10,3)（原本 (7,4)、(8,4) 一件就圍死），現在要四周三件才圍得住，搬一件就通
+        await step('hut', 'bedA 的站位四周三件把它圍死＋(18,4) 一件在小屋裡：開營地只搬三件裡的一件和小屋裡那件、都搬到旁邊、之後佈置搬到別的空格會成功', async () => {
+            const two = await run(`(async () => {
+                const { Save } = window.__g34, g = __g34.screens.camp.game;
+                const cg = await import('/src/modules/grade34/campgrid.js');
+                const list = g.items.map(t => t.id).sort();
+                if (list.length < 5) return null;
+                const s = g.map.places.bedA.stand, ring = [];
+                for (const d of [[0, -1], [1, 0], [0, 1], [-1, 0]]) if (cg.placeable(g.map, s[0] + d[0], s[1] + d[1])) ring.push([s[0] + d[0], s[1] + d[1]]);
+                if (ring.length !== 3) return { stand: s, ring };
+                const b = cg.spotOfCell(g.map, 18, 4), occ = {};
+                ring.forEach((p, i) => { const a = cg.spotOfCell(g.map, p[0], p[1]); Save.placeItem(list[i], a.u, a.v); occ[p.join()] = 'x' + i; });
+                Save.placeItem(list[3], b.u, b.v);
+                return { ring: list.slice(0, 3), cells: ring.map(p => p.join()), b: list[3], c: list[4], reach0: cg.keepsReach(g.map, occ, -9, -9) };
+            })()`);
+            if (!two) return '地上不到五件，沒辦法測';
+            if (two.stand) return 'bedA 的站位 (' + two.stand + ') 四周能擺的不是三格：' + JSON.stringify(two.ring);
+            if (two.reach0 !== false) return '（前提）只擺那三格時 keepsReach 是 ' + JSON.stringify(two.reach0) + '（要 false：三件要真的圍死站位）';
+            await reopen();
+            const r = await run(`(async () => {
+                const { Save } = window.__g34, g = __g34.screens.camp.game;
+                const cg = await import('/src/modules/grade34/campgrid.js');
+                const occ = {};
+                for (const t of g.items) occ[t.c + ',' + t.r] = t.id;
+                for (const k of ['bottle', 'visitor']) if (g.fixed[k]) occ[g.map.places[k].cells[0] + ',' + g.map.places[k].cells[1]] = '@' + k;
+                const at = id => { const t = g.items.find(x => x.id === id); return t ? { c: t.c, r: t.r, ok: cg.placeable(g.map, t.c, t.r) } : null; };
+                const ring = ${JSON.stringify(two.ring)};
+                return { ev: g.evicted, ring: ring.map(at), b: at(${JSON.stringify(two.b)}), reach: cg.keepsReach(g.map, occ, -9, -9), wr: ring.map(id => Save.where(id)), wb: Save.where(${JSON.stringify(two.b)}) };
+            })()`);
+            note('搬了 ' + JSON.stringify(r.ev) + '；圍住的三件在 ' + JSON.stringify(r.ring) + '、' + two.b + ' 在 ' + JSON.stringify(r.b));
+            const why = [];
+            const evR = (r.ev || []).filter(x => two.ring.indexOf(x.id) >= 0), evB = (r.ev || []).find(x => x.id === two.b);
+            if (evR.length !== 1) why.push('圍住站位的三件搬了 ' + evR.length + ' 件（要剛好 1 件）：' + JSON.stringify(evR));
+            if (!evB) why.push('game.evicted 裡沒有小屋裡的 ' + two.b);
+            if (evR.some(x => x.to === 'bag') || (evB && evB.to === 'bag')) why.push('被收進背包了（院子還有空位，應該搬到旁邊）：' + JSON.stringify(r.ev));
+            if ((r.ev || []).length > 3) why.push('搬太多件了（' + r.ev.length + '）：' + JSON.stringify(r.ev));
+            two.ring.forEach((id, i) => {
+                const t = r.ring[i], moved = evR.some(x => x.id === id), was = two.cells[i];
+                if (!t || !t.ok) why.push(id + ' 現在在 ' + JSON.stringify(t));
+                else if (moved && t.c + ',' + t.r === was) why.push(id + ' 記在搬過的清單裡，卻還在原本的 (' + was + ')');
+                else if (!moved && t.c + ',' + t.r !== was) why.push(id + ' 沒有擋路卻從 (' + was + ') 搬到 (' + t.c + ',' + t.r + ')');
+            });
+            if (!r.b || !r.b.ok) why.push(two.b + ' 現在在 ' + JSON.stringify(r.b));
+            if (r.wr.some(w => w !== 'ground') || r.wb !== 'ground') why.push('Save.where：' + r.wr.join('、') + '／' + r.wb);
+            if (!r.reach) why.push('開營地之後還是有站位走不到');
+            const cell = await call('freeCell', two.c);
+            if (!cell) why.push('找不到一格可以放 ' + two.c + '（每一格都會把路擋住？）');
+            else {
+                const mv = await G('g.moveItem(' + JSON.stringify(two.c) + ', ' + cell.c + ', ' + cell.r + ')');
+                note('把 ' + two.c + ' 搬到 (' + cell.c + ',' + cell.r + ')：' + JSON.stringify(mv));
+                if (!mv || !mv.ok) why.push('佈置搬到空格 (' + cell.c + ',' + cell.r + ') 沒成功：' + JSON.stringify(mv));
+            }
+            if (why.length) return why.join('；');
+        });
+        // 營地小屋 S3 的小修 B：open()／refresh() 先 refreshFixed 再 syncItems。瓶子今天才出現、擺設剛好圍住瓶子的站位
+        // （瓶子沒出現時從瓶子那一格繞得進去）：開「一次」營地就要搬開。順序反過來的話，搬家時還不知道瓶子在，要開第二次才會搬。
+        await step('hut', 'B：前一次開營地沒有瓶子、這次瓶子出現，擺設把瓶子的站位圍住（沒瓶子時走得到）→ 開一次營地就搬開、站位走得到', async () => {
+            const noBottle = await run(`(() => { const { Daily } = window.__g34, d = new Date(2026, 11, 26);
+                for (let i = 0; i < 400; i++, d.setDate(d.getDate() + 1)) {
+                    const key = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+                    Daily.pretend(key);
+                    if (!Daily.tasks().some(t => t.kind === 'bottle')) return key;
+                }
+                return ''; })()`);
+            if (!noBottle) return '找不到沒有瓶子的一天';
+            await reopen();
+            if (await G('g.fixed.bottle')) return '換到沒有瓶子的一天，瓶子還在';
+            const day = await call('dayWith', 'bottle');
+            const set = await run(`(async () => {
+                const { Save } = window.__g34, g = __g34.screens.camp.game;
+                const cg = await import('/src/modules/grade34/campgrid.js');
+                const p = g.map.places.bottle, s = p.stand, b = p.cells;
+                const ring = [[s[0] - 1, s[1] - 1], [s[0], s[1] - 1], [s[0] + 1, s[1] - 1], [s[0] - 1, s[1]], [s[0] + 1, s[1]], [b[0] + 1, b[1]]].filter(q => cg.placeable(g.map, q[0], q[1]));
+                const list = g.items.map(t => t.id).filter(id => id.indexOf('camp-') !== 0).sort();
+                if (list.length < ring.length) return { why: '地上只有 ' + list.length + ' 件，圍不起來' };
+                const ours = list.slice(0, ring.length), occ = {};
+                for (const t of g.items) if (ours.indexOf(t.id) < 0) occ[t.c + ',' + t.r] = t.id;
+                ring.forEach((q, i) => { occ[q[0] + ',' + q[1]] = ours[i]; });
+                const home = { x: g.map.home.c + 0.5, y: g.map.home.r + 0.5 }, goal = { c: s[0], r: s[1] };
+                const without = !!cg.findPath(g.map, occ, home, goal);
+                const withB = Object.assign({}, occ); withB[b[0] + ',' + b[1]] = '@bottle';
+                const blocked = !cg.findPath(g.map, withB, home, goal);
+                if (!without || !blocked) return { why: '圍法不對（沒瓶子走得到 ' + without + '、有瓶子走不到 ' + blocked + '）：' + JSON.stringify(ring) };
+                ring.forEach((q, i) => { const sp = cg.spotOfCell(g.map, q[0], q[1]); Save.placeItem(ours[i], sp.u, sp.v); });
+                return { ours, ring };
+            })()`);
+            if (set.why) return set.why;
+            await reopen();
+            const r = await run(`(async () => {
+                const g = __g34.screens.camp.game, cg = await import('/src/modules/grade34/campgrid.js');
+                const p = g.map.places.bottle, occ = {};
+                for (const t of g.items) occ[t.c + ',' + t.r] = t.id;
+                if (g.fixed.bottle) occ[p.cells[0] + ',' + p.cells[1]] = '@bottle';
+                return { bottle: g.fixed.bottle, ev: g.evicted, reach: !!cg.findPath(g.map, occ, { x: g.map.home.c + 0.5, y: g.map.home.r + 0.5 }, { c: p.stand[0], r: p.stand[1] }) };
+            })()`);
+            note('沒瓶子的一天 ' + noBottle + '、有瓶子的一天 ' + day + '；圍 ' + JSON.stringify(set.ring) + '；開一次搬了 ' + JSON.stringify(r.ev));
+            const why = [];
+            if (!r.bottle) why.push('瓶子沒有出現');
+            if (!(r.ev || []).some(e => set.ours.indexOf(e.id) >= 0)) why.push('開一次營地沒有搬任何一件圍住的擺設：' + JSON.stringify(r.ev));
+            if (!r.reach) why.push('開一次營地之後瓶子的站位還是走不到');
+            if (why.length) return why.join('；');
+        });
+        // 80 件的上限算地上＋小屋裡：地上 79 件、小屋 1 件（或更多，湊滿 80），從背包拿出來要被擋下
+        await step('hut', '地上加小屋裡剛好 80 件：從背包拿出來被擋下（80 件的上限有算小屋裡的）', async () => {
+            await call('seed', true);
+            await run('__g34.screens.camp.refresh(); __g34.screens.camp.open()');
+            note('放進去：' + await call('fillGround'));
+            await run('__g34.screens.camp.refresh()');
+            await sleep(500);
+            const r = await run(`(() => {
+                const { Save } = window.__g34, g = __g34.screens.camp.game;
+                const ground = g.items.map(t => t.id).sort(), bag = g.bag.slice().sort();
+                if (ground.length < 2 || bag.length < 2) return { why: '地上 ' + ground.length + ' 件、背包 ' + bag.length + ' 件，沒辦法測' };
+                Save.placeIndoor(ground[0], 0.25, 0.5);
+                let hut = 1;
+                for (let i = 0; ground.length + hut - 1 < 80 && i < bag.length - 1; i++) { Save.placeIndoor(bag[i], 0.75, 0.5); hut++; }
+                return { ground: ground.length - 1, hut, probe: bag[bag.length - 1] };
+            })()`);
+            if (r.why) return r.why;
+            await reopen();
+            const got = await G('({ took: g.takeOut(' + JSON.stringify(r.probe) + '), ground: g.items.length, inBag: g.bag.indexOf(' + JSON.stringify(r.probe) + ') >= 0, placed: __g34.Save.placedCount() })');
+            note('地上 ' + r.ground + ' 件＋小屋 ' + r.hut + ' 件；拿 ' + r.probe + '：' + JSON.stringify(got));
+            if (r.ground + r.hut !== 80) return '湊不到 80 件（地上 ' + r.ground + '＋小屋 ' + r.hut + '）';
+            if (got.took || !got.inBag) return '地上 ' + r.ground + '＋小屋 ' + r.hut + '＝80，還是從背包拿出來了（80 件的上限沒算小屋裡的）：' + JSON.stringify(got);
+            if (got.ground !== r.ground) return '地上的件數變了：' + got.ground;
+        });
+    }
+
+    /**
+     * 營地小屋與種花 S2（段名 hut，只在 3d、gl1 兩輪）：小屋畫出來了、合上時剛好多 2 個 draw call、材質會跟著彎、
+     * 隊員走到小屋後面時小屋淡掉（走開放回去）、點小屋走到門口 (18,8)（S3 起會進去，進出另外在 hutEnterSteps）。?nohut 另外一輪（noHutRound）。
+     */
+    async function hutLookSteps() {
+        if (!is3d()) return;
+        const walkTo = async (c, r) => {
+            await G('g.tapCell(' + c + ',' + r + ')');
+            await sleep(80);
+            await G('g.arrive()');
+            return until(async () => (await call('heroDist', c, r)) < 0.8, 4000);
+        };
+        await step('hut', 'S2 小屋：world.hut 在、三個 mesh 的 frustumCulled 都是 false、材質走 kit（bent、編譯後有 uLogZ／uLogR）、合上時 interior 不畫', async () => {
+            const b = await call('hutBend');
+            if (!b) return 'world.hut 是 null（沒加 ?nohut 不該這樣）';
+            note(JSON.stringify(b));
+            const why = [];
+            for (const k of Object.keys(b.culled)) if (b.culled[k] !== false) why.push(k + ' 的 frustumCulled 是 ' + b.culled[k]);
+            if (b.bent !== true) why.push('world.hut.bent 是 ' + b.bent + '（有材質不是 kit 給的）');
+            for (const k of Object.keys(b.uniforms)) if (!b.uniforms[k]) why.push(k + ' 的材質編譯後沒有 uLogZ／uLogR（不會跟著滾筒彎）');
+            if (!b.closed.shell || !b.closed.lid || b.closed.interior) why.push('合上時看得到的：' + JSON.stringify(b.closed) + '（要 shell、lid 畫，interior 不畫）');
+            if (why.length) return why.join('；');
+        });
+        await step('hut', 'S2 小屋：合上時 draw call 剛好多 2（藏起來前後同一個工作裡比）、真的畫出像素、三角形 ≤ 2500', async () => {
+            await walkTo(18, 9);
+            const c = await call('hutCalls'), p = await call('hutPixels');
+            if (!c || !p) return 'world.hut 是 null';
+            round.hutNone = c.off;
+            say('      draw call：有小屋 ' + c.on + '、藏起來 ' + c.off + '（差 ' + (c.on - c.off) + '）｜三角形 ' + JSON.stringify(c.info.triangles) + '｜小屋畫出 ' + p.px + ' 個像素（整張 ' + p.total + '）');
+            const why = [];
+            if (c.on - c.off !== 2) why.push('有小屋 ' + c.on + '、藏起來 ' + c.off + '（要剛好差 2）');
+            if (!(c.info.triangles.total <= 2500)) why.push('三角形 ' + c.info.triangles.total + '（要 ≤ 2500）');
+            if (!(p.px > 2000)) why.push('小屋只畫出 ' + p.px + ' 個像素（站在門口看，至少要 2000）');
+            if (why.length) return why.join('；');
+            if (SHOTS) await shotOf('hut-正面');
+        });
+        await step('hut', 'S2 小屋：隊員走到小屋後面 (19,1) → 小屋變淡（faded.hut < 0.9）；走回前面 → 放回 1', async () => {
+            if (!(await walkTo(19, 1))) return '走不到 (19,1)（離 ' + (await call('heroDist', 19, 1)).toFixed(2) + ' 格）';
+            const low = await untilG('g.world.faded.hut < 0.9 ? g.world.faded.hut : 0', 4000);
+            if (SHOTS) await shotOf('hut-隊員在後面');
+            if (!low) return '隊員在小屋後面，faded.hut 還是 ' + (await G('g.world.faded.hut')) + '（要 < 0.9）；fadeInfo.cover ' + JSON.stringify(await G('g.world.fadeInfo.cover'));
+            if (!(await walkTo(18, 9))) return '走不回 (18,9)';
+            const back = await untilG('g.world.faded.hut >= 0.999', 4000);
+            note('在後面最淡 ' + low);
+            if (!back) return '走回前面，faded.hut 停在 ' + (await G('g.world.faded.hut')) + '（要回到 1）';
+        });
+        // S3 改過：原本最後一句是「走到門口，open 要還是 0（S2 還不會打開）」；S3 起點小屋走到門口就會進去，進去的細節在 hutEnterSteps，
+        // 這一步只留 pick 和走到門口兩件事，最後用 game.exitHut() 回到屋外（後面的遠鏡頭截圖要在屋外）
+        await step('hut', 'S2 小屋：用手指點小屋 → pick 是 hut、隊員走到門口 (18,8)', async () => {
+            await walkTo(12, 10);
+            await sleep(600);           // 鏡頭跟過來
+            let p = await G('g.center("hut")');
+            // 窄螢幕（1024×768）站在 (12,10) 時小屋中心在畫面外：先走近一點（15,8，主路上）讓鏡頭跟過去再量，不放寬
+            if (p && (p.x < 8 || p.y < 8 || p.x > (await G('innerWidth')) - 8 || p.y > (await G('innerHeight')) - 8)) {
+                note('小屋中心 (' + Math.round(p.x) + ',' + Math.round(p.y) + ') 在畫面外，先走到 (15,8)');
+                await walkTo(15, 8);
+                await sleep(600);
+                p = await G('g.center("hut")');
+            }
+            if (!p) return 'center(hut) 是 null';
+            const id = await G('g.world.pick({ x: ' + p.x + ', y: ' + p.y + ' })');
+            if (id !== 'hut') return 'pick 小屋中心 (' + Math.round(p.x) + ',' + Math.round(p.y) + ') 拿到 ' + JSON.stringify(id);
+            await finger.tap(p);
+            if (!(await untilG('g.hero.walking || g.hero.path > 0', 1500))) return '點了小屋，隊員沒有開始走';
+            await G('g.arrive()');
+            if (!(await until(async () => (await call('heroDist', 18, 8)) < 0.8, 4000))) return '沒有走到門口 (18,8)（離 ' + (await call('heroDist', 18, 8)).toFixed(2) + ' 格）';
+            await G('(g.exitHut(), g.simulate(0.8), true)');
+        });
+        if (SHOTS) {
+            await G('(g.world.setCam("far"), true)');
+            await sleep(1200);
+            await shotOf('hut-遠鏡頭');
+            await G('(g.world.setCam("mid"), true)');
+            await sleep(600);
+        }
+    }
+
+    /**
+     * 營地小屋與種花 S3（段名 hut，只在 3d、gl1 兩輪）：進出小屋。點小屋走到門口就進去（0.6 秒內 area＝hut、open 1、lid 不畫）、
+     * 合上時室內的擺設真的不畫（看板、影子、模型、光暈）也點不到、打開時都出來、draw call（開著 +2、途中最多 +3）、
+     * 主路經過門口不會進去、屋裡點屋外的地面先出去再走、走到門外那一格出來、門外推搖桿往上進去、屋裡走得到每一格空的、出不了牆、
+     * 不踩擺設、進出 20 次、屋裡按佈置被擋、離開營地再回來／失焦／同步 refresh 不卡住。量時間一律用 game.simulate（固定 1/60 秒）。
+     */
+    async function hutEnterSteps() {
+        if (!is3d()) return;
+        const GQ = s => JSON.stringify(s);
+        const out = async () => { await G('(g.exitHut(), g.simulate(0.8), true)'); };
+        // S3 的小修 A：小屋左右的屋簷從 0.22 縮成 0.12，(15,6) 的告示板整塊露出來。隊員在家門口、在告示板前面時，
+        // 告示板的板子上 5×3 個點用手指點都是 sign（不會被小屋搶走）；站在小屋門口那一個只記下來（鏡頭在告示板右邊，透視上本來就會被牆角擋一點）
+        // 2026-12-27（S4、S5 那一輪的小事 A）：告示板再左移一格到 (14,6)、站 (14,7)；板子上的點跟著換到 14.x，
+        // 小屋門口那一個改成要過（用遠鏡頭看：原本只記下來），並且先看地圖真的搬了（地圖改了、這裡沒改＝紅）
+        await step('hut', 'A 告示板：在 (14,6)、站 (14,7)；隊員在家門口 (11,8)、告示板前面 (14,7)、小屋門口 (18,8)＋遠鏡頭時，板子上 15 個點都點得到 sign、沒有一點是 hut', async () => {
+            await out();
+            const sign = await G('g.map.places.sign && { cells: g.map.places.sign.cells, stand: g.map.places.sign.stand }');
+            if (!sign || sign.cells.join() !== '14,6,1,1' || sign.stand.join() !== '14,7') return '地圖上的告示板是 ' + JSON.stringify(sign) + '（要 cells [14,6,1,1]、stand [14,7]）';
+            const r = await G(`(() => {
+                const res = {}, bx0 = g.map.places.sign.cells[0];
+                for (const [n, x, y, cam] of [['家門口', 11.5, 8.5, 'mid'], ['告示板前面', bx0 + 0.5, 7.5, 'mid'], ['小屋門口遠鏡頭', 18.5, 8.5, 'far']]) {
+                    g.world.setCam(cam); g.simulate(2.5);
+                    g.placeHero(x, y); g.world.follow(null, null, { snap: true }); g.simulate(0.3);
+                    const got = {};
+                    for (const dx of [0.1, 0.3, 0.5, 0.7, 0.9]) for (const by of [0.7, 0.92, 1.15]) {
+                        const p = g.world.screenOfPoint(bx0 + dx, 6.56, by), id = p ? g.world.pick(p, ['fix', 'item']) : '畫面外';     // 不算隊員（站在告示板前面會擋住板子下緣）
+                        got[id] = (got[id] || 0) + 1;
+                    }
+                    res[n] = got;
+                }
+                g.world.setCam('mid'); g.simulate(2.5);
+                return res;
+            })()`);
+            note(JSON.stringify(r));
+            const why = [];
+            for (const n of ['家門口', '告示板前面', '小屋門口遠鏡頭']) if (r[n].sign !== 15) why.push(n + '：' + JSON.stringify(r[n]));
+            if (SHOTS) {
+                for (const [n, x, y, cam] of [['家門口', 11.5, 8.5, 'mid'], ['告示板前面', 14.5, 7.5, 'mid'], ['小屋門口遠鏡頭', 18.5, 8.5, 'far']]) {
+                    await G('(g.world.setCam(' + JSON.stringify(cam) + '), g.simulate(2.5), g.placeHero(' + x + ',' + y + '), g.world.follow(null, null, { snap: true }), g.simulate(0.3), true)');
+                    await sleep(400);
+                    await shotOf('A告示板-' + n);
+                }
+                await G('(g.world.setCam("mid"), g.simulate(2.5), true)');
+            }
+            if (why.length) return why.join('；');
+        });
+        let inside = null;          // { id: { c, r } }：放進小屋的那幾件；lamp：亮著的那一盞
+        await step('hut', 'S3 準備：四件放進小屋（兩件立體模型、一盞燈、一件看板），refresh 之後 game.indoor 有它們、在存的那一格', async () => {
+            await out();
+            const r = await run(`(async () => {
+                const { Save } = window.__g34, g = __g34.screens.camp.game;
+                const hp = await import('/src/modules/grade34/hutplan.js'), cg = await import('/src/modules/grade34/campgrid.js');
+                const { ITEM_MODELS } = await import('/src/modules/grade34/itemacts.js');
+                const hm = hp.makeHutMap(g.map), have = id => g.items.some(t => t.id === id) || g.bag.indexOf(id) >= 0;
+                const all = g.items.map(t => t.id).concat(g.bag).filter(id => id.indexOf('camp-') !== 0 || id === 'camp-basket');
+                const models = Object.keys(ITEM_MODELS).filter(have).slice(0, 2);
+                const lamp = ['make-13', 'route-6'].filter(have)[0] || all.filter(id => !ITEM_MODELS[id] && models.indexOf(id) < 0)[0];
+                const plain = all.filter(id => !ITEM_MODELS[id] && id !== lamp && models.indexOf(id) < 0)[0];
+                const ids = models.concat([lamp, plain]).filter(Boolean);
+                const cells = [[17, 3], [20, 3], [17, 5], [20, 5]], want = {};
+                ids.forEach((id, i) => { const s = cg.spotOfCell(hm, cells[i][0], cells[i][1]); Save.placeIndoor(id, s.u, s.v); want[id] = { c: cells[i][0], r: cells[i][1] }; });
+                __g34.screens.camp.refresh();
+                return { want, lamp, models, indoor: g.indoor };
+            })()`);
+            note('放進小屋：' + JSON.stringify(r.want) + '；燈 ' + r.lamp + '；模型 ' + JSON.stringify(r.models));
+            if (Object.keys(r.want).length < 4) return '湊不到四件（' + JSON.stringify(r.want) + '）';
+            if (r.models.length < 2) return '立體模型的擺設不到兩件（' + JSON.stringify(r.models) + '）';
+            const why = [];
+            for (const id of Object.keys(r.want)) {
+                const t = r.indoor.find(x => x.id === id);
+                if (!t) why.push(id + ' 不在 game.indoor');
+                else if (t.c !== r.want[id].c || t.r !== r.want[id].r) why.push(id + ' 在 (' + t.c + ',' + t.r + ')、存的是 (' + r.want[id].c + ',' + r.want[id].r + ')');
+            }
+            if (await G('g.items.some(t => ' + GQ(Object.keys(r.want)) + '.indexOf(t.id) >= 0)')) why.push('小屋裡的出現在 game.items（地上）');
+            if (why.length) return why.join('；');
+            inside = r.want; inside.__lamp = r.lamp;
+        });
+        const ids = () => Object.keys(inside || {}).filter(k => k !== '__lamp');
+        const haloN = async () => { const h = await call('halo'); return h ? h.count : 0; };
+        let halo0 = 0;
+        await step('hut', 'S3 合上：室內的擺設看板、影子、模型都沒畫（讀矩陣和 visible）、pick 不到、亮著的燈不算光暈、draw call 照 S2 多 2', async () => {
+            if (!inside) return '上一步沒有準備好';
+            const lamp = inside.__lamp;
+            await G('(g.world.itemLight(' + GQ(lamp) + ', false), g.simulate(0.1), true)');
+            halo0 = await haloN();
+            await G('(g.world.itemLight(' + GQ(lamp) + ', true), g.simulate(0.1), true)');
+            const lit = await haloN();
+            const d = await call('hutDrawn'), c = await call('hutCalls');
+            const picks = await G('(' + GQ(ids()) + ').map(id => { const t = g.indoor.find(x => x.id === id); const p = t && g.world.screenOfPoint(t.c + 0.5, t.r + 0.55, 0.45); ' +
+                'return [id, p ? g.world.pick(p, ["item"]) : "沒有螢幕座標", p ? g.world.pick(p) : null]; })');
+            note('光暈 ' + halo0 + ' → 點亮室內的燈 ' + lit + '｜' + JSON.stringify(d) + '｜draw call ' + c.on + '/' + c.off + '｜pick ' + JSON.stringify(picks));
+            const why = [];
+            if (await G('g.area !== "yard" || g.world.hut.open !== 0')) why.push('不是在屋外、合上的（area ' + await G('g.area') + '、open ' + await G('g.world.hut.open') + '）');
+            for (const id of ids()) {
+                const x = d[id];
+                if (!x) { why.push(id + ' 不在 world.hut.indoor'); continue; }
+                if (x.board) why.push(id + ' 的看板還畫著');
+                if (x.shadow) why.push(id + ' 的影子還畫著');
+                if (x.model) why.push(id + ' 的模型還畫著');
+            }
+            if (lit !== halo0) why.push('室內的燈點亮之後光暈從 ' + halo0 + ' 變 ' + lit + '（合上時不該算它）');
+            for (const p of picks) if (p[1] === p[0] || p[2] === p[0]) why.push('合上時點 ' + p[0] + ' 的位置 pick 拿到它');
+            if (c.on - c.off !== 2) why.push('合上時 draw call 有小屋 ' + c.on + '、藏起來 ' + c.off + '（要差 2）');
+            if (why.length) return why.join('；');
+        });
+        await step('hut', 'S3 點小屋：走到門口 (18,8)、到了之後 0.6 秒內 area 是 hut、open 是 1、lid 不畫；鏡頭看小屋中間；室內的擺設都出來、點得到、在室內那一格', async () => {
+            if (!inside) return '上一步沒有準備好';
+            // 從小屋左下方、沒有擺設的一格出發（1024×768 時站在 (12,10) 小屋中間在畫面外）
+            const from = await G('(() => { const occ = {}; for (const t of g.items) occ[t.c + "," + t.r] = 1; ' +
+                'const s = [[15, 10], [16, 10], [14, 10], [15, 11], [17, 10], [13, 10], [12, 10]].find(q => !occ[q[0] + "," + q[1]]); ' +
+                'if (s) { g.placeHero(s[0] + 0.5, s[1] + 0.5); g.world.follow(null, null, { snap: true }); } return s || null; })()');
+            if (!from) return '小屋左下方找不到一格沒有擺設的地方出發';
+            await sleep(400);
+            const p = await G('g.center("hut")');
+            if (!p) return 'center(hut) 是 null';
+            if (p.x < 0 || p.y < 0 || p.x > WIDTH || p.y > HEIGHT) return '從 (' + from + ') 出發，小屋中間 (' + Math.round(p.x) + ',' + Math.round(p.y) + ') 在畫面外';
+            await finger.tap(p);
+            if (!(await untilG('g.hero.walking || g.hero.path > 0 || g.area === "hut"', 1500))) return '點了小屋，隊員沒有開始走';
+            const r = await G(`(() => {
+                let arrived = -1, area = -1, open = -1, lid = -1, firstShown = null, mid = null;
+                const T = g.simulate(12, t => {
+                    const h = g.hero, w = g.world;
+                    if (arrived < 0 && Math.hypot(h.x - 18.5, h.y - 8.5) < 0.3) arrived = t;
+                    if (area < 0 && g.area === 'hut') { area = t; if (arrived < 0) arrived = t; }
+                    if (firstShown === null && w.hut.k > 0) firstShown = { k: w.hut.k, shown: w.hut.shown, drawn: __c.hutDrawn() };
+                    if (mid === null && w.hut.k > 0.3 && w.hut.k < 0.7) mid = __c.hutCalls();
+                    if (open < 0 && w.hut.open >= 0.999) open = t;
+                    if (lid < 0 && !w.hut.lid.visible) lid = t;
+                    return area >= 0 && open >= 0 && lid >= 0 && t > area + 1.2;
+                });
+                return { arrived, area, open, lid, T, firstShown, mid, wArea: g.world.area, cam: g.camera, hero: { x: g.hero.x, y: g.hero.y }, calls: __c.hutCalls(), drawn: __c.hutDrawn() };
+            })()`);
+            note(JSON.stringify({ arrived: r.arrived, area: r.area, open: r.open, lid: r.lid, cam: r.cam, hero: r.hero, mid: r.mid && (r.mid.on - r.mid.off), calls: r.calls.on - r.calls.off }));
+            const why = [];
+            if (r.area < 0) return '走了 ' + r.T.toFixed(1) + ' 秒還沒有進去（area 一直是 yard；隊員在 ' + JSON.stringify(r.hero) + '）';
+            if (r.area - r.arrived > 0.6) why.push('走到門口 ' + r.arrived.toFixed(2) + ' 秒，' + r.area.toFixed(2) + ' 秒才進去');
+            if (r.open < 0 || r.open - r.arrived > 0.6) why.push('open 到 1 是 ' + r.open + ' 秒（走到門口 ' + r.arrived.toFixed(2) + '）');
+            if (r.lid < 0 || r.lid - r.arrived > 0.6) why.push('lid 不畫是 ' + r.lid + ' 秒（走到門口 ' + r.arrived.toFixed(2) + '）');
+            if (r.wArea !== 'hut') why.push('world.area 是 ' + r.wArea);
+            if (Math.hypot(r.cam.x - 19, r.cam.y - 5) > 0.3) why.push('鏡頭看的點是 (' + r.cam.x.toFixed(2) + ',' + r.cam.y.toFixed(2) + ')，不是小屋中間 (19,5)');
+            if (!(r.hero.y < 8)) why.push('隊員沒有走進門裡（' + JSON.stringify(r.hero) + '）');
+            if (!r.firstShown) why.push('打開途中沒量到第一幀');
+            else for (const id of ids()) { const x = r.firstShown.drawn[id]; if (!x || !x.shadow || !(x.board || x.model)) why.push('打開的第一幀（k ' + r.firstShown.k.toFixed(3) + '）' + id + ' 還沒出來：' + JSON.stringify(x)); }
+            if (!r.mid) why.push('打開途中沒量到 draw call');
+            else if (r.mid.on - r.mid.off > 3) why.push('打開途中 draw call 多 ' + (r.mid.on - r.mid.off) + '（最多 3）');
+            if (r.calls.on - r.calls.off !== 2) why.push('打開之後 draw call 多 ' + (r.calls.on - r.calls.off) + '（要跟合上一樣 2）');
+            for (const id of ids()) { const x = r.drawn[id]; if (!x || !x.shadow || !(x.board || x.model)) why.push('打開之後 ' + id + ' 沒畫：' + JSON.stringify(x)); }
+            const pos = await G('(' + GQ(ids()) + ').map(id => { const M = new g.world.THREE.Matrix4(); g.world.parts.items.matrixOf(id, M); const e = M.elements; ' +
+                'const p = g.center(id); return [id, e[12], e[14], p ? g.world.pick(p, ["item"]) : null, (g.indoor.find(x => x.id === id) || {}).c, (g.indoor.find(x => x.id === id) || {}).r]; })');
+            for (const q of pos) {
+                const want = inside[q[0]];
+                if (Math.abs(q[1] - (want.c + 0.5)) > 0.3 || Math.abs(q[2] - (want.r + 0.55)) > 0.3) why.push(q[0] + ' 畫在 (' + q[1].toFixed(2) + ',' + q[2].toFixed(2) + ')，不是 (' + want.c + ',' + want.r + ') 那一格');
+                if (q[3] !== q[0]) why.push('打開之後點 ' + q[0] + ' 的中心 pick 拿到 ' + JSON.stringify(q[3]));
+            }
+            const lit = await haloN();
+            if (lit !== halo0 + 1) why.push('打開之後光暈 ' + lit + '（要 ' + (halo0 + 1) + '：室內那盞亮著的燈要算進去）');
+            if (await G('g.world.pick(g.center("hero")) !== "hero"')) why.push('屋裡點隊員 pick 不是 hero');
+            if (SHOTS) await shotOf('hut-裡面');
+            if (why.length) return why.join('；');
+        });
+        // S4 改過：原本是「按『佈置』被擋下（鏡頭不動）、背包拿出來被擋下」（S3 還不能在屋裡佈置）；S4 起屋裡可以佈置，
+        // 改成「按『佈置』換成佈置（沒被擋）、背包拿出來放進小屋的空格（再收回去）」，其他照舊
+        await step('hut', 'S3 屋裡：只點得到室內的擺設、門、隊員；靠近門的字牌是「出去」；按「佈置」可以佈置（S4）、背包拿出來放進小屋；world 的室內佈置鏡頭不能拖', async () => {
+            if (await G('g.area') !== 'hut') await G('(g.enterHut(), g.simulate(0.8), true)');
+            const r = await G(`(() => {
+                const w = g.world, seen = {};
+                const W = innerWidth, H = innerHeight;
+                for (let y = 10; y < H; y += 24) for (let x = 10; x < W; x += 24) { const id = w.pick({ x, y }); if (id) seen[id] = (seen[id] || 0) + 1; }
+                g.placeHero(18.5, 7.4); g.simulate(0.1);
+                const nearDoor = g.near;
+                const before = g.hutWalk.refused, cam = g.camera;
+                g.decorate(true);
+                const mode = g.mode, refused = g.hutWalk.refused - before;
+                const bag = g.bag[0], took = bag ? g.takeOut(bag) : null;
+                const tookAt = took ? { cell: g.cellOf(bag), where: __g34.Save.where(bag), indoor: g.indoor.some(t => t.id === bag) } : null;
+                if (took) g.stow(bag);
+                w.setCameraMode('decorate'); g.simulate(0.6);
+                const decorCam = { mode: w.cameraMode, pan: w.panStart({ x: W / 2, y: H / 2 }), target: w.cameraTarget };
+                w.edgeScroll(1, 1, 0.5);
+                const afterEdge = w.cameraTarget;
+                g.decorate(false);
+                w.setCameraMode('walk'); g.simulate(0.6);
+                return { seen, nearDoor, mode, refused, took, tookAt, bagLeft: bag ? g.bag.indexOf(bag) >= 0 : null, decorCam, afterEdge, area: g.area, camMode: w.cameraMode, cam };
+            })()`);
+            note(JSON.stringify(r));
+            const why = [], allowed = ids().concat(['door', 'hero']);
+            for (const id of Object.keys(r.seen)) if (allowed.indexOf(id) < 0) why.push('屋裡 pick 拿到 ' + id + '（' + r.seen[id] + ' 點）');
+            if (!r.seen.door) why.push('整個畫面都點不到門');
+            if (r.nearDoor !== 'door') why.push('站在門裡面，near 是 ' + JSON.stringify(r.nearDoor) + '（要 door）');
+            if (r.mode !== 'decorate' || r.refused !== 0) why.push('屋裡按佈置（S4 起可以）：mode ' + r.mode + '、被擋 ' + r.refused + ' 次');
+            if (r.took === null) why.push('背包是空的，沒測到屋裡從背包拿出來');
+            else if (!r.took || !r.tookAt || r.tookAt.where !== 'hut' || !r.tookAt.indoor || !r.tookAt.cell || r.tookAt.cell.c < 16 || r.tookAt.cell.c > 21 || r.tookAt.cell.r < 2 || r.tookAt.cell.r > 7) why.push('屋裡從背包拿出來沒放進小屋：' + JSON.stringify({ took: r.took, at: r.tookAt }));
+            else if (!r.bagLeft) why.push('拿出來再收回去之後不在背包裡');
+            if (r.decorCam.mode !== 'decorate') why.push('world.setCameraMode(decorate) 在屋裡沒換過去');
+            if (r.decorCam.pan) why.push('屋裡的佈置鏡頭 panStart 回 true（不能拖）');
+            if (Math.hypot(r.afterEdge.x - r.decorCam.target.x, r.afterEdge.y - r.decorCam.target.y) > 1e-6) why.push('屋裡 edgeScroll 移動了鏡頭');
+            if (Math.hypot(r.decorCam.target.x - 19, r.decorCam.target.y - 5) > 0.3) why.push('屋裡的佈置鏡頭看 (' + r.decorCam.target.x.toFixed(2) + ',' + r.decorCam.target.y.toFixed(2) + ')');
+            if (r.area !== 'hut' || r.camMode !== 'walk') why.push('做完 area ' + r.area + '、鏡頭 ' + r.camMode);
+            if (why.length) return why.join('；');
+        });
+        await step('hut', 'S3 屋裡走路：每一格空的都走得到、不踩到擺設、出不了牆（四面推搖桿）', async () => {
+            if (await G('g.area') !== 'hut') await G('(g.enterHut(), g.simulate(0.8), true)');
+            const r = await run(`(async () => {
+                const g = __g34.screens.camp.game;
+                const hp = await import('/src/modules/grade34/hutplan.js'), C = hp.HUT.cells;
+                const items = {}; for (const t of g.indoor) items[t.c + ',' + t.r] = t.id;
+                const inHut = (c, r) => (c >= C[0] && r >= C[1] && c < C[0] + C[2] && r < C[1] + C[3]) || (c === hp.HUT.out[0] && r === hp.HUT.out[1]);
+                const bad = [], miss = [];
+                let cells = 0;
+                const watch = () => { const c = Math.floor(g.hero.x), r = Math.floor(g.hero.y); if (!inHut(c, r)) bad.push('走出小屋到 (' + c + ',' + r + ')'); if (items[c + ',' + r]) bad.push('踩到 ' + items[c + ',' + r]); return false; };
+                for (let r = C[1]; r < C[1] + C[3]; r++) for (let c = C[0]; c < C[0] + C[2]; c++) {
+                    if (items[c + ',' + r]) continue;
+                    cells++;
+                    g.tapCell(c, r);
+                    g.simulate(8, t => { watch(); return t > 0.1 && !g.hero.walking && !g.hero.path; });
+                    if (Math.hypot(g.hero.x - c - 0.5, g.hero.y - r - 0.5) > 0.35 || g.area !== 'hut') miss.push(c + ',' + r + (g.area !== 'hut' ? '（出去了）' : ''));
+                }
+                const push = (x, y, sx, sy) => { g.placeHero(x, y); g.steer(sx, sy); g.simulate(1.2, watch); g.steer(0, 0); return { x: g.hero.x, y: g.hero.y, area: g.area }; };
+                const walls = { left: push(16.5, 4.5, -1, 0), right: push(21.5, 4.5, 1, 0), back: push(19.5, 2.5, 0, 1), front: push(16.5, 7.5, 0, -1) };
+                return { cells, miss, bad: bad.slice(0, 6), walls };
+            })()`);
+            note('空格 ' + r.cells + '；牆 ' + JSON.stringify(r.walls));
+            const why = [];
+            if (r.cells < 30) why.push('室內空格只有 ' + r.cells);
+            if (r.miss.length) why.push('走不到：' + r.miss.join(' '));
+            if (r.bad.length) why.push(r.bad.join('；'));
+            if (!(r.walls.left.x >= 16.15)) why.push('往左推出了牆：x ' + r.walls.left.x.toFixed(2));
+            if (!(r.walls.right.x <= 21.85)) why.push('往右推出了牆：x ' + r.walls.right.x.toFixed(2));
+            if (!(r.walls.back.y >= 2.15)) why.push('往後推出了牆：y ' + r.walls.back.y.toFixed(2));
+            if (!(r.walls.front.y <= 7.85) || r.walls.front.area !== 'hut') why.push('在 (16,7) 往前推出了前牆：y ' + r.walls.front.y.toFixed(2) + '、area ' + r.walls.front.area);
+            if (why.length) return why.join('；');
+        });
+        await step('hut', 'S3 屋裡用手指點屋外的地面：先走出去（area 變 yard），再走到那一點', async () => {
+            if (await G('g.area') !== 'hut') await G('(g.enterHut(), g.simulate(0.8), true)');
+            await G('(g.placeHero(19.5, 4.5), g.simulate(0.2), true)');
+            const target = await run(`(async () => {
+                const g = __g34.screens.camp.game, cg = await import('/src/modules/grade34/campgrid.js');
+                const occ = {}; for (const t of g.items) occ[t.c + ',' + t.r] = t.id;
+                for (const [c, r] of [[21, 9], [20, 9], [16, 9], [15, 9], [22, 8], [21, 8], [15, 8], [14, 8], [22, 6], [14, 5], [22, 4], [15, 4]]) {
+                    if (cg.isBlocked(g.map, c, r, occ)) continue;
+                    const p = g.world.screenOfPoint(c + 0.5, r + 0.5, 0);
+                    if (!p || p.x < 40 || p.y < 40 || p.x > innerWidth - 40 || p.y > innerHeight - 40) continue;
+                    if (g.world.pick(p)) continue;
+                    return { c, r, p };
+                }
+                return null;
+            })()`);
+            if (!target) return '屋外找不到一格看得到、點下去是地面的格子';
+            await finger.tap(target.p);
+            await sleep(60);
+            const r = await G(`(() => {
+                let exitAt = -1, wantOut = g.hutWalk.wantOut;
+                const T = g.simulate(10, t => { if (exitAt < 0 && g.area === 'yard') exitAt = t; return exitAt >= 0 && !g.hero.walking && !g.hero.path; });
+                return { exitAt, T, wantOut, hero: { x: g.hero.x, y: g.hero.y }, area: g.area, open: g.world.hut.open };
+            })()`);
+            note('點 (' + target.c + ',' + target.r + ')：' + JSON.stringify(r));
+            const why = [];
+            if (r.exitAt < 0) why.push('一直沒有出去');
+            if (Math.hypot(r.hero.x - target.c - 0.5, r.hero.y - target.r - 0.5) > 0.35) why.push('出去之後沒有走到 (' + target.c + ',' + target.r + ')，停在 ' + JSON.stringify(r.hero));
+            if (r.area !== 'yard') why.push('最後 area 是 ' + r.area);
+            if (r.open !== 0) why.push('出來之後小屋沒有合上（open ' + r.open + '）');
+            if (why.length) return why.join('；');
+        });
+        await step('hut', 'S3 走到門外那一格就出來；站在門外推搖桿往上就進去；往右推、往右上斜推不會進去', async () => {
+            await G('(g.area === "hut" || g.enterHut(), g.placeHero(18.5, 7.5), g.simulate(0.8), true)');
+            const r = await G(`(() => {
+                g.steer(0, -1);
+                let exitAt = -1;
+                g.simulate(2, t => { if (exitAt < 0 && g.area === 'yard') exitAt = t; return exitAt >= 0 && t > exitAt + 0.1; });
+                g.steer(0, 0); g.simulate(0.5);
+                const outPos = { x: g.hero.x, y: g.hero.y, area: g.area };
+                const side = {};
+                for (const [n, sx, sy] of [['右', 1, 0], ['右上', 0.8, 0.6], ['左', -1, 0]]) {
+                    g.placeHero(18.5, 8.5); g.steer(sx, sy);
+                    let entered = false; g.simulate(0.5, () => { if (g.area === 'hut') entered = true; return entered; });
+                    g.steer(0, 0); side[n] = entered;
+                    if (entered) { g.exitHut(); g.simulate(0.6); }
+                }
+                g.placeHero(18.5, 8.6); g.steer(0, 1);
+                let inAt = -1; g.simulate(1, t => { if (inAt < 0 && g.area === 'hut') inAt = t; return inAt >= 0 && t > inAt + 0.4; });
+                g.steer(0, 0);
+                return { exitAt, outPos, side, inAt, hero: { x: g.hero.x, y: g.hero.y }, area: g.area };
+            })()`);
+            note(JSON.stringify(r));
+            const why = [];
+            if (r.exitAt < 0) why.push('從門格往下走，一直沒有出來');
+            if (r.outPos.area !== 'yard') why.push('出來之後 area 是 ' + r.outPos.area);
+            for (const n of Object.keys(r.side)) if (r.side[n]) why.push('門外往' + n + '推就進去了');
+            if (r.inAt < 0) why.push('站在門外推搖桿往上沒有進去');
+            else if (!(r.hero.y < 8)) why.push('推搖桿往上進去之後沒有走進門裡（' + JSON.stringify(r.hero) + '）');
+            if (why.length) return why.join('；');
+        });
+        await step('hut', 'S3 主路：從 (16,8) 走到 (21,8)、反過來、推搖桿沿著路走，area 一直是 yard', async () => {
+            await out();
+            const r = await G(`(() => {
+                const hits = [];
+                const watch = n => () => { if (g.area !== 'yard') hits.push(n + ' (' + g.hero.x.toFixed(2) + ',' + g.hero.y.toFixed(2) + ')'); return false; };
+                g.placeHero(16.5, 8.5); g.tapCell(21, 8); g.simulate(4, watch('16→21'));
+                const end = { x: g.hero.x, y: g.hero.y };
+                g.tapCell(16, 8); g.simulate(4, watch('21→16'));
+                g.placeHero(15.5, 8.5); g.steer(1, 0); g.simulate(2, watch('搖桿往右')); g.steer(0, 0);
+                g.placeHero(21.5, 8.5); g.steer(-1, -0.2); g.simulate(2, watch('搖桿往左下')); g.steer(0, 0);
+                return { hits: hits.slice(0, 4), end };
+            })()`);
+            if (Math.hypot(r.end.x - 21.5, r.end.y - 8.5) > 0.35) return '從 (16,8) 沒走到 (21,8)：' + JSON.stringify(r.end);
+            if (r.hits.length) return '經過門口就進去了：' + r.hits.join('；');
+        });
+        // 2026-12-28 進出小屋的四個修正（獨立檢查找到的）：進出途中打斷、搖桿往下出來、斜推不誤進、屋裡的地圖不多開格子
+        await step('hut', '進出途中打斷 40 次（進門途中點門、出門途中點回去、連點；每 0.05 秒一個時間點）：每次停下來都站在當下地圖能走的格子、area／world.area／屋頂一致、problems 空', async () => {
+            await out();
+            const r = await G(`(() => {
+                const fail = [], seen = {};
+                const nudge = phase => { if (g.area === 'hut') { if (phase === 'in') g.tapThing('door'); else g.tapCell(19, 4); } else g.tapThing('hut'); };
+                for (let i = 0; i < 40; i++) {
+                    const phase = i < 20 ? 'in' : 'out', t0 = (i % 20 + 1) * 0.05;
+                    if (phase === 'in') {
+                        if (g.area === 'hut') { g.exitHut(); g.simulate(0.6); }
+                        g.placeHero(18.5, 9.5 + (i % 2)); g.tapThing('hut');
+                    } else {
+                        if (g.area !== 'hut') { g.enterHut(); g.simulate(0.6); }
+                        g.placeHero(18.5, 5.5 + (i % 2)); g.simulate(0.05); g.tapThing('door');
+                    }
+                    g.simulate(t0);
+                    const at = g.area + ' (' + g.hero.x.toFixed(2) + ',' + g.hero.y.toFixed(2) + ')';
+                    seen[at.split(' ')[0]] = (seen[at.split(' ')[0]] || 0) + 1;
+                    nudge(phase);
+                    if (i % 3 === 0) { g.simulate(0.05); nudge(phase); }      // 連點
+                    g.simulate(8, () => !g.hero.walking && !g.hero.path && g.world.hut.k === g.world.hut.want);
+                    const p = g.layout().problems, want = g.area === 'hut' ? 1 : 0;
+                    const bad = [];
+                    if (p.length) bad.push(p.join('、'));
+                    if (g.world.area !== g.area) bad.push('world.area ' + g.world.area + '、game.area ' + g.area);
+                    if (g.world.hut.want !== want || g.world.hut.k !== want) bad.push('屋頂 want ' + g.world.hut.want + '、k ' + g.world.hut.k.toFixed(2));
+                    if (g.hero.walking || g.hero.path) bad.push('還在走');
+                    if (bad.length) fail.push(i + '（' + phase + '、' + t0.toFixed(2) + ' 秒時在 ' + at + '）→ ' + g.area + ' (' + g.hero.x.toFixed(2) + ',' + g.hero.y.toFixed(2) + ')：' + bad.join('；'));
+                }
+                if (g.area === 'hut') { g.exitHut(); g.simulate(0.6); }
+                return { fail: fail.slice(0, 5), n: fail.length, seen };
+            })()`);
+            note('打斷那一刻在哪一邊：' + JSON.stringify(r.seen));
+            if (!(r.seen.hut > 0 && r.seen.yard > 0)) return '打斷的時間點只落在一邊（' + JSON.stringify(r.seen) + '），量不到換邊那一刻';
+            if (r.n) return r.n + ' 次不一致：' + r.fail.join('；');
+        });
+        await step('hut', '搖桿往上推進門、馬上往下推＝出來（area yard、站在門外那一格以下）；往上推進門之後繼續推不會被彈出來；點小屋進門途中往下推也出來（兩種 dt）', async () => {
+            await out();
+            const r = await G(`(() => {
+                const res = {};
+                for (const dt of [1 / 60, 1 / 20]) {
+                    const k = dt < 0.03 ? '60' : '20';
+                    if (g.area === 'hut') { g.exitHut(); g.simulate(0.6); }
+                    g.placeHero(18.5, 9.5); g.steer(0, 1);
+                    let inAt = -1; g.simulate(2, t => { if (g.area === 'hut') inAt = t; return inAt >= 0; }, dt);
+                    const atIn = { x: g.hero.x, y: g.hero.y };
+                    g.steer(0, -1); g.simulate(1.5, null, dt); g.steer(0, 0); g.simulate(0.4, null, dt);
+                    res['down' + k] = { inAt, atIn, area: g.area, wArea: g.world.area, y: g.hero.y, want: g.world.hut.want };
+                    if (g.area === 'hut') { g.exitHut(); g.simulate(0.6); }
+                    g.placeHero(18.5, 9.5); g.steer(0, 1);
+                    let bounced = false, inAt2 = -1;
+                    g.simulate(2.5, t => { if (g.area === 'hut' && inAt2 < 0) inAt2 = t; if (inAt2 >= 0 && g.area !== 'hut') bounced = true; return false; }, dt);
+                    g.steer(0, 0); g.simulate(0.2, null, dt);
+                    res['keep' + k] = { inAt2, bounced, area: g.area, y: g.hero.y };
+                    if (g.area === 'hut') { g.exitHut(); g.simulate(0.6); }
+                    g.placeHero(18.5, 9.5); g.tapThing('hut');
+                    g.simulate(4, () => g.area === 'hut', dt);
+                    g.steer(0, -1); g.simulate(1.2, null, dt); g.steer(0, 0); g.simulate(0.4, null, dt);
+                    res['tap' + k] = { area: g.area, y: g.hero.y, problems: g.layout().problems };
+                }
+                if (g.area === 'hut') { g.exitHut(); g.simulate(0.6); }
+                return res;
+            })()`);
+            note(JSON.stringify(r));
+            const why = [];
+            for (const k of ['60', '20']) {
+                const d = r['down' + k], e = r['keep' + k], t = r['tap' + k];
+                if (d.inAt < 0) why.push('dt 1/' + k + '：推搖桿往上沒進去');
+                else if (d.area !== 'yard' || d.wArea !== 'yard' || d.want !== 0 || !(d.y > 8.5)) why.push('dt 1/' + k + '：進門之後往下推沒出來（' + JSON.stringify(d) + '）');
+                if (e.inAt2 < 0 || e.bounced || e.area !== 'hut' || !(e.y < 8)) why.push('dt 1/' + k + '：往上推進門之後繼續推被彈出來或沒走進去（' + JSON.stringify(e) + '）');
+                if (t.area !== 'yard' || !(t.y > 8.5) || t.problems.length) why.push('dt 1/' + k + '：點小屋進門途中往下推沒出來（' + JSON.stringify(t) + '）');
+            }
+            if (why.length) return why.join('；');
+        });
+        await step('hut', '搖桿斜推沿主路經過門口不會進去（每 5°：離水平 5°～70°、往左往右、從四個起點、dt 1/60 和 1/20，含 steer(0.6, 0.8)）；正上推會進去', async () => {
+            await out();
+            const r = await G(`(() => {
+                const hits = [], ups = {};
+                let runs = 0, passed = 0;
+                const starts = [[15.5, 1], [16.5, 1], [21.5, -1], [20.5, -1]];
+                for (const dt of [1 / 60, 1 / 20]) {
+                    for (const [sx, dir] of starts) for (let deg = 5; deg <= 70; deg += 5) {
+                        const a = deg * Math.PI / 180;
+                        if (g.area === 'hut') { g.exitHut(); g.simulate(0.6); }
+                        g.placeHero(sx, 8.5); g.steer(dir * Math.cos(a), Math.sin(a));
+                        let hit = null, crossed = false;
+                        g.simulate(3, () => { if (Math.abs(g.hero.x - 18.5) < 0.17 && Math.floor(g.hero.y) === 8) crossed = true; if (g.area === 'hut') hit = '(' + g.hero.x.toFixed(2) + ',' + g.hero.y.toFixed(2) + ')'; return !!hit; }, dt);
+                        g.steer(0, 0); runs++; if (crossed) passed++;
+                        if (hit) hits.push('從 ' + sx + ' 往' + (dir > 0 ? '右' : '左') + '上 ' + deg + '°、dt 1/' + Math.round(1 / dt) + ' 在 ' + hit + ' 進去了');
+                    }
+                    if (g.area === 'hut') { g.exitHut(); g.simulate(0.6); }
+                    g.placeHero(15.5, 8.5); g.steer(0.6, 0.8);
+                    let hit = false; g.simulate(3, () => (hit = g.area === 'hut'), dt); g.steer(0, 0); runs++;
+                    if (hit) hits.push('steer(0.6, 0.8) 從 (15.5,8.5)、dt 1/' + Math.round(1 / dt) + ' 進去了');
+                    for (const y0 of [8.5, 9.5]) {
+                        if (g.area === 'hut') { g.exitHut(); g.simulate(0.6); }
+                        g.placeHero(18.5, y0); g.steer(0, 1);
+                        let at = -1; g.simulate(2, t => { if (g.area === 'hut') at = t; return at >= 0; }, dt); g.steer(0, 0);
+                        ups[y0 + '@' + Math.round(1 / dt)] = at;
+                    }
+                }
+                if (g.area === 'hut') { g.exitHut(); g.simulate(0.6); }
+                return { hits: hits.slice(0, 6), n: hits.length, runs, passed, ups };
+            })()`);
+            note('斜推 ' + r.runs + ' 種、其中 ' + r.passed + ' 種真的滑過門口中間；正上推幾秒進去：' + JSON.stringify(r.ups));
+            const why = [];
+            if (r.n) why.push(r.n + ' 種斜推進去了：' + r.hits.join('；'));
+            if (r.passed < 20) why.push('真的滑過門口中間的只有 ' + r.passed + ' 種，這一步量不到');
+            for (const k of Object.keys(r.ups)) if (!(r.ups[k] >= 0 && r.ups[k] <= 1.2)) why.push('從 y ' + k + ' 正上推 ' + (r.ups[k] < 0 ? '沒有進去' : r.ups[k].toFixed(2) + ' 秒才進去'));
+            if (why.length) return why.join('；');
+        });
+        // 2026-12-28 門口吸附：站在門外那一格但偏左右，正上推要自己滑到門的中線再進門；斜推沿主路照樣不能誤進（每 2.5° 再掃一次）
+        await step('hut', '搖桿斜推沿主路經過門口不會進去（每 2.5°：離水平 5°～70°、往左往右、從四個起點、dt 1/60 和 1/20）', async () => {
+            await out();
+            const r = await G(`(() => {
+                const hits = [];
+                let runs = 0, passed = 0;
+                const starts = [[15.5, 1], [16.5, 1], [21.5, -1], [20.5, -1]];
+                for (const dt of [1 / 60, 1 / 20]) for (const [sx, dir] of starts) for (let deg = 5; deg <= 70 + 1e-9; deg += 2.5) {
+                    const a = deg * Math.PI / 180;
+                    if (g.area === 'hut') { g.exitHut(); g.simulate(0.6); }
+                    g.placeHero(sx, 8.5); g.steer(dir * Math.cos(a), Math.sin(a));
+                    let hit = null, crossed = false;
+                    g.simulate(3, () => { if (Math.abs(g.hero.x - 18.5) < 0.17 && Math.floor(g.hero.y) === 8) crossed = true; if (g.area === 'hut') hit = '(' + g.hero.x.toFixed(2) + ',' + g.hero.y.toFixed(2) + ')'; return !!hit; }, dt);
+                    g.steer(0, 0); runs++; if (crossed) passed++;
+                    if (hit) hits.push('從 ' + sx + ' 往' + (dir > 0 ? '右' : '左') + '上 ' + deg + '°、dt 1/' + Math.round(1 / dt) + ' 在 ' + hit + ' 進去了');
+                }
+                if (g.area === 'hut') { g.exitHut(); g.simulate(0.6); }
+                return { hits: hits.slice(0, 6), n: hits.length, runs, passed };
+            })()`);
+            say('      斜推 ' + r.runs + ' 種、其中 ' + r.passed + ' 種真的滑過門口中間、進去了 ' + r.n + ' 種');
+            const why = [];
+            if (r.n) why.push(r.n + ' 種斜推進去了：' + r.hits.join('；'));
+            if (r.passed < 40) why.push('真的滑過門口中間的只有 ' + r.passed + ' 種，這一步量不到');
+            if (why.length) return why.join('；');
+        });
+        await step('hut', '門口吸附：站在門外那一格、x 從 18.05 到 18.95（每 0.05）、正上推：1 秒內都進去（dt 1/60 和 1/20）；偏左右的真的先滑到中線', async () => {
+            await out();
+            const r = await G(`(() => {
+                const bad = [], slow = [];
+                let worst = 0, slid = 0;
+                for (const dt of [1 / 60, 1 / 20]) for (let i = 1; i <= 19; i++) {
+                    const x0 = 18 + i * 0.05;
+                    if (g.area === 'hut') { g.exitHut(); g.simulate(0.6); }
+                    g.placeHero(x0, 8.5); g.simulate(0.05); g.steer(0, 1);
+                    let at = -1, xIn = null;
+                    g.simulate(1, t => { if (g.area === 'hut') { at = t; return true; } xIn = g.hero.x; return false; }, dt);
+                    g.steer(0, 0);
+                    if (at < 0) bad.push(x0.toFixed(2) + '@1/' + Math.round(1 / dt) + '（停在 x ' + (xIn === null ? '-' : xIn.toFixed(2)) + '）');
+                    else { if (at > worst) worst = at; if (Math.abs(x0 - 18.5) > 1 / 6) slid++; }
+                }
+                if (g.area === 'hut') { g.exitHut(); g.simulate(0.6); }
+                return { bad, worst, slid };
+            })()`);
+            say('      38 種都試了：最慢 ' + r.worst.toFixed(2) + ' 秒進去｜偏到中間三分之一外面、滑過去才進去的 ' + r.slid + ' 種｜沒進去的：' + (r.bad.join('、') || '沒有'));
+            if (r.bad.length) return '正上推 1 秒內沒進去：' + r.bad.join('、');
+            if (r.slid < 20) return '偏左右滑過去才進去的只有 ' + r.slid + ' 種（這一步量不到吸附）';
+        });
+        await step('hut', '屋裡的地圖：能走的格子剛好是室內 36 格＋門外那一格（門外左右 (17,8)、(19,8) 和其他屋外的格子都走不到）；屋裡找不到去 (17,8)、(19,8) 的路；站在門外那一格往左右推過不去', async () => {
+            await out();
+            const r = await run(`(async () => {
+                const g = __g34.screens.camp.game;
+                const hp = await import('/src/modules/grade34/hutplan.js'), cg = await import('/src/modules/grade34/campgrid.js'), C = hp.HUT.cells;
+                const inside = (c, r) => (c >= C[0] && r >= C[1] && c < C[0] + C[2] && r < C[1] + C[3]) || (c === hp.HUT.out[0] && r === hp.HUT.out[1]);
+                g.placeHero(18.5, 8.6); g.steer(0, 1);
+                let ok = false; g.simulate(2, () => (ok = g.area === 'hut'));
+                g.steer(0, 0);
+                if (!ok) return { err: '推搖桿進不去' };
+                const m = g.curMap, extra = [], missing = [];
+                for (let r = 0; r < m.rows; r++) for (let c = 0; c < m.cols; c++) {
+                    const walk = !cg.isBlocked(m, c, r, {});
+                    if (walk && !inside(c, r)) extra.push(c + ',' + r);
+                    if (!walk && inside(c, r)) missing.push(c + ',' + r);
+                }
+                const paths = {};
+                for (const [c, r] of [[17, 8], [19, 8], [18, 9]]) paths[c + ',' + r] = !!cg.findPath(m, {}, { x: 18.5, y: 7.5 }, { c, r });
+                const side = {};
+                for (const [n, sx] of [['左', -1], ['右', 1]]) {
+                    g.placeHero(18.5, 8.5); g.steer(sx, 0);
+                    let out = null; g.simulate(1, () => { const c = Math.floor(g.hero.x), r = Math.floor(g.hero.y); if (g.area === 'hut' && !inside(c, r)) out = c + ',' + r; return !!out; });
+                    g.steer(0, 0); side[n] = { out, area: g.area, x: g.hero.x };
+                }
+                if (g.area === 'hut') { g.exitHut(); g.simulate(0.6); }
+                return { extra: extra.slice(0, 8), nExtra: extra.length, missing, paths, side, area: g.area };
+            })()`);
+            note(JSON.stringify(r));
+            if (r.err) return r.err;
+            const why = [];
+            if (r.nExtra) why.push('屋裡的地圖多開了 ' + r.nExtra + ' 格：' + r.extra.join(' '));
+            if (r.missing.length) why.push('室內走不到：' + r.missing.join(' '));
+            for (const k of Object.keys(r.paths)) if (r.paths[k]) why.push('屋裡找得到去 (' + k + ') 的路');
+            for (const n of Object.keys(r.side)) if (r.side[n].out) why.push('屋裡站在門外那一格往' + n + '推走到了 (' + r.side[n].out + ')');
+            if (why.length) return why.join('；');
+        });
+        await step('hut', 'S3 進出 20 次（點小屋進去、點門出來），每次都進得去出得來、errors 空', async () => {
+            await out();
+            const r = await G(`(() => {
+                const fail = [];
+                for (let i = 0; i < 20; i++) {
+                    g.placeHero(12.5 + (i % 4), 8.5);
+                    g.tapThing('hut');
+                    let ok = false; g.simulate(8, () => (ok = g.area === 'hut' && g.world.hut.open >= 0.999 && !g.world.hut.lid.visible && !g.hero.walking));
+                    if (!ok) { fail.push(i + ' 進不去（area ' + g.area + '）'); break; }
+                    g.tapThing('door');
+                    ok = false; g.simulate(8, () => (ok = g.area === 'yard' && g.world.hut.open === 0 && !g.hero.walking));
+                    if (!ok) { fail.push(i + ' 出不來（area ' + g.area + '）'); break; }
+                }
+                return { fail, enters: g.hutWalk.enters, exits: g.hutWalk.exits, drawn: __c.hutDrawn() };
+            })()`);
+            note('進 ' + r.enters + ' 次、出 ' + r.exits + ' 次');
+            if (r.fail.length) return r.fail.join('；');
+            for (const id of ids()) { const x = r.drawn[id]; if (!x || x.board || x.shadow || x.model) return '出來之後 ' + id + ' 又畫著：' + JSON.stringify(x); }
+        });
+        await step('hut', 'S3 在屋裡離開營地再回來＝在屋外、小屋合上；失焦、同步 refresh 不卡住', async () => {
+            await G('(g.enterHut(), g.simulate(0.8), true)');
+            await run('window.dispatchEvent(new Event("blur")); true');
+            await sleep(100);
+            const a = await G('({ area: g.area, open: g.world.hut.open })');
+            await run('__g34.screens.camp.refresh(); true');
+            await sleep(200);
+            const b = await G('({ area: g.area, open: g.world.hut.open, drawn: __c.hutDrawn(), indoor: g.indoor.length })');
+            await run('__g34.nav.show("hub"); __g34.nav.show("camp")');
+            await sleep(1200);
+            const c = await G('({ area: g.area, wArea: g.world.area, open: g.world.hut.open, lid: g.world.hut.lid.visible, hero: { x: g.hero.x, y: g.hero.y }, cam: g.camera, drawn: __c.hutDrawn() })');
+            note(JSON.stringify({ a, b: { area: b.area, open: b.open, indoor: b.indoor }, c: { area: c.area, open: c.open, hero: c.hero } }));
+            const why = [];
+            if (a.area !== 'hut') why.push('失焦之後 area 變成 ' + a.area);
+            if (b.area !== 'hut' || b.open < 0.999) why.push('refresh 之後 area ' + b.area + '、open ' + b.open);
+            for (const id of ids()) { const x = b.drawn[id]; if (!x || !x.shadow) why.push('refresh 之後屋裡的 ' + id + ' 不見了'); }
+            if (c.area !== 'yard' || c.wArea !== 'yard') why.push('回到營地 area ' + c.area + '／' + c.wArea);
+            if (c.open !== 0 || !c.lid) why.push('回到營地小屋沒合上（open ' + c.open + '、lid ' + c.lid + '）');
+            if (Math.hypot(c.hero.x - 11.5, c.hero.y - 8.5) > 0.3) why.push('回到營地隊員不在家門口：' + JSON.stringify(c.hero));
+            for (const id of ids()) { const x = c.drawn[id]; if (!x || x.board || x.shadow || x.model) why.push('回到營地 ' + id + ' 畫著：' + JSON.stringify(x)); }
+            if (why.length) return why.join('；');
+        });
+    }
+
+    /**
+     * 營地小屋與種花 S4、S5（段名 hut，只在 3d、gl1 兩輪）：屋裡佈置（拿出來、拖、擋下、收、跨門、上限 24 件和總共 80 件、離開再回來）、
+     * 牆和地板（五款各畫得不一樣、draw call／貼圖／shader 不變、存檔、重開還在、認不得的畫成預設、面板點得到），
+     * 還有小事 C（小屋淡掉時真的透明、三角形沿 z 每 ≤0.5 切一段）。最後 seed(true) 重開一次，後面的 hutSteps 從乾淨的存檔開始。
+     */
+    async function hutDecorSteps() {
+        if (!is3d()) return;
+        const Q = s => JSON.stringify(s);
+        const inHut = async () => { await G('(g.area === "hut" || g.enterHut(), g.simulate(0.8), true)'); };
+        const outHut = async () => { await G('(g.area !== "hut" || g.exitHut(), g.simulate(0.8), true)'); };
+        const reopen = async () => { await run('__g34.nav.show("hub"); __g34.nav.show("camp")'); await sleep(1500); };
+        const scr = (c, r) => G('g.world.screenOfPoint(' + (c + 0.5) + ',' + (r + 0.5) + ', 0)');
+        let took = [];
+        await step('hut', 'S4 屋裡按「佈置」→ 背包拿出來：放在小屋的空格、存成 { bag: 1, in: hut, u, v }、game.indoor 有它、被選起來', async () => {
+            await outHut();
+            took = await G(`(() => {
+                g.decorate(false);
+                for (let i = 0; g.bag.length < 3 && i < 10; i++) { const t = g.items.filter(x => x.id.indexOf('camp-') !== 0)[0]; if (!t) break; g.stow(t.id); }
+                return g.bag.slice(0, 3);
+            })()`);
+            if (took.length < 3) return '背包湊不到 3 件（' + Q(took) + '）';
+            await inHut();
+            const r = await G(`(() => {
+                g.decorate(true); g.simulate(0.6);
+                const id = ${Q(took[0])}, ok = g.takeOut(id);
+                return { mode: g.mode, ok, cell: g.cellOf(id), spot: __g34.Save.spot(id), where: __g34.Save.where(id), indoor: g.indoor.some(t => t.id === id), selected: g.selected, inBag: g.bag.indexOf(id) >= 0 };
+            })()`);
+            note(JSON.stringify(r));
+            const why = [];
+            if (r.mode !== 'decorate') why.push('屋裡按佈置之後 mode 是 ' + r.mode);
+            if (!r.ok || r.inBag) why.push('takeOut 回 ' + r.ok + '、還在背包 ' + r.inBag);
+            if (!r.cell || r.cell.c < 16 || r.cell.c > 21 || r.cell.r < 2 || r.cell.r > 7 || (r.cell.c === 18 && r.cell.r === 7)) why.push('放在 ' + Q(r.cell) + '（要在小屋裡、不是門格）');
+            if (!r.spot || r.spot.bag !== 1 || r.spot.in !== 'hut' || typeof r.spot.u !== 'number' || typeof r.spot.v !== 'number' || r.where !== 'hut') why.push('存檔是 ' + Q(r.spot) + '、where ' + r.where);
+            if (!r.indoor) why.push('game.indoor 沒有它');
+            if (r.selected !== took[0]) why.push('拿出來之後選起來的是 ' + r.selected);
+            if (why.length) return why.join('；');
+        });
+        await step('hut', 'S4 屋裡用手指拖到另一格：存檔跟著換；拖到門格、牆外、會把門圍死的格子：放回原位、存檔不變', async () => {
+            if (!took.length) return { skip: '上一步沒拿出來' };
+            await inHut();
+            const id = took[0];
+            const free = await run(`(async () => {
+                const g = __g34.screens.camp.game, hp = await import('/src/modules/grade34/hutplan.js');
+                const cur = g.cellOf(${Q(id)});
+                for (const [c, r] of [[20, 6], [17, 6], [19, 4], [16, 6], [21, 6]]) if ((c !== cur.c || r !== cur.r) && g.indoorWhy(c, r, ${Q(id)}) === '') return { c, r };
+                return null;
+            })()`);
+            if (!free) return '屋裡找不到一格空的可以拖過去';
+            const drag = async (c, r) => {
+                await G('(g.placeHero(21.5, 2.5), g.simulate(0.2), true)');        // 隊員站在門格會擋住門邊那幾格的擺設（按下去點到的是她）
+                const from = await G('g.center(' + Q(id) + ')'), to = await scr(c, r);
+                if (!from || !to) return null;
+                await finger.drag(from, to, 14, 30);
+                await sleep(200);
+                await G('(g.simulate(0.6), true)');
+                return G('({ cell: g.cellOf(' + Q(id) + '), spot: __g34.Save.spot(' + Q(id) + '), why: g.hutDecor.last, bubble: g.bubble && g.bubble.text })');
+            };
+            const why = [];
+            const a = await drag(free.c, free.r);
+            note('拖到 ' + Q(free) + '：' + Q(a));
+            if (!a) return '拖之前拿不到螢幕上的位置';
+            if (!a.cell || a.cell.c !== free.c || a.cell.r !== free.r) why.push('拖到 ' + Q(free) + '，停在 ' + Q(a.cell));
+            const at = a.spot;
+            for (const [n, c, r] of [['門格', 18, 7], ['牆外', 14, 4]]) {
+                const b = await drag(c, r);
+                note(n + '：' + Q(b));
+                if (!b) { why.push(n + '：拿不到螢幕上的位置'); continue; }
+                if (!b.cell || b.cell.c !== free.c || b.cell.r !== free.r) why.push('拖到' + n + ' (' + c + ',' + r + ')，停在 ' + Q(b.cell) + '（要放回 ' + Q(free) + '）');
+                if (Q(b.spot) !== Q(at)) why.push('拖到' + n + '，存檔變了：' + Q(b.spot));
+            }
+            // 圍門：(17,7)、(19,7) 各放一件，再把它拖到門的正上方 (18,6)
+            const setup = await G(`(() => {
+                const a = ${Q(took[1])}, b = ${Q(took[2])};
+                const o = [g.takeOut(a), g.moveItem(a, 17, 7), g.takeOut(b), g.moveItem(b, 19, 7)];
+                return { o, a: g.cellOf(a), b: g.cellOf(b), why: g.indoorWhy(18, 6, ${Q(id)}) };
+            })()`);
+            note('圍門準備：' + Q(setup));
+            if (!setup.a || setup.a.c !== 17 || setup.a.r !== 7 || !setup.b || setup.b.c !== 19 || setup.b.r !== 7) why.push('圍門的兩件沒放到 (17,7)、(19,7)：' + Q(setup));
+            else {
+                if (setup.why !== 'path') why.push('indoorWhy(18,6) 是 ' + Q(setup.why) + '（要 path）');
+                const c = await drag(18, 6);
+                note('拖到 (18,6)：' + Q(c));
+                if (!c || !c.cell || c.cell.c !== free.c || c.cell.r !== free.r) why.push('拖到會圍住門的 (18,6)，停在 ' + Q(c && c.cell));
+                const api = await G('g.moveItem(' + Q(id) + ', 18, 6)');
+                if (api.ok) why.push('game.moveItem 到 (18,6) 沒被擋下');
+            }
+            if (SHOTS) await shotOf('S4-屋裡佈置');
+            if (why.length) return why.join('；');
+        });
+        await step('hut', 'S4 屋裡收進背包：存檔回背包、game.indoor 沒有它、3D 裡不畫', async () => {
+            if (!took.length) return { skip: '沒有拿出來的' };
+            await inHut();
+            const r = await G(`(() => {
+                const ids = ${Q(took)}, out = {};
+                for (const id of ids) { if (g.cellOf(id)) g.stow(id); out[id] = { where: __g34.Save.where(id), indoor: g.indoor.some(t => t.id === id), bag: g.bag.indexOf(id) >= 0, has: g.world.hasItem(id) }; }
+                return out;
+            })()`);
+            note(Q(r));
+            const why = [];
+            for (const id of Object.keys(r)) { const x = r[id]; if (x.where !== 'bag' || x.indoor || !x.bag || x.has) why.push(id + '：' + Q(x)); }
+            if (why.length) return why.join('；');
+        });
+        await step('hut', 'S4 跨門：屋外的擺設拖到小屋上 → 搬進小屋（where＝hut），屋頂打開時那一件不被泡泡蓋住、合上後才說「放進小屋了」；屋裡的拖到門外 → 搬到外面（where＝ground），件數不變', async () => {
+            await outHut();
+            // 修正 3（2026-12-28）：挑畫面裡、按下去點得到的那一件（以前挑第一件，1024×768 上它偶爾在畫面外，拖不起來、後面一步跟著沒有第二件可挑）；都沒有才用第一件
+            const pick = await G(`(() => { g.decorate(true); g.simulate(0.6); const l = g.items.filter(x => x.id.indexOf('camp-') !== 0);
+                for (const t of l) { const p = g.center(t.id); if (p && p.x > innerWidth * 0.15 && p.x < innerWidth * 0.85 && p.y > innerHeight * 0.15 && p.y < innerHeight * 0.85 && g.pick(p.x, p.y) === t.id) return t.id; }
+                return l[0] ? l[0].id : null; })()`);
+            if (!pick) return '地上沒有可以搬的擺設';
+            const n0 = await G('g.items.length + g.indoor.length + g.bag.length');
+            const from = await G('g.center(' + Q(pick) + ')'), hut = await G('g.center("hut")');
+            if (!from || !hut) return '拿不到螢幕上的位置（擺設 ' + Q(from) + '、小屋 ' + Q(hut) + '）';
+            const peeks0 = await G('g.world.hut.peeks'), bounced0 = await G('g.hutDecor.bounced');
+            await finger.drag(from, hut, 16, 30);
+            // 2026-12-28：搬進去＝屋頂打開 1.2 秒、那一件在裡面彈一下再合上。（原本這裡 0.6 秒後就查「小屋合著、它不畫」，現在 0.6 秒時屋頂還開著，改成等合上再查）
+            if (SHOTS) { await sleep(450); await shotOf('S4-搬進小屋-屋頂打開'); }
+            // 2026-12-28：屋頂打開的那段時間，每 0.05 秒看那一件在螢幕上的位置有沒有被泡泡的框蓋住（各留 30 像素；泡泡的框照 bubbleAt 的錨點，
+            // 大小是 campscreen3d 的 BUBBLE_W 0.6 × BUBBLE_H 0.22）。原本「『沙漏』放進小屋了。」一放手就冒出來，正好蓋住屋內
+            const watch = sec => G(`(() => {
+                const W = innerWidth, H = innerHeight, out = { open: 0, seen: 0, bubble: 0, hit: 0, ex: null };
+                for (let i = 0, n = Math.round(${sec} / 0.05); i < n; i++) {
+                    g.simulate(0.05);
+                    if (!(g.world.hut.k > 0)) continue;
+                    out.open++;
+                    const p = g.center(${Q(pick)}), b = g.bubble;
+                    if (p && p.x >= 0 && p.x <= W && p.y >= 0 && p.y <= H) out.seen++; else continue;
+                    if (!b) continue;
+                    out.bubble++;
+                    const at = g.bubbleAt, x0 = at.u * W, x1 = (at.u + 0.6) * W, y0 = (1 - at.v - 0.22) * H, y1 = (1 - at.v) * H;
+                    if (p.x >= x0 - 30 && p.x <= x1 + 30 && p.y >= y0 - 30 && p.y <= y1 + 30) { out.hit++; if (!out.ex) out.ex = { p: [Math.round(p.x), Math.round(p.y)], box: [x0, y0, x1, y1].map(Math.round), text: b.text }; }
+                }
+                return out; })()`);
+            const cover = await watch(SHOTS ? 0.3 : 0.6);
+            const a = await G('({ where: __g34.Save.where(' + Q(pick) + '), indoor: g.indoor.find(t => t.id === ' + Q(pick) + ') || null, ground: g.items.some(t => t.id === ' + Q(pick) + '), drawn: __c.hutDrawn()[' + Q(pick) + '] || null, last: g.hutDecor.last, k: g.world.hut.k, peeks: g.world.hut.peeks, bounced: g.hutDecor.bounced, area: g.area })');
+            const cover2 = await watch(1.2);
+            for (const k of ['open', 'seen', 'bubble', 'hit']) cover[k] += cover2[k];
+            if (!cover.ex) cover.ex = cover2.ex;
+            const a2 = await G('({ drawn: __c.hutDrawn()[' + Q(pick) + '] || null, k: g.world.hut.k, shown: g.world.hut.shown, area: g.area, bubble: g.bubble && g.bubble.text })');
+            note('屋外 → 小屋：' + Q(a) + '｜1.8 秒後 ' + Q(a2) + '｜屋頂開著 ' + cover.open + ' 次取樣、那一件在畫面裡 ' + cover.seen + '、有泡泡 ' + cover.bubble + '、被泡泡蓋住 ' + cover.hit);
+            const why = [];
+            if (!(cover.seen >= 10)) why.push('屋頂開著的時候那一件在畫面裡的取樣只有 ' + cover.seen + ' 次（開著 ' + cover.open + ' 次），量不到');
+            if (cover.hit) why.push('屋頂開著的時候，那一件被泡泡的框蓋住 ' + cover.hit + ' 次（例：' + Q(cover.ex) + '）');
+            if (!a2.bubble || a2.bubble.indexOf('放進小屋了') < 0) why.push('屋頂合上之後沒有說「放進小屋了」（泡泡 ' + Q(a2.bubble) + '）');
+            if (a.where !== 'hut' || !a.indoor || a.ground) why.push('拖到小屋上之後 ' + Q(a));
+            if (a.peeks !== peeks0 + 1 || !(a.k > 0) || !a.drawn || !(a.drawn.board || a.drawn.model) || a.area !== 'yard') why.push('搬進去之後 0.6 秒：屋頂沒打開給她看或它沒畫出來（peeks ' + peeks0 + ' → ' + a.peeks + '、k ' + a.k + '、drawn ' + Q(a.drawn) + '、area ' + a.area + '）');
+            if (!(a.bounced > bounced0)) why.push('屋頂打開了，那一件沒有彈一下（bounced ' + bounced0 + ' → ' + a.bounced + '）');
+            if (a2.k !== 0 || a2.shown || (a2.drawn && (a2.drawn.board || a2.drawn.model)) || a2.area !== 'yard') why.push('搬進去 1.8 秒後屋頂沒合上、或它還畫著：' + Q(a2));
+            // 屋裡的拖到門外那一格
+            await inHut();
+            await G('(g.decorate(true), g.simulate(0.6), true)');
+            await G('(g.placeHero(21.5, 2.5), g.simulate(0.2), true)');
+            // 門外那一排：(18,8) 的中心在 16:9 的室內佈置鏡頭裡是畫面外，拿 (18.5, 8.12)（前牆外面一點點、畫面裡看得到的那一條）
+            const f2 = await G('g.center(' + Q(pick) + ')'), to = await G('g.world.screenOfPoint(18.5, 8.12, 0)');
+            if (to && (to.y > (await G('innerHeight')) - 3 || to.y < 3)) why.push('門外那一排在室內佈置的鏡頭裡看不到（y ' + Math.round(to.y) + '）');
+            let b = null;
+            const probe = await G('({ view: [innerWidth, innerHeight], to: ' + Q(to) + ', toCell: ' + (to ? 'g.cellAt(' + to.x + ',' + to.y + ')' : 'null') + ', fromPick: ' + (f2 ? 'g.pick(' + f2.x + ',' + f2.y + ')' : 'null') + ', doorCell: g.world.screenOfPoint(18.5, 7.5, 0) })');
+            note('屋裡往門外拖之前：' + Q(probe));
+            if (!f2 || !to) why.push('屋裡拿不到螢幕上的位置（擺設 ' + Q(f2) + '、門外 ' + Q(to) + '）');
+            else {
+                await finger.drag(f2, to, 16, 30);
+                await sleep(200);
+                b = await G('(g.simulate(0.6), { where: __g34.Save.where(' + Q(pick) + '), cell: g.cellOf(' + Q(pick) + '), ground: g.items.some(t => t.id === ' + Q(pick) + '), indoor: g.indoor.some(t => t.id === ' + Q(pick) + '), area: g.area, last: g.hutDecor.last })');
+                note('小屋 → 門外：' + Q(b));
+                if (b.where !== 'ground' || !b.ground || b.indoor) why.push('拖到門外之後 ' + Q(b));
+                else if (b.cell.c >= 16 && b.cell.c <= 21 && b.cell.r >= 1 && b.cell.r <= 7) why.push('搬到外面，可是在小屋那一塊 ' + Q(b.cell));
+            }
+            const n1 = await G('g.items.length + g.indoor.length + g.bag.length');
+            if (n1 !== n0) why.push('件數從 ' + n0 + ' 變成 ' + n1);
+            const c = await G('({ crossed: g.hutDecor.crossed, refused: g.hutDecor.refused })');
+            if (!(c.crossed >= 2)) why.push('hutDecor.crossed 是 ' + c.crossed);
+            if (why.length) return why.join('；');
+        });
+        // 2026-12-28：跨門只認手指下面的地面是小屋自己的 36 格。小屋旁邊（屋頂後面、牆邊）被屋子蓋住的格子照一般規則，不會被吸進去
+        await step('hut', 'S4 拖到小屋旁邊被屋子蓋住的格子：空的就放在那一格（where ground）；放不下就退回原位、說為什麼，不會被吸進小屋', async () => {
+            await outHut();
+            // 拖的那一件挑畫面中間、按下去點得到的；另一件拿來佔住小屋旁邊的一格（＝放不下的那一格）
+            const two = await G(`(() => { g.decorate(true); g.simulate(0.8);
+                const all = g.items.filter(x => x.id.indexOf('camp-') !== 0);
+                for (const t of all) { const p = g.center(t.id);
+                    if (p && p.x > innerWidth * 0.2 && p.x < innerWidth * 0.8 && p.y > innerHeight * 0.2 && p.y < innerHeight * 0.8 && g.pick(p.x, p.y) === t.id) { const o = all.filter(x => x.id !== t.id)[0]; return { pick: t.id, other: o ? o.id : null }; } }
+                return null; })()`);
+            if (!two || !two.other) return '地上找不到兩件可以搬的擺設（' + Q(two) + '）';
+            const pick = two.pick;
+            const cand = await run(`(async () => {
+                const g = __g34.screens.camp.game, cg = await import('/src/modules/grade34/campgrid.js'), occ = {};
+                for (const t of g.items) if (t.id !== ${Q(pick)} && t.id !== ${Q(two.other)}) occ[t.c + ',' + t.r] = t.id;
+                const out = [];
+                for (let r = 0; r <= 9; r++) for (let c = 13; c <= 24; c++) {
+                    if (c >= 16 && c <= 21 && r >= 2 && r <= 7) continue;
+                    const p = g.world.screenOfPoint(c + 0.5, r + 0.5, 0);
+                    // 離畫面邊 0.12 以內拖著會自己捲鏡頭（EDGE_SCROLL），放手的那一點就不是這一格了：只挑中間的
+                    if (!p || p.x < innerWidth * 0.18 || p.y < innerHeight * 0.18 || p.x > innerWidth * 0.82 || p.y > innerHeight * 0.82) continue;
+                    if (g.world.pick(p, ['fix']) !== 'hut') continue;
+                    const cell = g.cellAt(p.x, p.y);
+                    if (!cell || cell.c !== c || cell.r !== r) continue;
+                    out.push({ c, r, p: { x: p.x, y: p.y }, why: cg.whyNot(g.map, occ, c, r) });
+                }
+                return out;
+            })()`);
+            note('小屋蓋住的格子：' + Q(cand.map(x => x.c + ',' + x.r + (x.why ? '(' + x.why + ')' : '') + '@' + Math.round(x.p.x) + ',' + Math.round(x.p.y))));
+            let free = cand.filter(x => !x.why), full = cand.filter(x => x.why);
+            const otherFrom = await run('__g34.Save.spot(' + Q(two.other) + ')');
+            if (!full.length && free.length >= 2) {
+                // 畫面中間被小屋蓋住的格子都空著：另一件搬過去佔住一格，那一格就是放不下的
+                const blk = free[0], m = await G('g.moveItem(' + Q(two.other) + ', ' + blk.c + ', ' + blk.r + ')');
+                if (!m || !m.ok) return '另一件搬不到 (' + blk.c + ',' + blk.r + ')：' + Q(m);
+                full = [Object.assign({}, blk, { why: 'taken' })]; free = free.slice(1);
+            }
+            if (!full.length) return '找不到被小屋蓋住、又放不下的格子（' + Q(cand) + '），量不到「不會被吸進去」';
+            const why = [], drop = async (x, label) => {
+                const c0 = await G('g.cellOf(' + Q(pick) + ')'), from = await G('g.center(' + Q(pick) + ')'), k0 = await G('({ crossed: g.hutDecor.crossed, peeks: g.world.hut.peeks })');
+                await finger.drag(from, x.p, 16, 30);
+                await sleep(200);
+                const a = await G('(g.simulate(0.6), { where: __g34.Save.where(' + Q(pick) + '), cell: g.cellOf(' + Q(pick) + '), bubble: g.bubble && g.bubble.text, crossed: g.hutDecor.crossed, peeks: g.world.hut.peeks, k: g.world.hut.k })');
+                note(label + ' (' + x.c + ',' + x.r + ')：' + Q(a));
+                if (a.where !== 'ground' || a.crossed !== k0.crossed || a.peeks !== k0.peeks || a.k !== 0) why.push(label + ' (' + x.c + ',' + x.r + ') 被吸進小屋了：' + Q(a));
+                return { a, c0 };
+            };
+            // 放不下的那一格：退回原位、說為什麼
+            const b = await drop(full[0], '放不下的');
+            if (b.a.where === 'ground' && (!b.a.cell || b.a.cell.c !== b.c0.c || b.a.cell.r !== b.c0.r)) why.push('拖到放不下的 (' + full[0].c + ',' + full[0].r + ')，停在 ' + Q(b.a.cell) + '（要退回 ' + Q(b.c0) + '）');
+            if (!b.a.bubble || /小屋/.test(b.a.bubble)) why.push('拖到放不下的那一格，隊員說「' + b.a.bubble + '」（要說為什麼放不下）');
+            // 空的那一格：放在那一格
+            if (free.length) {
+                const a = await drop(free[0], '空的');
+                if (!a.a.cell || a.a.cell.c !== free[0].c || a.a.cell.r !== free[0].r) why.push('拖到空的 (' + free[0].c + ',' + free[0].r + ')，停在 ' + Q(a.a.cell));
+            } else say('      （小屋蓋住的格子這一輪沒有空的，只量了放不下的那一種）');
+            say('      畫面中間被小屋蓋住的格子 ' + cand.length + ' 格（試了放不下的 ' + full[0].c + ',' + full[0].r + ' ' + full[0].why + '、空的 ' + (free.length ? free[0].c + ',' + free[0].r : '沒有') + '）');
+            if (otherFrom && !otherFrom.bag && !otherFrom.in) await run('(() => { __g34.Save.placeItem(' + Q(two.other) + ', ' + otherFrom.u + ', ' + otherFrom.v + '); __g34.screens.camp.refresh(); return true; })()');
+            await G('(g.decorate(false), true)');
+            if (why.length) return why.join('；');
+        });
+        // 修正 3（2026-12-28）：「『○○』放進小屋了。」要等屋頂合上才說；還沒說就離開營地，那一句就不說了（回來不會突然冒出來）
+        await step('hut', '修正 3 搬進小屋、屋頂還開著就離開營地：等著的那一句（hutDecor.note）清掉；回來之後 3 秒內都沒有說「放進小屋了」', async () => {
+            await outHut();
+            // 挑最後一件：搬進小屋再放回來的那一件會排到 g.items 最後面，挑第一件的話後面幾步（拖到一半同步…）挑到的就換了一件
+            const pick = await G(`(() => { g.decorate(true); g.simulate(0.6); const l = g.items.filter(x => x.id.indexOf('camp-') !== 0), t = l[l.length - 1]; return t ? t.id : null; })()`);
+            if (!pick) return '地上沒有可以搬的擺設';
+            const spot0 = await run('__g34.Save.spot(' + Q(pick) + ')'), hero0 = await G('({ x: g.hero.x, y: g.hero.y })');      // 重開營地她會回到起點；做完放回原處，後面幾步照原本的鏡頭
+            const why = [];
+            try {
+                const m = await G('(() => { const r = g.moveItem(' + Q(pick) + ', 18, 4); g.simulate(0.2); return { r, note: g.hutDecor.note, k: g.world.hut.k, where: __g34.Save.where(' + Q(pick) + ') }; })()');
+                note('搬進去 0.2 秒：' + Q(m));
+                if (m.where !== 'hut' || !m.note || m.note.indexOf('放進小屋了') < 0) return '搬進小屋之後沒有等著說的那一句（' + Q(m) + '），量不到';
+                await run('__g34.nav.show("hub")');
+                await sleep(300);
+                await run('__g34.nav.show("camp")');
+                await sleep(900);
+                const back = await G('({ note: g.hutDecor.note, bubble: g.bubble && g.bubble.text })');
+                const heard = await G('(() => { const out = []; for (let i = 0; i < 30; i++) { g.simulate(0.1); const b = g.bubble && g.bubble.text; if (b && b.indexOf("放進小屋了") >= 0 && out.indexOf(b) < 0) out.push(b); } return out; })()');
+                note('回來：' + Q(back) + '｜3 秒內說了：' + Q(heard));
+                if (back.note) why.push('離開營地再回來，等著的那一句還在（' + Q(back.note) + '）');
+                if ((back.bubble && back.bubble.indexOf('放進小屋了') >= 0) || heard.length) why.push('回來之後說了「' + (heard[0] || back.bubble) + '」');
+            } finally {
+                await run('(() => { const S = __g34.Save; if (' + Q(spot0) + ' && !' + Q(spot0) + '.bag) S.placeItem(' + Q(pick) + ', ' + spot0.u + ', ' + spot0.v + '); __g34.screens.camp.refresh(); return true; })()');
+                await G('(g.decorate(false), g.placeHero(' + hero0.x + ', ' + hero0.y + '), g.world.follow(null, null, { snap: true }), g.simulate(1.6), true)');
+            }
+            if (why.length) return why.join('；');
+        });
+        // 修正 3（2026-12-28）：只有小屋自己的 36 格才搬進屋。以前「前面那一排（r=8）也算小屋」這種改壞，logic-test 和這支都照過
+        await step('hut', '修正 3 跨門的邊界：屋外佈置時用真的手指把擺設拖到小屋四周一圈的每一格（前面一排、左右兩排、後面一排）和屋頂上對到屋外格子的螢幕位置 → 都不進小屋；拖到 36 格裡的 6 格 → 進小屋', async () => {
+            await outHut();
+            // 挑最後一件：搬進小屋再放回來的那一件會排到 g.items 最後面，挑第一件的話後面幾步（拖到一半同步…）挑到的就換了一件
+            const pick = await G(`(() => { g.decorate(true); g.simulate(0.6); const l = g.items.filter(x => x.id.indexOf('camp-') !== 0), t = l[l.length - 1]; return t ? t.id : null; })()`);
+            if (!pick) return '地上沒有可以搬的擺設';
+            const spot0 = await run('__g34.Save.spot(' + Q(pick) + ')'), hero0 = await G('({ x: g.hero.x, y: g.hero.y })');      // 拖的時候她會跑去頂著；做完放回原處，後面幾步照原本的鏡頭
+            const ring = [];
+            for (let c = 15; c <= 22; c++) { ring.push([c, 1]); ring.push([c, 8]); }
+            for (let r = 2; r <= 7; r++) { ring.push([15, r]); ring.push([22, r]); }
+            const inside = [[16, 7], [21, 7], [18, 4], [16, 2], [21, 2], [19, 5]];
+            /** 先把那一件搬到 target 附近、看得到、點得到的一格，鏡頭釘在兩格中間，回 { from, to }（螢幕點）；對不到回字串。 */
+            const setup = (tc, tr, tx, tz) => run(`(async () => {
+                const g = __g34.screens.camp.game, w = g.world, cg = await import('/src/modules/grade34/campgrid.js'), id = ${Q(pick)};
+                if (g.area !== 'yard') g.exitHut();
+                g.simulate(1.6);             // 上一次搬進去的屋頂合上
+                const t0 = g.items.find(t => t.id === id); if (!t0) return '那一件不在地上';
+                const occ = {}; for (const t of g.items) if (t.id !== id) occ[t.c + ',' + t.r] = t.id;
+                const ok = (c, r) => !cg.whyNot(g.map, occ, c, r) && !(c >= 15 && c <= 22 && r <= 8);
+                const cand = [];
+                for (let r = 0; r < g.map.rows; r++) for (let c = 0; c < g.map.cols; c++) if (ok(c, r)) cand.push({ c, r, d: Math.hypot(c - ${tc}, r - ${tr}) });
+                cand.sort((a, b) => a.d - b.d);
+                const in18 = p => p && p.x > innerWidth * 0.18 && p.x < innerWidth * 0.82 && p.y > innerHeight * 0.18 && p.y < innerHeight * 0.82;
+                for (const h of cand.slice(0, 12)) {
+                    if (h.d < 1.5) continue;
+                    if (t0.c !== h.c || t0.r !== h.r) { const m = g.moveItem(id, h.c, h.r); if (!m || !m.ok) continue; }
+                    w.follow((h.c + 0.5 + ${tx}) / 2, (h.r + 0.5 + ${tz}) / 2, { snap: true });
+                    g.simulate(0.3);
+                    const from = g.center(id), to = w.screenOfPoint(${tx}, ${tz}, 0);
+                    if (!in18(from) || !in18(to) || w.pick(from, ['item']) !== id) continue;
+                    const cell = g.cellAt(to.x, to.y);
+                    if (!cell || cell.c !== ${tc} || cell.r !== ${tr}) return 'cellAt 對不到 (' + ${tc} + ',' + ${tr} + ')：' + JSON.stringify(cell);
+                    return { from, to, home: [h.c, h.r] };
+                }
+                return '找不到能同時看到那一件和 (' + ${tc} + ',' + ${tr} + ') 的擺法';
+            })()`);
+            const why = [], miss = [], outs = [], ins = [];
+            const tryDrop = async (tc, tr, tx, tz, wantHut, label) => {
+                const s = await setup(tc, tr, tx, tz);
+                if (typeof s === 'string') { miss.push(label + ' ' + s); return; }
+                const k0 = await G('({ crossed: g.hutDecor.crossed, peeks: g.world.hut.peeks })');
+                await finger.drag(s.from, s.to, 14, 25);
+                await sleep(150);
+                const a = await G('(g.simulate(0.3), { where: __g34.Save.where(' + Q(pick) + '), crossed: g.hutDecor.crossed, peeks: g.world.hut.peeks })');
+                const went = a.where === 'hut';
+                (wantHut ? ins : outs).push(label);
+                if (went !== wantHut) why.push(label + (wantHut ? ' 沒有進小屋' : ' 被搬進小屋了') + '（' + JSON.stringify(a) + '）');
+                if (!wantHut && (a.crossed !== k0.crossed || a.peeks !== k0.peeks)) why.push(label + ' 跨門了（crossed ' + k0.crossed + '→' + a.crossed + '）');
+                if (went) {           // 搬回屋外原本那一區（存檔＋refresh），下一格才拖得到
+                    await run('(() => { const S = __g34.Save; S.placeItem(' + Q(pick) + ', ' + spot0.u + ', ' + spot0.v + '); __g34.screens.camp.refresh(); return true; })()');
+                    await G('(g.decorate(true), g.simulate(1.6), true)');
+                }
+            };
+            try {
+                for (const [c, r] of ring) await tryDrop(c, r, c + 0.5, r + 0.5, false, '(' + c + ',' + r + ')');
+                // 屋頂上、地面對到屋外格子的螢幕點（每一格挑一點，跟上面那一圈的格子中心不一樣：手指在屋頂的圖上）
+                const roof = await G(`(() => { const w = g.world, out = {}; g.simulate(0.2);
+                    for (let y = 0; y < innerHeight; y += 6) for (let x = 0; x < innerWidth; x += 6) {
+                        if (w.pick({ x, y }, ['fix']) !== 'hut') continue;
+                        const pt = w.pointAt({ x, y }); if (!pt) continue;
+                        const c = Math.floor(pt.x), r = Math.floor(pt.y);
+                        if (c >= 16 && c <= 21 && r >= 2 && r <= 7) continue;
+                        const k = c + ',' + r; if (!out[k]) out[k] = { c, r, x: pt.x, z: pt.y };
+                    }
+                    return Object.keys(out).map(k => out[k]); })()`);
+                for (const p of roof.slice(0, 10)) await tryDrop(p.c, p.r, p.x, p.z, false, '屋頂上 (' + p.c + ',' + p.r + ')');
+                if (!roof.length) miss.push('屋頂上找不到對到屋外格子的點');
+                for (const [c, r] of inside) await tryDrop(c, r, c + 0.5, r + 0.5, true, '小屋 (' + c + ',' + r + ')');
+            } finally {
+                await run('(() => { const S = __g34.Save; if (' + Q(spot0) + ' && !' + Q(spot0) + '.bag) S.placeItem(' + Q(pick) + ', ' + spot0.u + ', ' + spot0.v + '); __g34.screens.camp.refresh(); const w = __g34.screens.camp.game.world; w.follow(null, null, { snap: true }); return true; })()');
+                await G('(g.decorate(false), g.placeHero(' + hero0.x + ', ' + hero0.y + '), g.world.follow(null, null, { snap: true }), g.simulate(0.3), true)');
+            }
+            say('      屋外 ' + outs.length + ' 個位置都沒進小屋（一圈 ' + ring.length + ' 格裡拖到的 ' + outs.filter(l => l[0] === '(').length + '、屋頂上 ' + outs.filter(l => l[0] === '屋').length + '）｜小屋裡 ' + ins.length + ' 格都進去｜對不到：' + (miss.join('；') || '沒有'));
+            if (ins.length < inside.length) why.push('小屋裡只試到 ' + ins.length + ' 格');
+            const front = outs.filter(l => l[0] === '(' && /,8\)$/.test(l)).length, sides = outs.filter(l => /^\((15|22),[2-7]\)$/.test(l)).length;
+            if (front < 6) why.push('前面那一排（r=8）只試到 ' + front + ' 格');
+            if (sides < 8) why.push('左右兩排（c=15、22）只試到 ' + sides + ' 格');
+            if (why.length) return why.join('；');
+        });
+        await step('hut', 'S4 屋外佈置時屋裡的擺設選不到也搬不動；屋裡的擺設平常點得到', async () => {
+            await inHut();
+            const id = await G(`(() => { g.decorate(true); const b = g.bag.filter(x => x.indexOf('camp-') !== 0)[0]; if (!b || !g.takeOut(b)) return null; g.decorate(false); return b; })()`);
+            if (!id) return '背包沒有東西可以放進小屋';
+            const tapIn = await G(`(() => { g.placeHero(21.5, 2.5); g.simulate(1); const p = g.center(${Q(id)}); return p ? g.world.pick(p) : null; })()`);
+            await outHut();
+            const r = await G(`(() => {
+                g.decorate(true); g.simulate(0.6);
+                const hut = g.center('hut'), got = hut ? g.world.pick(hut, ['item']) : 'no-hut';
+                const mv = g.moveItem(${Q(id)}, 12, 11);
+                return { got, mv, where: __g34.Save.where(${Q(id)}), sel: g.selected };
+            })()`);
+            note(Q({ tapIn, r }));
+            await G('(g.decorate(false), true)');
+            const why = [];
+            if (tapIn !== id) why.push('屋裡平常點擺設的中心 pick 拿到 ' + Q(tapIn));
+            if (r.got) why.push('屋外佈置時點小屋，pick(item) 拿到 ' + Q(r.got));
+            if (r.mv && r.mv.ok) why.push('屋外佈置時 moveItem 屋裡的那一件成功了');
+            if (r.where !== 'hut') why.push('屋裡那一件 where 變成 ' + r.where);
+            await G('(g.area === "hut" || g.enterHut(), g.simulate(0.8), g.stow(' + Q(id) + '), true)');
+            if (why.length) return why.join('；');
+        });
+        await step('hut', 'S4 離開營地再回來、同步 refresh：屋裡的擺設都在原來的格子', async () => {
+            await inHut();
+            const put = await G(`(() => {
+                g.decorate(true);
+                const ids = g.bag.filter(x => x.indexOf('camp-') !== 0).slice(0, 2), cells = [[21, 2], [16, 7]];
+                ids.forEach((id, i) => { g.takeOut(id); g.moveItem(id, cells[i][0], cells[i][1]); });
+                g.decorate(false);
+                return g.indoor.slice().sort((a, b) => a.id < b.id ? -1 : 1);
+            })()`);
+            await run('__g34.screens.camp.refresh(); true');
+            await sleep(200);
+            const a = await G('g.indoor.slice().sort((a, b) => a.id < b.id ? -1 : 1)');
+            await reopen();
+            const b = await G('g.indoor.slice().sort((a, b) => a.id < b.id ? -1 : 1)');
+            note(Q({ put, a, b }));
+            if (Q(a) !== Q(put)) return 'refresh 之後不一樣：' + Q(put) + ' → ' + Q(a);
+            if (Q(b) !== Q(put)) return '離開再回來不一樣：' + Q(put) + ' → ' + Q(b);
+        });
+        // 2026-12-28：存檔裡屋裡的擺設把門圍住（舊版、別台、合併後會有）：開營地／refresh 時搬開，寫回存檔
+        await step('hut', '屋裡的擺設把門圍住（存檔裡 (17,7)、(19,7)、(18,6)）：refresh 時搬開一件、每一格空的都從門走得到、寫回存檔；再 refresh、重開營地都不再搬', async () => {
+            await outHut();
+            const ids = await G(`(() => { g.decorate(false); for (let i = 0; g.bag.filter(x => x.indexOf('camp-') !== 0).length < 3 && i < 10; i++) { const t = g.items.filter(x => x.id.indexOf('camp-') !== 0)[0]; if (!t) break; g.stow(t.id); } return g.bag.filter(x => x.indexOf('camp-') !== 0).slice(0, 3); })()`);
+            if (ids.length < 3) return '背包湊不到 3 件';
+            const audit = `(async () => {
+                const g = __g34.screens.camp.game, S = __g34.Save, hp = await import('/src/modules/grade34/hutplan.js'), cg = await import('/src/modules/grade34/campgrid.js');
+                const hm = hp.makeHutMap(g.map), o = {}, dup = [];
+                for (const f of g.indoor) { const s = S.spot(f.id), c = cg.cellOfSpot(hm, s.u, s.v), k = c.c + ',' + c.r; if (o[k]) dup.push(k); o[k] = f.id; }
+                const seen = {}, q = [[18, 7]]; seen['18,7'] = 1;
+                while (q.length) { const cur = q.pop(); for (const d of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const c = cur[0] + d[0], r = cur[1] + d[1], k = c + ',' + r; if (seen[k] || cg.isBlocked(hm, c, r, o)) continue; seen[k] = 1; q.push([c, r]); } }
+                let lost = 0; for (let r = 2; r < 8; r++) for (let c = 16; c < 22; c++) if (!o[c + ',' + r] && !seen[c + ',' + r]) lost++;
+                return { n: g.indoor.length, lost, dup, door: !!o['18,7'], moved: g.indoorMoved, bubble: g.bubble && g.bubble.text, shown: g.indoor.map(t => t.id + '@' + t.c + ',' + t.r).sort() };
+            })()`;
+            await run(`(async () => {
+                const S = __g34.Save, g = __g34.screens.camp.game, hp = await import('/src/modules/grade34/hutplan.js'), cg = await import('/src/modules/grade34/campgrid.js'), hm = hp.makeHutMap(g.map);
+                const ids = ${Q(ids)}, cells = [[17, 7], [19, 7], [18, 6]];
+                ids.forEach((id, i) => { const s = cg.spotOfCell(hm, cells[i][0], cells[i][1]); S.placeIndoor(id, s.u, s.v); });
+                __g34.screens.camp.refresh();
+                return true;
+            })()`);
+            const a = await run(audit);
+            await run('__g34.screens.camp.refresh(); true');
+            const b = await run(audit);
+            await reopen();
+            const c = await run(audit);
+            note(Q({ a, b, c }));
+            const why = [];
+            if (a.moved.length !== 1 || a.moved[0].to === 'bag') why.push('refresh 之後搬了 ' + Q(a.moved) + '（要剛好搬一件到旁邊）');
+            if (a.lost || a.dup.length || a.door) why.push('搬完：走不到 ' + a.lost + ' 格、重複 ' + Q(a.dup) + '、門格有東西 ' + a.door + '、屋裡 ' + a.n + ' 件');
+            if (a.moved.length === 1 && ids.indexOf(a.moved[0].id) < 0) why.push('搬的是 ' + Q(a.moved[0]) + '，不是圍門的那三件之一');
+            if (!a.bubble || a.bubble.indexOf('搬到旁邊') < 0) why.push('搬了之後隊員說「' + a.bubble + '」');
+            if (b.moved.length || c.moved.length) why.push('再 refresh／重開還在搬：' + Q(b.moved) + ' ' + Q(c.moved));
+            if (Q(b.shown) !== Q(a.shown) || Q(c.shown) !== Q(a.shown)) why.push('之後屋裡的位置變了：' + Q(a.shown) + ' → ' + Q(b.shown) + ' → ' + Q(c.shown));
+            await run('(() => { for (const id of ' + Q(ids) + ') __g34.Save.bagItem(id); __g34.screens.camp.refresh(); return true; })()');
+            if (why.length) return why.join('；');
+        });
+        // 2026-12-28：同步 refresh 剛好在拖、舉在頭上、選著的時候進來：那一件存檔裡的位置被改了＝存檔贏、放掉；沒改就照常
+        await step('hut', '拖到一半同步改了那一件（屋外、屋裡各三種：收進背包、搬到別格、搬到另一邊）：放掉拖的、頭上那一份收掉、照存檔畫、放手不再改存檔；選著的一樣放掉；沒改那一件的 refresh 照常拖', async () => {
+            const why = [], log = [];
+            const ctx = side => `const S = __g34.Save, g = __g34.screens.camp.game, hp = await import('/src/modules/grade34/hutplan.js'), cg = await import('/src/modules/grade34/campgrid.js'), hm = hp.makeHutMap(g.map);
+                const occOf = (list, skip) => { const o = {}; for (const t of list) if (t.id !== skip) o[t.c + ',' + t.r] = t.id; return o; };
+                const yardFree = skip => { const o = occOf(g.items, skip); for (const k of ['bottle', 'visitor']) if (g.fixed[k]) o[g.map.places[k].cells[0] + ',' + g.map.places[k].cells[1]] = '@' + k; return cg.nearestFree(g.map, 10, 12, null, (c, r) => !cg.whyNot(g.map, o, c, r) && !(g.cellOf(skip) && g.cellOf(skip).c === c && g.cellOf(skip).r === r)); };
+                const hutFree = skip => { const o = occOf(g.indoor, skip); const me = g.cellOf(skip); return cg.nearestFree(hm, 21, 2, null, (c, r) => hp.indoorWhy(hm, o, c, r) === '' && !(me && me.c === c && me.r === r)); };`;
+            const mutate = (side, kind, id) => run(`(async () => { ${ctx(side)}
+                const id = ${Q(id)}, side = ${Q(side)}, kind = ${Q(kind)};
+                let cell = null, to = '';
+                if (kind === 'bag') { S.bagItem(id); to = 'bag'; }
+                else if ((kind === 'cell') === (side === 'yard')) { cell = yardFree(id); const s = cg.spotOfCell(g.map, cell.c, cell.r); S.placeItem(id, s.u, s.v); to = 'ground'; }
+                else { cell = hutFree(id); const s = cg.spotOfCell(hm, cell.c, cell.r); S.placeIndoor(id, s.u, s.v); to = 'hut'; }
+                const c0 = g.syncCancels;
+                __g34.screens.camp.refresh();
+                return { to, cell, c0, drag: g.drag, sel: g.selected, carry: g.world.carryInfo.id, where: S.where(id), at: g.cellOf(id), inBag: g.bag.indexOf(id) >= 0, inHut: g.indoor.some(t => t.id === id), onGround: g.items.some(t => t.id === id) && !g.indoor.some(t => t.id === id), cancels: g.syncCancels };
+            })()`);
+            const restore = (side, id, spot) => run(`(() => { const S = __g34.Save, s = ${Q(spot)}; if (s.in === 'hut') S.placeIndoor(${Q(id)}, s.u, s.v); else S.placeItem(${Q(id)}, s.u, s.v); __g34.screens.camp.refresh(); return true; })()`);
+            const judge = (label, m, after, kind) => {
+                const want = kind === 'bag' ? 'bag' : m.to;
+                const drawnOk = want === 'bag' ? m.inBag : want === 'hut' ? m.inHut : m.onGround;
+                const cellOk = !m.cell || (m.at && m.at.c === m.cell.c && m.at.r === m.cell.r);
+                if (m.drag || m.carry || m.sel || m.where !== want || !drawnOk || !cellOk || m.cancels !== m.c0 + 1) why.push(label + '：refresh 之後 ' + Q(m));
+                if (after && (after.where !== want || (m.cell && (!after.at || after.at.c !== m.cell.c || after.at.r !== m.cell.r)))) why.push(label + '：放手之後存檔又被改了 ' + Q(after));
+            };
+            for (const side of ['yard', 'hut']) {
+                if (side === 'yard') await outHut(); else await inHut();
+                const id = await G(`(() => { g.decorate(true); g.simulate(0.6);
+                    if (${Q(side)} === 'yard') { const t = g.items.filter(x => x.id.indexOf('camp-') !== 0)[0]; return t ? t.id : null; }
+                    const b = g.bag.filter(x => x.indexOf('camp-') !== 0)[0]; if (!b || !g.takeOut(b)) return null;
+                    // 放到屋裡中間一格、隊員站到角落（站在旁邊的話按下去點到的是她）
+                    for (const [c, r] of [[19, 4], [18, 4], [19, 3], [17, 4], [18, 3], [20, 4]]) if (g.indoorWhy(c, r, b) === '') { g.moveItem(b, c, r); break; }
+                    g.simulate(0.3); return b; })()`);
+                if (!id) { why.push(side + '：找不到可以拖的擺設'); continue; }
+                const spot = await run('__g34.Save.spot(' + Q(id) + ')');
+                const heroAt = side === 'yard' ? null : '(21.5, 2.5)';
+                const park = () => G('(g.decorate(true), ' + (heroAt ? 'g.placeHero' + heroAt + ', ' : '') + 'g.simulate(0.8), true)');       // 佈置的鏡頭要轉過去，太早按會按在別的地方
+                for (const kind of ['bag', 'cell', 'side']) {
+                    await park();
+                    // 拖：按下去、移兩下（還沒放手）
+                    const from = await G('g.center(' + Q(id) + ')');
+                    if (!from) { why.push(side + ' ' + kind + '：拿不到螢幕上的位置'); continue; }
+                    await finger.down(from); await sleep(40);
+                    await finger.move({ x: from.x + 25, y: from.y + 10 }); await sleep(40);
+                    await finger.move({ x: from.x + 50, y: from.y + 20 }); await sleep(60);
+                    await G('(g.simulate(0.4), true)');       // 隊員跑過去、頂到頭上
+                    const before = await G('({ drag: g.drag, carry: g.world.carryInfo.id })');
+                    if (!before.drag || before.drag.id !== id) { why.push(side + ' ' + kind + '：按下去沒有拖起來 ' + Q(before)); await finger.up(from); continue; }
+                    const m = await mutate(side, kind, id);
+                    await finger.move({ x: from.x + 60, y: from.y + 30 }); await sleep(40);
+                    await finger.up({ x: from.x + 60, y: from.y + 30 }); await sleep(100);
+                    const after = await G('(g.simulate(0.5), { where: __g34.Save.where(' + Q(id) + '), at: g.cellOf(' + Q(id) + '), drag: g.drag })');
+                    log.push(side + '/' + kind + '：' + (before.carry === id ? '頭上' : '手指') + '→' + m.to);
+                    judge(side + ' 拖著 ' + kind, m, after, kind);
+                    await restore(side, id, spot);
+                    // 選著：真的手指點一下選起來，再同步改
+                    await park();
+                    const p = await G('g.center(' + Q(id) + ')');
+                    if (p) {
+                        await finger.tap(p); await sleep(100);
+                        if ((await G('g.selected')) !== id) why.push(side + ' ' + kind + '：點一下沒選起來（' + (await G('g.selected')) + '）');
+                        else judge(side + ' 選著 ' + kind, await mutate(side, kind, id), null, kind);
+                        await restore(side, id, spot);
+                    }
+                }
+                // 沒改那一件的 refresh：照常拖、放手放在新的格子（挑它旁邊、畫面中間的空格：離邊 0.12 以內拖著鏡頭會自己捲）
+                await park();
+                const from = await G('g.center(' + Q(id) + ')');
+                const target = await run(`(async () => { ${ctx(side)}
+                    const id = ${Q(id)}, me = g.cellOf(id), m = ${Q(side)} === 'yard' ? g.map : hm, o = occOf(${Q(side)} === 'yard' ? g.items : g.indoor, id);
+                    const ok = (c, r) => ${Q(side)} === 'yard' ? !cg.whyNot(g.map, o, c, r) : hp.indoorWhy(hm, o, c, r) === '';
+                    for (const [dc, dr] of [[1, 0], [-1, 0], [0, -1], [0, 1], [1, -1], [-1, -1], [2, 0], [-2, 0]]) {
+                        const c = me.c + dc, r = me.r + dr;
+                        if (!ok(c, r) || (Math.floor(g.hero.x) === c && Math.floor(g.hero.y) === r)) continue;
+                        const p = g.world.screenOfPoint(c + 0.5, r + 0.5, 0);
+                        if (p && p.x > innerWidth * 0.18 && p.x < innerWidth * 0.82 && p.y > innerHeight * 0.18 && p.y < innerHeight * 0.82) return { c: { c, r }, p: { x: p.x, y: p.y } };
+                    }
+                    return null;
+                })()`);
+                if (!target) { why.push(side + '：它旁邊找不到畫面中間的空格'); continue; }
+                await finger.down(from); await sleep(40);
+                await finger.move({ x: (from.x + target.p.x) / 2, y: (from.y + target.p.y) / 2 }); await sleep(60);
+                await run('(() => { __g34.Save.setHutStyle("dot", "rug"); __g34.screens.camp.refresh(); return true; })()');
+                const mid = await G('({ drag: g.drag && g.drag.id, cancels: g.syncCancels })');
+                await finger.move(target.p); await sleep(60);
+                const p2 = await G('g.world.screenOfPoint(' + (target.c.c + 0.5) + ',' + (target.c.r + 0.5) + ', 0)');
+                await finger.move(p2); await sleep(40);
+                await finger.up(p2); await sleep(100);
+                const end = await G('(g.simulate(0.5), { at: g.cellOf(' + Q(id) + '), where: __g34.Save.where(' + Q(id) + ') })');
+                if (mid.drag !== id) why.push(side + '：沒改那一件的 refresh 把拖的放掉了 ' + Q(mid));
+                if (!end.at || end.at.c !== target.c.c || end.at.r !== target.c.r) why.push(side + '：沒改那一件的 refresh 之後放手，停在 ' + Q(end.at) + '（要 ' + Q(target.c) + '）');
+                await run('__g34.Save.setHutStyle("", ""); true');
+                await restore(side, id, spot);
+                if (side === 'hut') await G('(g.stow(' + Q(id) + '), true)');
+                await G('(g.decorate(false), true)');
+            }
+            say('      ' + log.join('｜'));
+            if (why.length) return why.join('；');
+        });
+        await step('hut', 'S5 牆和地板：五款牆、五款地板畫出來都不一樣；25 種組合都對；draw call、貼圖數、shader 數不變', async () => {
+            await inHut();
+            const r = await G(`(() => {
+                const w = g.world, R = w.stage.renderer, W = ['plain', 'stripe', 'dot', 'check', 'leaf'], F = ['wood', 'tile', 'mat', 'stone', 'rug'];
+                g.setHutStyle('plain', 'wood'); w.frame(0, { render: true });
+                const tex0 = R.info.memory.textures, prog0 = R.info.programs.length, calls0 = __c.hutCalls().on, red0 = g.hutStyle.version, uuid0 = __c.hutTex().uuid;
+                const walls = {}, floors = {};
+                for (const id of W) { g.setHutStyle(id, 'wood'); w.frame(0, { render: true }); walls[id] = __c.hutTex().wall; }
+                for (const id of F) { g.setHutStyle('plain', id); w.frame(0, { render: true }); floors[id] = __c.hutTex().floor; }
+                const bad = [];
+                for (const a of W) for (const b of F) {
+                    g.setHutStyle(a, b); w.frame(0, { render: true });
+                    const s = g.hutStyle, t = __c.hutTex();
+                    if (s.drawn.wall !== a || s.drawn.floor !== b || s.save.wall !== a || s.save.floor !== b || __g34.Save.world().hut.wall !== a) bad.push(a + '/' + b + '：' + JSON.stringify(s));
+                    if (t.wall.join() !== walls[a].join() || t.floor.join() !== floors[b].join()) bad.push(a + '/' + b + ' 畫出來跟單獨換的不一樣');
+                }
+                const dist = (x, y) => { let s = 0; for (let i = 0; i < x.length; i++) s += Math.abs(x[i] - y[i]); return s; };
+                const same = [];
+                for (const set of [walls, floors]) { const k = Object.keys(set); for (let i = 0; i < k.length; i++) for (let j = i + 1; j < k.length; j++) { const d = dist(set[k[i]], set[k[j]]); if (d < 400) same.push(k[i] + '≈' + k[j] + '（差 ' + d + '）'); } }
+                const t1 = __c.hutTex();
+                return { tex0, tex1: R.info.memory.textures, prog0, prog1: R.info.programs.length, calls0, calls1: __c.hutCalls().on, redraws: g.hutStyle.version - red0, uuid: t1.uuid === uuid0, bad: bad.slice(0, 5), same };
+            })()`);
+            say('      draw call ' + r.calls0 + ' → ' + r.calls1 + '｜貼圖 ' + r.tex0 + ' → ' + r.tex1 + '｜shader ' + r.prog0 + ' → ' + r.prog1 + '｜真的重畫 ' + r.redraws + ' 次');
+            const why = [];
+            if (r.same.length) why.push('畫出來差不多：' + r.same.join('、'));
+            if (r.bad.length) why.push(r.bad.join('；'));
+            if (r.calls1 !== r.calls0) why.push('draw call ' + r.calls0 + ' → ' + r.calls1);
+            if (r.tex1 > r.tex0) why.push('貼圖 ' + r.tex0 + ' → ' + r.tex1 + '（換款式不能多出貼圖）');
+            if (r.prog1 !== r.prog0) why.push('shader ' + r.prog0 + ' → ' + r.prog1 + '（換款式不能重編）');
+            if (!r.uuid) why.push('換款式之後貼圖換了一張（要同一張重畫）');
+            if (!(r.redraws >= 30)) why.push('真的重畫只有 ' + r.redraws + ' 次');
+            if (SHOTS) {
+                const W = ['plain', 'stripe', 'dot', 'check', 'leaf'], F = ['wood', 'tile', 'mat', 'stone', 'rug'];
+                await G('(g.decorate(false), g.placeHero(18.5, 7.5), g.simulate(0.4), true)');
+                for (let i = 0; i < 5; i++) { await G('(g.setHutStyle(' + Q(W[i]) + ', ' + Q(F[i]) + '), g.simulate(0.1), true)'); await sleep(300); await shotOf('S5-' + W[i] + '-' + F[i]); }
+            }
+            if (why.length) return why.join('；');
+        });
+        await step('hut', 'S5 面板：屋裡佈置時才有「牆和地板」鈕；用手指點鈕 → 面板開、點「圓點」牆、「地毯」地板 → 存檔和小屋都換、那兩格是黃的', async () => {
+            await outHut();
+            const yard = await G('(g.decorate(true), g.simulate(0.3), g.hutStyleButton.active)');
+            await G('(g.decorate(false), true)');
+            await inHut();
+            const walk = await G('(g.decorate(false), g.hutStyleButton.active)');
+            const btn = await G('(g.decorate(true), g.simulate(0.6), g.setHutStyle("plain", "wood"), g.hutStyleButton)');
+            const why = [];
+            if (yard) why.push('屋外佈置時「牆和地板」鈕也出來了');
+            if (walk) why.push('屋裡沒有佈置時鈕也出來了');
+            if (!btn.active) return why.concat(['屋裡佈置時沒有「牆和地板」鈕']).join('；');
+            await finger.tap(btn);
+            await sleep(300);
+            if (!(await untilG('g.sheets.hutStyle', 1500))) why.push('點了鈕面板沒開');
+            const tiles = await G('g.hutStyleTiles');
+            if (!tiles.wall.dot || !tiles.floor.rug) return why.concat(['面板上找不到圓點／地毯那一格：' + Q(Object.keys(tiles.wall)) + Q(Object.keys(tiles.floor))]).join('；');
+            await finger.tap(tiles.wall.dot); await sleep(250);
+            await finger.tap(tiles.floor.rug); await sleep(250);
+            const r = await G('({ style: g.hutStyle, on: g.hutStyleTiles.on, save: __g34.Save.world().hut })');
+            note(Q(r));
+            if (r.style.save.wall !== 'dot' || r.style.save.floor !== 'rug') why.push('存檔是 ' + Q(r.style.save));
+            if (r.style.drawn.wall !== 'dot' || r.style.drawn.floor !== 'rug') why.push('小屋畫的是 ' + Q(r.style.drawn));
+            if (r.on.wall !== 'dot' || r.on.floor !== 'rug') why.push('黃的那兩格是 ' + Q(r.on));
+            if (SHOTS) await shotOf('S5-面板');
+            await G('(g.decorate(false), true)');
+            const closed = await G('({ btn: g.hutStyleButton.active, sheet: g.sheets.hutStyle })');
+            if (closed.btn || closed.sheet) why.push('不佈置了，鈕或面板還在：' + Q(closed));
+            if (why.length) return why.join('；');
+        });
+        await step('hut', 'S5 重開營地款式還在；同步 refresh 換了款式畫面跟著換；存檔是認不得的款式：畫成預設、存檔不改寫、沒有錯', async () => {
+            await inHut();
+            await G('(g.setHutStyle("leaf", "stone"), true)');
+            await reopen();
+            const a = await G('g.hutStyle');
+            await run('__g34.Save.setHutStyle("check", "tile"); __g34.screens.camp.refresh(); true');
+            await sleep(200);
+            const b = await G('g.hutStyle');
+            await run('__g34.Save.setHutStyle("zz-new-9", "x_y"); __g34.screens.camp.refresh(); true');
+            await sleep(200);
+            const c = await G('g.hutStyle');
+            await reopen();
+            const d = await G('g.hutStyle');
+            note(Q({ a, b, c, d }));
+            const why = [];
+            if (a.drawn.wall !== 'leaf' || a.drawn.floor !== 'stone') why.push('重開之後畫的是 ' + Q(a.drawn) + '（存的是 leaf／stone）');
+            if (b.drawn.wall !== 'check' || b.drawn.floor !== 'tile') why.push('refresh 之後畫的是 ' + Q(b.drawn) + '（存的是 check／tile）');
+            for (const [n, x] of [['refresh', c], ['重開', d]]) {
+                if (x.drawn.wall !== 'plain' || x.drawn.floor !== 'wood') why.push('認不得的款式（' + n + '）畫成 ' + Q(x.drawn) + '（要預設 plain／wood）');
+                if (x.save.wall !== 'zz-new-9' || x.save.floor !== 'x_y') why.push('認不得的款式（' + n + '）存檔被改寫成 ' + Q(x.save));
+            }
+            await run('__g34.Save.setHutStyle("", ""); true');
+            if (why.length) return why.join('；');
+        });
+        await step('hut', 'S4 上限：屋裡已經 24 件時拿不進去（背包、跨門都一樣）；地上＋屋裡 80 件時屋裡也拿不出來', async () => {
+            await call('seed', true);
+            await reopen();
+            const r = await run(`(async () => {
+                const { Save } = window.__g34, g = __g34.screens.camp.game;
+                const hp = await import('/src/modules/grade34/hutplan.js'), cg = await import('/src/modules/grade34/campgrid.js');
+                const hm = hp.makeHutMap(g.map), occ = {};
+                for (const t of g.indoor) occ[t.c + ',' + t.r] = t.id;
+                const pool = g.bag.slice(), probe = pool.pop();
+                let n = g.indoor.length;
+                while (n < hp.INDOOR_MAX && pool.length) {
+                    const cell = hp.indoorFree(hm, occ, hp.HUT.door[0], hp.HUT.door[1]);
+                    if (!cell) break;
+                    const id = pool.shift(); occ[cell.c + ',' + cell.r] = id;
+                    const s = cg.spotOfCell(hm, cell.c, cell.r); Save.placeIndoor(id, s.u, s.v); n++;
+                }
+                __g34.screens.camp.refresh();
+                return { indoor: g.indoor.length, ground: g.items.length, probe, max: hp.INDOOR_MAX };
+            })()`);
+            note(Q(r));
+            if (r.max !== 24) return 'hutplan 的 INDOOR_MAX 是 ' + r.max + '（規格是 24）';
+            if (r.indoor !== r.max) return '屋裡湊不到 ' + r.max + ' 件（' + r.indoor + '）';
+            if (r.ground + r.indoor >= 80) return { skip: '地上 ' + r.ground + ' 件＋屋裡 ' + r.indoor + ' 件已經 80，分不出是哪個上限' };
+            await inHut();
+            const a = await G(`(() => { g.decorate(true); const ok = g.takeOut(${Q(r.probe)}); return { ok, inBag: g.bag.indexOf(${Q(r.probe)}) >= 0, indoor: g.indoor.length, bubble: g.bubble && g.bubble.text }; })()`);
+            await outHut();
+            const pick = await G('g.items.filter(t => t.id.indexOf("camp-") !== 0)[0]');
+            const b = pick ? await G(`(() => { g.decorate(true); const m = g.moveItem(${Q(pick && pick.id)}, 18, 4); return { m, where: __g34.Save.where(${Q(pick && pick.id)}), indoor: g.indoor.length, bubble: g.bubble && g.bubble.text, refused: g.hutDecor.refused }; })()`) : null;
+            // 2026-12-28：用真的手指拖到小屋的格子上（屋裡滿了）：退回原位、說小屋滿了、屋頂不打開
+            let fd = null;
+            const why0 = [];
+            if (pick) {
+                const full = await run('import("/src/modules/grade34/camphints.js").then(m => m.HUT_FULL)');
+                // 挑一件在畫面中間、按下去點得到的（隊員擋住的不挑）
+                const mover = await G(`(() => { g.decorate(true); g.simulate(0.8);
+                    const mid = p => p && p.x > innerWidth * 0.2 && p.x < innerWidth * 0.8 && p.y > innerHeight * 0.2 && p.y < innerHeight * 0.8;
+                    const all = g.items.filter(t => t.id.indexOf('camp-') !== 0);
+                    for (const t of all) { const p = g.center(t.id); if (mid(p) && g.pick(p.x, p.y) === t.id) return { id: t.id, p }; }
+                    // 畫面中間沒有點得到的：拿一件搬到小屋前面、畫面中間的空格
+                    const t = all[0]; if (!t) return null;
+                    for (let r = 9; r <= 13; r++) for (let c = 13; c <= 23; c++) {
+                        const q = g.world.screenOfPoint(c + 0.5, r + 0.5, 0); if (!mid(q)) continue;
+                        const m = g.moveItem(t.id, c, r); if (!m || !m.ok) continue;
+                        g.simulate(0.3); const p = g.center(t.id); if (mid(p) && g.pick(p.x, p.y) === t.id) return { id: t.id, p, moved: [c, r] };
+                    }
+                    return null; })()`);
+                if (!mover) why0.push('屋裡滿了的手指拖：地上找不到一件在畫面中間點得到的');
+                else {
+                const k0 = await G('({ refused: g.hutDecor.refused, peeks: g.world.hut.peeks, cell: g.cellOf(' + Q(mover.id) + ') })');
+                const from = mover.p;
+                await finger.down(from); await sleep(40);
+                const to = await G('g.world.screenOfPoint(18.5, 4.5, 0)');
+                await finger.move({ x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }); await sleep(60);
+                k0.dragging = await G('g.drag && g.drag.id');
+                const to2 = await G('g.world.screenOfPoint(18.5, 4.5, 0)');
+                await finger.move(to2); await sleep(60);
+                await finger.up(to2); await sleep(200);
+                fd = await G('(g.simulate(0.6), { where: __g34.Save.where(' + Q(mover.id) + '), cell: g.cellOf(' + Q(mover.id) + '), indoor: g.indoor.length, bubble: g.bubble && g.bubble.text, refused: g.hutDecor.refused, peeks: g.world.hut.peeks, last: g.hutDecor.last })');
+                fd.k0 = k0;
+                fd.ok = k0.dragging === mover.id && fd.where === 'ground' && fd.indoor === r.max && fd.bubble === full && fd.refused === k0.refused + 1 && fd.last && fd.last.why === 'hutFull' && fd.peeks === k0.peeks && fd.cell && fd.cell.c === k0.cell.c && fd.cell.r === k0.cell.r;
+                }
+            }
+            await G('(g.decorate(false), true)');
+            note(Q({ a, b, fd }));
+            const why = why0;
+            if (fd && !fd.ok) why.push('屋裡滿了，手指拖到小屋的格子上：' + Q(fd) + '（拖之前 ' + Q(fd.k0) + '；要退回原位、說小屋滿了、屋頂不打開）');
+            if (a.ok || !a.inBag || a.indoor !== r.max) why.push('屋裡 ' + r.max + ' 件時從背包拿出來沒被擋下：' + Q(a));
+            if (!a.bubble) why.push('擋下的時候沒有說話');
+            if (!b) why.push('地上沒有可以跨門的擺設');
+            else if (b.m.ok || b.where !== 'ground' || b.indoor !== r.max) why.push('屋裡滿了，屋外的拖到小屋上還是進去了：' + Q(b));
+            // 地上＋屋裡 80：收一件屋裡的、地上補到 80－23
+            const c = await run(`(async () => {
+                const { Save } = window.__g34, g = __g34.screens.camp.game, cg = await import('/src/modules/grade34/campgrid.js');
+                Save.bagItem(g.indoor[0].id);
+                __g34.screens.camp.refresh();
+                const occ = {}; for (const t of g.items) occ[t.c + ',' + t.r] = t.id;
+                for (const k of ['bottle', 'visitor']) if (g.fixed[k]) occ[g.map.places[k].cells[0] + ',' + g.map.places[k].cells[1]] = '@' + k;
+                const bag = g.bag.filter(id => id !== ${Q(r.probe)});
+                let n = g.items.length + g.indoor.length;
+                for (const id of bag) {
+                    if (n >= 80) break;
+                    let cell = null;
+                    for (let rr = 0; rr < g.map.rows && !cell; rr++) for (let cc = 0; cc < g.map.cols && !cell; cc++) if (!cg.whyNot(g.map, occ, cc, rr)) cell = { c: cc, r: rr };
+                    if (!cell) break;
+                    occ[cell.c + ',' + cell.r] = id;
+                    const s = cg.spotOfCell(g.map, cell.c, cell.r); Save.placeItem(id, s.u, s.v); n++;
+                }
+                __g34.screens.camp.refresh();
+                return { ground: g.items.length, indoor: g.indoor.length, placed: Save.placedCount() };
+            })()`);
+            await inHut();
+            const d = await G(`(() => { g.decorate(true); const ok = g.takeOut(${Q(r.probe)}); return { ok, inBag: g.bag.indexOf(${Q(r.probe)}) >= 0, indoor: g.indoor.length, bubble: g.bubble && g.bubble.text }; })()`);
+            await G('(g.decorate(false), true)');
+            note(Q({ c, d }));
+            if (c.ground + c.indoor !== 80 || c.indoor >= r.max) why.push('湊不到地上＋屋裡 80 件、屋裡少於 ' + r.max + '：' + Q(c));
+            else if (d.ok || !d.inBag) why.push('地上 ' + c.ground + '＋屋裡 ' + c.indoor + '＝80，屋裡還是從背包拿出來了：' + Q(d));
+            if (why.length) return why.join('；');
+        });
+        await step('hut', '小事 C：隊員走到小屋後面，小屋淡掉時真的透明（材質 transparent、opacity < 0.9，而且小屋畫到的地方有一大片顏色跟不透明時不一樣＝後面的東西透出來）', async () => {
+            await outHut();
+            const low = await G(`(() => { g.placeHero(19.5, 1.5); g.world.follow(null, null, { snap: true }); g.simulate(6); return g.world.faded.hut; })()`);       // 推 6 秒：淡到底、補間停了（還在補間時每一幀都會重設材質）
+            const r = await call('hutSeeThrough');
+            say('      淡到 ' + (low != null ? low.toFixed(2) : '-') + '｜材質 transparent ' + (r && r.transparent) + '、opacity ' + (r && r.opacity.toFixed(2)) + '｜小屋畫到的 ' + (r && r.hut) + ' 個像素裡，跟不透明時顏色不一樣的 ' + (r && r.through) + '｜隊員改到顏色的：淡掉時 ' + (r && r.hero) + '、不透明時 ' + (r && r.heroOpaque));
+            if (SHOTS) await shotOf('C-小屋淡掉');
+            await G('(g.placeHero(18.5, 9.5), g.world.follow(null, null, { snap: true }), g.simulate(3), true)');
+            if (!r) return 'world.hut 是 null';
+            const why = [];
+            if (!(low < 0.9)) why.push('隊員在小屋後面，faded.hut 是 ' + low);
+            if (!r.transparent || !(r.opacity < 0.9)) why.push('淡掉時材質 transparent ' + r.transparent + '、opacity ' + r.opacity + '（setFade 沒套到材質）');
+            if (!r.held) why.push('量不透明那張時，world 的淡掉把材質改回去了（還在補間），量到的不算數');
+            if (!(r.through >= 2000 && r.through >= 0.05 * r.hut)) why.push('小屋畫到的 ' + r.hut + ' 個像素裡，淡掉時跟不透明時顏色不一樣的只有 ' + r.through + '（要 ≥ 2000 而且 ≥ 5%，才算真的透出後面）');
+            if (!(r.hero >= r.heroOpaque)) why.push('淡掉時隊員改到的像素（' + r.hero + '）比不透明時（' + r.heroOpaque + '）還少');
+            if (why.length) return why.join('；');
+        });
+        await step('hut', '小事 C：小屋三個 mesh 的每一個三角形，邊沿 z 最長 ≤ 0.5（滾筒彎要切段）', async () => {
+            const r = await call('hutZEdges');
+            if (!r) return 'world.hut 是 null';
+            say('      ' + Object.keys(r).map(k => k + ' ' + r[k].tris + ' 個三角形、最長 ' + r[k].max).join('｜'));
+            const bad = Object.keys(r).filter(k => !(r[k].max <= 0.5 + 1e-6) || !(r[k].tris > 0));
+            if (bad.length) return bad.map(k => k + ' 沿 z 最長 ' + r[k].max + '（' + r[k].tris + ' 個三角形）').join('；');
+        });
+        // 收尾：存檔清乾淨（後面的 hutSteps 用 g.items 挑兩件）
+        await call('seed', true);
+        await reopen();
+        await outHut();
+    }
+
+    // 三塊花圃的站位（campmap.js 的 places.bedX.stand；2026-12-28 修正 5 從正前方 (7,4)、(18,12)、(6,7) 改到側邊）。
+    // 「S7 花圃」那一步會先對一次地圖，不一樣就紅（這裡跟地圖各寫一份，免得地圖改了檢查還在量舊的地方）
+    const BED_STANDS = { bedA: [10, 3], bedB: [15, 11], bedC: [9, 6] };
+    const OLD_BED_STANDS = { bedA: [7, 4], bedB: [18, 12], bedC: [6, 7] };      // 修正 5 之前的正前方（變異檢查、「隊員蓋住格心」那一小項用）
+    /**
+     * 營地小屋與種花 S7（段名 garden，只在 3d、gl1 兩輪）：花圃和花畫出來了、draw call（種滿 ≤ 5、沒花剛好 1）、每一階每一種都有像素、
+     * 五種開花的顏色真的不一樣、InstancedMesh 會跟著滾筒彎（跟一般 Mesh 比）、存檔改了 refresh 畫面跟著換（拔掉的不再畫）、
+     * set 100 次不漏 geometry／texture、點花圃走到站位。擺滿 80 件＋小屋＋種滿的總量在 fullStep 之後（gardenFullStep）。
+     */
+    async function gardenSteps() {
+        if (!is3d()) return;
+        const walkTo = async (c, r) => {
+            await G('g.tapCell(' + c + ',' + r + ')');
+            await sleep(80);
+            await G('g.arrive()');
+            return until(async () => (await call('heroDist', c, r)) < 0.8, 4000);
+        };
+        await step('garden', 'S7 花圃：world.beds 在、world.flowers 在、三塊花圃是固定物（bedA／bedB／bedC）；站位跟這支的 BED_STANDS 一樣、在花圃側邊、面向花圃', async () => {
+            const o = await G('({ beds: !!g.world.beds, flowers: !!g.world.flowers, fixed: ["bedA","bedB","bedC"].filter(id => !!g.world.fixed[id]), tri: g.world.beds ? g.world.beds.triangles : null, places: ["bedA","bedB","bedC"].map(id => ({ id, cells: g.map.places[id].cells, stand: g.map.places[id].stand, face: g.map.places[id].face })) })');
+            note(JSON.stringify(o));
+            // 修正 5：站位在花圃左邊或右邊那一欄、跟花圃的某一列同一列（不在正前方），面向花圃
+            for (const p of o.places) {
+                const s = p.stand, c = p.cells, want = BED_STANDS[p.id];
+                if (s.join() !== want.join()) return p.id + ' 的站位是 (' + s + ')，這支的 BED_STANDS 寫 (' + want + ')';
+                const side = s[0] === c[0] - 1 ? 'right' : s[0] === c[0] + c[2] ? 'left' : '';
+                if (!side || s[1] < c[1] || s[1] >= c[1] + c[3]) return p.id + ' 的站位 (' + s + ') 不在花圃 ' + JSON.stringify(c) + ' 的側邊';
+                if (p.face !== side) return p.id + ' 站在' + (side === 'left' ? '右' : '左') + '邊，面向 ' + p.face + '（要 ' + side + '）';
+            }
+            if (!o.beds) return 'world.beds 是 null';
+            if (!o.flowers) return 'world.flowers 是 null（沒加 ?noflower 不該這樣）';
+            if (o.fixed.length !== 3) return 'world.fixed 只有 ' + o.fixed.join('、');
+            if (!(o.tri <= 400)) return '花圃三角形 ' + o.tri + '（要 ≤ 400）';
+        });
+        await step('garden', 'S7 花：沒有花時只多 1 個 draw call（花圃）；種滿 30 朵（五種三階段）時花＋花圃 ≤ 5、三角形 ≤ 3600', async () => {
+            await call('seedGarden', 'empty');
+            const e = await call('flowerCalls');
+            await call('seedGarden', 'all');
+            const a = await call('flowerCalls');
+            say('      draw call：沒有花 ' + e.all + '／花圃也藏 ' + e.none + '（差 ' + (e.all - e.none) + '）；種滿 ' + a.all + '／花藏 ' + a.bedOnly + '／花圃也藏 ' + a.none + '（差 ' + (a.all - a.none) + '）｜'
+                + '三角形 ' + JSON.stringify(a.info.triangles) + '｜數量 ' + JSON.stringify(a.info.count));
+            const why = [];
+            if (e.all - e.none !== 1) why.push('沒有花時花圃＋花多了 ' + (e.all - e.none) + ' 個 draw call（要剛好 1）');
+            if (e.all !== e.bedOnly) why.push('沒有花時藏花還少了 ' + (e.all - e.bedOnly) + ' 個 draw call（數量 0 的不該畫）');
+            if (!(a.all - a.none <= 5)) why.push('種滿時花＋花圃多了 ' + (a.all - a.none) + ' 個 draw call（要 ≤ 5）');
+            if (a.info.plants !== 30) why.push('種滿只畫了 ' + a.info.plants + ' 朵');
+            if (!(a.info.triangles.flowers <= 3600)) why.push('花的三角形 ' + a.info.triangles.flowers + '（要 ≤ 3600）');
+            if (a.info.calls !== a.all - a.none) why.push('info.calls ' + a.info.calls + ' 跟量到的 ' + (a.all - a.none) + ' 不一樣');
+            if (why.length) return why.join('；');
+        });
+        await step('garden', 'S7 花：只有小芽、只有花苞、只有開花三種存檔，每一種都真的畫出像素；種滿時花圃、莖、平開、杯形、花心各自都有像素', async () => {
+            await walkTo(18, 9);
+            await G('(g.world.setCam("far"), true)');
+            await sleep(1200);
+            const res = {}, why = [];
+            for (const m of ['sprout', 'bud', 'bloom']) {
+                await call('seedGarden', m);
+                const p = await call('flowerPixels');
+                res[m] = p;
+                const flowerPx = p.stem + p.flat + p.cup + p.center;
+                if (!(flowerPx > 200)) why.push(m + ' 只畫出 ' + flowerPx + ' 個像素');
+                if (m === 'sprout' && (p.flat || p.cup || p.center)) why.push('只有小芽卻有花瓣或花心的像素：' + JSON.stringify(p));
+                if (m === 'bud' && !(p.cup > 50)) why.push('只有花苞，杯形（花苞）只畫出 ' + p.cup + ' 個像素');
+            }
+            await call('seedGarden', 'all');
+            const all = await call('flowerPixels');
+            res.all = all;
+            for (const k of ['bed', 'stem', 'flat', 'cup', 'center']) if (!(all[k] > 50)) why.push('種滿時 ' + k + ' 只畫出 ' + all[k] + ' 個像素');
+            say('      像素（遠鏡頭）：' + Object.keys(res).map(k => k + ' ' + JSON.stringify(res[k])).join('｜'));
+            if (SHOTS) await shotOf('garden-遠鏡頭種滿');
+            await G('(g.world.setCam("mid"), true)');
+            await sleep(600);
+            if (why.length) return why.join('；');
+        });
+        await step('garden', 'S7 花：五種開花排一排，頭附近取樣的顏色兩兩都不一樣', async () => {
+            await walkTo(BED_STANDS.bedA[0], BED_STANDS.bedA[1]);
+            await G('(g.world.setCam("near"), true)');
+            await sleep(1200);
+            await call('seedGarden', 'row');
+            const c = await call('flowerColors');
+            if (!c || c.length !== 5) return '取樣到 ' + (c ? c.length : 0) + ' 朵（要 5）：' + JSON.stringify(c);
+            say('      顏色：' + c.map(x => x.k + ' ' + JSON.stringify(x.rgb) + '（' + x.n + ' 點）').join('、'));
+            const why = [];
+            let min = 1e9, pair = '';
+            for (const x of c) if (!x.rgb || x.n < 12) why.push(x.k + ' 頭附近只取到 ' + x.n + ' 個像素');
+            for (let i = 0; i < c.length; i++) for (let j = i + 1; j < c.length; j++) {
+                if (!c[i].rgb || !c[j].rgb) continue;
+                const d = Math.hypot(c[i].rgb[0] - c[j].rgb[0], c[i].rgb[1] - c[j].rgb[1], c[i].rgb[2] - c[j].rgb[2]);
+                if (d < min) { min = d; pair = c[i].k + '／' + c[j].k; }
+            }
+            note('最接近的兩種 ' + pair + ' 差 ' + min.toFixed(1));
+            if (min < 25) why.push('最接近的兩種 ' + pair + ' 顏色只差 ' + min.toFixed(1) + '（要 ≥ 25）');
+            if (SHOTS) await shotOf('garden-五種開花');
+            if (why.length) return why.join('；');
+        });
+        await step('garden', 'S7 花：材質走 kit（bent、編譯後有 uLogZ／uLogR）、frustumCulled 都是 false、InstancedMesh 跟一般 Mesh 同一個矩陣畫出來的位置一樣（遠鏡頭、種滿）', async () => {
+            await call('seedGarden', 'all');
+            await G('(g.world.setCam("far"), true)');
+            await sleep(1200);
+            const b = await call('flowerBend');
+            if (!b) return 'world.flowers 是 null';
+            say('      彎曲：' + JSON.stringify(b.parts) + '｜bent ' + b.bent + '｜uniforms ' + JSON.stringify(b.uniforms));
+            const why = [];
+            if (b.bent !== true) why.push('world.flowers.bent 是 ' + b.bent + '（有材質不是 kit 給的）');
+            for (const k of Object.keys(b.culled)) if (b.culled[k] !== false) why.push(k + ' 的 frustumCulled 是 ' + b.culled[k]);
+            for (const k of Object.keys(b.uniforms)) if (b.uniforms[k] !== true) why.push(k + ' 的材質編譯後沒有 uLogZ／uLogR');
+            for (const k of Object.keys(b.parts)) {
+                const p = b.parts[k];
+                if (!(p.inst > 20)) why.push(k + ' 的 InstancedMesh 只畫出 ' + p.inst + ' 個像素');
+                else if (p.diff > Math.max(8, p.inst * 0.05)) why.push(k + '：InstancedMesh ' + p.inst + '、一般 Mesh ' + p.mesh + ' 個像素，位置不一樣的 ' + p.diff + ' 個');
+            }
+            await G('(g.world.setCam("mid"), true)');
+            await sleep(600);
+            if (why.length) return why.join('；');
+        });
+        await step('garden', 'S7 花：存檔加一朵、長一階、拔掉（Save.pullFlower）之後 refresh，畫面跟著換；拔光 bedB 之後 bedB 的框裡沒有花的像素', async () => {
+            await call('seedGarden', 'empty');
+            const g0 = await G('g.world.flowers.info.count');
+            await run(`(() => { const S = __g34.Save; S.setGarden({ seeds: {}, plots: { A0: { k: 'rose', at: Date.now(), g: 0 } }, ext: {} }); __g34.screens.camp.refresh(); return true; })()`);
+            const g1 = await G('({ c: g.world.flowers.info.count, p: g.world.flowers.plants })');
+            await run(`(() => { const S = __g34.Save, gd = S.garden(); gd.plots.A0 = { k: 'rose', at: Date.now() + 1, g: 2 }; S.setGarden(gd); __g34.screens.camp.refresh(); return true; })()`);
+            const g2 = await G('({ c: g.world.flowers.info.count, p: g.world.flowers.plants })');
+            const why = [];
+            if (g0.stem !== 0) why.push('沒有花時莖還有 ' + g0.stem + ' 個');
+            if (g1.c.stem !== 1 || g1.c.cup !== 0 || g1.p[0].g !== 0) why.push('加一朵小芽之後：' + JSON.stringify(g1));
+            if (g2.c.stem !== 1 || g2.c.cup !== 2 || g2.c.center !== 1 || g2.p[0].g !== 2) why.push('長成玫瑰之後：' + JSON.stringify(g2) + '（要莖 1、杯形 2、花心 1）');
+            await call('seedGarden', 'all');
+            await walkTo(18, 9);
+            await sleep(800);
+            const before = await call('flowerPixelsIn', 'bedB');
+            const pulled = await run(`(() => { const S = __g34.Save; let ok = 0; for (let i = 0; i < 10; i++) if (S.pullFlower('B' + i).ok) ok++; __g34.screens.camp.refresh(); return ok; })()`);
+            const after = await call('flowerPixelsIn', 'bedB');
+            const c3 = await G('({ c: g.world.flowers.info.count, n: g.world.flowers.plants.length, b: g.world.flowers.plants.filter(p => p.slot.charAt(0) === "B").length })');
+            say('      加、長、拔：' + JSON.stringify({ g1: g1.c, g2: g2.c, before: before && before.px, pulled, after: after && after.px, c3 }));
+            if (!before || !(before.px > 100)) why.push('拔之前 bedB 框裡只有 ' + (before ? before.px : '?') + ' 個花的像素（取樣位置不對）');
+            if (pulled !== 10) why.push('pullFlower 成功 ' + pulled + ' 朵（要 10）');
+            if (c3.n !== 20 || c3.b !== 0 || c3.c.stem !== 20) why.push('拔光 bedB 之後還剩：' + JSON.stringify(c3) + '（要 20 朵、bedB 0 朵、莖 20 個）');
+            if (!after || after.px !== 0) why.push('拔光 bedB 之後 bedB 的框裡還有 ' + (after ? after.px : '?') + ' 個花的像素（舊的還畫著）');
+            if (why.length) return why.join('；');
+        });
+        await step('garden', 'S7 花：set 100 次 renderer.info.memory 的 geometries、textures 不變', async () => {
+            const m = await call('flowerMemory');
+            if (!m) return 'world.flowers 是 null';
+            say('      記憶體：前 ' + JSON.stringify(m.before) + '、後 ' + JSON.stringify(m.after));
+            if (m.after.geometries > m.before.geometries || m.after.textures > m.before.textures) return 'set 100 次之後多了：' + JSON.stringify(m);
+        });
+        await step('garden', 'S7 花圃：用手指點 bedB、bedA、bedC → pick 是那一塊、隊員走到那一塊的站位', async () => {
+            const stands = BED_STANDS;
+            await call('seedGarden', 'all');
+            // 平常的鏡頭（mid）：從 (18,9) 點 bedB；走到 bedC 的站位點 bedA；再從 bedA 的站位點 bedC（1024×768 的遠鏡頭也看不到整個營地，所以不用遠鏡頭）
+            const from = { bedB: [18, 9], bedA: BED_STANDS.bedC };
+            for (const id of ['bedB', 'bedA', 'bedC']) {
+                if (from[id] && !(await walkTo(from[id][0], from[id][1]))) return '走不到 (' + from[id] + ')';
+                await sleep(800);           // 鏡頭跟過來
+                const p = await G('g.center(' + JSON.stringify(id) + ')');
+                if (!p) return 'center(' + id + ') 是 null';
+                if (p.x < 10 || p.y < 10 || p.x > WIDTH - 10 || p.y > HEIGHT - 10) return id + ' 的中心 (' + Math.round(p.x) + ',' + Math.round(p.y) + ') 不在畫面裡';
+                const got = await G('g.world.pick({ x: ' + p.x + ', y: ' + p.y + ' })');
+                if (got !== id) return 'pick ' + id + ' 的中心 (' + Math.round(p.x) + ',' + Math.round(p.y) + ') 拿到 ' + JSON.stringify(got);
+                await finger.tap(p);
+                if (!(await untilG('g.hero.walking || g.hero.path > 0', 1500))) return '點了 ' + id + '，隊員沒有開始走';
+                await G('g.arrive()');
+                const s = stands[id];
+                if (!(await until(async () => (await call('heroDist', s[0], s[1])) < 0.8, 4000))) return '點了 ' + id + '，沒有走到 (' + s + ')（離 ' + (await call('heroDist', s[0], s[1])).toFixed(2) + ' 格）';
+                await sleep(300);
+                // S8 起：點到花圃中心＝點到那一格，走到了會開那一朵的卡（種滿）：關掉，下一塊的手指才不會點在暗底上
+                await G('(g.decorate(false), true)');
+            }
+        });
+        if (SHOTS) {
+            await call('seedGarden', 'all');
+            for (const id of ['bedA', 'bedB', 'bedC']) {
+                await walkTo(BED_STANDS[id][0], BED_STANDS[id][1]);
+                await G('(g.world.setCam("near"), true)');
+                await sleep(1400);
+                await shotOf('garden-' + id + '-近看');
+            }
+            await G('(g.world.setCam("mid"), true)');
+            await sleep(600);
+        }
+    }
+    // ---------- 營地小屋與種花 S8：種花、拔花、長大彈一下（3d、gl1 兩輪；段名 garden） ----------
+    // 網頁裡的共用開頭：g、S（Save）、setG(plots, 袋子裡要剩幾顆)＝直接寫花的存檔再 refresh（種子記在一台假的裝置 s8check1：Σgot＝要剩的＋活著的花）、
+    // cellOf(slot) → [c, r]、cellPx(slot)＝那一格附近「有花／花都藏起來」不一樣的像素（隊員不畫）
+    const P8 = `const g = __g34.screens.camp.game, S = __g34.Save;
+        const setG = (plots, free) => { let p = 0; for (const k in plots) if (plots[k] && !plots[k].x) p++; const got = free + p;
+            S.setGarden({ seeds: got > 0 ? { s8check1: { got: got, n: 1, day: '', today: 0, prev: [] } } : {}, plots: plots, ext: {} }); __g34.screens.camp.refresh(); return S.seeds(); };
+        const cellOf = slot => { const c = g.map.places['bed' + slot.charAt(0)].cells, i = +slot.slice(1); return [c[0] + i % c[2], c[1] + Math.floor(i / c[2])]; };
+        const cellPx = slot => {
+            const w = g.world, f = w.flowers, hr = w.hero.inner ? w.hero.inner.root : null, cr = cellOf(slot);
+            if (!f) return null;
+            let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+            for (const dx of [0.1, 0.9]) for (const dz of [0.1, 0.9]) for (const h of [0.13, 0.9]) {
+                const p = w.screenOfPoint(cr[0] + dx, cr[1] + dz, h);
+                if (!p) return null;
+                x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y);
+            }
+            const inside = (o, r) => { for (let q = o; q; q = q.parent) if (q === r) return true; return false; };
+            const amb = w.ambient ? w.ambient.group : null, noHero = o => !(hr && inside(o, hr)) && !(amb && inside(o, amb));
+            const s = __c.layerShots([noHero, o => noHero(o) && !inside(o, f.group)]), A = s.out[0], B = s.out[1], W = s.w, H = s.h, k = s.k;
+            let n = 0;
+            for (let y = Math.max(0, Math.floor(y0 * k)); y < Math.min(H, y1 * k); y++) for (let x = Math.max(0, Math.floor(x0 * k)); x < Math.min(W, x1 * k); x++) {
+                const i = (y * W + x) * 4;
+                if (Math.abs(A[i] - B[i]) + Math.abs(A[i + 1] - B[i + 1]) + Math.abs(A[i + 2] - B[i + 2]) > 24) n++;
+            }
+            return n;
+        };`;
+    const R8 = body => run('(async () => { ' + P8 + ' ' + body + ' })()');
+    const S8_NO_SEED = '還沒有種子。過關會拿到種子，一天最多三包。';      // 2026-12-28 從「還沒有花種。過一關就會拿到一包花種。」改
+    async function gardenS8Steps() {
+        if (!is3d()) return;
+        const walkTo = async (c, r) => {
+            await G('g.tapCell(' + c + ',' + r + ')');
+            await sleep(80);
+            await G('g.arrive()');
+            if (!(await until(async () => (await call('heroDist', c, r)) < 0.8, 4000))) return false;
+            // 修正 3（2026-12-28）：到了之後鏡頭還在慢慢滑過去；等那一格在螢幕上 120 毫秒內動不到 0.5 像素才回（最多 3 秒）。
+            // 以前 gl1 那一輪偶爾在鏡頭還沒停時量 slotCenter、再點下去，點到的已經是框（C0 開成「點一格來種花」）
+            const at = () => G('(() => { const p = g.world.screenOfPoint(' + (c + 0.5) + ', ' + (r + 0.5) + ', 0); return p ? [p.x, p.y] : null; })()');
+            let a = await at();
+            for (let i = 0; i < 25; i++) { await sleep(120); const b = await at(); if (a && b && Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) < 0.5) break; a = b; }
+            return true;
+        };
+        /** 真的手指點一下 p，走一半就直接到（g.arrive），等面板。 */
+        const tapAndArrive = async p => { await finger.tap(p); await sleep(80); await G('g.arrive()'); };
+        /** 離 (c, r) 最近、現在空著放得下（＝走得到）的一格（這一輪地上的擺設每次不一樣）。 */
+        const freeNear = (c, r) => R8(`const cg = await import('/src/modules/grade34/campgrid.js'), occ = {}; for (const t of g.items) occ[t.c + ',' + t.r] = t.id;
+            let best = null; for (let y = 0; y < g.map.rows; y++) for (let x = 0; x < g.map.cols; x++) { if (cg.whyNot(g.map, occ, x, y)) continue; const d = Math.hypot(x - ${c}, y - ${r}); if (!best || d < best.d) best = { c: x, r: y, d }; } return best;`);
+        const walkNear = async (c, r) => { const f = await freeNear(c, r); return f && (await walkTo(f.c, f.r)) ? f : null; };
+        /** 螢幕上那一點 Pixi 打到的節點（往上 4 層的名字），面板的檢查失敗時看是誰接走了。 */
+        const hitAt = p => run(`(() => { const ev = __g34.pixi.renderer.events, n0 = ev.rootBoundary.hitTest(${p.x}, ${p.y}); const out = []; for (let n = n0; n && out.length < 5; n = n.parent) out.push(n.label || n.name || '?'); return out.join('<'); })()`).catch(e => 'hitTest 失敗 ' + e.message);
+        const onScreen = p => !!p && p.x > 4 && p.y > 4 && p.x < WIDTH - 4 && p.y < HEIGHT - 4;
+        const closeG = async () => { await G('(g.decorate(false), true)'); await sleep(100); };
+        const S8_KINDS = ['sunflower', 'tulip', 'cosmos', 'hibiscus', 'rose'];
+        const NAME = { sunflower: '向日葵', tulip: '鬱金香', cosmos: '波斯菊', hibiscus: '扶桑花', rose: '玫瑰' };
+
+        await step('garden', 'S8 種花：五種各種一格（真的手指點格子 → 選花面板 → 點那一種）：存檔是那一種、g=0、種子少一顆、面板關了、那一格多了花的像素、彈了一下', async () => {
+            if ((await R8('return setG({}, 5);')) !== 5) return 'setG 之後袋子不是 5 顆';
+            if (!(await walkTo(BED_STANDS.bedA[0], BED_STANDS.bedA[1]))) return '走不到 bedA 的站位 (' + BED_STANDS.bedA + ')';
+            await sleep(900);
+            const why = [], done = [];
+            for (let i = 0; i < S8_KINDS.length; i++) {
+                const kind = S8_KINDS[i];
+                const slot = await G('(() => { for (let j = 0; j < 10; j++) { const s = "A" + j; if (g.garden.plants.some(p => p.slot === s)) continue; const p = g.slotCenter(s); if (p && g.slotAt(p.x, p.y) === s) return s; } return null; })()');
+                if (!slot) { why.push('第 ' + (i + 1) + ' 種找不到點得到的空格'); break; }
+                const p = await G('g.slotCenter(' + JSON.stringify(slot) + ')');
+                const before = await R8('return cellPx(' + JSON.stringify(slot) + ');');
+                const b0 = await G('g.garden.bounces');      // bounced 只留最近 60 個（S7 那幾步早就塞滿了），用總數比
+                await tapAndArrive(p);
+                if (!(await untilG('g.garden.which === "pick"', 3000))) { why.push('點 ' + slot + '（' + Math.round(p.x) + ',' + Math.round(p.y) + '）沒有開選花面板：' + JSON.stringify(await G('({ which: g.garden.which, last: g.garden.lastSlot, hint: g.garden.lastHint })'))); break; }
+                const st = await G('g.garden');
+                if (st.slot !== slot) why.push('點 ' + slot + '，面板記的是 ' + st.slot);
+                if (st.seedsText !== '種子：' + (5 - i)) why.push('面板上寫「' + st.seedsText + '」（要「種子：' + (5 - i) + '」）');
+                if (i === 0) await shotOf('S8-選花面板');
+                const t = await G('g.gardenCenters().tiles[' + JSON.stringify(kind) + ']');
+                if (!t) { why.push('面板上找不到 ' + kind + ' 那一顆'); break; }
+                await finger.tap(t);
+                if (!(await untilG('g.garden.which === null', 2000))) { why.push('點了 ' + kind + '，面板沒有關'); break; }
+                await sleep(450);
+                const after = await G('g.garden');
+                const plot = after.plants.find(q => q.slot === slot);
+                if (!plot || plot.k !== kind || plot.g !== 0) why.push(slot + ' 的存檔是 ' + JSON.stringify(plot) + '（要 ' + kind + '、g 0）');
+                if (after.seeds !== 4 - i) why.push('種了 ' + (i + 1) + ' 朵，袋子剩 ' + after.seeds + '（要 ' + (4 - i) + '）');
+                if (!(after.bounces === b0 + 1 && after.bounced[after.bounced.length - 1] === slot)) why.push(slot + ' 種下去沒有剛好彈它一下（彈了 ' + (after.bounces - b0) + ' 次、最後一個 ' + after.bounced[after.bounced.length - 1] + '）');
+                const px = await R8('return cellPx(' + JSON.stringify(slot) + ');');
+                if (!(px - before > 30)) why.push(slot + ' 種下去，那一格花的像素 ' + before + ' → ' + px + '（要多 30 以上）');
+                done.push(slot + ' ' + kind + '（像素 ' + before + '→' + px + '）');
+            }
+            say('      種了：' + done.join('、'));
+            if (why.length) return why.join('；');
+        });
+
+        await step('garden', 'S8 沒有種子：點空的一格 → 不開面板、隊員說怎麼拿種子、存檔不變', async () => {
+            await R8('return setG({ A0: { k: "rose", at: Date.now(), g: 1 } }, 0);');
+            const save0 = await run('JSON.stringify(__g34.Save.garden())');
+            const p = await G('g.slotCenter("A1")');
+            if (!onScreen(p)) return 'A1 不在畫面裡';
+            const got = await G('g.slotAt(' + p.x + ',' + p.y + ')');
+            if (got !== 'A1') return 'A1 的中心算成 ' + JSON.stringify(got);
+            await tapAndArrive(p);
+            await sleep(700);
+            const st = await G('({ which: g.garden.which, hint: g.garden.lastHint, bubble: g.bubble ? g.bubble.text : null, seeds: g.garden.seeds })');
+            await shotOf('S8-沒有種子');
+            const save1 = await run('JSON.stringify(__g34.Save.garden())');
+            const why = [];
+            if (st.which !== null) why.push('沒有種子還開了面板（' + st.which + '）');
+            if (st.hint !== S8_NO_SEED) why.push('隊員說的是「' + st.hint + '」');
+            if (st.bubble !== S8_NO_SEED) why.push('泡泡上是 ' + JSON.stringify(st.bubble));
+            if (save0 !== save1) why.push('存檔變了：' + save0 + ' → ' + save1);
+            if (why.length) return why.join('；');
+        });
+
+        await step('garden', 'S8 一朵花的卡：名字、小芽／花苞／開花了、還要過幾關；小知識預設藏著（Daily.draft 關掉時），draft 才出現；點外面就關', async () => {
+            await R8('return setG({ A0: { k: "tulip", at: Date.now(), g: 0 }, A1: { k: "sunflower", at: Date.now(), g: 1 }, A3: { k: "cosmos", at: Date.now(), g: 2 } }, 0);');
+            const FACT = { tulip: '鬱金香的花晚上會合起來，白天再打開。', cosmos: '外圈一片一片像花瓣的，其實每一片都是一朵小花。', sunflower: '還是花苞的向日葵會跟著太陽轉，開花之後大多朝著東邊。' };
+            const want = [
+                { slot: 'A0', k: 'tulip', stage: '小芽', bloom: '再過 2 關就開花。', draft: false, shot: 'S8-卡-小芽' },
+                { slot: 'A1', k: 'sunflower', stage: '花苞', bloom: '再過 1 關就開花。', draft: false },
+                { slot: 'A3', k: 'cosmos', stage: '開花了', bloom: '已經長到最大了，會一直開著。', draft: true, shot: 'S8-卡-開花' },
+                { slot: 'A0', k: 'tulip', stage: '小芽', bloom: '再過 2 關就開花。', draft: true }
+            ];
+            const why = [], draft0 = await run('__g34.Daily.draft');
+            try {
+                for (const w of want) {
+                    await run('(__g34.Daily.draft = ' + w.draft + ', true)');
+                    const p = await G('g.slotCenter(' + JSON.stringify(w.slot) + ')');
+                    const sa = await G('g.slotAt(' + p.x + ',' + p.y + ')');
+                    if (sa !== w.slot) { why.push(w.slot + ' 的中心算成 ' + JSON.stringify(sa)); continue; }
+                    await tapAndArrive(p);
+                    if (!(await untilG('g.garden.which === "card"', 3000))) { why.push('點 ' + w.slot + ' 沒有開卡（' + JSON.stringify(await G('g.garden.which')) + '）'); continue; }
+                    const st = await G('g.garden');
+                    if (st.slot !== w.slot || st.kind !== w.k) why.push('卡記的是 ' + st.slot + ' ' + st.kind);
+                    if (st.name !== NAME[w.k]) why.push(w.slot + ' 名字「' + st.name + '」');
+                    if (st.stage !== w.stage) why.push(w.slot + ' 階段「' + st.stage + '」（要「' + w.stage + '」）');
+                    if (st.bloom !== w.bloom) why.push(w.slot + ' 寫「' + st.bloom + '」（要「' + w.bloom + '」）');
+                    const factShown = st.fact === FACT[w.k];
+                    if (w.draft !== factShown) why.push(w.slot + '（draft ' + w.draft + '）小知識' + (factShown ? '出現了' : '沒出現') + '：「' + st.fact + '」');
+                    if (!w.draft && st.fact !== '') why.push(w.slot + ' 沒有 draft 時那一行是「' + st.fact + '」（2026-12-28 起要空白）');
+                    if (w.shot) await shotOf(w.shot);
+                    // 點外面（暗底）就關
+                    const c = await G('g.gardenCenters()');
+                    await finger.tap(c.outside);
+                    if (!(await untilG('g.garden.which === null', 1500))) why.push('點卡外面（' + Math.round(c.outside.x) + ',' + Math.round(c.outside.y) + '）沒有關');
+                    await sleep(150);
+                }
+            } finally { await run('(__g34.Daily.draft = ' + draft0 + ', true)'); }
+            if (why.length) return why.join('；');
+        });
+
+        await step('garden', 'S8 拔花：要按兩次——按一次再按「不要」或 ✕ 什麼都不變；按兩次＝那一格沒有花、沒有花的像素、種子多一顆', async () => {
+            await R8('return setG({ A2: { k: "rose", at: Date.now(), g: 2 } }, 0);');
+            await sleep(500);
+            const px0 = await R8('return cellPx("A2");');
+            const save0 = await run('JSON.stringify(__g34.Save.garden())');
+            const openCard = async () => {
+                const p = await G('g.slotCenter("A2")');
+                await tapAndArrive(p);
+                return untilG('g.garden.which === "card"', 3000);
+            };
+            const why = [];
+            // 1. 按一次 → 「不要」
+            if (!(await openCard())) return 'A2 的卡沒有開';
+            let c = await G('g.gardenCenters()');
+            if (c.keep) why.push('還沒按「拔掉」，「不要」就出現了');
+            await finger.tap(c.pull);
+            await sleep(150);
+            let st = await G('g.garden');
+            if (!st.armed) why.push('按一次「拔掉」沒有進入確認');
+            await shotOf('S8-拔掉確認');
+            c = await G('g.gardenCenters()');
+            if (!c.keep) why.push('按一次「拔掉」之後沒有「不要」');
+            else { await finger.tap(c.keep); await sleep(150); }
+            st = await G('g.garden');
+            if (st.armed || st.which !== 'card') why.push('按「不要」之後：armed ' + st.armed + '、which ' + st.which + '（要不確認、卡還開著）');
+            if ((await run('JSON.stringify(__g34.Save.garden())')) !== save0) why.push('按一次＋「不要」存檔就變了');
+            // 2. 按一次 → ✕
+            c = await G('g.gardenCenters()');
+            await finger.tap(c.pull); await sleep(150);
+            c = await G('g.gardenCenters()');
+            await finger.tap(c.close);
+            if (!(await untilG('g.garden.which === null', 1500))) why.push('按 ✕ 卡沒有關');
+            if ((await run('JSON.stringify(__g34.Save.garden())')) !== save0) why.push('按一次＋✕ 存檔就變了');
+            // 3. 再開：確認要從頭來（上一次按的那一下不算）
+            if (!(await openCard())) return why.concat('第二次開 A2 的卡沒有開').join('；');
+            st = await G('g.garden');
+            if (st.armed) why.push('關掉再開，「拔掉」還在確認狀態（要從頭按兩次）');
+            c = await G('g.gardenCenters()');
+            await finger.tap(c.pull); await sleep(150);
+            c = await G('g.gardenCenters()');
+            await finger.tap(c.pull);
+            if (!(await untilG('g.garden.which === null', 1500))) why.push('按兩次「拔掉」卡沒有關');
+            await sleep(400);
+            st = await G('g.garden');
+            const px1 = await R8('return cellPx("A2");');
+            if (st.plants.some(p => p.slot === 'A2')) why.push('按兩次之後 A2 還有花：' + JSON.stringify(st.plants));
+            if (st.seeds !== 1) why.push('拔掉之後袋子 ' + st.seeds + ' 顆（要 1）');
+            if (!(px0 > 50)) why.push('拔之前 A2 只有 ' + px0 + ' 個花的像素（取樣位置不對）');
+            if (px1 !== 0) why.push('拔掉之後 A2 還有 ' + px1 + ' 個花的像素');
+            say('      拔：像素 ' + px0 + ' → ' + px1 + '、袋子 ' + st.seeds);
+            if (why.length) return why.join('；');
+        });
+
+        await step('garden', 'S8 三十格：每一格的土面中心點下去算到它自己（隊員站在站位上也一樣——2026-12-28 修正 3 起格心區比花頭、隊員優先；被擺設擋住的另外列）；空的格子真的手指點下去，選花面板記的是那一格；種滿時點花頭算到那一朵（花頭落在別格的格心區、或被隊員擋住的另外列）', async () => {
+            await R8('return setG({}, 3);');
+            const stands = BED_STANDS, why = [], hidden = [], fingered = [];
+            for (const bed of ['bedA', 'bedB', 'bedC']) {
+                if (!(await walkTo(stands[bed][0], stands[bed][1]))) { why.push('走不到 ' + bed + ' 的站位'); continue; }
+                await sleep(900);
+                for (let i = 0; i < 10; i++) {
+                    const slot = bed.charAt(3) + i;
+                    const p = await G('g.slotCenter(' + JSON.stringify(slot) + ')');
+                    if (!onScreen(p)) { why.push(slot + ' 不在畫面裡'); continue; }
+                    const r = await G('({ got: g.slotAt(' + p.x + ',' + p.y + '), pick: g.pick(' + p.x + ',' + p.y + ') })');
+                    if (r.got === slot) {
+                        await tapAndArrive(p);
+                        if (!(await untilG('g.garden.which === "pick"', 3000))) { why.push('手指點 ' + slot + ' 沒有開選花面板'); continue; }
+                        const at = await G('g.garden.slot');
+                        if (at !== slot) why.push('手指點 ' + slot + '，面板記的是 ' + at);
+                        const c = await G('g.gardenCenters()');
+                        await finger.tap(c.outside);
+                        if (!(await untilG('g.garden.which === null', 1500))) { why.push('點外面沒有關'); await closeG(); }
+                        fingered.push(slot);
+                    } else if (r.pick === 'hero') why.push(slot + ' 被隊員擋住（' + bed + ' 的站位，算成 ' + JSON.stringify(r.got) + '）');      // 2026-12-28 起不能再有
+                    else if (r.pick && !/^bed/.test(r.pick)) hidden.push(slot + '（' + r.pick + ' 擋住）');      // 前面站著一件擺設：點到的是那一件（前面的先）
+                    else why.push(slot + ' 的中心算成 ' + JSON.stringify(r.got) + '（pick ' + JSON.stringify(r.pick) + '）');
+                }
+            }
+            // 最遠的那一塊：站在 bedC 的站位看 bedA（只算，不點）
+            const far = [];
+            const cs = BED_STANDS.bedC, csTxt = '從 bedC 的站位 (' + cs + ') 看，';
+            if (await walkTo(cs[0], cs[1])) {
+                await sleep(900);
+                for (let i = 0; i < 10; i++) {
+                    const slot = 'A' + i, p = await G('g.slotCenter(' + JSON.stringify(slot) + ')');
+                    if (!onScreen(p)) { far.push(slot + ' 不在畫面'); continue; }
+                    const r = await G('({ got: g.slotAt(' + p.x + ',' + p.y + '), pick: g.pick(' + p.x + ',' + p.y + ') })');
+                    if (r.got === slot) continue;
+                    if (r.pick === 'hero') why.push(csTxt + slot + ' 被隊員擋住（算成 ' + JSON.stringify(r.got) + '）');
+                    else if (r.pick && !/^bed/.test(r.pick)) far.push(slot + '（' + r.pick + ' 擋住）');
+                    else why.push(csTxt + slot + ' 算成 ' + JSON.stringify(r.got) + '（pick ' + JSON.stringify(r.pick) + '）');
+                }
+            } else why.push('走不到 bedC 的站位 (' + cs + ')');
+            // 種滿：點每一朵花頭（莖頂往上一點）要算到那一朵
+            await call('seedGarden', 'all');
+            const heads = [];
+            for (const bed of ['bedA', 'bedB', 'bedC']) {
+                if (!(await walkTo(stands[bed][0], stands[bed][1]))) continue;
+                await sleep(900);
+                const res = await R8(`const out = []; for (let i = 0; i < 10; i++) { const slot = '${bed.charAt(3)}' + i, cr = cellOf(slot), pl = g.garden.plants.find(q => q.slot === slot);
+                    const p = g.world.screenOfPoint(cr[0] + 0.5, cr[1] + 0.5, 0.13 + (pl.g === 0 ? 0.24 : 0.6));
+                    const got = p ? g.slotAt(p.x, p.y) : 'offscreen', core = p ? g.coreAt(p.x, p.y) : null, w = got && got !== slot && got.length === 2 && got !== core ? g.garden.plants.find(q => q.slot === got) : null;
+                    let geo = null;
+                    if (w) { const wc = cellOf(got), ws = g.world.screenOfPoint(wc[0] + 0.5, wc[1] + 0.5, 0.13), wt = g.world.screenOfPoint(wc[0] + 0.5, wc[1] + 0.5, 0.13 + [0.3, 0.72, 0.72][w.g]), we = g.world.screenOfPoint(wc[0] + 0.72, wc[1] + 0.5, 0.13 + [0.3, 0.72, 0.72][w.g]), os = g.world.screenOfPoint(cr[0] + 0.5, cr[1] + 0.5, 0.13);
+                        geo = { tap: [p.x, p.y].map(Math.round), mySoil: [os.x, os.y].map(Math.round), winSoil: [ws.x, ws.y].map(Math.round), winTop: [wt.x, wt.y].map(Math.round), r: Math.round(Math.hypot(we.x - wt.x, we.y - wt.y)) }; }
+                    out.push({ slot, g: pl.g, got, core, pick: p ? g.pick(p.x, p.y) : null, geo }); } return out;`);
+                for (const r of res) {
+                    if (r.got === r.slot) continue;
+                    // 修正 3（2026-12-28）：花頭剛好蓋在後一排的格心區上＝點到的是後一排那一格（格心區比花頭優先）；花頭其他地方和莖還點得到它（下面「修正 3」那一步量）
+                    if (r.core && r.got === r.core) { heads.push(r.slot + '（花頭在 ' + r.got + ' 的格心區）'); continue; }
+                    // 修正 3：隊員蓋在花頭上、那一點又不在任何格心區＝點到的是她（畫面上看到的也是她）；那朵花靠自己的格心區和沒被擋住的地方點得到（「修正 3 每一朵花都還點得到」量）
+                    if (r.pick === 'hero' && r.got === undefined && !r.core) { heads.push(r.slot + '（隊員擋住）'); continue; }
+                    if (r.pick === 'hero') { why.push('點 ' + r.slot + ' 的花頭被隊員擋住（算成 ' + JSON.stringify(r.got) + '）'); continue; }
+                    if (r.pick && !/^bed/.test(r.pick)) { heads.push(r.slot + '（' + r.pick + ' 擋住）'); continue; }
+                    // 前一排那一朵（根在螢幕上比較下面）長得高，花頭剛好蓋在這一朵的頭上：點到的是前面那一朵（畫面上看到的也是它）
+                    if (r.geo && r.geo.winSoil[1] > r.geo.mySoil[1] + 5 && Math.hypot(r.geo.tap[0] - r.geo.winTop[0], r.geo.tap[1] - r.geo.winTop[1]) <= r.geo.r) { heads.push(r.slot + '（前面的 ' + r.got + ' 蓋住）'); continue; }
+                    why.push('點 ' + r.slot + '（g ' + r.g + '）的花頭算成 ' + JSON.stringify(r.got) + '（pick ' + JSON.stringify(r.pick) + '）' + (r.geo ? JSON.stringify(r.geo) : ''));
+                }
+            }
+            say('      手指點過 ' + fingered.length + ' 格｜被擺設擋住（站在那一塊的站位時）：' + (hidden.join('、') || '沒有') + '｜從 bedC 的站位看 bedA：' + (far.join('、') || '全部算對') + '｜種滿點花頭：' + (heads.join('、') || '全部算對'));
+            if (why.length) return why.join('；');
+        });
+
+        await step('garden', 'S8 隊員站在那一塊的站位：三塊 × 十格，真的手指點每一格土面的中心，都開到那一格（空的開選花、種了開卡；擋在前面的擺設先收起來、做完放回去）；站位在側邊，隊員一格都不蓋到；她站在舊的正前方時蓋住的那一格中心照樣算格子（格心優先）', async () => {
+            const stands = BED_STANDS, why = [], moved = [], heroOver = [];
+            let opened = 0;
+            try {
+                for (const planted of [false, true]) {
+                    // 種了的那一輪：每一格都種小芽（g 0，矮，不會蓋到後面那一格的土面中心）
+                    if (planted) await R8('const p = {}; for (const b of "ABC") for (let i = 0; i < 10; i++) p[b + i] = { k: "tulip", at: Date.now(), g: 0 }; return setG(p, 3);');
+                    else await R8('return setG({}, 3);');
+                    for (const bed of ['bedA', 'bedB', 'bedC']) {
+                        if (!(await walkTo(stands[bed][0], stands[bed][1]))) { why.push('走不到 ' + bed + ' 的站位'); continue; }
+                        await sleep(700);
+                        for (let i = 0; i < 10; i++) {
+                            const slot = bed.charAt(3) + i;
+                            let p = await G('g.slotCenter(' + JSON.stringify(slot) + ')');
+                            if (!onScreen(p)) { why.push(slot + ' 不在畫面裡'); continue; }
+                            let pk = await G('g.pick(' + p.x + ',' + p.y + ')');
+                            if (pk && pk !== 'hero' && !/^bed/.test(pk) && (await G('!!g.items.find(t => t.id === ' + JSON.stringify(pk) + ')'))) {
+                                const s = await run('__g34.Save.spot(' + JSON.stringify(pk) + ')');
+                                await G('(g.stow(' + JSON.stringify(pk) + '), g.simulate(0.2), true)');
+                                moved.push({ id: pk, s });
+                                pk = await G('g.pick(' + p.x + ',' + p.y + ')');
+                            }
+                            if (pk === 'hero') heroOver.push(slot);
+                            if (SHOTS && pk === 'hero') await shotOf('S8-隊員蓋住-' + slot + (planted ? '-種了' : '-空的') + '-點之前');
+                            await finger.tap(p);
+                            await sleep(80);
+                            await G('g.arrive()');
+                            const want = planted ? 'card' : 'pick';
+                            if (!(await untilG('g.garden.which === ' + JSON.stringify(want), 2500))) { why.push((planted ? '種了：' : '空的：') + '手指點 ' + slot + '（pick ' + pk + '）沒有開' + (planted ? '卡' : '選花面板') + '：' + JSON.stringify(await G('({ which: g.garden.which, last: g.garden.lastSlot, bubble: g.bubble ? g.bubble.text : null })'))); continue; }
+                            const at = await G('g.garden.slot');
+                            if (at !== slot) why.push('手指點 ' + slot + '，開的是 ' + at);
+                            else opened++;
+                            if (SHOTS && pk === 'hero') { await sleep(400); await shotOf('S8-隊員蓋住-' + slot + (planted ? '-種了' : '-空的') + '-開了'); }
+                            const c = await G('g.gardenCenters()');
+                            await finger.tap(c.outside);
+                            if (!(await untilG('g.garden.which === null', 1500))) { why.push('點外面沒有關'); await closeG(); }
+                        }
+                    }
+                }
+            } finally {
+                if (moved.length) await run('(() => { const S = __g34.Save; for (const m of ' + JSON.stringify(moved) + ') if (m.s && !m.s.bag) S.placeItem(m.id, m.s.u, m.s.v); __g34.screens.camp.refresh(); return true; })()');
+            }
+            say('      開對 ' + opened + '／60 格（空的 30、種了 30）｜隊員蓋在格子中心上的：' + (heroOver.join('、') || '沒有') + '｜先收起來的擺設：' + (moved.map(m => m.id).join('、') || '沒有'));
+            // 修正 5（2026-12-28）：站位改到側邊之後隊員不能再蓋到任何一格的中心（以前反過來要求「至少蓋到一格」，那是為了量到格心優先）。
+            // 格心優先蓋在隊員身上的那條路改成另外量：把她放在舊的正前方（不是站位，鏡頭跟著她），前排中間那一格的中心 pick 是她、算出來的還是那一格
+            if (heroOver.length) why.push('隊員站在側邊的站位還是蓋到格子中心：' + heroOver.join('、'));
+            // 舊的正前方那三格現在可以擺東西：上面剛好有擺設就先收起來、量完放回去；量完隊員放回 bedC 的站位（不留在擋路的格子上）
+            const legacy = await G(`(() => { const S = __g34.Save, olds = ${JSON.stringify(OLD_BED_STANDS)}, back = [], out = [];
+                for (const id of Object.keys(olds)) for (const t of g.items) if (t.c === olds[id][0] && t.r === olds[id][1]) { back.push({ id: t.id, s: S.spot(t.id) }); g.stow(t.id); }
+                g.simulate(0.2);
+                for (const id of ['bedA', 'bedB', 'bedC']) { const o = olds[id], s = id.charAt(3) + '7';
+                    g.placeHero(o[0] + 0.5, o[1] + 0.5); g.simulate(2.5); const p = g.slotCenter(s);
+                    out.push({ s, focus: g.bedFocus.bed, pick: p ? g.pick(p.x, p.y) : null, got: p ? g.slotAt(p.x, p.y) : null }); }
+                const cs = ${JSON.stringify(BED_STANDS.bedC)};
+                g.placeHero(cs[0] + 0.5, cs[1] + 0.5);
+                for (const b of back) if (b.s && !b.s.bag) S.placeItem(b.id, b.s.u, b.s.v);
+                if (back.length) __g34.screens.camp.refresh();
+                g.simulate(0.3);
+                return out; })()`);
+            for (const q of legacy) {
+                if (q.focus) why.push('隊員在舊的正前方（不是站位）時鏡頭還對著 ' + q.focus);
+                if (q.pick !== 'hero') why.push('（前提）隊員站在舊的正前方時 ' + q.s + ' 的中心 pick 是 ' + JSON.stringify(q.pick) + '（要是隊員，才量得到格心優先）');
+                else if (q.got !== q.s) why.push('隊員蓋在 ' + q.s + ' 的中心上，算出來是 ' + JSON.stringify(q.got) + '（格心優先要是 ' + q.s + '）');
+            }
+            note('舊站位蓋格心：' + JSON.stringify(legacy));
+            if (why.length) return why.join('；');
+        });
+
+        // ---------- 修正 3（2026-12-28）：格心區比花頭、隊員優先 ----------
+        // 以前前排開了花或花苞、後排空著時，後排的土面中心在畫面上被前排的花頭蓋住，點了開成前排那朵花（後排每格的土面只有約六成點得到自己）；
+        // 隊員站在站位時點她的頭也有一半會開到後排。規則：射線打在土面的那一點離某一格中心 ≤ slotCore（0.3 格）＝那一格；
+        // 其他地方照畫面上最上面的東西（花頭→那朵花、隊員→隊員）。
+        const S8_KIND5 = ['sunflower', 'tulip', 'cosmos', 'hibiscus', 'rose'];
+        /** 前排的種法：empty 全空、full 三十格都開花、frontBloom 前排開花後排空、frontBud 前排花苞後排空、rand0..9 每一格隨機（空或五種×三階段，固定的亂數種子）。 */
+        const comboPlots = name => {
+            const p = {}, now = Date.now();
+            let seed = name.indexOf('rand') === 0 ? 9973 * (1 + +name.slice(4)) : 1;
+            const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+            for (const b of 'ABC') for (let i = 0; i < 10; i++) {
+                const k = S8_KIND5[i % 5];
+                if (name === 'full') p[b + i] = { k, at: now, g: 2 };
+                else if (name === 'frontBloom' && i >= 5) p[b + i] = { k, at: now, g: 2 };
+                else if (name === 'frontBud' && i >= 5) p[b + i] = { k, at: now, g: 1 };
+                else if (name.indexOf('rand') === 0) { const v = Math.floor(rnd() * 16); if (v < 15) p[b + i] = { k: S8_KIND5[v % 5], at: now, g: Math.floor(v / 5) }; }
+            }
+            return p;
+        };
+        const COMBOS = ['empty', 'full', 'frontBloom', 'frontBud'].concat([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => 'rand' + i));
+        const BED_STAND = BED_STANDS;
+        /** 那一塊站位前後會擋住格子中心的擺設先收起來（記在 moved，做完放回去）。 */
+        const clearBedItems = async (bed, moved) => {
+            for (let i = 0; i < 10; i++) {
+                const slot = bed.charAt(3) + i, p = await G('g.slotCenter(' + JSON.stringify(slot) + ')');
+                if (!onScreen(p)) continue;
+                const pk = await G('g.pick(' + p.x + ',' + p.y + ')');
+                if (pk && pk !== 'hero' && !/^bed/.test(pk) && (await G('!!g.items.find(t => t.id === ' + JSON.stringify(pk) + ')'))) {
+                    moved.push({ id: pk, s: await run('__g34.Save.spot(' + JSON.stringify(pk) + ')') });
+                    await G('(g.stow(' + JSON.stringify(pk) + '), g.simulate(0.2), true)');
+                    i--;            // 同一格再看一次（後面可能還有一件）
+                }
+            }
+        };
+        const putBack = async moved => { if (moved.length) await run('(() => { const S = __g34.Save; for (const m of ' + JSON.stringify(moved) + ') if (m.s && !m.s.bag) S.placeItem(m.id, m.s.u, m.s.v); __g34.screens.camp.refresh(); return true; })()'); };
+
+        await step('garden', '修正 3 格心優先：三塊 × 十格 × 14 種前排的種法（全空、全開花、前排開花後排空、前排花苞後排空、隨機 10 種），隊員站在站位，真的手指點每一格土面中心都開到那一格（空的→選花、有花→那朵花的卡）', async () => {
+            const why = [], moved = [];
+            let opened = 0, total = 0;
+            try {
+                for (const combo of COMBOS) {
+                    const plots = comboPlots(combo);
+                    await R8('return setG(' + JSON.stringify(plots) + ', 9);');
+                    for (const bed of ['bedA', 'bedB', 'bedC']) {
+                        const st = BED_STAND[bed];
+                        if (!(await walkTo(st[0], st[1]))) { why.push(combo + '：走不到 ' + bed + ' 的站位'); continue; }
+                        await sleep(700);           // 鏡頭跟過來、停穩（格子中心的螢幕位置要在點之前算）
+                        if (combo === COMBOS[0]) await clearBedItems(bed, moved);
+                        for (let i = 0; i < 10; i++) {
+                            const slot = bed.charAt(3) + i, want = plots[slot] ? 'card' : 'pick';
+                            const p = await G('g.slotCenter(' + JSON.stringify(slot) + ')');
+                            total++;
+                            if (!onScreen(p)) { why.push(combo + ' ' + slot + ' 不在畫面裡'); continue; }
+                            const sa = await G('g.slotAt(' + p.x + ',' + p.y + ')');
+                            if (sa !== slot) { why.push(combo + ' ' + slot + ' 的中心算成 ' + JSON.stringify(sa) + '（pick ' + JSON.stringify(await G('g.pick(' + p.x + ',' + p.y + ')')) + '）'); continue; }
+                            await finger.tap(p);
+                            await sleep(40);
+                            await G('g.arrive()');
+                            if (!(await untilG('g.garden.which === ' + JSON.stringify(want), 2000))) { why.push(combo + ' 手指點 ' + slot + ' 沒有開' + (want === 'card' ? '卡' : '選花面板') + '（' + JSON.stringify(await G('({ which: g.garden.which, last: g.garden.lastSlot })')) + '）'); await closeG(); continue; }
+                            const at = await G('g.garden.slot');
+                            if (at !== slot) why.push(combo + ' 手指點 ' + slot + '，開的是 ' + at); else opened++;
+                            await closeG();
+                        }
+                    }
+                    if (why.length > 12) break;
+                }
+                // 佈置模式不變：點後排的格心（前排開著花）＝說不能搬、不開面板
+                await R8('return setG(' + JSON.stringify(comboPlots('frontBloom')) + ', 9);');
+                if (!(await walkTo(BED_STANDS.bedA[0], BED_STANDS.bedA[1]))) why.push('佈置：走不到 bedA 的站位');
+                else {
+                    await sleep(400);
+                    await G('g.decorate(true)'); await sleep(900);
+                    const p = await G('g.slotCenter("A2")'), f0 = await G('g.fixedTaps');
+                    await finger.tap(p); await sleep(300);
+                    const d = await G('({ which: g.garden.which, fixed: g.fixedTaps, bubble: g.bubble ? g.bubble.text : null })');
+                    await G('g.decorate(false)'); await sleep(300);
+                    if (d.which !== null) why.push('佈置模式點 A2 的格心開了面板 ' + d.which);
+                    if (d.fixed !== f0 + 1) why.push('佈置模式點 A2 的格心沒有說「不能搬」（fixedTaps ' + f0 + '→' + d.fixed + '、泡泡 ' + JSON.stringify(d.bubble) + '）');
+                }
+            } finally { await putBack(moved); }
+            say('      開對 ' + opened + '／' + total + ' 格（' + COMBOS.length + ' 種種法 × 30）｜先收起來的擺設：' + (moved.map(m => m.id).join('、') || '沒有'));
+            if (why.length) return why.join('；');
+        });
+
+        await step('garden', '修正 3 每一朵花都還點得到：種滿開花、種滿花苞，隊員站在站位，每一朵在螢幕上「莖＋花頭」的範圍裡算到它自己的 ≥ 900 平方像素而且 ≥ 35%', async () => {
+            const why = [], rows = [], moved = [];
+            let minArea = 1e9, minFrac = 1, minAt = '';
+            try {
+                for (const g0 of [2, 1]) {
+                    const plots = {}; for (const b of 'ABC') for (let i = 0; i < 10; i++) plots[b + i] = { k: S8_KIND5[i % 5], at: Date.now(), g: g0 };
+                    await R8('return setG(' + JSON.stringify(plots) + ', 0);');
+                    for (const bed of ['bedA', 'bedB', 'bedC']) {
+                        const st = BED_STAND[bed];
+                        if (!(await walkTo(st[0], st[1]))) { why.push('走不到 ' + bed + ' 的站位'); continue; }
+                        await sleep(600);
+                        await clearBedItems(bed, moved);
+                        const res = await R8(`const b = '${bed.charAt(3)}', TOP = [0.3, 0.72, 0.72], w = g.world, pc = g.map.places['bed' + b].cells, per = {}, caps = [];
+                            let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+                            for (const cx of [pc[0], pc[0] + pc[2]]) for (const cz of [pc[1], pc[1] + pc[3]]) for (const h of [0, 1]) { const p = w.screenOfPoint(cx, cz, h); x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
+                            for (let i = 0; i < 10; i++) { const s = b + i, cr = cellOf(s), pl = g.garden.plants.find(q => q.slot === s);
+                                const a = w.screenOfPoint(cr[0] + 0.5, cr[1] + 0.5, 0.18), t = w.screenOfPoint(cr[0] + 0.5, cr[1] + 0.5, 0.13 + TOP[pl.g]), e = w.screenOfPoint(cr[0] + 0.72, cr[1] + 0.5, 0.13 + TOP[pl.g]);
+                                caps.push({ s, a, t, r: Math.hypot(e.x - t.x, e.y - t.y) }); per[s] = { cap: 0, ok: 0 }; }
+                            const seg = (p, a, q) => { const dx = q.x - a.x, dy = q.y - a.y, L = dx * dx + dy * dy, u = L > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / L)) : 0; return Math.hypot(p.x - a.x - u * dx, p.y - a.y - u * dy); };
+                            const STEP = 3;
+                            for (let y = Math.max(0, y0); y < Math.min(innerHeight, y1); y += STEP) for (let x = Math.max(0, x0); x < Math.min(innerWidth, x1); x += STEP) {
+                                let got;
+                                for (const c of caps) { if (Math.min(Math.hypot(x - c.t.x, y - c.t.y), seg({ x, y }, c.a, c.t) + c.r * 0.55) > c.r) continue;
+                                    if (got === undefined) got = g.slotAt(x, y) || null;
+                                    per[c.s].cap += STEP * STEP; if (got === c.s) per[c.s].ok += STEP * STEP; }
+                            }
+                            return per;`);
+                        for (const s in res) {
+                            const r = res[s], frac = r.cap ? r.ok / r.cap : 0;
+                            if (r.ok < minArea) { minArea = r.ok; minAt = s + '（' + (g0 === 2 ? '開花' : '花苞') + '）'; }
+                            if (frac < minFrac) minFrac = frac;
+                            if (r.ok < 900 || frac < 0.35) why.push((g0 === 2 ? '開花' : '花苞') + ' ' + s + ' 點得到自己的只有 ' + r.ok + ' 平方像素（範圍 ' + r.cap + '，' + Math.round(frac * 100) + '%）');
+                        }
+                        rows.push(bed + (g0 === 2 ? '開花' : '花苞') + ' ' + Object.keys(res).map(s => s + ' ' + res[s].ok + '/' + res[s].cap).join(' '));
+                    }
+                }
+            } finally { await putBack(moved); }
+            say('      每一朵算到自己最少 ' + minArea + ' 平方像素（' + minAt + '）、最少 ' + Math.round(minFrac * 100) + '%');
+            note(rows.join('｜'));
+            if (why.length) return why.join('；');
+        });
+
+        await step('garden', '修正 3 隊員站在站位：她身上（只畫她的像素，每 3 像素取一點、pick 是她的）不在任何格心區的點都算點到她；印她身上算她的比例（改之前約四成）', async () => {
+            const why = [], rows = [];
+            let n = 0, hero = 0, outN = 0, outHero = 0;
+            for (const combo of ['frontBloom', 'empty', 'full', 'frontBud']) {
+                await R8('return setG(' + JSON.stringify(comboPlots(combo)) + ', 0);');
+                for (const bed of ['bedA', 'bedB', 'bedC']) {
+                    const st = BED_STAND[bed];
+                    if (!(await walkTo(st[0], st[1]))) { why.push('走不到 ' + bed + ' 的站位'); continue; }
+                    await sleep(500);
+                    const r = await R8(`const w = g.world, hr = w.hero.inner.root, inside = o => { for (let p = o; p; p = p.parent) if (p === hr) return true; return false; };
+                        const sh = __c.layerShots([() => false, o => inside(o) && o.renderOrder >= 0]), A = sh.out[0], B = sh.out[1], W = sh.w, H = sh.h, k = sh.k;
+                        let n = 0, hero = 0, outN = 0, outHero = 0; const bad = [];
+                        for (let y = 0; y < H; y += 3) for (let x = 0; x < W; x += 3) { const i = (y * W + x) * 4;
+                            if (Math.abs(A[i] - B[i]) + Math.abs(A[i + 1] - B[i + 1]) + Math.abs(A[i + 2] - B[i + 2]) + Math.abs(A[i + 3] - B[i + 3]) <= 40) continue;
+                            const gx = x / k, gy = y / k; if (g.pick(gx, gy) !== 'hero') continue;
+                            n++; const got = g.slotAt(gx, gy), core = g.coreAt(gx, gy);
+                            if (got === undefined) hero++;
+                            if (!core) { outN++; if (got === undefined) outHero++; else if (bad.length < 3) bad.push([Math.round(gx), Math.round(gy), got]); }
+                            else if (got !== core && bad.length < 3) bad.push([Math.round(gx), Math.round(gy), got, 'core ' + core]);
+                        }
+                        return { n, hero, outN, outHero, bad };`);
+                    n += r.n; hero += r.hero; outN += r.outN; outHero += r.outHero;
+                    rows.push(combo + ' ' + bed + ' ' + r.hero + '/' + r.n);
+                    if (r.n < 100) why.push(combo + ' ' + bed + '：她身上只取到 ' + r.n + ' 點');
+                    if (r.outHero !== r.outN || r.bad.length) why.push(combo + ' ' + bed + '：格心區外 ' + r.outN + ' 點有 ' + r.outHero + ' 點算她；不對的例子（螢幕 x、y、算成、在哪一格的格心區）' + JSON.stringify(r.bad));
+                }
+            }
+            const ratio = n ? hero / n : 0;
+            say('      她身上 ' + n + ' 點，算她的 ' + hero + '（' + Math.round(ratio * 100) + '%；格心區外 ' + outHero + '／' + outN + '）');
+            note(rows.join('｜'));
+            if (!(ratio >= 0.6)) why.push('她身上算她的只有 ' + Math.round(ratio * 100) + '%（要 ≥ 60%）');
+            if (why.length) return why.join('；');
+        });
+
+        // ---------- 修正 5（2026-12-28）：站位在花圃側邊、站到了鏡頭對準花圃中心 ----------
+        // 量法：完整畫一張，再把那一朵的 instance（莖＋花頭，或只有花頭）縮成 0 畫一張，兩張不一樣的像素＝畫面上看得到的那一朵
+        // （被隊員、別的花、擺設擋住的部分本來就不在裡面）；每 2 個 CSS 像素取一點，問 g.slotAt（跟手指點下去同一條路）開到哪一格。
+        // 修正 3 那一步量的是幾何範圍（莖＋花頭的膠囊，被擋住的也算進去），這一步量的是真的看得到的。小東西（蝴蝶、落葉、小鳥）不畫。
+        // 回 { 格子: { g, vis 看得到幾點, ok 開到自己幾點, hero 點到隊員幾點, other { 開到哪: 幾點 }, pts（head 時：開到自己的點） } }
+        const visibleTaps = (bed, head) => R8(`const b = '${bed.charAt(3)}', head = ${head ? 'true' : 'false'}, w = g.world, f = w.flowers, T = w.THREE, cv = w.stage.canvas, out = {};
+            if (!f) return null;
+            const amb = w.ambient ? w.ambient.group : null, inside = (o, r) => { for (let q = o; q; q = q.parent) if (q === r) return true; return false; };
+            const hr = w.hero && w.hero.inner ? w.hero.inner.root : null;
+            const list = [], keep = [];
+            w.scene.traverse(o => { if (o.isMesh || o.isPoints || o.isLine || o.isSprite) { list.push(o); keep.push(o.layers.mask); } });
+            const Z = new T.Matrix4().makeScale(0, 0, 0), M = new T.Matrix4();
+            const grab = () => { const t = document.createElement('canvas'); t.width = cv.width; t.height = cv.height; const x = t.getContext('2d', { willReadFrequently: true }); x.drawImage(cv, 0, 0); return x.getImageData(0, 0, t.width, t.height).data; };
+            try {
+                list.forEach(o => o.layers.set(amb && inside(o, amb) ? 1 : 0));
+                w.frame(0, { render: true });
+                const A = grab(), W = cv.width, H = cv.height, k = W / innerWidth, S = Math.max(1, Math.round(2 * k));
+                for (let i = 0; i < 10; i++) {
+                    const s = b + i, ix = f.indexOf(s);
+                    if (!ix) continue;
+                    const saved = [], put = (m, j) => { if (!(j >= 0)) return; m.getMatrixAt(j, M); saved.push([m, j, M.clone()]); m.setMatrixAt(j, Z); m.instanceMatrix.needsUpdate = true; };
+                    if (!head) put(f.meshes.stem, ix.stem);
+                    ix.flat.forEach(j => put(f.meshes.flat, j)); ix.cup.forEach(j => put(f.meshes.cup, j)); put(f.meshes.center, ix.center);
+                    w.stage.render(w.camera);
+                    const B = grab();
+                    // head 時另外把隊員藏起來再比一次（藏著的完整花頭 A2−B2）：完整花頭裡看不到的點＝被隊員蓋住（藏的只有隊員，所以差別只會是她）
+                    let A2 = null, B2 = null;
+                    if (head && hr) { const v0 = hr.visible; hr.visible = false; w.stage.render(w.camera); B2 = grab(); hr.visible = v0; }
+                    saved.forEach(q => { q[0].setMatrixAt(q[1], q[2]); q[0].instanceMatrix.needsUpdate = true; });
+                    if (B2) { const v0 = hr.visible; hr.visible = false; w.stage.render(w.camera); A2 = grab(); hr.visible = v0; }
+                    const r = { g: ix.g, vis: 0, ok: 0, hero: 0, other: {}, pts: [], full: 0, blocked: 0 };
+                    const dif = (P, Q, q) => Math.abs(P[q] - Q[q]) + Math.abs(P[q + 1] - Q[q + 1]) + Math.abs(P[q + 2] - Q[q + 2]) > 24;
+                    for (let y = 0; y < H; y += S) for (let x = 0; x < W; x += S) {
+                        const q = (y * W + x) * 4;
+                        if (A2 && dif(A2, B2, q)) { r.full++; if (!dif(A, B, q)) r.blocked++; }
+                        if (!dif(A, B, q)) continue;
+                        const gx = x / k, gy = y / k, got = g.slotAt(gx, gy);
+                        r.vis++;
+                        if (got === s) { r.ok++; if (head) r.pts.push([gx, gy]); }
+                        else if (got === undefined && g.pick(gx, gy) === 'hero') r.hero++;
+                        else { const key = got === undefined ? 'pick:' + g.pick(gx, gy) : String(got); r.other[key] = (r.other[key] || 0) + 1; }
+                    }
+                    if (!head) { delete r.pts; delete r.full; delete r.blocked; }
+                    out[s] = r;
+                }
+            } finally { list.forEach((o, i) => { o.layers.mask = keep[i]; }); w.frame(0, { render: true }); }
+            return out;`);
+        /** 三十格都種、同一階段；kind 'mix'＝五種輪流（A0 向日葵、A1 鬱金香…），其他＝全部那一種 */
+        const fullPlots = (g0, kind) => { const p = {}; for (const b of 'ABC') for (let i = 0; i < 10; i++) p[b + i] = { k: kind && kind !== 'mix' ? kind : S8_KIND5[i % 5], at: Date.now(), g: g0 }; return p; };
+        const VIS_MIN = 10;         // 看得到的點少於這個（每點 2×2 CSS 像素）＝等於看不到
+        const VIS_FRAC = 0.4;       // 看得到的部分點下去開到自己的比例下限（修正 5 的目標）
+        const HEAD_BLOCK_MAX = 0;   // 前排中間那一朵的花頭被隊員蓋住的比例上限（側邊站位量到 0；站在正前方時是大半朵）
+        /** 鏡頭現在看的點、那一塊花圃中心夾在地圖邊以內的點（world3d 的 CAM_MARGIN 是 3）、兩個差多遠 */
+        const focusInfo = bed => G(`(() => { const c = g.camera, f = g.bedFocus, p = ${bed ? 'g.map.places[' + JSON.stringify(bed) + '].cells' : 'null'}, h = g.hero;
+            const fit = (v, n) => Math.max(3, Math.min(n - 3, v)), cx = p ? fit(p[0] + p[2] / 2, g.map.cols) : null, cy = p ? fit(p[1] + p[3] / 2, g.map.rows) : null, hx = fit(h.x, g.map.cols), hy = fit(h.y, g.map.rows);
+            return { bed: f.bed, count: f.count, cam: [c.x, c.y], mode: c.mode, toBed: p ? Math.hypot(c.x - cx, c.y - cy) : null, toHero: Math.hypot(c.x - hx, c.y - hy), hero: [h.x, h.y], walking: h.walking || h.path > 0, facing: h.facing }; })()`);
+        /** 花圃四周兩格以內的擺設先收起來（記在 moved，做完 putBack 放回去）：這兩步量的是花跟隊員、花跟花，
+         *  前面站著一件擺設時點到的是那一件（點擊的框補到 minItemBox，比畫出來的大），那是另一件事（S8 三十格那一步另外列「被擺設擋住」） */
+        const clearNearBed = async (bed, moved) => {
+            const got = await G(`(() => { const S = __g34.Save, c = g.map.places[${JSON.stringify(bed)}].cells, out = [];
+                for (const t of g.items.slice()) if (t.c >= c[0] - 2 && t.c < c[0] + c[2] + 2 && t.r >= c[1] - 2 && t.r < c[1] + c[3] + 2) { out.push({ id: t.id, s: S.spot(t.id) }); g.stow(t.id); }
+                g.simulate(0.2); return out; })()`);
+            for (const m of got) moved.push(m);
+        };
+        /** 等鏡頭停下來（120 毫秒內動不到 0.002 格，最多 ms 毫秒） */
+        const camSettle = async (ms = 3000) => {
+            let a = await G('[g.camera.x, g.camera.y]');
+            for (let t = 0; t < ms; t += 120) { await sleep(120); const b = await G('[g.camera.x, g.camera.y]'); if (Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) < 0.002) return true; a = b; }
+            return false;
+        };
+
+        await step('garden', '修正 5 鏡頭：點花圃走到側邊的站位，走的時候跟著隊員、到了面向花圃、鏡頭慢慢對準那一塊的中心；選花面板開著照樣對著；走開、換佈置、離開營地＝馬上回去跟隊員；佈置收起來還站在站位＝再對準', async () => {
+            const why = [], log = [];
+            await R8('return setG({}, 3);');
+            // 走開去的那一格：離三塊花圃都遠、上面沒有擺設的空草地
+            const away0 = await G('(() => { for (const [c, r] of [[12, 9], [12, 10], [13, 9], [11, 9], [13, 10], [12, 8]]) if (!g.items.some(t => t.c === c && t.r === r)) return [c, r]; return null; })()');
+            if (!away0) return '找不到一格空草地可以走開去';
+            const [ac, ar] = away0;
+            for (const bed of ['bedA', 'bedB', 'bedC']) {
+                const st = BED_STANDS[bed], face = await G('g.map.places[' + JSON.stringify(bed) + '].face');
+                // 先走到離站位遠一點的空地（鏡頭跟著隊員），再點花圃的中心
+                // （花圃的正中間剛好在兩列中間的框上，點框不會走過去，所以點後排中間那一格）
+                await G('g.placeHero(' + (ac + 0.5) + ', ' + (ar + 0.5) + ')'); await G('g.simulate(2.5)'); await camSettle();
+                const slot = bed.charAt(3) + '2', p = await G('g.slotCenter(' + JSON.stringify(slot) + ')');
+                if (onScreen(p) && (await G('g.slotAt(' + p.x + ',' + p.y + ')')) === slot) await finger.tap(p);
+                else { note(bed + '：' + slot + ' 在畫面上點不到（' + JSON.stringify(p) + '），改用 tapSlot'); await G('g.tapSlot(' + JSON.stringify(slot) + ')'); }
+                await sleep(60);
+                const mid = await focusInfo(bed);
+                if (mid.bed) why.push(bed + '：還在走（' + JSON.stringify(mid.hero) + '）鏡頭就對著 ' + mid.bed);
+                await G('g.arrive()');
+                if (!(await until(async () => (await call('heroDist', st[0], st[1])) < 0.05, 4000))) { why.push(bed + '：沒有走到站位 (' + st + ')'); await closeG(); continue; }
+                await camSettle();
+                const at = await focusInfo(bed);
+                log.push(bed + ' 到了：鏡頭 ' + at.cam.map(v => v.toFixed(2)) + '、離花圃中心 ' + at.toBed.toFixed(3) + '、面向 ' + at.facing);
+                if (at.bed !== bed) why.push(bed + '：站到站位之後 bedFocus 是 ' + JSON.stringify(at.bed));
+                if (!(at.toBed <= 0.05)) why.push(bed + '：站到站位之後鏡頭離花圃中心 ' + at.toBed.toFixed(2) + ' 格（要 ≤ 0.05）');
+                if (at.facing !== face) why.push(bed + '：到了面向 ' + at.facing + '（要 ' + face + '）');
+                // 點中心開了面板（空的、袋子有種子＝選花）：面板開著鏡頭照樣對著花圃
+                const pn = await G('g.garden.which');
+                if (pn) { await G('g.simulate(1)'); const q = await focusInfo(bed); if (q.bed !== bed || !(q.toBed <= 0.05)) why.push(bed + '：面板（' + pn + '）開著時鏡頭沒有對著花圃：' + JSON.stringify(q)); await closeG(); }
+                // 走開：一開始走鏡頭就不再對著花圃，走到了跟著隊員
+                await G('g.tapCell(' + ac + ', ' + ar + ')');
+                await G('g.simulate(0.05)');
+                const go = await focusInfo(bed);
+                if (go.bed) why.push(bed + '：開始走開了鏡頭還對著 ' + go.bed);
+                await G('g.arrive()');
+                await until(async () => (await call('heroDist', ac, ar)) < 0.05, 4000);
+                await camSettle();
+                const away = await focusInfo(bed);
+                log.push(bed + ' 走開：離隊員 ' + away.toHero.toFixed(3));
+                if (away.bed || !(away.toHero <= 0.05)) why.push(bed + '：走開之後鏡頭沒有回去跟隊員：' + JSON.stringify(away));
+            }
+            // 佈置：站在 bedA 的站位換佈置＝鏡頭不對著花圃；收起來還站在那裡＝再對準
+            const sa = BED_STANDS.bedA;
+            await G('g.placeHero(' + (sa[0] + 0.5) + ', ' + (sa[1] + 0.5) + ')'); await G('g.simulate(2.5)');
+            const s0 = await focusInfo('bedA');
+            if (s0.bed !== 'bedA') why.push('（前提）放到 bedA 的站位、停著，bedFocus 是 ' + JSON.stringify(s0.bed));
+            await G('g.decorate(true)'); await G('g.simulate(0.1)');
+            const dec = await focusInfo('bedA');
+            if (dec.bed) why.push('換佈置之後 bedFocus 還是 ' + dec.bed);
+            await G('g.decorate(false)'); await G('g.simulate(2.5)');
+            const back = await focusInfo('bedA');
+            if (back.bed !== 'bedA' || !(back.toBed <= 0.05)) why.push('佈置收起來、還站在 bedA 的站位，鏡頭沒有再對準：' + JSON.stringify(back));
+            // 離開營地：營地關掉的那一刻就放掉；回來的時候隊員不在站位＝跟著隊員
+            await run('__g34.nav.show("hub")'); await sleep(300);
+            const off = await G('g.bedFocus.bed');
+            if (off) why.push('離開營地之後 bedFocus 還是 ' + off);
+            await run('__g34.nav.show("camp")'); await sleep(1500);
+            await G('g.simulate(2.5)');
+            const re = await focusInfo(null);
+            const reAt = await G('(() => { const h = g.hero; for (const id of ["bedA","bedB","bedC"]) { const s = g.map.places[id].stand; if (Math.abs(h.x - s[0] - 0.5) < 0.05 && Math.abs(h.y - s[1] - 0.5) < 0.05) return id; } return null; })()');
+            log.push('回到營地：隊員 ' + re.hero.map(v => v.toFixed(2)) + '、在站位 ' + reAt + '、bedFocus ' + re.bed);
+            if (re.bed !== reAt) why.push('回到營地：隊員在 ' + JSON.stringify(reAt) + ' 的站位，bedFocus 卻是 ' + JSON.stringify(re.bed));
+            if (!reAt && !(re.toHero <= 0.05)) why.push('回到營地：鏡頭離隊員 ' + re.toHero.toFixed(2) + ' 格');
+            say('      ' + log.join('｜'));
+            if (why.length) return why.join('；');
+        });
+
+        await step('garden', '修正 5 每一朵花看得到的部分：種滿（五種輪流、全部向日葵）× 開花、花苞，隊員站在那一塊的站位、鏡頭停好，每一朵畫面上看得到的像素（那一朵縮成 0 跟完整畫面比）點下去開到自己的 ≥ 40%、沒有一朵看不到', async () => {
+            const why = [], rows = [], moved = [];
+            let worst = null;
+            try {
+                for (const kind of ['mix', 'sunflower']) for (const g0 of [2, 1]) {
+                    await R8('return setG(' + JSON.stringify(fullPlots(g0, kind)) + ', 0);');
+                    const stage = (kind === 'mix' ? '五種' : '向日葵') + (g0 === 2 ? '開花' : '花苞');
+                    for (const bed of ['bedA', 'bedB', 'bedC']) {
+                        const st = BED_STANDS[bed];
+                        if (!(await walkTo(st[0], st[1]))) { why.push('走不到 ' + bed + ' 的站位'); continue; }
+                        await camSettle();
+                        await clearNearBed(bed, moved);
+                        const res = await visibleTaps(bed, false);
+                        if (!res) { why.push('world.flowers 是 null'); continue; }
+                        const parts = [];
+                        for (let i = 0; i < 10; i++) {
+                            const s = bed.charAt(3) + i, r = res[s];
+                            if (!r) { why.push(stage + ' ' + s + ' 不在花的清單裡'); continue; }
+                            const frac = r.vis ? r.ok / r.vis : 0;
+                            if (!worst || frac < worst.frac) worst = { s, stage, frac, r };
+                            parts.push(s + ' ' + Math.round(frac * 100) + '%（' + r.ok + '/' + r.vis + (r.hero ? '，隊員 ' + r.hero : '') + '）');
+                            if (!(r.vis >= VIS_MIN)) why.push(stage + ' ' + s + ' 畫面上看得到的只有 ' + r.vis + ' 點');
+                            else if (!(frac >= VIS_FRAC)) why.push(stage + ' ' + s + ' 看得到的 ' + r.vis + ' 點裡只有 ' + r.ok + ' 點開到自己（' + Math.round(frac * 100) + '%；其他 ' + JSON.stringify(r.other) + (r.hero ? '、隊員 ' + r.hero : '') + '）');
+                        }
+                        rows.push(stage + ' ' + bed + '：' + parts.join(' '));
+                    }
+                }
+            } finally { await putBack(moved); }
+            if (worst) say('      看得到的部分開到自己：最少 ' + Math.round(worst.frac * 100) + '%（' + worst.stage + ' ' + worst.s + '：' + worst.r.ok + '/' + worst.r.vis + ' 點，其他 ' + JSON.stringify(worst.r.other) + (worst.r.hero ? '、隊員 ' + worst.r.hero : '') + '）');
+            note(rows.join('｜'));
+            if (why.length) return why.join('；');
+        });
+
+        await step('garden', '修正 5 隊員在站位：前排中間那一格（A7、B7、C7）開花、花苞時，花頭沒有一點被隊員蓋住（把她藏起來比）、畫面上看得到的花頭沒有一點是隊員、點下去開到自己的 ≥ 40%；真的手指點花頭看得到的那一塊中間，開的是那一朵的卡', async () => {
+            const why = [], rows = [], moved = [];
+            try {
+                for (const g0 of [2, 1]) {
+                    await R8('return setG(' + JSON.stringify(fullPlots(g0, 'mix')) + ', 0);');
+                    const stage = g0 === 2 ? '開花' : '花苞';
+                    for (const bed of ['bedA', 'bedB', 'bedC']) {
+                        const st = BED_STANDS[bed], s = bed.charAt(3) + '7';
+                        if (!(await walkTo(st[0], st[1]))) { why.push('走不到 ' + bed + ' 的站位'); continue; }
+                        await camSettle();
+                        await clearNearBed(bed, moved);
+                        const res = await visibleTaps(bed, true), r = res && res[s];
+                        if (!r) { why.push(stage + ' ' + s + ' 量不到'); continue; }
+                        const frac = r.vis ? r.ok / r.vis : 0;
+                        const blockFrac = r.full ? r.blocked / r.full : 1;
+                        rows.push(stage + ' ' + s + ' 花頭 ' + Math.round(frac * 100) + '%（' + r.ok + '/' + r.vis + (r.hero ? '，隊員 ' + r.hero : '') + '）、被隊員蓋住 ' + r.blocked + '/' + r.full);
+                        // 隊員蓋住花頭的比例：把她藏起來時整朵花頭的點，有她的時候看不到的（站在正前方時是整朵、側邊應該是 0）
+                        if (!(r.full >= VIS_MIN)) why.push(stage + ' ' + s + ' 的花頭（隊員藏起來）只有 ' + r.full + ' 點');
+                        else if (!(blockFrac <= HEAD_BLOCK_MAX)) why.push(stage + ' ' + s + ' 的花頭有 ' + r.blocked + '/' + r.full + ' 點被隊員蓋住（' + Math.round(blockFrac * 100) + '%，要 ≤ ' + Math.round(HEAD_BLOCK_MAX * 100) + '%）');
+                        if (!(r.vis >= VIS_MIN)) { why.push(stage + ' ' + s + ' 的花頭畫面上只看得到 ' + r.vis + ' 點'); continue; }
+                        if (r.hero) why.push(stage + ' ' + s + ' 的花頭有 ' + r.hero + ' 點點下去是隊員');
+                        if (!(frac >= VIS_FRAC)) why.push(stage + ' ' + s + ' 的花頭看得到 ' + r.vis + ' 點，開到自己的只有 ' + r.ok + '（' + Math.round(frac * 100) + '%；其他 ' + JSON.stringify(r.other) + '）');
+                        if (!r.pts.length) continue;
+                        let cx = 0, cy = 0;
+                        for (const p of r.pts) { cx += p[0]; cy += p[1]; }
+                        cx /= r.pts.length; cy /= r.pts.length;
+                        let best = r.pts[0];
+                        for (const p of r.pts) if (Math.hypot(p[0] - cx, p[1] - cy) < Math.hypot(best[0] - cx, best[1] - cy)) best = p;
+                        await tapAndArrive({ x: best[0], y: best[1] });
+                        if (!(await untilG('g.garden.which === "card"', 2500))) { why.push(stage + ' 手指點 ' + s + ' 的花頭 (' + best.map(Math.round) + ') 沒有開卡（' + JSON.stringify(await G('({ which: g.garden.which, last: g.garden.lastSlot, hint: g.garden.lastHint })')) + '）'); await closeG(); continue; }
+                        const at = await G('g.garden.slot');
+                        if (at !== s) why.push(stage + ' 手指點 ' + s + ' 的花頭，開的是 ' + at);
+                        await closeG();
+                    }
+                }
+            } finally { await putBack(moved); }
+            say('      ' + rows.join('｜'));
+            if (why.length) return why.join('；');
+        });
+
+        await step('garden', '修正 5 整塊花圃都在畫面裡：隊員站在那一塊的站位、鏡頭停好，十格的土面中心和開花的向日葵花頭頂（最高的那一種）都在畫面裡（離最遠那一欄的花頭頂也是；1024×768 那一輪是重點）', async () => {
+            const why = [], rows = [];
+            await R8('return setG(' + JSON.stringify(fullPlots(2, 'sunflower')) + ', 0);');
+            for (const bed of ['bedA', 'bedB', 'bedC']) {
+                const st = BED_STANDS[bed];
+                if (!(await walkTo(st[0], st[1]))) { why.push('走不到 ' + bed + ' 的站位'); continue; }
+                await camSettle();
+                const r = await R8(`const b = '${bed.charAt(3)}', w = g.world, out = [];
+                    for (let i = 0; i < 10; i++) { const s = b + i, cr = cellOf(s), soil = w.screenOfPoint(cr[0] + 0.5, cr[1] + 0.5, 0.13), top = w.screenOfPoint(cr[0] + 0.5, cr[1] + 0.5, 0.13 + 0.72 + 0.22);
+                        out.push({ s, soil: soil ? [Math.round(soil.x), Math.round(soil.y)] : null, top: top ? [Math.round(top.x), Math.round(top.y)] : null }); }
+                    return { out, view: [innerWidth, innerHeight] };`);
+                const far = st[0] < (await G('g.map.places[' + JSON.stringify(bed) + '].cells[0]')) ? 4 : 0;     // 站在左邊＝最遠是第 4 欄，站在右邊＝第 0 欄
+                const farTops = [];
+                for (const q of r.out) {
+                    const pS = q.soil ? { x: q.soil[0], y: q.soil[1] } : null, pT = q.top ? { x: q.top[0], y: q.top[1] } : null;
+                    if (!onScreen(pS)) why.push(bed + ' ' + q.s + ' 的土面中心 ' + JSON.stringify(q.soil) + ' 不在畫面（' + r.view + '）');
+                    if (!onScreen(pT)) why.push(bed + ' ' + q.s + ' 的花頭頂 ' + JSON.stringify(q.top) + ' 不在畫面（' + r.view + '）');
+                    if (+q.s.slice(1) % 5 === far) farTops.push(q.s + ' ' + JSON.stringify(q.top));
+                }
+                rows.push(bed + ' 最遠那一欄：' + farTops.join('、'));
+            }
+            say('      ' + rows.join('｜'));
+            if (why.length) return why.join('；');
+        });
+
+        await step('garden', 'S8 點框、走一半改主意、佈置模式、屋裡：框＝只說「點一格來種花」不開面板；走一半點別處＝不開；佈置＝說不能搬、不開；屋裡點不到花圃', async () => {
+            const why = [];
+            await R8('return setG({}, 2);');
+            // 框：bedA 左前角的木框（土面的 (5.06, 3.94)）
+            if (!(await walkTo(BED_STANDS.bedA[0], BED_STANDS.bedA[1]))) return '走不到 bedA 的站位 (' + BED_STANDS.bedA + ')';
+            await sleep(900);
+            const fp = await G('g.world.screenOfPoint(5.07, 3.93, 0.19)');
+            const fr = await G('({ got: g.slotAt(' + fp.x + ',' + fp.y + '), pick: g.pick(' + fp.x + ',' + fp.y + ') })');
+            if (fr.pick !== 'bedA' || fr.got !== null) why.push('bedA 的框算成 ' + JSON.stringify(fr) + '（要 pick bedA、格子 null）');
+            else {
+                await tapAndArrive(fp);
+                await sleep(500);
+                const st = await G('({ which: g.garden.which, hint: g.garden.lastHint })');
+                if (st.which !== null) why.push('點框開了面板 ' + st.which);
+                if (st.hint !== '點一格來種花。（種子：2）') why.push('點框隊員說「' + st.hint + '」');
+            }
+            // 走一半：點 A2（走過去的路上）再點別的地方
+            const far9 = await walkNear(13, 9);
+            if (!far9) why.push('走不到 (13,9) 附近');
+            await sleep(600);
+            await G('g.tapSlot("A2")');
+            await G('g.simulate(0.3)');
+            if (!(await G('g.hero.walking || g.hero.path > 0'))) why.push('tapSlot(A2) 之後隊員沒有開始走');
+            const away = await freeNear(far9 ? far9.c + 2 : 15, far9 ? far9.r : 9);
+            await G('g.tapCell(' + away.c + ',' + away.r + ')');
+            await G('g.arrive()');
+            await G('g.simulate(1.5)');
+            if ((await G('g.garden.which')) !== null) why.push('走一半改點別處，到了還是開了面板');
+            // 佈置：點 bedA 的中心＝晃一下、說不能搬
+            if (!(await walkTo(BED_STANDS.bedA[0], BED_STANDS.bedA[1]))) why.push('走不到 bedA 的站位 (' + BED_STANDS.bedA + ')');
+            await sleep(800);
+            await G('(g.decorate(true), true)');
+            await sleep(500);
+            const t0 = await G('g.fixedTaps'), bp = await G('g.slotCenter("A2")');
+            await finger.tap(bp);
+            await sleep(300);
+            const dz = await G('({ taps: g.fixedTaps, which: g.garden.which, bubble: g.bubble ? g.bubble.text : null })');
+            await G('(g.decorate(false), true)');
+            if (dz.taps !== t0 + 1) why.push('佈置模式點花圃，fixedTaps ' + t0 + ' → ' + dz.taps);
+            if (dz.which !== null) why.push('佈置模式點花圃開了面板');
+            if (dz.bubble !== '這個不能搬喔，能搬的是帶回來的東西。') why.push('佈置模式點花圃泡泡是 ' + JSON.stringify(dz.bubble));
+            // 屋裡：花圃點不到
+            const inHut = await G('g.enterHut()');
+            if (inHut) {
+                await sleep(1200);
+                const taps0 = await G('g.garden.taps');
+                const pts = await G('["B0","B2","B4","A2","C2"].map(s => ({ s, p: g.slotCenter(s) }))');
+                for (const q of pts) {
+                    if (!onScreen(q.p)) continue;
+                    const r = await G('({ got: g.slotAt(' + q.p.x + ',' + q.p.y + '), pick: g.pick(' + q.p.x + ',' + q.p.y + ') })');
+                    if (r.got !== undefined || (r.pick && /^bed/.test(r.pick))) why.push('屋裡點 ' + q.s + ' 算成 ' + JSON.stringify(r));
+                }
+                const p0 = pts.find(q => onScreen(q.p));
+                if (p0) { await finger.tap(p0.p); await sleep(300); }
+                if ((await G('g.garden.taps')) !== taps0) why.push('屋裡點了花圃的位置，garden.taps 變了');
+                await G('g.exitHut()');
+                await sleep(1200);
+            } else say('      （沒有小屋，屋裡那一段跳過）');
+            if (why.length) return why.join('；');
+        });
+
+        await step('garden', 'S8 面板開著：後面的營地點不到；點面板裡的空白不關；換佈置、開背包、離開營地都會收掉；失焦取消拔掉的確認；同步改了存檔，選花／卡跟著關', async () => {
+            const why = [];
+            await R8('return setG({ A0: { k: "rose", at: Date.now(), g: 1 } }, 3);');
+            if (!(await walkTo(BED_STANDS.bedA[0], BED_STANDS.bedA[1]))) return '走不到 bedA 的站位 (' + BED_STANDS.bedA + ')';
+            await sleep(800);
+            const openSlot = async (slot, which) => { await G('g.tapSlot(' + JSON.stringify(slot) + ')'); await sleep(60); await G('g.arrive()'); return untilG('g.garden.which === ' + JSON.stringify(which), 3000); };
+            if (!(await openSlot('A3', 'pick'))) return 'A3 的選花面板沒有開';
+            // 點面板裡的空白：不關、隊員不動
+            let c = await G('g.gardenCenters()');
+            const h0 = await G(HERO);
+            // 面板左邊的留白（花的那一排從面板寬的 4% 開始、每一顆還帶一圈影子，影子也算那一顆）
+            // 找一點真的只打到面板本身的（幾個候選：左邊留白、下面留白、標題和花中間）
+            const pw = c.panel.x1 - c.panel.x0, ph = c.panel.y1 - c.panel.y0;
+            let blank = null, hit = '';
+            for (const [fx, fy] of [[0.01, 0.5], [0.5, 0.975], [0.3, 0.975], [0.5, 0.215], [0.006, 0.7]]) {
+                const q = { x: c.panel.x0 + pw * fx, y: c.panel.y0 + ph * fy };
+                hit = await hitAt(q);
+                blank = q;
+                if (/^(hit<)?Panel<GardenPick/.test(hit)) break;
+            }
+            if (!/^(hit<)?Panel<GardenPick/.test(hit)) why.push('面板左邊留白那一點打到的是 ' + hit + '（不是面板本身，這一步量錯地方了）');
+            await finger.tap(blank);
+            await sleep(300);
+            if ((await G('g.garden.which')) !== 'pick') why.push('點面板裡的空白（' + Math.round(blank.x) + ',' + Math.round(blank.y) + '，打到 ' + hit + '），面板關了');
+            // 點暗底：面板關、隊員不會走過去、也不會點到後面的東西
+            const taps0 = await G('g.garden.taps');
+            await finger.tap(c.outside);
+            await sleep(400);
+            const h1 = await G(HERO), after = await G('({ which: g.garden.which, taps: g.garden.taps, walking: g.hero.walking, path: g.hero.path })');
+            if (after.which !== null) why.push('點暗底沒有關');
+            if (after.walking || after.path || Math.hypot(h1.x - h0.x, h1.y - h0.y) > 0.05) why.push('點暗底，後面的隊員走了');
+            if (after.taps !== taps0) why.push('點暗底，後面的花圃也被點到了');
+            // 換佈置
+            if (!(await openSlot('A3', 'pick'))) why.push('A3 第二次沒開');
+            await G('(g.decorate(true), true)');
+            if ((await G('g.garden.which')) !== null) why.push('按「佈置」之後選花面板還開著');
+            await G('(g.decorate(false), true)');
+            // 開背包
+            if (!(await openSlot('A3', 'pick'))) why.push('A3 第三次沒開');
+            await G('g.openBag()');
+            const sb = await G('({ which: g.garden.which, bag: g.sheets.bag })');
+            if (sb.which !== null || !sb.bag) why.push('開背包之後：' + JSON.stringify(sb));
+            await run('__g34.screens.camp.open()');
+            await sleep(400);
+            if (!(await walkTo(BED_STANDS.bedA[0], BED_STANDS.bedA[1]))) why.push('走不到 bedA 的站位 (' + BED_STANDS.bedA + ')');
+            await sleep(600);
+            // 失焦：拔掉的確認取消、卡還開著
+            if (!(await openSlot('A0', 'card'))) why.push('A0 的卡沒開');
+            c = await G('g.gardenCenters()');
+            await finger.tap(c.pull); await sleep(150);
+            if (!(await G('g.garden.armed'))) why.push('按一次「拔掉」沒有確認');
+            await run('(window.dispatchEvent(new Event("blur")), true)');
+            await sleep(100);
+            const sl = await G('({ which: g.garden.which, armed: g.garden.armed })');
+            if (sl.which !== 'card' || sl.armed) why.push('失焦之後：' + JSON.stringify(sl) + '（要卡開著、不在確認）');
+            // 同步改了存檔：那一朵被拔掉 → 卡關掉
+            await run('(() => { __g34.Save.pullFlower("A0"); __g34.screens.camp.refresh(); return true; })()');
+            if ((await G('g.garden.which')) !== null) why.push('那一朵被（別台）拔掉、refresh 之後卡還開著');
+            // 選花開著時那一格被（別台）種了 → 關掉
+            if (!(await openSlot('A3', 'pick'))) why.push('A3 第四次沒開');
+            await run('(() => { __g34.Save.plantFlower("A3", "tulip"); __g34.screens.camp.refresh(); return true; })()');
+            if ((await G('g.garden.which')) !== null) why.push('那一格被（別台）種了、refresh 之後選花面板還開著');
+            // 離開營地
+            if (!(await openSlot('A4', 'pick'))) why.push('A4 沒開');
+            await run('__g34.nav.show("hub")');
+            await sleep(300);
+            await run('__g34.nav.show("camp")');
+            await sleep(500);
+            if ((await G('g.garden.which')) !== null) why.push('離開營地再回來，面板還開著');
+            if (why.length) return why.join('；');
+        });
+
+        await step('garden', 'S8 面板的大小：選花和卡都整個在畫面裡、上緣在最上面那排鈕下面', async () => {
+            const why = [];
+            await R8('return setG({ A0: { k: "hibiscus", at: Date.now(), g: 2 } }, 3);');
+            if (!(await walkTo(BED_STANDS.bedA[0], BED_STANDS.bedA[1]))) return '走不到 bedA 的站位 (' + BED_STANDS.bedA + ')';
+            await sleep(600);
+            for (const [slot, which] of [['A3', 'pick'], ['A0', 'card']]) {
+                await G('g.tapSlot(' + JSON.stringify(slot) + ')'); await sleep(60); await G('g.arrive()');
+                if (!(await untilG('g.garden.which === ' + JSON.stringify(which), 3000))) { why.push(which + ' 沒開'); continue; }
+                await sleep(300);
+                const c = await G('g.gardenCenters()'), b = c.panel;
+                say('      ' + which + ' 面板 (' + [b.x0, b.y0, b.x1, b.y1].map(Math.round).join(',') + ')，上面那排鈕的下緣 ' + Math.round(c.topRow) + '（畫面 ' + WIDTH + '×' + HEIGHT + '）');
+                if (b.x0 < 0 || b.y0 < 0 || b.x1 > WIDTH || b.y1 > HEIGHT) why.push(which + ' 面板超出畫面');
+                if (b.y0 < c.topRow + 2) why.push(which + ' 面板的上緣 ' + Math.round(b.y0) + ' 蓋到上面那排鈕（下緣 ' + Math.round(c.topRow) + '）');
+                await shotOf('S8-面板大小-' + which);
+                await closeG();
+            }
+            if (why.length) return why.join('；');
+        });
+
+        await step('garden', 'S8 認不得的種類（存檔裡 k 是 constructor／toString／__proto__）：畫成固定的預設樣子（跟向日葵同色，不是白的）、卡上寫「花」、小知識不出現、照樣拔得掉', async () => {
+            const why = [];
+            await R8('return setG({ B0: { k: "sunflower", at: 1, g: 2 }, B1: { k: "constructor", at: 1, g: 2 }, B2: { k: "toString", at: 1, g: 2 }, B3: { k: "__proto__", at: 1, g: 1 } }, 0);');
+            const st = await G(`(() => { const f = g.world.flowers, col = (m, i) => { const a = m.instanceColor.array; return [a[i * 3], a[i * 3 + 1], a[i * 3 + 2]].map(v => Math.round(v * 1000) / 1000); };
+                const out = { saved: Object.keys(__g34.Save.garden().plots).sort(), plants: f.plants.map(p => p.slot + ':' + p.k + ':' + p.g), col: {} };
+                for (const s of ['B0', 'B1', 'B2']) { const ix = f.indexOf(s); out.col[s] = ix && ix.flat.length ? col(f.meshes.flat, ix.flat[0]) : null; }
+                const b3 = f.indexOf('B3'); out.col.B3 = b3 && b3.cup.length ? col(f.meshes.cup, b3.cup[0]) : null; return out; })()`);
+            say('      存檔 ' + st.saved.join('、') + '｜畫的 ' + st.plants.join('、') + '｜平開第一層的顏色 ' + JSON.stringify(st.col));
+            const white = c => c && c[0] > 0.95 && c[1] > 0.95 && c[2] > 0.95;
+            // 存檔那一層（savemerge.cleanGarden）自己會丟掉一些（2026-12-28 量到：toString 被丟、constructor 和 __proto__ 留著）；留下來的才測
+            if (st.saved.indexOf('B0') < 0 || st.saved.indexOf('B1') < 0 || st.saved.indexOf('B3') < 0) why.push('存檔沒留住 B0／B1（constructor）／B3（__proto__）（' + st.saved.join('、') + '），這一步沒測到東西');
+            if (st.saved.indexOf('B2') < 0) say('      （存檔丟掉了 B2 的 toString，畫面上也沒有：' + (st.plants.some(p => p.indexOf('B2:') === 0) ? '還畫著！' : '對') + '）');
+            if (st.saved.indexOf('B2') < 0 && st.plants.some(p => p.indexOf('B2:') === 0)) why.push('存檔沒有 B2，畫面上還畫著');
+            for (const s of ['B1', 'B2'].filter(x => st.saved.indexOf(x) >= 0)) {
+                if (!st.col[s]) why.push(s + ' 沒有畫平開的花瓣（預設樣子是平開）');
+                else if (white(st.col[s])) why.push(s + ' 畫成白色');
+                else if (JSON.stringify(st.col[s]) !== JSON.stringify(st.col.B0)) why.push(s + ' 的顏色 ' + JSON.stringify(st.col[s]) + ' 跟預設（向日葵 ' + JSON.stringify(st.col.B0) + '）不一樣');
+            }
+            if (!st.col.B3 || white(st.col.B3)) why.push('B3（__proto__ 的花苞）顏色 ' + JSON.stringify(st.col.B3));
+            // 卡和拔
+            const draft0 = await run('__g34.Daily.draft');
+            await run('(__g34.Daily.draft = true, true)');
+            try {
+                await G('g.tapSlot("B1")'); await sleep(60); await G('g.arrive()');
+                if (!(await untilG('g.garden.which === "card"', 3000))) why.push('點 B1 沒開卡');
+                else {
+                    const c = await G('g.garden');
+                    if (c.name !== '花') why.push('認不得的種類卡上名字是「' + c.name + '」（要「花」）');
+                    if (c.fact !== '') why.push('認不得的種類（draft 開著）小知識那一行是「' + c.fact + '」（2026-12-28 起不出現＝空白）');
+                    if (c.stage !== '開花了') why.push('階段「' + c.stage + '」');
+                    let cc = await G('g.gardenCenters()');
+                    await finger.tap(cc.pull); await sleep(150);
+                    cc = await G('g.gardenCenters()');
+                    await finger.tap(cc.pull);
+                    await untilG('g.garden.which === null', 1500);
+                    await sleep(200);
+                    const left = await run('Object.keys(__g34.Save.garden().plots).filter(k => !__g34.Save.garden().plots[k].x).sort().join()');
+                    const wantLeft = st.saved.filter(x => x !== 'B1').join();
+                    if (left !== wantLeft) why.push('拔掉 B1 之後存檔剩 ' + left + '（要 ' + wantLeft + '）');
+                    if (await G('g.world.flowers.plants.some(p => p.slot === "B1")')) why.push('拔掉 B1 之後畫面上還有');
+                }
+            } finally { await run('(__g34.Daily.draft = ' + draft0 + ', true)'); }
+            if (why.length) return why.join('；');
+        });
+
+        await step('garden', 'S8 花站在土上：三塊花圃各取最左、中間、最右三格，莖底在螢幕上的位置跟那一格中心在土面（高 0.13）的投影差 ≤ 0.25 格', async () => {
+            await call('seedGarden', 'all');
+            const stands = BED_STANDS, why = [], worst = [];
+            for (const bed of ['bedA', 'bedB', 'bedC']) {
+                if (!(await walkTo(stands[bed][0], stands[bed][1]))) { why.push('走不到 ' + bed + ' 的站位'); continue; }
+                await sleep(900);
+                const res = await R8(`const f = g.world.flowers, m = f.meshes.stem, a = m.instanceMatrix.array, W = m.matrixWorld.elements, out = [];
+                    for (const i of [0, 2, 4]) { const slot = '${bed.charAt(3)}' + i, cr = cellOf(slot), ix = f.indexOf(slot);
+                        if (!ix) { out.push({ slot, err: 'no plant' }); continue; }
+                        const o = ix.stem * 16, lx = a[o + 12], ly = a[o + 13], lz = a[o + 14];
+                        const x = W[0] * lx + W[4] * ly + W[8] * lz + W[12], y = W[1] * lx + W[5] * ly + W[9] * lz + W[13], z = W[2] * lx + W[6] * ly + W[10] * lz + W[14];
+                        const base = g.world.screenOfPoint(x, z, y), want = g.world.screenOfPoint(cr[0] + 0.5, cr[1] + 0.5, 0.13);
+                        const l = g.world.screenOfPoint(cr[0], cr[1] + 0.5, 0.13), r = g.world.screenOfPoint(cr[0] + 1, cr[1] + 0.5, 0.13);
+                        if (!base || !want || !l || !r) { out.push({ slot, err: 'offscreen' }); continue; }
+                        const cell = Math.hypot(r.x - l.x, r.y - l.y);
+                        out.push({ slot, off: Math.round(Math.hypot(base.x - want.x, base.y - want.y) / cell * 1000) / 1000, h: Math.round(y * 1000) / 1000 }); }
+                    return out;`);
+                for (const q of res) {
+                    if (q.err) { why.push(q.slot + '：' + q.err); continue; }
+                    worst.push(q.slot + ' ' + q.off + '（莖底高 ' + q.h + '）');
+                    if (!(q.off <= 0.25)) why.push(q.slot + ' 的莖底離土面上那一格中心 ' + q.off + ' 格（莖底高 ' + q.h + '）');
+                }
+            }
+            say('      莖底離那一格土面中心（格）：' + worst.join('、'));
+            if (why.length) return why.join('；');
+        });
+
+        // 長大彈一下：一定放在最後（要重新整理整頁，假裝「第一次開營地」）
+        await step('garden', 'S8 長大彈一下：重新整理後第一次開營地不彈；過一關（Save.record）回營地只有長大的彈；refresh 改存檔長一階也彈那一朵', async () => {
+            const why = [];
+            await R8('return setG({ A0: { k: "rose", at: Date.now(), g: 0 }, A1: { k: "tulip", at: Date.now(), g: 1 }, A2: { k: "cosmos", at: Date.now(), g: 2 } }, 0);');
+            await run('location.reload()').catch(() => null);
+            await sleep(500);
+            if (!(await until(() => run('!!(window.__c && __c.ready())').catch(() => false), 60000, 200))) return '重新整理之後一直沒好';
+            if (!(await run('__c.rafRuns()'))) await run('__c.drive()');
+            await run('__g34.nav.show("camp")');
+            await sleep(800);
+            round.seen = await run('__g34.errors.length');       // 新的一頁 errors 從 0 數
+            const first = await G('({ bounced: g.garden.bounced, seen: g.garden.seen, plants: g.world.flowers ? g.world.flowers.plants.length : -1 })');
+            if (first.bounced.length) why.push('重新整理後第一次開營地就彈了：' + JSON.stringify(first.bounced));
+            if (first.plants !== 3) why.push('第一次開營地畫了 ' + first.plants + ' 朵（要 3）');
+            // 過一關：Save.record 的 hook（daily.js）送種子、每朵沒開的長一階
+            const rec = await run(`(async () => { const { GAMES } = await import('/src/modules/grade34/games.js'); const r = __g34.Save.record(GAMES[0].id, 0, 3); return r.gift || null; })()`);
+            await run('__g34.nav.show("hub")'); await sleep(200); await run('__g34.nav.show("camp")'); await sleep(600);
+            const second = await G('({ bounced: g.garden.bounced, plants: g.garden.plants.map(p => p.slot + p.g) })');
+            const sorted = second.bounced.slice().sort().join(',');
+            if (sorted !== 'A0,A1') why.push('過一關（gift ' + JSON.stringify(rec) + '）回營地彈的是 ' + JSON.stringify(second.bounced) + '（要 A0、A1：A2 本來就開了）；花 ' + JSON.stringify(second.plants));
+            // refresh：存檔裡 A0 再長一階
+            await run(`(() => { const S = __g34.Save, gd = JSON.parse(JSON.stringify(S.garden())); gd.plots.A0 = Object.assign({}, gd.plots.A0, { g: 2, at: gd.plots.A0.at + 1 }); S.setGarden(gd); __g34.screens.camp.refresh(); return true; })()`);
+            const third = await G('g.garden.bounced');
+            if (third.slice(second.bounced.length).join(',') !== 'A0') why.push('refresh 讓 A0 長一階，多彈的是 ' + JSON.stringify(third.slice(second.bounced.length)));
+            // 沒有變的 refresh 不彈
+            await run('__g34.screens.camp.refresh()');
+            const fourth = await G('g.garden.bounced');
+            if (fourth.length !== third.length) why.push('什麼都沒變的 refresh 又彈了 ' + JSON.stringify(fourth.slice(third.length)));
+            say('      彈：第一次開 ' + JSON.stringify(first.bounced) + '｜過一關 ' + JSON.stringify(second.bounced) + '（gift ' + JSON.stringify(rec) + '）｜refresh 長一階 ' + JSON.stringify(third.slice(second.bounced.length)));
+            // 回到這一輪原本的樣子（dayWith 是記憶體裡的，重新整理就沒了）
+            await call('dayWith', 'bottle');
+            await run('__g34.nav.show("hub"); __g34.nav.show("camp")');
+            await sleep(800);
+            if (why.length) return why.join('；');
+        });
+    }
+    /** S8：80 件＋小屋＋種滿 30 朵、花圃的卡開著時畫了幾個 draw call。 */
+    async function gardenS8FullStep() {
+        if (!is3d()) return;
+        await step('garden', 'S8 全部＋卡開著：80 件＋小屋＋種滿 30 朵、一朵花的卡開著：draw call ≤ 120（只印，跟上一步比）', async () => {
+            await call('seedGarden', 'all');
+            // 先走到 bedA 的站位（地上 80 件，路長；一段一段 arrive 到站位才算），再點 A0
+            const sa = BED_STANDS.bedA;
+            for (let i = 0; i < 6 && (await call('heroDist', sa[0], sa[1])) >= 0.8; i++) { await G('g.tapCell(' + sa[0] + ', ' + sa[1] + ')'); await sleep(80); await G('g.arrive()'); await sleep(300); }
+            await G('g.tapSlot("A0")'); await sleep(60); await G('g.arrive()');
+            if (!(await untilG('g.garden.which === "card"', 4000))) return 'A0 的卡沒開（' + JSON.stringify(await G('({ which: g.garden.which, hint: g.garden.lastHint })')) + '）';
+            await sleep(1200);
+            const m = await sampleNow();
+            const n = await G('g.items.length');
+            say('      地上 ' + n + ' 件＋小屋＋花 30 朵＋卡開著：draw call ' + m.calls + '｜三角形 ' + m.triangles);
+            await shotOf('S8-全部加卡');
+            await G('(g.decorate(false), true)');
+            if (m.calls > 120) return 'draw call ' + m.calls + ' 超過 120';
+        });
+    }
+    /** 營地小屋與種花 S7：fullStep 之後（地上 80 件、五件立體、三盞燈、小屋）再種滿 30 朵，量整個營地的 draw call 和三角形。 */
+    /** garden 段自己準備「擺滿」：前面的 full 段沒跑（`--only garden`）時，照 fullStep 的做法擺到 80 件、三盞燈、五件立體（full 段跑過就什麼都不做）。 */
+    async function gardenPrepFull() {
+        if ((await G('g.items.length')) >= 60) return;
+        await call('seed', true);
+        await run('__g34.screens.camp.refresh(); __g34.screens.camp.open()');
+        await call('fillGround');
+        await run('__g34.screens.camp.refresh()');
+        const { ITEM_MODELS } = await run('import("/src/modules/grade34/itemacts.js").then(m => ({ ITEM_MODELS: m.ITEM_MODELS }))');
+        const lamps = ['make-13', 'route-6', 'glyph-16'], want = lamps.concat(Object.keys(ITEM_MODELS));
+        for (const id of want) {
+            if (await G('g.cellOf(' + JSON.stringify(id) + ')')) continue;
+            const victim = await G('g.items.map(t => t.id).find(x => ' + JSON.stringify(want) + '.indexOf(x) < 0 && x.indexOf("camp-") !== 0)');
+            if (victim) await G('g.stow(' + JSON.stringify(victim) + ')');
+            await G('g.takeOut(' + JSON.stringify(id) + ')');
+        }
+        for (const id of lamps) await G('g.world.itemLight(' + JSON.stringify(id) + ', true)');
+        await sleep(1500);
+    }
+    async function gardenFullStep() {
+        if (!is3d()) return;
+        await step('garden', 'S7 全部：80 件（含 5 件立體）＋小屋＋種滿 30 朵：draw call ≤ 100（超過 120 算不過）', async () => {
+            await gardenPrepFull();
+            await call('seedGarden', 'all');
+            await sleep(1500);
+            const n = await G('g.items.length');
+            const m = await sampleNow();
+            const fc = await call('flowerCalls');
+            say('      地上 ' + n + ' 件＋小屋＋花 ' + (fc.info ? fc.info.plants : 0) + ' 朵｜draw call ' + m.calls + '（花和花圃 ' + (fc.all - fc.none) + '）｜三角形 ' + m.triangles + '（花和花圃 ' + (fc.info ? fc.info.triangles.total : '?') + '）');
+            if (m.triangles > 100000) say('      ⚠ 三角形 ' + m.triangles + ' 超過 10 萬（警告線）');
+            if (m.calls > 100) say('      ⚠ draw call ' + m.calls + ' 超過 100（警告線）');
+            if (n < 60) return '只擺上去 ' + n + ' 件';
+            if (m.calls > 120) return 'draw call ' + m.calls + ' 超過 120';
+            if (SHOTS) {
+                await G('(g.world.setCam("far"), true)');
+                await sleep(1200);
+                await shotOf('garden-全部遠鏡頭');
+                await G('(g.world.setCam("mid"), true)');
+                await sleep(1500);          // 鏡頭回到平常的位置再交給 step 看 layout（遠鏡頭下擺設畫得太小，版面檢查會紅）
+            }
+        });
+    }
+    /** 營地小屋與種花 S7：?noflower 一輪——不建花（world.flowers 是 null），花圃照樣畫；draw call 跟 3d 那一輪剛開營地（沒有花）時一樣，種滿也不變。 */
+    async function noFlowerRound() {
+        if (!(await openRound('noflower', '?debug&noflower', '不要花（?noflower）'))) return;
+        await step('boot', '開機：renderer 是 3d、world.flowers 是 null、花圃（world.beds）還在、三塊花圃還是固定物', async () => {
+            const s = await call('state');
+            if (s.renderer !== '3d') return 'renderer 是 ' + s.renderer;
+            if (await G('g.world.flowers !== null')) return '?noflower 時 world.flowers 不是 null';
+            if (await G('!!g.world.scene.getObjectByName("flowers")')) return '?noflower 時場景裡還有叫 flowers 的東西';
+            if (!(await G('!!g.world.beds && !!g.world.scene.getObjectByName("flowerBeds")'))) return '?noflower 時花圃不見了（花圃要照樣畫）';
+            if (!(await G('["bedA","bedB","bedC"].every(id => !!g.world.fixed[id])'))) return '?noflower 時花圃不是固定物了';
+        }, { always: true });
+        if (seenRounds[seenRounds.length - 1].fail === 0) {
+            await seedAndOpen();
+            await step('garden', '?noflower：剛開營地的 draw call 跟 3d 那一輪同一個時間點一樣；種滿 30 朵、refresh 之後也一樣、errors 空', async () => {
+                const n = await call('callsStable');
+                const base = seenRounds.find(r => r.name === '3d');
+                await call('seedGarden', 'all');
+                await sleep(300);
+                const m = await call('callsStable');
+                say('      draw call：?noflower 剛開 ' + n + '、種滿 ' + m + '（3d 那一輪剛開營地時 ' + (base && base.flowerFresh !== undefined ? base.flowerFresh : '?') + '）');
+                if (m !== n) return '?noflower 種滿之後 draw call 從 ' + n + ' 變成 ' + m;
+                if (!base || base.flowerFresh === undefined) return { skip: '沒有 3d 那一輪的基準' };
+                if (n !== base.flowerFresh) return 'draw call ?noflower ' + n + '、3d 那一輪 ' + base.flowerFresh;
+            });
+            // S9（2026-12-28）：沒有花可以停——存檔種滿了開花，蝴蝶照樣不停、小東西照常跑、errors 空
+            await step('ambient', '?noflower：存檔種滿也沒有花頂給蝴蝶，推 30 秒一次都不停、errors 空', async () => {
+                const o = await G('(() => { const a = g.world.ambient; if (!a) return null; const v = a.perch.visits; let going = 0; for (let i = 0; i < 900; i++) { g.world.frame(1 / 30, { render: false }); going += a.perch.list.length; } return { visits: a.perch.visits - v, going, perches: a.perch.perches }; })()');
+                say('      ' + JSON.stringify(o));
+                if (!o) return 'world.ambient 是 null';
+                if (o.visits || o.going || o.perches) return '?noflower 時蝴蝶還是去停花：' + JSON.stringify(o);
+            });
+        }
+    }
+
+    /** 營地小屋 S2：?nohut 一輪——不建小屋、draw call 跟 3d 那一輪把小屋藏起來時一樣、errors 空。 */
+    async function noHutRound() {
+        if (!(await openRound('nohut', '?debug&nohut', '不要小屋（?nohut）'))) return;
+        await step('boot', '開機：renderer 是 3d、world.hut 是 null、場景裡沒有小屋', async () => {
+            const s = await call('state');
+            if (s.renderer !== '3d') return 'renderer 是 ' + s.renderer;
+            if (await G('g.world.hut !== null')) return '?nohut 時 world.hut 不是 null';
+            if (await G('!!g.world.scene.getObjectByName("hut")')) return '?nohut 時場景裡還有叫 hut 的東西';
+            if (await G('!!g.world.fixed.hut')) return '?nohut 時 world.fixed 還有 hut';
+        }, { always: true });
+        if (seenRounds[seenRounds.length - 1].fail === 0) {
+            await seedAndOpen();
+            await step('hut', '?nohut：剛開營地的 draw call 跟 3d 那一輪同一個時間點把小屋藏起來時一樣', async () => {
+                const n = await call('callsStable');
+                const base = seenRounds.find(r => r.name === '3d');
+                if (!base || base.hutFresh === undefined) return { skip: '沒有 3d 那一輪的基準' };
+                say('      draw call：?nohut ' + n + '（3d 那一輪剛開營地、把小屋藏起來時 ' + base.hutFresh + '）');
+                if (n !== base.hutFresh) return 'draw call ?nohut ' + n + '、3d 藏起小屋時 ' + base.hutFresh;
+            });
+            // S9（2026-12-28）：沒有小屋時高度表只有帳篷、樹這些（沒有煙囪那麼高），小鳥照樣飛、errors 空
+            await step('ambient', '?nohut：ambient 的高度表沒有小屋（最高 < 2.9）、隊員在小屋那一角放三趟小鳥、errors 空', async () => {
+                const o = await G('(() => { const a = g.world.ambient; if (!a) return null; g.world.hero.place(14.5, 4.5, 0); g.world.follow(null); let n = 0, low = 0; for (let k = 0; k < 3; k++) { a.burst("birds"); for (let i = 0; i < 360; i++) { g.world.frame(1 / 30, { render: false }); for (const p of a.positions("bird")) { n++; if (!(p.y >= 1.3)) low++; } } } return { maxH: a.solids ? +a.solids.maxH.toFixed(2) : null, n, low }; })()');
+                say('      ' + JSON.stringify(o));
+                if (!o) return 'world.ambient 是 null';
+                if (o.maxH === null || !(o.maxH < 2.9)) return '?nohut 時高度表最高 ' + o.maxH + '（沒有小屋該 < 2.9、而且有帳篷和樹）';
+                if (!(o.n > 100) || o.low) return '小鳥：' + JSON.stringify(o);
+            });
+            // 營地小屋 S3：沒有小屋可以畫時，點小屋那一塊、門外推搖桿往上都不會進去、不出錯
+            await step('hut', '?nohut：點小屋的位置（手指點那一塊、tapThing）、門外推搖桿往上 → 走到門口、area 一直是 yard、errors 空', async () => {
+                const p = await G('g.world.screenOfPoint(19, 5, 1)');
+                if (p) await finger.tap(p);
+                await sleep(200);
+                const r = await G(`(() => {
+                    const ok = g.tapThing('hut');
+                    let entered = false;
+                    g.simulate(8, () => { if (g.area !== 'yard') entered = true; return !g.hero.walking && !g.hero.path; });
+                    const at = { x: g.hero.x, y: g.hero.y };
+                    g.steer(0, 1); g.simulate(1, () => { if (g.area !== 'yard') entered = true; return false; }); g.steer(0, 0);
+                    return { ok, at, entered, area: g.area, enter: g.enterHut() };
+                })()`);
+                note(JSON.stringify(r));
+                if (!r.ok) return 'tapThing(hut) 回 false';
+                if (Math.hypot(r.at.x - 18.5, r.at.y - 8.5) > 0.35) return '沒有走到門口：' + JSON.stringify(r.at);
+                if (r.entered || r.area !== 'yard' || r.enter) return '?nohut 時進去了：' + JSON.stringify(r);
+            });
+        }
+    }
+
     // 有點名輪（3d,2d,nogl）就只走那幾輪；只點段名（fingers…）就每一輪都進去、只跑那一段
-    const runs = n => !ONLY || !ONLY.some(g => ['3d', '2d', 'nogl', 'gl1', 'noambient', 'nomodel', 'toon0', 'gl1all', 'toonbad'].includes(g)) || ONLY.includes(n);
+    const runs = n => !ONLY || !ONLY.some(g => ['3d', '2d', 'nogl', 'gl1', 'noambient', 'nomodel', 'nohut', 'noflower', 'toon0', 'gl1all', 'toonbad'].includes(g)) || ONLY.includes(n);
     // ---------- 會動的小東西（S4）：3d 和 gl1 兩輪各走一次；?noambient 另外一輪 ----------
     async function ambientStep() {
         await step('ambient', '小東西：6 個 draw call、蝴蝶會動、連跑 60 秒不壞、三角形和每幀毫秒在預算裡', async () => {
@@ -1194,7 +4536,8 @@ async function main() {
             if (!o.has) return 'world.ambient 是 null（沒加 ?noambient 不該這樣）';
             const why = [];
             if (o.calls !== 6) why.push('info.calls ' + o.calls + '（要 6）');
-            if (!(o.moved > 0.05)) why.push('蝴蝶 0 號 2 秒內只動了 ' + o.moved.toFixed(3));
+            if (o.movedPerch.perches || o.movedPerch.frames) why.push('量蝴蝶會不會動的那 2 秒有開的花（花頂 ' + o.movedPerch.perches + ' 個、0 號往花飛或停著 ' + o.movedPerch.frames + ' 幀）——這一步要在種花之前走，不然停著不動不算壞');
+            else if (!(o.moved > 0.05) || o.movedFrames < 110) why.push('蝴蝶 0 號 2 秒內畫出來的路徑只有 ' + o.moved.toFixed(3) + ' 格、120 幀裡有在變的 ' + o.movedFrames + ' 幀（要 > 0.05、≥ 110）');
             if (o.soak.nan) why.push('連跑 60 秒有 ' + o.soak.nan + ' 個 NaN 或跑到地面下');
             if (o.soak.over.length) why.push('數量爆了：' + o.soak.over.join('、'));
             if (!(o.soak.fireD.spark > 0.05 && o.soak.fireD.spark <= 0.8)) why.push('火星離營火最遠 ' + o.soak.fireD.spark.toFixed(2) + ' 格（要在 0.05～0.8 之間：從營火冒出來、不飄走）');
@@ -1206,7 +4549,7 @@ async function main() {
             round.without = c.without;
             if (c.with - c.without < c.live[0] || c.with - c.without > c.live[1] || c.with - c.without < 5) why.push('draw call 有小東西 ' + c.with + '、藏起來 ' + c.without + '（差 ' + (c.with - c.without) + '；現在有東西的有 ' + c.live.join('～') + ' 種，要差這麼多、至少 5）');
             say('      draw call：有小東西 ' + c.with + '、藏起來 ' + c.without + '（差 ' + (c.with - c.without) + '；有東西的種類 ' + c.live.join('～') + '）');
-            say('      蝴蝶 2 秒動 ' + o.moved.toFixed(2) + ' 格｜60 秒最多 ' + JSON.stringify(o.soak.max) + '｜火星離營火最遠 ' + o.soak.fireD.spark.toFixed(2) + '、煙 ' + o.soak.fireD.smoke.toFixed(2) + '｜ambient.update ' + o.stepMs.toFixed(3) + ' ms（中位數；最近 120 幀平均 ' + o.stepAvg.toFixed(3) + '、最慢一批 ' + o.stepMsMax.toFixed(3) + '）｜三角形 ' + o.triangles);
+            say('      蝴蝶 2 秒路徑 ' + o.moved.toFixed(2) + ' 格（有在變 ' + o.movedFrames + '/120 幀）｜60 秒最多 ' + JSON.stringify(o.soak.max) + '｜火星離營火最遠 ' + o.soak.fireD.spark.toFixed(2) + '、煙 ' + o.soak.fireD.smoke.toFixed(2) + '｜ambient.update ' + o.stepMs.toFixed(3) + ' ms（中位數；最近 120 幀平均 ' + o.stepAvg.toFixed(3) + '、最慢一批 ' + o.stepMsMax.toFixed(3) + '）｜三角形 ' + o.triangles);
             if (why.length) return why.join('；');
         });
         await step('ambient', '蝴蝶：隊員從隨機角度貼臉 200 次（帳篷、營火、告示板旁邊、固定物邊界帶都有），每一次都往離開隊員的方向多飛 0.9 格以上、路上不貼進固定物', async () => {
@@ -1268,6 +4611,96 @@ async function main() {
             say('      ' + o.map(t => t.name + ' y ' + t.yMin + '～' + t.yMax + '%、' + t.inSec + ' 秒').join('｜'));
             if (why.length) return why.join('；');
         });
+        // ---- 營地小屋與種花 S9（2026-12-28）：小鳥、落葉不穿過小屋；蝴蝶停在開了的花上 ----
+        await step('ambient', 'S9 小屋附近 9 個站位各 90 秒：小鳥、掉落中的葉子、蝴蝶沒有一點在小屋實體裡（射線量屋頂）、也不在帳篷／石頭迷宮／告示板裡', async () => {
+            const o = await call('ambientHut');
+            if (!o) return 'world.ambient 或 world.hut 是 null';
+            say('      小鳥 ' + o.bird + ' 點（小屋上空 ' + o.birdNear + '）、葉子 ' + o.leaf + '（小屋附近 ' + o.leafNear + '）、蝴蝶 ' + o.butter + '（小屋附近 ' + o.butterNear + '）｜在小屋裡：小鳥 ' + o.birdIn + '、葉子 ' + o.leafIn + '、蝴蝶 ' + o.butterIn +
+                '｜在帳篷等裡：' + o.birdOther + '、' + o.leafOther + '、' + o.butterOther + '｜小鳥爬升 ' + o.lifted + ' 幀｜高度表最高 ' + o.maxH);
+            const why = [];
+            if (o.birdNear < 300 || o.leafNear < 200) why.push('小屋附近的樣本太少（小鳥 ' + o.birdNear + '、葉子 ' + o.leafNear + '），量不出來');
+            if (o.birdIn || o.leafIn || o.butterIn) why.push('在小屋實體裡：小鳥 ' + o.birdIn + '、葉子 ' + o.leafIn + '、蝴蝶 ' + o.butterIn + '（例：' + o.ex.join('；') + '）');
+            if (o.birdOther || o.leafOther || o.butterOther) why.push('在帳篷／石頭迷宮／告示板裡：' + o.birdOther + '、' + o.leafOther + '、' + o.butterOther + '（例：' + o.ex.join('；') + '）');
+            if (!(o.maxH > 2.9)) why.push('ambient 的高度表最高 ' + o.maxH + '（小屋煙囪頂約 3.08，沒交進去？）');
+            if (why.length) return why.join('；');
+        });
+        const garden0 = await run('JSON.stringify(__g34.Save.garden())'), hero0 = await G('({ x: g.hero.x, y: g.hero.y })');
+        await step('ambient', 'S9 蝴蝶停花：bedA 五朵開了、隊員在 4 格外，120 秒內至少停一次；停著時離花頂的平面距離 < 0.15、跟著花搖', async () => {
+            const o = await call('ambientPerch', 'row', 120);
+            if (!o) return 'world.ambient 是 null';
+            say('      停了 ' + o.visits + ' 次（停著 ' + o.sitF + ' 幀、往花飛 ' + (o.going - o.sitF) + ' 幀）｜離花頂最多 ' + o.maxD + '｜不在現在的花頂上 ' + o.off + ' 幀｜花頂 ' + o.perches + ' 個｜飛起來的原因 ' + JSON.stringify(o.leaves));
+            if (!o.same) return 'seedGarden 之後 world.ambient 換了一個（refresh 把小東西重建了？）';
+            if (o.perches !== 5) return 'ambient 拿到的開了的花頂是 ' + o.perches + ' 個（要 5）';
+            if (!(o.visits >= 1 && o.sitF > 30)) return '120 秒只停了 ' + o.visits + ' 次（' + o.sitF + ' 幀）';
+            if (o.far) return o.far + ' 幀停著時離花頂 ≥ 0.15（最多 ' + o.maxD + '）';
+            if (o.off) return o.off + ' 幀停著時不在現在的花頂上（沒跟著搖）';
+        });
+        await step('ambient', 'S9 停著的蝴蝶：隊員走到旁邊 → 飛開（SCARE 照舊）', async () => {
+            const o = await call('ambientPerchPoke', 'scare');
+            say('      ' + JSON.stringify(o));
+            if (!o.sat) return '120 秒內沒有一隻停在花上';
+            if (!(o.scared >= 1) || o.stillOn || !(o.gain >= 0.9)) return '沒有飛開：' + JSON.stringify(o);      // 旁邊別朵上停著的也會一起被嚇走，所以是 ≥ 1
+        });
+        await step('ambient', 'S9 拔掉蝴蝶停著的那一朵（改存檔＋refresh）：馬上飛起來、之後 2 秒沒有一隻還停在那一格、0.33 秒後原本那一隻不再記著那一格（看蝴蝶自己的狀態，不看距離）', async () => {
+            const o = await call('ambientPerchPoke', 'pull');
+            say('      ' + JSON.stringify(o));
+            if (!o.sat) return '120 秒內沒有一隻停在花上';
+            if (o.planted) return '拔掉之後 world.flowers 還有 ' + o.sat;
+            if (o.gone !== 1 || o.onIt || o.stuck) return '拔掉之後：' + JSON.stringify(o);
+        });
+        await step('ambient', 'S9 只有花苞（30 格都是花苞）120 秒：一次都不停、也不往花飛', async () => {
+            const o = await call('ambientPerch', 'bud', 120);
+            say('      停了 ' + o.visits + ' 次、往花飛 ' + o.going + ' 幀、花頂 ' + o.perches + ' 個');
+            if (o.visits || o.going || o.perches) return '只有花苞時停了 ' + o.visits + ' 次、往花飛 ' + o.going + ' 幀（花頂 ' + o.perches + ' 個）';
+        });
+        await step('ambient', 'S9 停花之後 draw call 還是 6 種小東西（沒有多畫）', async () => {
+            await call('seedGarden', 'row');
+            const o = await call('ambientCheck'), c = await call('ambientCalls');
+            say('      info.calls ' + o.calls + '｜draw call 有小東西 ' + c.with + '、藏起來 ' + c.without + '（3d 那一輪開頭藏起來時 ' + round.without + '）');
+            if (o.calls !== 6) return 'info.calls ' + o.calls + '（要 6）';
+            if (c.with - c.without > 6) return '小東西多畫了：' + (c.with - c.without) + ' 個 draw call';
+        });
+        await step('ambient', 'S9 停著的蝴蝶看得出來：五種花各停一次，一般鏡頭下蝴蝶中心離花心 ≥ 10 像素、在花心上面、翅膀張開 ≥ 36 像素寬（1600×900；畫面矮的照高度等比例，1024×768 是 30.7；沒放大時約 28）、跟花瓣和花心的色差 ≥ 45', async () => {
+            const why = [], rows = [];
+            // 修正 3（2026-12-28）：鏡頭照畫面的高度取景，同一隻蝴蝶在 1024×768 上量到的寬是 1600×900 的 0.86 倍（33.7～35.8 對 39.3～41.7）。
+            // 門檻照高度等比例縮；比 900 高的畫面不加嚴、1600×900 還是 36
+            const wingMin = 36 * Math.min(1, (await run('innerHeight')) / 900);
+            for (const kind of ['sunflower', 'tulip', 'cosmos', 'hibiscus', 'rose']) {
+                const o = await call('ambientPerchLook', kind);
+                if (!o || !o.s) { why.push(kind + '：180 秒內沒有一隻停穩'); continue; }
+                rows.push(kind + ' ' + o.i + '號 離花心 ' + o.px + 'px（往上 ' + o.up + '）寬 ' + o.width + 'px ×' + o.scale + ' 色差 ' + o.gap + '（等 ' + o.waited + ' 秒）');
+                if (!(o.px >= 10)) why.push(kind + ' 離花心只有 ' + o.px + ' 像素');
+                if (!(o.up >= 4)) why.push(kind + ' 沒有停在花心上面（往上 ' + o.up + ' 像素）');
+                if (!(o.width >= wingMin)) why.push(kind + ' 翅膀只有 ' + o.width + ' 像素寬（要 ≥ ' + wingMin.toFixed(1) + '）');
+                if (!(o.gap >= 45)) why.push(kind + ' 色差 ' + o.gap);
+                if (SHOTS) {
+                    await run('(__g34.screens.camp.game.world.frame(0, { render: true }), true)');
+                    const vw = await run('innerWidth'), vh = await run('innerHeight');
+                    for (const [size, scale, tag] of [[320, 1, '一般'], [160, 3, '放大三倍']]) {
+                        const x = Math.max(0, Math.min(vw - size, o.s.x - size / 2)), y = Math.max(0, Math.min(vh - size, o.s.y - size / 2));
+                        const shot = await send('Page.captureScreenshot', { format: 'png', clip: { x, y, width: size, height: size, scale } }).catch(() => null);
+                        if (shot) { const f = join(SHOTS, String(++shotNo).padStart(3, '0') + '-' + round.name + '-S9-停花-' + kind + '-' + tag + '.png'); writeFileSync(f, Buffer.from(shot.data, 'base64')); say('      ' + f); }
+                    }
+                }
+            }
+            await run('(() => { const w = __g34.screens.camp.game.world; w.hero.place(11.5, 8.5, 0); w.follow(null, null, { snap: true }); return true; })()');
+            say('      ' + rows.join('｜'));
+            if (why.length) return why.join('；');
+        });
+        if (SHOTS) await step('ambient', 'S9 截圖：蝴蝶停在花上、小鳥飛過小屋、葉子在小屋旁邊（放大）', async () => {
+            const clip = async (label, p, size, scale) => {
+                if (!p || !p.s) { say('      ' + label + '：沒擺出來 ' + JSON.stringify(p)); return; }
+                await run('(__g34.screens.camp.game.world.frame(0, { render: true }), true)');
+                const vw = await run('innerWidth'), vh = await run('innerHeight');
+                const x = Math.max(0, Math.min(vw - size, p.s.x - size / 2)), y = Math.max(0, Math.min(vh - size, p.s.y - size / 2));
+                const shot = await send('Page.captureScreenshot', { format: 'png', clip: { x, y, width: size, height: size, scale } }).catch(() => null);
+                if (shot) { const f = join(SHOTS, String(++shotNo).padStart(3, '0') + '-' + round.name + '-S9-' + label + '.png'); writeFileSync(f, Buffer.from(shot.data, 'base64')); say('      ' + f + ' ' + JSON.stringify(p)); }
+            };
+            await clip('蝴蝶停在花上', await call('ambientPose', 'perch'), 240, 3);
+            await clip('小鳥飛過小屋', await call('ambientPose', 'bird'), 560, 1.2);
+            await clip('葉子在小屋旁邊', await call('ambientPose', 'leaf'), 520, 1.2);
+        });
+        await run(`(() => { __g34.Save.setGarden(${garden0}); __g34.screens.camp.refresh(); const w = __g34.screens.camp.game.world; w.hero.place(${hero0.x}, ${hero0.y}, 0); w.follow(null); return true; })()`);
     }
 
     async function noAmbientRound() {
@@ -1277,7 +4710,7 @@ async function main() {
             if (s.renderer !== '3d') return 'renderer 是 ' + s.renderer;
             if (await G('g.world.ambient !== null')) return '?noambient 時 world.ambient 不是 null';
         }, { always: true });
-        if (seenRounds.at(-1).fail === 0) {
+        if (seenRounds[seenRounds.length - 1].fail === 0) {
             await seedAndOpen();
             await step('ambient', '?noambient：draw call 跟藏起小東西時差不多（少那 6 個）', async () => {
                 await sleep(500);
@@ -1315,8 +4748,11 @@ async function main() {
             }
             if (!(m.calls >= 1 && m.calls <= 120)) return 'draw call ' + m.calls + '，不在 1～120 之間';
         }, { always: true });
-        if (seenRounds.at(-1).fail === 0) {
+        if (seenRounds[seenRounds.length - 1].fail === 0) {
             await seedAndOpen();
+            // 營地小屋 S2：剛開營地、隊員還在家、小屋藏起來時畫幾個 draw call（?nohut 那一輪拿同一個時間點比）
+            if (wanted('hut')) { const hc = await call('hutCalls').catch(() => null); if (hc) round.hutFresh = hc.off; }
+            if (wanted('garden')) round.flowerFresh = await call('callsStable').catch(() => undefined);      // S7：同一個時間點（沒有花、花圃在），?noflower 那一輪拿來比
             await step('boot', '擺設落完後 draw call 在 1～120、renderer 還是 3d', async () => {
                 const s = await call('state');
                 const m = await sampleNow();
@@ -1334,7 +4770,15 @@ async function main() {
             await actsSteps();
             if (lateCarry) await lateCarry();
             await modelsSteps();
+            await hutLookSteps();
+            await hutEnterSteps();      // 營地小屋 S3：進出小屋
+            await hutDecorSteps();      // 營地小屋 S4、S5：屋裡佈置、牆和地板；小事 C
+            await hutSteps();
+            await gardenSteps();
+            await gardenS8Steps();      // 營地小屋與種花 S8：種花、拔花、長大彈一下
             await fullStep();
+            await gardenFullStep();
+            await gardenS8FullStep();
         } else {
             say('  （開機那一步沒過，這一輪後面不走）');
         }
@@ -1342,6 +4786,358 @@ async function main() {
         for (const f of fresh) say('  ⚠ 抓不到的檔（沒算進不過）：' + f);
     }
     if (runs('3d')) await round3d('3d', '?debug', '3D');
+
+    /**
+     * 營地小屋與種花 S10（段名 hut、garden；只在 2d、nogl 兩輪）：2D 營地畫出小屋、三塊花圃和花（位置照 map.places／bedLayout）、
+     * 花跟著存檔換、真的手指點小屋和花圃（走到站位、說那一句、沒進去、沒開面板）、小屋裡的擺設不畫不列進背包但算進 80 件。
+     * 像素是同一個工作裡畫兩次（那一樣在、藏起來）比，只看那幾格的框，所以也驗了位置。
+     */
+    async function s10Steps() {
+        if (is3d()) return;
+        const reopen2d = async () => { await run('__g34.nav.show("hub"); __g34.nav.show("camp")'); await sleep(900); };
+        await run(`(() => {
+            const game = () => __g34.screens.camp.game;
+            const snap = boxes => {
+                const app = __g34.pixi, R = app.renderer, cv = R.canvas || app.canvas;
+                R.render(app.stage);
+                const k = cv.width / innerWidth, c2 = document.createElement('canvas');
+                c2.width = cv.width; c2.height = cv.height;
+                const ctx = c2.getContext('2d');
+                ctx.drawImage(cv, 0, 0);
+                return boxes.map(b => {
+                    const x = Math.max(0, Math.round(b.x0 * k)), y = Math.max(0, Math.round(b.y0 * k));
+                    const w = Math.max(1, Math.min(cv.width, Math.round(b.x1 * k)) - x), h = Math.max(1, Math.min(cv.height, Math.round(b.y1 * k)) - y);
+                    return { w, h, d: ctx.getImageData(x, y, w, h).data };
+                });
+            };
+            window.__s10 = {
+                /** 藏起 ids 前後各畫一次，每個框回：有變的像素比例、個數、有變的像素裡「不是綠色」那些的平均顏色（藏起來之前的）。 */
+                diff(ids, boxes) {
+                    const g = game(), nodes = ids.map(id => g.nodeOf(id)).filter(n => !!n), was = nodes.map(n => n.visible);
+                    const a = snap(boxes);
+                    nodes.forEach(n => { n.visible = false; });
+                    let b;
+                    try { b = snap(boxes); } finally { nodes.forEach((n, i) => { n.visible = was[i]; }); }
+                    return boxes.map((box, i) => {
+                        const A = a[i].d, B = b[i].d;
+                        let n = 0, cn = 0, sr = 0, sg = 0, sb = 0;
+                        for (let p = 0; p < A.length; p += 4) {
+                            if (Math.abs(A[p] - B[p]) + Math.abs(A[p + 1] - B[p + 1]) + Math.abs(A[p + 2] - B[p + 2]) <= 40) continue;
+                            n++;
+                            if (A[p + 1] > A[p] && A[p + 1] > A[p + 2]) continue;
+                            cn++; sr += A[p]; sg += A[p + 1]; sb += A[p + 2];
+                        }
+                        return { frac: n / (a[i].w * a[i].h), n, cn, mean: cn ? [sr / cn, sg / cn, sb / cn] : null, found: nodes.length };
+                    });
+                },
+                box(c, r, shrink) { const b = game().cellBox(c, r), sx = (b.x1 - b.x0) * shrink, sy = (b.y1 - b.y0) * shrink; return { x0: b.x0 + sx, y0: b.y0 + sy, x1: b.x1 - sx, y1: b.y1 - sy }; },
+                /** 一朵花的框：那一格往上多 0.75 格（開花的頭會伸出格子上緣）。 */
+                flowerBox(c, r) { const b = game().cellBox(c, r), h = b.y1 - b.y0, w = b.x1 - b.x0; return { x0: b.x0 + w * 0.04, y0: b.y0 - h * 0.75, x1: b.x1 - w * 0.04, y1: b.y1 }; },
+                /** 種滿 30 格：第 i 格＝五種花的第 i%5 種、第 floor(i/5)%3 階（五種三階段各兩朵）。 */
+                async fullGarden() {
+                    const G = await import('/src/modules/grade34/garden.js'), { Save } = window.__g34, plots = {}, now = Date.now();
+                    G.ALL_SLOTS.forEach((s, i) => { plots[s] = { k: G.FLOWERS[i % 5].id, at: now - 1000 + i, g: Math.floor(i / 5) % 3 }; });
+                    Save.setGarden({ seeds: {}, plots, ext: {} });
+                    return G.plantsOf(Save.garden()).length;
+                }
+            };
+            return true;
+        })()`);
+        const HUT_SAY = await run(`import('/src/modules/grade34/camphints.js').then(m => [m.HUT_2D, m.GARDEN_2D])`);
+        await step('hut', 'S10 2D 小屋：有節點、四個角落格真的畫出像素（藏起來前後比）、左右旁邊那一格沒有', async () => {
+            await run('__g34.screens.camp.open()');
+            const hut = await G('g.map.places.hut.cells');
+            await G('g.lookAt(' + (hut[0] + hut[2] / 2) + ',' + (hut[1] + hut[3] / 2) + ')');
+            await sleep(150);
+            const cells = [[hut[0], hut[1]], [hut[0] + hut[2] - 1, hut[1]], [hut[0], hut[1] + hut[3] - 1], [hut[0] + hut[2] - 1, hut[1] + hut[3] - 1]];
+            const outs = [[hut[0] - 1, hut[1] + 3], [hut[0] + hut[2], hut[1] + 3]];
+            const r = await run('(() => { const boxes = ' + JSON.stringify(cells.concat(outs)) + '.map(q => __s10.box(q[0], q[1], 0.2)); return { has: __g34.screens.camp.game.garden2d.hut, d: __s10.diff(["hut"], boxes) }; })()');
+            await G('g.lookAt(null)');
+            say('      小屋四角 ' + r.d.slice(0, 4).map(x => x.frac.toFixed(2)).join('、') + '｜左右旁邊 ' + r.d.slice(4).map(x => x.frac.toFixed(2)).join('、'));
+            const why = [];
+            if (!r.has || !r.d[0].found) why.push('沒有小屋的節點');
+            r.d.slice(0, 4).forEach((x, i) => { if (!(x.frac >= 0.5)) why.push('小屋那一格 (' + cells[i] + ') 藏起來前後只差 ' + x.frac.toFixed(2) + '（要 ≥ 0.5）'); });
+            r.d.slice(4).forEach((x, i) => { if (!(x.frac <= 0.1)) why.push('小屋旁邊那一格 (' + outs[i] + ') 藏起來前後差了 ' + x.frac.toFixed(2) + '（小屋畫歪了？要 ≤ 0.1）'); });
+            if (why.length) return why.join('；');
+        });
+        await step('garden', 'S10 2D 花圃：三塊都有節點、每塊左上和右下那一格真的畫出土（藏起來前後比）、左右旁邊那一格沒有', async () => {
+            await run('__g34.screens.camp.open()');
+            const beds = await G('Object.keys(g.map.places).filter(id => g.map.places[id].bed).sort().map(id => ({ id, cells: g.map.places[id].cells }))');
+            const why = [], line = [];
+            if (beds.length !== 3) why.push('地圖上的花圃有 ' + beds.length + ' 塊');
+            const has = await G('g.garden2d.beds');
+            for (const b of beds) {
+                const c = b.cells;
+                if (has.indexOf(b.id) < 0) { why.push(b.id + ' 沒有節點'); continue; }
+                await G('g.lookAt(' + (c[0] + c[2] / 2) + ',' + (c[1] + c[3] / 2) + ')');
+                await sleep(120);
+                const cells = [[c[0], c[1]], [c[0] + c[2] - 1, c[1] + c[3] - 1]], outs = [[c[0] - 1, c[1] + c[3] - 1], [c[0] + c[2], c[1] + c[3] - 1]];
+                const d = await run('__s10.diff([' + JSON.stringify(b.id) + '], ' + JSON.stringify(cells.concat(outs)) + '.map(q => __s10.box(q[0], q[1], 0.2)))');
+                line.push(b.id + ' ' + d.map(x => x.frac.toFixed(2)).join('/'));
+                d.slice(0, 2).forEach((x, i) => { if (!(x.frac >= 0.5)) why.push(b.id + ' 的 (' + cells[i] + ') 只差 ' + x.frac.toFixed(2) + '（要 ≥ 0.5）'); });
+                d.slice(2).forEach((x, i) => { if (!(x.frac <= 0.1)) why.push(b.id + ' 旁邊的 (' + outs[i] + ') 差了 ' + x.frac.toFixed(2) + '（花圃畫歪了？要 ≤ 0.1）'); });
+            }
+            await G('g.lookAt(null)');
+            say('      ' + line.join('｜') + '（左上、右下、左邊外面、右邊外面）');
+            if (why.length) return why.join('；');
+        });
+        // 每一朵花：藏起那一朵前後比；回 { 格子: { n, mean } }
+        const flowerPixels = async () => {
+            const lay = await run(`import('/src/modules/grade34/garden.js').then(G => { const g = __g34.screens.camp.game, L = G.bedLayout(g.map.places); return L.slots.map(s => ({ s, cell: L.cellOfSlot(s), bed: G.bedOf(s) })); })`);
+            const out = {};
+            for (const bed of ['bedA', 'bedB', 'bedC']) {
+                const c = await G('g.map.places.' + bed + '.cells');
+                await G('g.lookAt(' + (c[0] + c[2] / 2) + ',' + (c[1] + c[3] / 2) + ')');
+                await sleep(100);
+                const mine = lay.filter(x => x.bed === bed);
+                for (const x of mine) {
+                    const d = await run('__s10.diff([' + JSON.stringify(x.s) + '], [__s10.flowerBox(' + x.cell[0] + ',' + x.cell[1] + ')])');
+                    out[x.s] = d[0];
+                }
+            }
+            await G('g.lookAt(null)');
+            return out;
+        };
+        const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+        await step('garden', 'S10 2D 花：種滿 30 格（五種、三階段各兩朵）→ 每一朵都畫出像素、小芽 < 花苞 < 開花、五種開花的顏色分得出來、最接近自己那種花的顏色', async () => {
+            const n = await run('__s10.fullGarden()');
+            await run('__g34.screens.camp.refresh(); __g34.screens.camp.open()');
+            const shown = await G('g.garden2d.plants');
+            const why = [];
+            if (n !== 30 || shown.length !== 30) why.push('存檔裡活著的 ' + n + ' 朵、畫著的 ' + shown.length + ' 朵（都要 30）');
+            const px = await flowerPixels();
+            const kinds = await run(`import('/src/modules/grade34/garden.js').then(G => G.FLOWERS.map(f => ({ id: f.id, color: [1, 3, 5].map(i => parseInt(f.colors[0].slice(i, i + 2), 16)) })))`);
+            const by = {};
+            for (const p of shown) {
+                const d = px[p.slot];
+                if (!d || !(d.n > 30)) why.push(p.slot + '（' + p.k + ' 第 ' + p.g + ' 階）沒有畫出像素（' + (d ? d.n : '沒量到') + '）');
+                const key = p.k + ':' + p.g;
+                (by[key] = by[key] || []).push(d || { n: 0, cn: 0 });
+            }
+            const avg = (k, g, f) => { const l = by[k + ':' + g] || []; return l.length ? l.reduce((s, d) => s + f(d), 0) / l.length : 0; };
+            const blooms = [];
+            for (const f of kinds) {
+                const a = [0, 1, 2].map(g => avg(f.id, g, d => d.n));
+                if (!(a[0] < a[1] && a[1] < a[2])) why.push(f.id + ' 的像素數 小芽 ' + a[0].toFixed(0) + '、花苞 ' + a[1].toFixed(0) + '、開花 ' + a[2].toFixed(0) + '（要越長越多）');
+                const l = (by[f.id + ':2'] || []).filter(d => d.mean);
+                if (!l.length) { why.push(f.id + ' 開花沒有不是綠色的像素'); continue; }
+                const mean = [0, 1, 2].map(i => l.reduce((s, d) => s + d.mean[i], 0) / l.length);
+                blooms.push({ id: f.id, mean });
+                const near = kinds.slice().sort((x, y) => dist(mean, x.color) - dist(mean, y.color))[0].id;
+                if (near !== f.id) why.push(f.id + ' 開花的平均顏色 ' + mean.map(v => v.toFixed(0)).join(',') + ' 最接近的是 ' + near);
+            }
+            let least = 999, pair = '';
+            for (let i = 0; i < blooms.length; i++) for (let j = i + 1; j < blooms.length; j++) { const d = dist(blooms[i].mean, blooms[j].mean); if (d < least) { least = d; pair = blooms[i].id + '／' + blooms[j].id; } }
+            if (blooms.length === 5 && !(least >= 25)) why.push('開花的顏色最接近的兩種 ' + pair + ' 只差 ' + least.toFixed(1) + '（要 ≥ 25）');
+            say('      像素（小芽／花苞／開花）：' + kinds.map(f => f.id + ' ' + [0, 1, 2].map(g => avg(f.id, g, d => d.n).toFixed(0)).join('/')).join('、') + '｜開花顏色 ' + blooms.map(b => b.id + ' (' + b.mean.map(v => v.toFixed(0)).join(',') + ')').join(' ') + '｜最近的一對 ' + pair + ' 差 ' + least.toFixed(1));
+            if (why.length) return why.join('；');
+        });
+        await step('garden', 'S10 2D 花跟著存檔：拔掉 C9、A0 長一階、refresh → C9 不見、A0 變大；再種回 C9、refresh → C9 又有', async () => {
+            const before = await flowerPixels();
+            const ch = await run(`(async () => {
+                const { Save } = window.__g34, w = Save.garden(), p = JSON.parse(JSON.stringify(w.plots)), now = Date.now();
+                const a0 = p.A0;
+                p.C9 = { at: now + 5, x: 1 };
+                p.A0 = { k: a0.k, at: a0.at, g: (a0.g | 0) + 1 };
+                Save.setGarden({ seeds: w.seeds, plots: p, ext: w.ext || {} });
+                return { a0: a0.g | 0 };
+            })()`);
+            await run('__g34.screens.camp.refresh()');
+            const mid = await G('g.garden2d.plants');
+            const px = await flowerPixels();
+            const why = [];
+            const a0 = mid.find(p => p.slot === 'A0');
+            if (mid.some(p => p.slot === 'C9')) why.push('拔掉之後 C9 還畫著');
+            if (mid.length !== 29) why.push('拔掉一朵之後畫著 ' + mid.length + ' 朵（要 29）');
+            if (!a0 || a0.g !== ch.a0 + 1) why.push('A0 的階段 ' + JSON.stringify(a0) + '（要 ' + (ch.a0 + 1) + '）');
+            if (px.C9 && px.C9.n > 0) why.push('拔掉之後 C9 那裡還有 ' + px.C9.n + ' 個花的像素');
+            if (!(px.A0.n > before.A0.n + 20)) why.push('A0 長一階之後像素 ' + before.A0.n + ' → ' + px.A0.n + '（要變多）');
+            await run(`(() => { const { Save } = window.__g34, w = Save.garden(), p = JSON.parse(JSON.stringify(w.plots)); p.C9 = { k: 'rose', at: Date.now() + 50, g: 0 }; Save.setGarden({ seeds: w.seeds, plots: p, ext: w.ext || {} }); return true; })()`);
+            await run('__g34.screens.camp.refresh()');
+            const after = await G('g.garden2d.plants');
+            const px2 = await flowerPixels();
+            const c9 = after.find(p => p.slot === 'C9');
+            if (!c9 || c9.k !== 'rose' || c9.g !== 0) why.push('種回去之後 C9 是 ' + JSON.stringify(c9));
+            if (!(px2.C9 && px2.C9.n > 30)) why.push('種回去之後 C9 沒有像素（' + (px2.C9 ? px2.C9.n : '沒量到') + '）');
+            say('      A0 像素 ' + before.A0.n + ' → ' + px.A0.n + '｜C9 ' + before.C9.n + ' → 拔掉 ' + (px.C9 ? px.C9.n : '-') + ' → 種回 ' + (px2.C9 ? px2.C9.n : '-'));
+            if (why.length) return why.join('；');
+        });
+        // 真的手指：鏡頭先停在那一樣上面（lookAt，隊員走的時候鏡頭不動），點它在螢幕上的中心
+        const tapFixed = async (id, look) => {
+            await run('__g34.screens.camp.open()');
+            await G('g.lookAt(' + look[0] + ',' + look[1] + ')');
+            await sleep(200);
+            const p = await G('g.center(' + JSON.stringify(id) + ')');
+            const before = await G('({ hut: g.garden2d.hutTaps, bed: g.garden2d.bedTaps })');
+            if (!p || p.x < 0 || p.y < 0 || p.x > WIDTH || p.y > HEIGHT) return { why: id + ' 在螢幕外：' + JSON.stringify(p) };
+            await finger.tap(p);
+            return { p, before };
+        };
+        await step('hut', 'S10 2D 用手指點小屋 → 隊員走到門外 (18,8)、說那一句、沒進去（還在營地、2D、沒開面板）', async () => {
+            const hut = await G('g.map.places.hut');
+            const t = await tapFixed('hut', [hut.cells[0] + hut.cells[2] / 2, hut.cells[1] + hut.cells[3] / 2]);
+            if (t.why) return t.why;
+            const ok = await until(async () => (await call('heroDist', hut.stand[0], hut.stand[1])) < 0.3 && !(await G('g.hero.walking')), 10000);
+            const r = await G('({ bubble: g.bubble, taps: g.garden2d.hutTaps, sheets: g.sheets, mode: g.mode, renderer: g.renderer })');
+            const s = await call('state');
+            await G('g.lookAt(null)');
+            note('點在 ' + JSON.stringify(t.p) + '；' + JSON.stringify(r));
+            const why = [];
+            if (!ok) why.push('沒有走到 (' + hut.stand + ')，離 ' + (await call('heroDist', hut.stand[0], hut.stand[1])).toFixed(2) + ' 格');
+            if (r.taps !== t.before.hut + 1) why.push('小屋的反應 ' + t.before.hut + ' → ' + r.taps + '（要 +1）');
+            if (!r.bubble || r.bubble.text !== HUT_SAY[0]) why.push('泡泡是 ' + JSON.stringify(r.bubble) + '（要「' + HUT_SAY[0] + '」）');
+            if (s.current !== 'camp' || s.renderer !== '2d') why.push('點了之後畫面 ' + s.current + '、renderer ' + s.renderer);
+            if (Object.keys(r.sheets).some(k => r.sheets[k])) why.push('開了面板：' + JSON.stringify(r.sheets));
+            if (why.length) return why.join('；');
+        });
+        await step('garden', 'S10 2D 用手指點三塊花圃 → 各走到站位、說那一句、沒有面板（只看不種）', async () => {
+            const beds = await G('Object.keys(g.map.places).filter(id => g.map.places[id].bed).sort().map(id => ({ id, cells: g.map.places[id].cells, stand: g.map.places[id].stand }))');
+            const why = [], line = [];
+            for (const b of beds) {
+                const t = await tapFixed(b.id, [b.cells[0] + b.cells[2] / 2, b.cells[1] + b.cells[3] / 2]);
+                if (t.why) { why.push(t.why); continue; }
+                const ok = await until(async () => (await call('heroDist', b.stand[0], b.stand[1])) < 0.3 && !(await G('g.hero.walking')), 12000);
+                const r = await G('({ bubble: g.bubble, taps: g.garden2d.bedTaps, sheets: g.sheets })');
+                line.push(b.id + ' ' + (ok ? '到了' : '沒到'));
+                if (!ok) why.push(b.id + '：沒有走到站位 (' + b.stand + ')，離 ' + (await call('heroDist', b.stand[0], b.stand[1])).toFixed(2) + ' 格');
+                if (r.taps !== t.before.bed + 1) why.push(b.id + '：花圃的反應 ' + t.before.bed + ' → ' + r.taps + '（要 +1）');
+                if (!r.bubble || r.bubble.text !== HUT_SAY[1]) why.push(b.id + '：泡泡是 ' + JSON.stringify(r.bubble));
+                if (Object.keys(r.sheets).some(k => r.sheets[k])) why.push(b.id + '：開了面板 ' + JSON.stringify(r.sheets));
+            }
+            await G('g.lookAt(null)');
+            note(line.join('、'));
+            if (why.length) return why.join('；');
+        });
+        await step('fixed', 'S10 2D 告示板照地圖（現在 (14,6)、站 (14,7)）：畫在那一格上方、用手指點它 → 走到站位、今天的事面板開', async () => {
+            const sg = await G('g.map.places.sign');
+            const t = await tapFixed('sign', [sg.cells[0] + 0.5, sg.cells[1]]);
+            if (t.why) return t.why;
+            const box = await G('g.cellBox(' + sg.cells[0] + ',' + sg.cells[1] + ')');
+            const ok = await until(async () => (await call('heroDist', sg.stand[0], sg.stand[1])) < 0.3 && (await G('g.sheets.today')), 10000);
+            await G('g.lookAt(null)');
+            note('告示板 ' + sg.cells + '、站 ' + sg.stand + '；點在 ' + JSON.stringify(t.p) + '，那一格 ' + JSON.stringify(box));
+            await run('__g34.screens.camp.open()');
+            const why = [];
+            if (Math.abs(t.p.x - (box.x0 + box.x1) / 2) > (box.x1 - box.x0) * 0.25) why.push('告示板畫在 x ' + t.p.x.toFixed(0) + '，那一格的中間是 ' + ((box.x0 + box.x1) / 2).toFixed(0));
+            if (!(t.p.y < box.y1)) why.push('告示板的中心在那一格下面');
+            if (!ok) why.push('沒有走到站位 (' + sg.stand + ') 或面板沒開');
+            if (why.length) return why.join('；');
+        });
+        await step('garden', 'S10 2D 佈置模式點小屋、花圃（不是拖）→ 彈一下說不能搬（固定物的規矩），不走過去', async () => {
+            const why = [];
+            for (const id of ['hut', 'bedB']) {
+                await run('__g34.screens.camp.open()');
+                await G('g.decorate(true)');
+                const pl = await G('g.map.places.' + id + '.cells');
+                await G('g.lookAt(' + (pl[0] + pl[2] / 2) + ',' + (pl[1] + pl[3] / 2) + ')');
+                await sleep(150);
+                const p = await G('g.center(' + JSON.stringify(id) + ')'), n0 = await G('g.fixedTaps'), h0 = await G(HERO);
+                await finger.tap(p);
+                await sleep(200);
+                const r = await G('({ n: g.fixedTaps, bubble: g.bubble, mode: g.mode })'), h1 = await G(HERO);
+                if (r.n !== n0 + 1) why.push(id + '：fixedTaps ' + n0 + ' → ' + r.n);
+                if (!r.bubble || !/不能搬/.test(r.bubble.text)) why.push(id + '：泡泡是 ' + JSON.stringify(r.bubble));
+                if (h0.x !== h1.x || h0.y !== h1.y) why.push(id + '：隊員動了');
+                await G('g.decorate(false)');
+            }
+            if (why.length) return why.join('；');
+        });
+        await step('hut', 'S10 2D 擺設不能放到小屋、花圃上：每一格 moveItem 都是 ground；用手指拖一件到小屋中間 → 滑回原位、說「那裡不能放東西。」', async () => {
+            await run('__g34.screens.camp.open()');
+            const r = await run(`(() => {
+                const g = __g34.screens.camp.game, P = g.map.places, it = g.items.filter(t => t.id.indexOf('camp-') !== 0)[0];
+                if (!it) return { why: '地上沒有擺設' };
+                const bad = [];
+                let n = 0;
+                Object.keys(P).filter(id => P[id].hut || P[id].bed).forEach(id => { const c = P[id].cells;
+                    for (let y = c[1]; y < c[1] + c[3]; y++) for (let x = c[0]; x < c[0] + c[2]; x++) { n++; const m = g.moveItem(it.id, x, y); if (m.ok || m.why !== 'ground') bad.push(id + '(' + x + ',' + y + ')=' + JSON.stringify(m)); } });
+                return { id: it.id, n, bad, at: g.cellOf(it.id) };
+            })()`);
+            if (r.why) return r.why;
+            // 用手指拖：先把那一件搬到小屋左下外面的空格，鏡頭停在那一帶，再拖到小屋中間那一格
+            const hut = await G('g.map.places.hut.cells');
+            const near = await run(`(() => { const g = __g34.screens.camp.game; for (const q of [[${hut[0] - 1},${hut[1] + hut[3]}],[${hut[0] - 2},${hut[1] + hut[3]}],[${hut[0] - 1},${hut[1] + hut[3] + 1}],[${hut[0] - 3},${hut[1] + hut[3] + 1}]]) { if (g.moveItem(${JSON.stringify(r.id)}, q[0], q[1]).ok) return q; } return null; })()`);
+            if (!near) return '小屋旁邊找不到空格放那一件';
+            await G('g.decorate(true)');
+            await G('g.lookAt(' + (hut[0] + 1) + ',' + (hut[1] + hut[3] / 2) + ')');
+            await sleep(200);
+            // 修正 3（2026-12-28）：搬過去之後那一件和鏡頭還在滑，偶爾 0.2 秒時量到的還是畫面外的舊位置（量到 x −77、拖空）。等它在螢幕上停住（最多 2 秒）
+            let from = await G('g.center(' + JSON.stringify(r.id) + ')');
+            for (let i = 0; i < 20; i++) { await sleep(100); const f2 = await G('g.center(' + JSON.stringify(r.id) + ')'); const still = from && f2 && Math.abs(from.x - f2.x) + Math.abs(from.y - f2.y) < 0.5; from = f2; if (still) break; }
+            const tb = await G('g.cellBox(' + (hut[0] + 2) + ',' + (hut[1] + 2) + ')'), to = { x: (tb.x0 + tb.x1) / 2, y: (tb.y0 + tb.y1) / 2 };
+            await finger.drag(from, to, 14, 30);
+            await sleep(300);
+            const after = await G('({ at: g.cellOf(' + JSON.stringify(r.id) + '), bubble: g.bubble })');
+            await G('g.decorate(false)');
+            await G('g.lookAt(null)');
+            note('一件 ' + r.id + ' 試了 ' + r.n + ' 格；拖 ' + JSON.stringify(from) + ' → ' + JSON.stringify(to) + '，之後 ' + JSON.stringify(after));
+            const why = [];
+            if (r.n !== 36 + 30) why.push('小屋＋花圃共 ' + r.n + ' 格（要 66）');
+            if (r.bad.length) why.push('這些格子沒擋下：' + r.bad.slice(0, 6).join('、'));
+            if (!after.at || after.at.c !== near[0] || after.at.r !== near[1]) why.push('拖到小屋上之後那一件在 ' + JSON.stringify(after.at) + '（要滑回 ' + near + '）');
+            if (!after.bubble || after.bubble.text !== '那裡不能放東西。') why.push('泡泡是 ' + JSON.stringify(after.bubble));
+            if (why.length) return why.join('；');
+        });
+        await step('hut', 'S10 2D 小屋裡 5 件：地上沒有、不畫、背包不列（底下那一行說小屋裡有 5 件）、placedCount 算進去、湊滿 80 件時第 81 件拿不出來', async () => {
+            await call('seed', true);
+            await run('__g34.screens.camp.refresh(); __g34.screens.camp.open()');
+            note('放進去：' + await call('fillGround'));
+            await run('__g34.screens.camp.refresh()');
+            await sleep(400);
+            const set = await run(`(async () => {
+                const { Save } = window.__g34, g = __g34.screens.camp.game, hp = await import('/src/modules/grade34/hutplan.js');
+                const ground = g.items.map(t => t.id).filter(id => id.indexOf('camp-') !== 0).sort(), bag = g.bag.slice().sort();
+                if (ground.length < 6 || bag.length < 1) return { why: '地上 ' + ground.length + ' 件、背包 ' + bag.length + ' 件，沒辦法測' };
+                const five = ground.slice(0, 5), Y = hp.HUT_YARD;
+                five.forEach((id, i) => Save.placeIndoor(id, (i + 0.5) / Y.cols, 2.5 / Y.rows));
+                return { five, probe: bag[0], total: Save.placedCount() };
+            })()`);
+            if (set.why) return set.why;
+            await reopen2d();
+            const r = await run(`(() => {
+                const { Save } = window.__g34, g = __g34.screens.camp.game, five = ${JSON.stringify(set.five)};
+                const field = g.nodeOf('hut').parent;
+                const drawn = five.filter(id => field.children.some(n => n.label === 'Item_' + id || n.name === 'Item_' + id));
+                return { where: five.map(id => Save.where(id)), onGround: five.filter(id => g.items.some(t => t.id === id)), inBag: five.filter(id => g.bag.indexOf(id) >= 0), drawn, placed: Save.placedCount(), ground: g.items.length };
+            })()`);
+            await G('g.openBag()');
+            await sleep(200);
+            const bagView = await run(`(() => { const g = __g34.screens.camp.game, v = g.garden2d; return { note: v.bagNote, all: v.bagTiles.length, tiles: ${JSON.stringify(set.five)}.filter(id => v.bagTiles.indexOf(id) >= 0), inHut: v.inHut, open: g.sheets.bag }; })()`);
+            const took = await G('g.takeOut(' + JSON.stringify(set.probe) + ')');
+            const after = await G('({ ground: g.items.length, placed: __g34.Save.placedCount(), inBag: g.bag.indexOf(' + JSON.stringify(set.probe) + ') >= 0, note: g.garden2d.bagNote })');
+            await run('__g34.screens.camp.open()');
+            note(JSON.stringify(r) + '｜背包 ' + JSON.stringify(bagView) + '｜拿第 81 件 ' + took + ' ' + JSON.stringify(after));
+            const why = [];
+            if (r.where.some(w => w !== 'hut')) why.push('Save.where：' + r.where.join(','));
+            if (r.onGround.length) why.push('地上有小屋裡的：' + r.onGround.join(','));
+            if (r.drawn.length) why.push('畫面上畫著小屋裡的：' + r.drawn.join(','));
+            if (r.inBag.length) why.push('背包列著小屋裡的：' + r.inBag.join(','));
+            if (!bagView.open || bagView.all < 1) why.push('背包面板沒開或一格都沒有：' + JSON.stringify(bagView));
+            if (bagView.tiles.length) why.push('背包面板有小屋裡的格子：' + bagView.tiles.join(','));
+            if (bagView.inHut !== 5 || bagView.note.indexOf('5 件放在小屋裡') < 0) why.push('背包底下那一行是「' + bagView.note + '」（要說小屋裡有 5 件）');
+            if (r.placed !== 80 || r.ground !== 75) why.push('placedCount ' + r.placed + '、地上 ' + r.ground + '（要 80、75：小屋裡的 5 件要算進 80）');
+            if (took || !after.inBag || after.ground !== 75 || after.placed !== 80) why.push('地上 75＋小屋 5＝80，第 81 件還是拿出來了：' + took + ' ' + JSON.stringify(after));
+            if (why.length) return why.join('；');
+        });
+        if (SHOTS) {
+            await step('garden', 'S10 2D 截圖：整個營地（種滿花、有小屋；縮小到整張地圖放得下）', async () => {
+                await run('__s10.fullGarden()');
+                await run('__g34.screens.camp.refresh(); __g34.screens.camp.open()');
+                const map = await G('({ w: g.map.w, h: g.map.h })');
+                // 把 World 縮小到整張地圖放得下：鏡頭停在地圖中間（lookAt 會被 clampCamera 夾住，所以這裡直接改 World 的位置和縮放，截完放回去）
+                await run(`(() => { const g = __g34.screens.camp.game, world = g.nodeOf('hut').parent.parent, v = g.camera.view, k = Math.min(v.w / ${map.w}, v.h / ${map.h});
+                    g.lookAt(${map.w / 200}, ${map.h / 160});
+                    window.__s10.world = { node: world, sx: world.scale.x, sy: world.scale.y };
+                    const ground = world.children.find(n => n.label === 'Ground');
+                    // World 的錨點在左下、pivot 在左上（camp2d 的 applyCamera：setPos(v.w/2 − cam.x, v.h/2 + cam.y)，y 往上）；每幀在 runtime 之後、畫圖之前蓋回去
+                    const tick = () => { world.setScale(k); world.setPos((v.w - ${map.w} * k) / 2, (v.h + ${map.h} * k) / 2); if (ground) ground.children.forEach(s => { s.visible = true; }); };
+                    window.__s10.tick = tick; __g34.pixi.ticker.add(tick, null, -10); tick(); return k; })()`);
+                await sleep(400);
+                await shotOf('S10-整個營地');
+                await run(`(() => { const s = window.__s10, g = __g34.screens.camp.game; __g34.pixi.ticker.remove(s.tick); s.world.node.setScale(1); g.lookAt(null); __g34.screens.camp.open(); return true; })()`);
+            }, { layout: false });
+        }
+    }
 
     // ---------- 第二輪：2D ----------
     if (runs('2d')) {
@@ -1354,9 +5150,11 @@ async function main() {
                 if (s.fallback) return 'fallback 該是空的（網址要求的，不是退回）：' + s.fallback;
                 if (s.canvas) return '2D 版居然有 3D 的畫布：' + s.canvas;
             }, { always: true });
-            if (seenRounds.at(-1).fail === 0) {
+            if (seenRounds[seenRounds.length - 1].fail === 0) {
                 await seedAndOpen();
                 await commonSteps()();
+                await hutSteps();
+                await s10Steps();      // 營地小屋與種花 S10：2D 畫小屋、花圃、花
             }
         }
     }
@@ -1373,13 +5171,14 @@ async function main() {
                 const errs = await run('__g34.errors.length');
                 if (errs) return 'errors 有 ' + errs + ' 筆';
             }, { always: true });
-            if (seenRounds.at(-1).fail === 0) {
+            if (seenRounds[seenRounds.length - 1].fail === 0) {
                 await seedAndOpen();
                 await step('fixed', '告示板走得到、今天的事面板會開', async () => {
                     if (!(await goThing('sign'))) return 'tapThing(sign) 回 false';
                     if (!(await untilG('g.sheets.today', 3000))) return '今天的事的面板沒有開';
                     await run('__g34.screens.camp.open()');
                 });
+                await s10Steps();      // 營地小屋與種花 S10：退回的 2D 也要畫小屋、花圃、花
             }
         }
     }
@@ -1388,6 +5187,8 @@ async function main() {
     if (runs('gl1')) await round3d('gl1', '?debug&webgl1', '強制 WebGL 1（?webgl1）');
     if (runs('noambient')) await noAmbientRound();
     if (runs('nomodel')) await noModelRound();
+    if (runs('nohut')) await noHutRound();
+    if (runs('noflower')) await noFlowerRound();
     await toonRounds();
 
     // ---------- 隊員精緻化（S1a 卡通明暗、S1b 臉、S1c 動作）：3d、gl1 兩輪；?toon=0、?webgl1&toon=all 各一小輪 ----------
@@ -1569,7 +5370,7 @@ async function main() {
                 const s = await call('state');
                 if (s.renderer !== '3d') return 'renderer 是 ' + s.renderer;
             }, { always: true });
-            if (seenRounds.at(-1).fail === 0) await heroSteps(false);
+            if (seenRounds[seenRounds.length - 1].fail === 0) await heroSteps(false);
         }
         if (runs('gl1all') && (await openRound('gl1all', '?debug&webgl1&toon=all', '整個營地卡通明暗＋WebGL 1（?webgl1&toon=all）'))) {
             await step('boot', '開機：renderer 是 3d、真的是 WebGL 1、errors 空', async () => {
@@ -1577,7 +5378,7 @@ async function main() {
                 if (s.renderer !== '3d') return 'renderer 是 ' + s.renderer + '（fallback：' + s.fallback + '）';
                 if (s.webgl2 !== false) return 'view3d.webgl2 是 ' + s.webgl2;
             }, { always: true });
-            if (seenRounds.at(-1).fail === 0) {
+            if (seenRounds[seenRounds.length - 1].fail === 0) {
                 await seedAndOpen();
                 await step('hero', '?toon=all：隊員以外的東西（樹、帳篷、地面…）也是卡通材質', async () => {
                     const n = await run('(() => { const s = new Set(); __g34.screens.camp.game.world.scene.traverse(o => { const m = o.material; if (m && !Array.isArray(m) && m.userData && m.userData.toon) s.add(m); }); return s.size; })()');
@@ -2343,8 +6144,18 @@ async function main() {
             await sleep(80); await G('g.arrive()');
             await settle(id); await sleep(900);
             // 中途回字串（沒過）也一定要把 idle 開回來：不然後面「氣球上下飄」會跟著量到 0（以前兩步一起時好時壞就是這樣連動的）
+            let heroBack = null;
             try {
                 await run('(__g34.screens.camp.game.world.idleOn = false, true)');
+                // 修正 3（2026-12-28）：以前隊員走到燈旁邊時站哪一邊看上一步停在哪，站在南邊（畫面上在燈前面）就整個蓋住量測框、暗／亮比 0.92 時好時壞。
+                // 現在固定把她放在燈的正南邊（最壞的情況），量的那一幀 look 會把她（和小東西）藏起來，所以結果跟她站哪無關
+                // 燈的南邊那一格可能擺著東西，量完就把她放回走到燈旁邊時站的地方（不然步驟結尾的版面檢查會說她站在擋路的格子裡）
+                const south = await G('(() => { const t = g.items.find(x => x.id === ' + Q(id) + '); if (!t) return null; const back = { x: g.hero.x, y: g.hero.y };'
+                    + ' g.placeHero(t.c + 0.5, t.r + 1.25); g.simulate(0.4);'
+                    + ' return { at: [t.c + 0.5, t.r + 1.25], back }; })()');
+                if (!south) return '燈不在地上';
+                heroBack = south.back;
+                note('隊員站在燈的正南邊 ' + Q(south.at) + '（量完放回 ' + Q([+south.back.x.toFixed(2), +south.back.y.toFixed(2)]) + '）');
                 const w = 'g.world';
                 for (const l of lampIds) await G(w + '.itemLight(' + Q(l) + ', false)');
                 await sleep(300);
@@ -2369,7 +6180,10 @@ async function main() {
                 const warm = a => a[0] - a[2];                       // 光暈是暖黃色：紅減藍變大
                 if (!(warm(lit.ring) > warm(dim.ring) + 10)) return '亮的時候看板兩側沒有暖色光暈（紅減藍：亮 ' + Math.round(warm(lit.ring)) + '、暗 ' + Math.round(warm(dim.ring)) + '）';
                 // 三盞燈現在都是暗的：下一步的截圖就是「燈暗」
-            } finally { await run('(__g34.screens.camp.game.world.idleOn = true, true)'); }
+            } finally {
+                await run('(__g34.screens.camp.game.world.idleOn = true, true)');
+                if (heroBack) await G('(g.placeHero(' + heroBack.x + ', ' + heroBack.y + '), g.simulate(0.2), true)');
+            }
         });
         await step('acts', '燈全部再亮起來：三個光暈', async () => {
             for (const l of lampIds) await G('g.world.itemLight(' + Q(l) + ', true)');
@@ -2761,8 +6575,18 @@ async function main() {
             await run('__g34.screens.camp.open()');
             const bad = [], rows = [];
             for (let n = 0; n < list.length; n++) {
-                const a = list[n], b = list[n + 1 < list.length ? n + 1 : n - 1];
+                const a = list[n];
                 const at = await G('g.cellOf(' + Q(a.id) + ')');
+                // 「隔壁那一件」＝現在格子離它最近的另一件（2026-12-28 修正 5：前面幾步會把擺設搬來搬去，排在清單下一件的不一定在旁邊——
+                // 1024×768 上曾經離 5 格、在畫面外，畫不出來不是因為沒浮在最上面）
+                let b = null, bd = 1e9;
+                for (const o of list) {
+                    if (o === a) continue;
+                    const oc = await G('g.cellOf(' + Q(o.id) + ')');
+                    const od = oc ? Math.hypot(oc.c - at.c, oc.r - at.r) : 1e9;
+                    if (od < bd) { b = o; bd = od; }
+                }
+                if (!b) b = list[n + 1 < list.length ? n + 1 : n - 1];
                 await G('(g.placeHero(' + (at.c + 0.5) + ', ' + (at.r + 1.1) + '), g.world.follow(null, null, { snap: true }), g.simulate(0.6), true)');
                 await run('(__g34.screens.camp.game.world.idleOn = false, true)');
                 try {
@@ -2874,7 +6698,7 @@ async function main() {
             if (s.renderer !== '3d') return 'renderer 是 ' + s.renderer;
             if (await G('g.world.models !== null')) return '?nomodel 時 world.models 不是 null';
         }, { always: true });
-        if (seenRounds.at(-1).fail !== 0) return;
+        if (seenRounds[seenRounds.length - 1].fail !== 0) return;
         await step('models', '五件在地上、看板畫著（不是 0）、沒有模型；screenOf → pick 拿回同一件', async () => {
             const list = await call('modelsSeed');
             await run('__g34.nav.show("hub"); __g34.nav.show("camp")');
@@ -2895,11 +6719,12 @@ async function main() {
             say('      ?nomodel：draw call ' + m.calls + '、三角形 ' + m.triangles);
             if (bad.length) return bad.join('；');
         });
+        await fullStep(true);       // 營地小屋與種花 S0：?nomodel 擺滿 80 件的 draw call、三角形（基準）
     }
 
     /** 全部過關：地上放到 80 件，draw call 還是 ≤ 120、layout 沒問題。 */
-    async function fullStep() {
-        await step('full', '擺滿 80 件：draw call ≤ 120、layout 空', async () => {
+    async function fullStep(firstOnly) {
+        await step('full', '擺滿 80 件：draw call ≤ 120、layout 空' + (firstOnly ? '（' + round.name + '）' : ''), async () => {
             await call('seed', true);
             await run('__g34.screens.camp.refresh(); __g34.screens.camp.open()');
             note('放進去：' + await call('fillGround'));
@@ -2920,6 +6745,7 @@ async function main() {
             if (s.renderer !== '3d') return 'renderer 變成 ' + s.renderer;
             if (!(s.calls >= 1 && s.calls <= 120)) return 'draw call ' + s.calls;
         });
+        if (firstOnly) return;      // ?nomodel 那一輪只量擺滿 80 件（營地小屋與種花 S0 的基準），燈和立體擺設那兩步不走
         await step('full', '擺滿 80 件、三盞燈全亮（光暈）：draw call ≤ 120', async () => {
             const lamps = ['make-13', 'route-6', 'glyph-16'];
             for (const id of lamps) {

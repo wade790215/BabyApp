@@ -16,6 +16,8 @@
 //     mode() → 'walk'|'decorate'   現在的模式（按「佈置」鈕時決定下一個模式用）。
 //     setMode(next)             按「佈置」鈕時叫：畫面做它那一半（停下走路、放掉搖桿、清掉選到的、鏡頭…），
 //                               最後要叫 panels.setMode(next) 讓按鈕的字、顯示、說明的泡泡換掉。
+//     （營地小屋 S5，可以不給：2D 沒有）area() → 'yard'|'hut'、hutStyle() → { wall, floor }、setHutStyle(wall, floor)：
+//                               室內佈置時圖鑑的位置換成「牆和地板」，開 openHutStyle() 那張面板（五款牆、五款地板）。
 //
 // 回傳的成員（panels）：
 //   say(options)／hush()        講話的泡泡。options：{ title, text, action: { caption, fn }, seconds }；hush 收起來。
@@ -70,7 +72,10 @@ import { T, button, sheet, shake } from '../theme.js';
 import { Save } from '../save.js';
 import { Daily } from '../daily.js';
 import { findById, ownedFinds, ownedDeco, factVisible, diary } from '../finds.js';
-import { decorateHint, bagHint } from '../camphints.js';
+import { decorateHint, bagHint, HUT_STYLE_BUTTON, HUT_STYLE_WALL, HUT_STYLE_FLOOR } from '../camphints.js';
+import { HUT_WALLS, HUT_FLOORS, hutStyleOf } from '../hutplan.js';
+import { drawSwatch } from '../camp3d/hut3d.js';
+import { Sprite, Texture } from '../../../../vendor/pixi.min.mjs';
 import { paintedNode } from '../avatar/painted.js';
 import { myLook } from '../avatar/mylook.js';
 import { iconNode } from '../avatar/itemart.js';
@@ -172,6 +177,12 @@ export function createCampPanels(screen, nav, host) {
     const decoButton = button('Decorate', screen, '佈置', T.panel, { fontSize: 38, textColor: T.ink });
     ui.anchor(decoButton, [0.32, 0.87], [0.465, 0.975]);
     decoButton.onPress(() => { VoiceService.playPage(); host.setMode(host.mode() === 'decorate' ? 'walk' : 'decorate'); });
+    // 營地小屋 S5：室內佈置時，圖鑑那個位置換成「牆和地板」（host.area() === 'hut' 才出現；2D 沒有 host.area，永遠不出現）
+    const styleButton = button('HutStyle', screen, HUT_STYLE_BUTTON, T.panel, { fontSize: 34, textColor: T.ink });
+    ui.anchor(styleButton, [0.64, 0.87], [0.785, 0.975]);
+    styleButton.onPress(() => { VoiceService.playPage(); openHutStyle(); });
+    styleButton.setActive(false);
+    const inHut = () => typeof host.area === 'function' && host.area() === 'hut';
 
     /** 按鈕的字、顯示、說明的泡泡（畫面自己的那一半在 host.setMode 裡做）。 */
     function setMode(next) {
@@ -180,6 +191,8 @@ export function createCampPanels(screen, nav, host) {
         decoButton.setCaption(on ? '完成 ✓' : '佈置');
         decoButton.setFace(on ? T.yellow : T.panel, on ? T.dark : T.ink);
         go.setActive(!on); bookButton.setActive(!on);
+        styleButton.setActive(on && inHut());
+        if (!on && styleSheet.open) styleSheet.hide();
         titleText.setText(on ? '佈置中' : '探險隊營地');
         chip(null);
         if (on) say({ text: decorateHint(groundCount(), bagged().length), seconds: 8 });
@@ -201,7 +214,7 @@ export function createCampPanels(screen, nav, host) {
     const bagNext = button('Next', bagSheet.panel, '›', T.panelLight, { textColor: T.ink, fontSize: 44 });
     ui.anchor(bagNext, [0.83, 0.04], [0.95, 0.17]);
     let bagPage = 0, bagTiles = [];
-    const bagged = () => ownedDeco((g, l) => Save.stars(g, l)).filter(f => Save.spot(f.id) && Save.spot(f.id).bag);
+    const bagged = () => ownedDeco((g, l) => Save.stars(g, l)).filter(f => Save.where(f.id) === 'bag');      // 小屋裡的也帶 bag: 1，所以一律問 where（營地小屋與種花 S1）
     /** 地上現在有幾件擺設（畫面給；沒給就當作有，講舊的那句）。 */
     const groundCount = () => (typeof host.groundCount === 'function' ? host.groundCount() : 1);
     function refreshBag() {
@@ -231,6 +244,58 @@ export function createCampPanels(screen, nav, host) {
     bagPrev.onPress(() => { bagPage--; renderBag(); });
     bagNext.onPress(() => { bagPage++; renderBag(); });
     function openBag() { hush(); bagPage = 0; renderBag(); bagSheet.show(); }
+
+    // ----- 營地小屋 S5：牆和地板（host.hutStyle() → { wall, floor }、host.setHutStyle(wall, floor)；一開始五款都能選） -----
+    const styleSheet = sheet(screen, 'HutStyleSheet', [0.12, 0.12], [0.88, 0.88]);
+    const styleTitle = ui.text('Title', styleSheet.panel, HUT_STYLE_BUTTON, 44, T.ink, { bestFit: [18, 44], align: 'left' });
+    ui.anchor(styleTitle, [0.05, 0.86], [0.8, 0.97]);
+    const styleTiles = { wall: [], floor: [] };
+    /** 一張小樣：canvas 畫好（hut3d 的 drawSwatch，跟屋裡同一支畫法）包成 Sprite，跟著格子的大小縮放。 */
+    function swatchNode(parent, kind, id) {
+        const cv = document.createElement('canvas');
+        cv.width = 128; cv.height = 128;
+        const ctx = cv.getContext('2d');
+        ctx.scale(0.5, 0.5);
+        drawSwatch(ctx, kind, id);
+        const node = ui.child('Swatch', parent);
+        const sprite = new Sprite(Texture.from(cv));
+        node.addChild(sprite);
+        node.layoutFn = n => { sprite.width = n._w; sprite.height = n._h; sprite.position.set(-n.pivotUV.x * n._w, (n.pivotUV.y - 1) * n._h); };
+        return node;
+    }
+    for (const [kind, list, y0, y1, label] of [['wall', HUT_WALLS, 0.46, 0.84, HUT_STYLE_WALL], ['floor', HUT_FLOORS, 0.05, 0.43, HUT_STYLE_FLOOR]]) {
+        const cap = ui.text('Label_' + kind, styleSheet.panel, label, 34, T.dim, { bestFit: [14, 34], align: 'left' });
+        ui.anchor(cap, [0.04, y0], [0.14, y1]);
+        list.forEach((s, i) => {
+            const x0 = 0.15 + i * 0.165;
+            const tile = ui.rounded('Style_' + kind + '_' + s.id, styleSheet.panel, T.panelLight, 1, 22);
+            ui.anchor(tile, [x0, y0], [x0 + 0.15, y1]);
+            ui.addPulse(tile, 1.05, 0.2);
+            const sw = swatchNode(tile, kind, s.id);
+            ui.anchor(sw, [0.1, 0.27], [0.9, 0.93]);
+            const name = ui.text('Name', tile, s.name, 26, T.ink, { bestFit: [11, 26] });
+            ui.anchor(name, [0.04, 0.03], [0.96, 0.25]);
+            tile.onTap(() => {
+                tile.pulse.play();
+                VoiceService.playTap();
+                const cur = currentStyle();
+                if (kind === 'wall') host.setHutStyle(s.id, cur.floor); else host.setHutStyle(cur.wall, s.id);
+                markStyle();
+            });
+            tile.styleId = s.id; tile.nameNode = name;
+            styleTiles[kind].push(tile);
+        });
+    }
+    const currentStyle = () => hutStyleOf(typeof host.hutStyle === 'function' ? host.hutStyle() : null);
+    /** 選到的那一款格子是黃的。 */
+    function markStyle() {
+        const cur = currentStyle();
+        for (const kind of ['wall', 'floor']) for (const t of styleTiles[kind]) { const on = t.styleId === cur[kind]; t.setColor(on ? T.yellow : T.panelLight); t.nameNode.setColor(on ? T.dark : T.ink); }
+    }
+    function openHutStyle() {
+        if (typeof host.setHutStyle !== 'function') return;
+        hush(); markStyle(); styleSheet.show();
+    }
 
     // ----- 一題三選一的面板（瓶中信、考考你共用） -----
     const askSheet = sheet(screen, 'AskSheet', [0.17, 0.12], [0.83, 0.88]);
@@ -365,15 +430,18 @@ export function createCampPanels(screen, nav, host) {
     fireMore.onPress(() => { fireOffset += 3; renderFire(); });
     function openFire() { hush(); fireOffset = 0; renderFire(); fireSheet.show(); }
 
-    const sheets = { bag: bagSheet, ask: askSheet, today: todaySheet, fire: fireSheet };
-    const anyOpen = () => bagSheet.open || askSheet.open || todaySheet.open || fireSheet.open;
+    const sheets = { bag: bagSheet, ask: askSheet, today: todaySheet, fire: fireSheet, hutStyle: styleSheet };
+    const anyOpen = () => bagSheet.open || askSheet.open || todaySheet.open || fireSheet.open || styleSheet.open;
 
     return {
         say, hush, chip, stick, setMode,
         get lastSay() { return lastSay; },
         get bubble() { return bubble; },
         get chipActive() { return chipNode.active; },
-        buttons: { go, book: bookButton, bag: bagButton, deco: decoButton, bookDot, titleText },
+        buttons: { go, book: bookButton, bag: bagButton, deco: decoButton, bookDot, titleText, hutStyle: styleButton },
+        openHutStyle, styleTiles, markStyle,      // 營地小屋 S5（styleTiles／markStyle 給測試）
+        /** 營地小屋 S5：室內佈置時才有「牆和地板」那顆（進出小屋、換模式時畫面叫一次）。 */
+        refreshStyleButton() { styleButton.setActive(host.mode() === 'decorate' && inHut()); if (!styleButton.active && styleSheet.open) styleSheet.hide(); },
         openBag, renderBag, refreshBag, bagged,
         bagNote(text) { bagNoteText.setText(text); },
         ask,

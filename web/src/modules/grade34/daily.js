@@ -6,6 +6,7 @@ import { dayKey, validDay, pickTasks, pickFrom, bottleIndex } from './today.js';
 import { findById, findFor, quizFinds, progressLine, factVisible } from './finds.js';
 import { STORIES, storyDone, justRevealed } from './story.js';
 import { LETTERS, LETTERS_CHECKED, PLANT } from './letters.js';
+import { giftOnRecord, growAll, giftNote } from './garden.js';
 
 const query = typeof location !== 'undefined' ? new URLSearchParams(location.search) : { has: () => false, get: () => null };
 let games = [];               // [{ id, title, levels: [{ title, items? }] }]
@@ -13,6 +14,21 @@ let pretend = validDay(query.get('day')) ? query.get('day') : '';
 let wordsReady = () => false;
 // 可以用「只出兩題、不記星星」的遊戲（那幾支畫面的 open 收 { level, short }）；其他的訪客是陪牠玩一整關
 const SHORT_GAMES = ['scale', 'cubes', 'measure'];
+
+let hooked = false;
+
+/**
+ * 過一關（Save.record 存完之後）：送一包種子（每天最多 PACKS_PER_DAY 包、袋子滿了不送）、營地還沒開花的花長一階，結果放在 rec.gift 給過關面板寫。
+ * 只有真的過關（stars > 0）才算：沒過關、訪客的短任務（不叫 Save.record）都不送、不長；重玩同一關照樣送、照樣長（每天的上限已經擋住一天刷很多包）。
+ * 「今天」跟每天的事同一個算法（Daily.key，網址 ?day= 也一樣）。花長大不受每天的上限管。
+ */
+function onRecord(rec) {
+    if (!rec || !(rec.stars > 0)) return;
+    const gift = giftOnRecord(Save.garden(), Save.deviceId(), Daily.key);
+    const grown = growAll(gift.garden);
+    if (gift.seed > 0 || grown.grew > 0) Save.setGarden(grown.garden);
+    rec.gift = { seed: gift.seed, full: gift.full, grew: grown.grew };
+}
 
 const game = id => games.find(g => g.id === id) || null;
 const stars = (g, l) => Save.stars(g, l);
@@ -33,6 +49,7 @@ export const Daily = {
     setup(list, options) {
         games = list;
         if (options && options.hasWords) wordsReady = options.hasWords;
+        if (!hooked) { hooked = true; Save.onRecord(onRecord); }
     },
     get key() { return pretend || dayKey(new Date()); },
     /** 假裝今天是別天（除錯；'' 是回到真的今天）。 */
@@ -134,6 +151,8 @@ export const Daily = {
             const n = count(rec.game);
             if (n && rec.level < n && justRevealed(n, rec.level, Math.max(rec.level + 1, cleared(rec.game)))) { out.fog = true; out.lines.push('島上的霧散開了一點'); }
         }
+        const flower = giftNote(rec.gift);      // 種子、花長大了、種子袋滿了：合成一行（最多 14 個字），沒事就沒有這一行
+        if (flower) out.lines.push(flower);
         return out;
     },
 

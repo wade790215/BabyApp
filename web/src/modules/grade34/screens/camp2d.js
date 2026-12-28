@@ -1,7 +1,7 @@
 // 【舊的 2D 營地】網址加 ?camp2d、或 3D 建不起來（沒有 WebGL）時用；新的 3D 營地在 campscreen3d.js，面板和 HUD 的共用版在 camppanels.js（這支還沒改成用它，保持原樣當退路）。
 // 探險隊的營地（首頁）：一張比畫面大的格子地圖，隊員上下左右都能走、鏡頭跟著她；過關帶回來的「發現」擺在地上，一件佔一格。
 // 平常：按著拖＝搖桿、點空地＝走過去、點一樣東西＝她走到旁邊再互動（擺設冒一句事實；帳篷進更衣室、告示板是今天的事、營火給大人、
-// 盆栽、瓶子、訪客、石頭迷宮＝自己出一關）。按「佈置」：拖擺設＝搬（吸格子，紅的不能放），拖到「背包」上＝收起來，拖空地＝移鏡頭。
+// 盆栽、瓶子、訪客、石頭迷宮＝自己出一關；小屋、花圃只看——小屋不進去、花不能種，點了說一句，營地小屋與種花 S10）。按「佈置」：拖擺設＝搬（吸格子，紅的不能放），拖到「背包」上＝收起來，拖空地＝移鏡頭。
 // 沒有錢、沒有商店：拿到什麼只看第一次過了哪一關（finds.js），每天的事不給東西（daily.js）。
 // 地圖在 campmap.js、規則在 campgrid.js（純函式）、地面和佈景怎麼畫在 campground.js。位置存在 Save 的 world.camp（yard 裡的比例，見 campgrid 的 spotOfCell）。
 // 規格 docs/specs/2026-12-24-格子營地.md（舊的一張圖的營地：docs/specs/2026-12-24-探險隊營地與學習動機.md）。
@@ -13,8 +13,10 @@ import { T, background, button, sheet, shake } from '../theme.js';
 import { Save } from '../save.js';
 import { Daily } from '../daily.js';
 import { findById, ownedFinds, ownedDeco, STARTER_CELLS, factVisible, diary } from '../finds.js';
-import { decorateHint, bagHint, greetings, starterNote, starterAlso, starterWhere, welcomeExtra, FIXED_HINT } from '../camphints.js';
+import { decorateHint, bagHint, greetings, starterNote, starterAlso, starterWhere, welcomeExtra, evictNote, FIXED_HINT, HUT_ALL_FULL, HUT_2D, GARDEN_2D, hutKeepsNote } from '../camphints.js';
 import { planStarters } from '../starterplan.js';
+import { planEvictions } from '../hutplan.js';
+import { bedLayout, plantsOf, FLOWERS, flowerById } from '../garden.js';
 import { CAMP_MAP } from '../campmap.js';
 import { parseMap, GROUND_MAX, isBlocked, placeable, spotOfCell, nearestFree, nearestWalk, resolveItems, whyNot, findPath, smoothPath, standFor, slide, footBlocked, facingOf, clampCamera } from '../campgrid.js';
 import { createGround, propNode } from './campground.js';
@@ -193,7 +195,9 @@ export function create(parent, nav) {
         cam.x = c.x; cam.y = c.y;
         world.setPos(v.w / 2 - cam.x, v.h / 2 + cam.y);
     }
+    let camHold = false;        // 除錯 game.lookAt：鏡頭停在給的那一點、不跟著隊員（setMode／open 會放掉）
     function followHero(dt, snap) {
+        if (camHold) return;
         const lead = hero.walking ? CAM_LEAD : 0;
         const tx = hero.x * TW + (hero.facing === 'left' ? -lead : hero.facing === 'right' ? lead : 0);
         const ty = hero.y * TH - 70 + (hero.facing === 'up' ? -lead : hero.facing === 'down' ? lead : 0);
@@ -442,7 +446,7 @@ export function create(parent, nav) {
     function setMode(next) {
         mode = next;
         const on = mode === 'decorate';
-        selected = null; drag = null; pan = null;
+        selected = null; drag = null; pan = null; camHold = false;
         stopWalk(); stickEnd(); steer.keys = {}; steerBy(0, 0);
         hush();
         decoButton.setCaption(on ? '完成 ✓' : '佈置');
@@ -510,21 +514,42 @@ export function create(parent, nav) {
         refreshBag();
         say({ text: '「' + t.find.name + '」收進背包了。想拿出來就按「背包」。', seconds: 5 });
     }
+    /** 地上加小屋裡一共擺了幾件（營地小屋與種花 S1：GROUND_MAX 80 件的上限算的是這個，照存檔數、只數擁有的擺設）。owned 不給就自己算。 */
+    function placedNow(owned) {
+        return Save.placedCount((owned || ownedDeco((g, l) => Save.stars(g, l))).map(f => f.id));
+    }
+    /** 只有出現了的瓶子、訪客（'@' 開頭）的佔格：算「放了會不會把路堵住」時，加上地上的擺設一起看。 */
+    function fixedOcc() {
+        const o = occ(), out = {};
+        for (const k of Object.keys(o)) if (String(o[k]).charAt(0) === '@') out[k] = o[k];
+        return out;
+    }
+    /** 最近一次開營地搬了哪些（除錯 game.evicted）：[{ id, to: { u, v } | 'bag' }]。跟 3D 的 campscreen3d.js 同一套。 */
+    let evicted = [];
+    function runEvictions(owned) {
+        const spots = {};
+        for (const f of owned) { const s = Save.spot(f.id); if (s) spots[f.id] = s; }
+        const moves = planEvictions(map, spots, fixedOcc());      // 只算出現了的瓶子、訪客；地上的擺設照存檔算
+        for (const m of moves) { if (m.to === 'bag') Save.bagItem(m.id); else Save.placeItem(m.id, m.to.u, m.to.v); }
+        return moves;
+    }
     /** 照存檔把地上的擺設排好：每件站哪一格用 resolveItems 算（撞到的會挪開）；新拿到的放在帳篷前面的空格（地上滿了就進背包）。回這次新放的。 */
     function syncItems() {
         const owned = ownedDeco((g, l) => Save.stars(g, l));
         const ownedIds = {};
         for (const f of owned) ownedIds[f.id] = true;
+        evicted = runEvictions(owned);      // 營地小屋與種花 S1：被小屋、花圃佔掉格子的先搬走（每次開營地都跑）
         const once = {};
         for (const t of items()) {
-            if (!ownedIds[t.id] || !Save.spot(t.id) || Save.spot(t.id).bag || once[t.id]) dropThing(t);
+            if (!ownedIds[t.id] || Save.where(t.id) !== 'ground' || once[t.id]) dropThing(t);
             once[t.id] = true;
         }
         const entries = [];
-        for (const f of owned) { const s = Save.spot(f.id); if (s && !s.bag) entries.push({ id: f.id, u: s.u, v: s.v, at: s.at, auto: !!f.starter && !(s.at > 0) }); }
+        for (const f of owned) { const s = Save.spot(f.id); if (Save.where(f.id) === 'ground') entries.push({ id: f.id, u: s.u, v: s.v, at: s.at, auto: !!f.starter && !(s.at > 0) }); }
         const solved = resolveItems(map, entries), taken = solved.taken;
         const fresh = [], starters = [], starterBagged = [];
-        let stowed = 0, count = entries.length;
+        let stowed = 0, count = placedNow(owned);      // 80 件的上限算地上＋小屋裡（存檔裡的件數；planEvictions 已經寫回去了）
+        fresh.evicted = evicted;
         // 基本擺設（新存檔送的，舊存檔第一次進來也補）：還沒有位置的，擺到帳篷前面約定的格子；放不下進背包。不算「帶回來的」，不落下、不 announce。
         // 怎麼挑格子在 starterplan.js（純函式，2D 共用）；寫進存檔時帶 auto（時間記 0，輸給任何一台上人動過的安排）。
         const plan = planStarters(map, { starters: owned, hasSpot: id => !!Save.spot(id), occ: Object.assign({}, occ(), taken), count, cells: STARTER_CELLS, fallback: FRESH_FROM });
@@ -539,7 +564,8 @@ export function create(parent, nav) {
         for (const find of plan.bagged) { Save.bagItem(find.id, { auto: true }); starterBagged.push(find); }
         for (const find of owned) {
             if (find.starter || Save.spot(find.id)) continue;
-            const cell = count < GROUND_MAX && fresh.length < FRESH_MAX ? nearestFree(map, FRESH_FROM[0], FRESH_FROM[1], taken) : null;
+            const reach = Object.assign(fixedOcc(), taken);      // S1 修正 2：新帶回來的也不放在會把站位圍死的格子（以前只看空不空）
+            const cell = count < GROUND_MAX && fresh.length < FRESH_MAX ? nearestFree(map, FRESH_FROM[0], FRESH_FROM[1], null, (c, r) => !whyNot(map, reach, c, r)) : null;
             if (!cell) { Save.bagItem(find.id); stowed++; continue; }
             taken[K(cell.c, cell.r)] = find.id;
             const spot = spotOfCell(map, cell.c, cell.r);
@@ -576,15 +602,17 @@ export function create(parent, nav) {
     const bagNext = button('Next', bagSheet.panel, '›', T.panelLight, { textColor: T.ink, fontSize: 44 });
     ui.anchor(bagNext, [0.83, 0.04], [0.95, 0.17]);
     let bagPage = 0, bagTiles = [];
-    const bagged = () => ownedDeco((g, l) => Save.stars(g, l)).filter(f => Save.spot(f.id) && Save.spot(f.id).bag);
+    const bagged = () => ownedDeco((g, l) => Save.stars(g, l)).filter(f => Save.where(f.id) === 'bag');      // 小屋裡的也帶 bag: 1，一律問 where
+    /** 營地小屋與種花 S10：放在小屋裡的件數。2D 看不到小屋裡面，所以不畫、背包也不列（跟 3D 的背包一樣），只在背包底下那一行說「另外有 N 件放在小屋裡」，東西才不會像不見了。 */
+    const inHut = () => ownedDeco((g, l) => Save.stars(g, l)).filter(f => Save.where(f.id) === 'hut').length;
     function refreshBag() {
         const n = bagged().length;
         bagButton.setCaption(n ? '背包 ' + n : '背包');
     }
     function takeOut(find) {
-        if (items().length >= GROUND_MAX) { bagNote.setText('地上放滿了，先收幾樣進背包。'); return false; }
+        if (placedNow() >= GROUND_MAX) { bagNote.setText(inHut() ? HUT_ALL_FULL : '地上放滿了，先收幾樣進背包。'); return false; }      // 80 件算地上＋小屋裡；小屋裡有東西時不說「地上放滿了」
         const from = mode === 'decorate' ? { c: Math.floor(cam.x / TW), r: Math.floor(cam.y / TH) } : { c: Math.floor(hero.x), r: Math.floor(hero.y) + 1 };
-        const cell = nearestFree(map, from.c, from.r, occ());
+        const o = occ(), cell = nearestFree(map, from.c, from.r, null, (c, r) => !whyNot(map, o, c, r));      // S1 修正 2：跟 3D 一樣不放在會把路堵住的格子（以前 2D 只看空不空，會把站位圍死）
         if (!cell) { bagNote.setText('地上沒有空位了。'); return false; }
         const spot = spotOfCell(map, cell.c, cell.r);
         Save.placeItem(find.id, spot.u, spot.v);
@@ -612,7 +640,7 @@ export function create(parent, nav) {
         });
         bagPrev.setActive(pages > 1);
         bagNext.setActive(pages > 1);
-        bagNote.setText(bagHint(items().length, list.length));
+        bagNote.setText(bagHint(items().length, list.length) + hutKeepsNote(inHut()));
     }
     bagPrev.onPress(() => { bagPage--; renderBag(); });
     bagNext.onPress(() => { bagPage++; renderBag(); });
@@ -817,7 +845,84 @@ export function create(parent, nav) {
         say({ title: v.who.name, text: v.who.hello, action: { caption: '好啊 ›', fn: () => startTask(v.task) }, seconds: 12 });
     };
 
+    // ----- 營地小屋與種花 S10：小屋、三塊花圃和花（2D 只看：小屋不進去、花不能種不能拔；規格 2.13） -----
+    // 位置全部照 map.places（hut、bed: true 的那幾塊）和 garden.js 的 bedLayout，不寫死格子。點了跟別的固定物一樣：走到站位、轉過去、說一句。
+    // 佈置模式點它們照固定物的規矩（彈一下、說不能搬），擺設拖到它們上面是「那裡不能放東西」（campgrid 的 whyNot：solid）。
+    let hutTaps = 0, bedTaps = 0;
+    const hutThing = map.places.hut ? addFixed('hut', propNode(ui, 'Hut', field, 'hut')) : null;
+    acts.hut = () => { VoiceService.playBloop(0.9); hutTaps++; say({ title: map.places.hut.label, text: HUT_2D, seconds: 6 }); };
+    const layoutBeds = bedLayout(map.places);
+    const FLOWER_STEM = 0x5E9E4A, FLOWER_LEAF = 0x7CC46C;
+    const hexColor = s => parseInt(String(s).slice(1), 16) || 0;
+    const mixColor = (a, b, k) => {      // a→b 混 k
+        const ch = (x, s) => (x >> s) & 255, m = s => Math.round(ch(a, s) + (ch(b, s) - ch(a, s)) * k);
+        return (m(16) << 16) | (m(8) << 8) | m(0);
+    };
+    /** 一朵花畫在一格裡：(x, y) 是那一格的中心。g＝0 小芽、1 花苞、2 開花；種類認不得的畫成 FLOWERS 第一種（跟 3D 的 flowers3d 一樣）。顏色只讀 FLOWERS。 */
+    function drawFlower(gr, x, y, k, g) {
+        const f = flowerById(k) || FLOWERS[0], petal = hexColor(f.colors[0]), heart = hexColor(f.center), foot = y + 18;
+        gr.clear();
+        if (g <= 0) {
+            gr.rect(x - 2, foot - 14, 4, 14).fill(FLOWER_STEM)
+                .ellipse(x - 8, foot - 15, 9, 5).fill(FLOWER_LEAF)
+                .ellipse(x + 8, foot - 17, 9, 5).fill(FLOWER_LEAF);
+            return;
+        }
+        const tall = g === 1 ? 30 : 36;
+        gr.rect(x - 2.5, foot - tall, 5, tall).fill(FLOWER_STEM)
+            .ellipse(x - 10, foot - 12, 11, 5).fill(FLOWER_LEAF)
+            .ellipse(x + 10, foot - 18, 11, 5).fill(FLOWER_LEAF);
+        const hx = x, hy = foot - tall - 8;
+        if (g === 1) { gr.ellipse(hx, hy + 2, 8, 13).fill(mixColor(FLOWER_LEAF, petal, 0.65)); return; }       // 花苞：細長一顆，綠混那種花的顏色
+        if (f.shape === 'cup') {
+            gr.ellipse(hx, hy + 2, 17, 15).fill(petal)
+                .poly([hx - 17, hy, hx - 11, hy - 18, hx - 4, hy - 4, hx, hy - 20, hx + 4, hy - 4, hx + 11, hy - 18, hx + 17, hy]).fill(petal)
+                .ellipse(hx, hy - 4, 7, 4).fill(heart);
+        } else {
+            for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; gr.circle(hx + Math.cos(a) * 13, hy + Math.sin(a) * 11, 10).fill(petal); }
+            gr.circle(hx, hy, 8).fill(heart);
+        }
+    }
+    const bedThings = [], flowerArt = {};
+    let gardenShown = {};       // { 格子: { slot, k, g } }：現在畫著的（只在記憶體，跟存檔對）
+    function drawBed(t) {
+        const n = t.node, p = t.place, w = p.cells[2] * TW, h = p.cells[3] * TH;
+        const x0 = (0.5 - n.pivotUV.x) * n._w - w / 2, y1 = n.pivotUV.y * n._h + 0.12 * TH, y0 = y1 - h;      // 腳底在花圃前緣往上 0.12 格（addFixed）
+        t.soil.clear()
+            .roundRect(x0 - 8, y0 - 8, w + 16, h + 14, 16).fill(0xB98552)
+            .roundRect(x0 + 6, y0 + 4, w - 12, h - 14, 12).fill(0x8A5A3C)
+            .rect(x0 - 8, y1 - 2, w + 16, 8).fill(0x9A6B43);
+        for (const slot of t.slots) {
+            const cell = layoutBeds.cellOfSlot(slot), cx = x0 + (cell[0] - p.cells[0] + 0.5) * TW, cy = y0 + (cell[1] - p.cells[1] + 0.5) * TH;
+            t.soil.ellipse(cx, cy + 12, 34, 11).fill(0x9B6A47);
+            const plant = gardenShown[slot];
+            if (plant) drawFlower(flowerArt[slot], cx, cy, plant.k, plant.g); else flowerArt[slot].clear();
+        }
+    }
+    for (const id of Object.keys(map.places).sort()) {
+        const p = map.places[id];
+        if (!p.bed) continue;
+        const node = ui.child('Bed_' + id, field);
+        const soil = new Graphics();
+        node.addChild(soil);
+        const slots = layoutBeds.slots.filter(s => layoutBeds.bedOf(s) === id);      // A0..A9：後排先、前排後（前排的花蓋在後排前面）
+        for (const s of slots) { const gr = new Graphics(); gr.label = 'Flower_' + s; node.addChild(gr); flowerArt[s] = gr; }
+        const t = addFixed(id, node, [p.cells[2] * TW, p.cells[3] * TH + 20]);
+        t.soil = soil; t.slots = slots;
+        node.layoutFn = () => drawBed(t);
+        bedThings.push(t);
+        acts[id] = () => { VoiceService.playBloop(1.1); bedTaps++; say({ title: p.label, text: GARDEN_2D, seconds: 6 }); };
+    }
+    /** 照存檔畫花（開營地、同步 refresh 都走 refreshFixed）。 */
+    function refreshGarden() {
+        const want = {};
+        for (const pl of plantsOf(Save.garden())) if (flowerArt[pl.slot]) want[pl.slot] = pl;
+        gardenShown = want;
+        for (const t of bedThings) drawBed(t);
+    }
+
     function refreshFixed() {
+        refreshGarden();
         const tasks = Daily.tasks();
         const b = Daily.bottle();
         bottleNode.setActive(tasks.some(t => t.kind === 'bottle') && !!b);
@@ -829,12 +934,14 @@ export function create(parent, nav) {
 
     /** 存檔因為同步變了：只把地上的東西和幾個鈕對一次，不動隊員、不關面板。 */
     screen.refresh = () => {
+        refreshFixed();             // 營地小屋 S3：先決定今天瓶子、訪客出不出現，syncItems 裡的搬家（planEvictions）才看得到它們佔的格子
         const fresh = syncItems();
-        refreshFixed(); refreshBag(); refreshDot();
+        refreshBag(); refreshDot();
         if (fresh.length) announce(fresh);
+        else if (fresh.evicted.length) say({ text: evictNote(fresh.evicted), seconds: 8 });
     };
     function announce(fresh) {
-        say({ title: '帶回來了！', text: fresh.map(f => '「' + f.name + '」').join('、') + '放在帳篷前面了。想搬去別的地方就按「佈置」。' + (fresh.stowed ? '其他 ' + fresh.stowed + ' 樣先放在背包裡。' : '') + starterAlso(fresh.starters, fresh.starterBagged), seconds: 12 });
+        say({ title: '帶回來了！', text: fresh.map(f => '「' + f.name + '」').join('、') + '放在帳篷前面了。想搬去別的地方就按「佈置」。' + (fresh.stowed ? '其他 ' + fresh.stowed + ' 樣先放在背包裡。' : '') + starterAlso(fresh.starters, fresh.starterBagged) + evictNote(fresh.evicted), seconds: 12 });
     }
     screen.open = () => {
         avatar.setLook(myLook());
@@ -845,8 +952,8 @@ export function create(parent, nav) {
         put(hero);
         avatar.play('wave');
         for (const s of [bagSheet, askSheet, todaySheet, fireSheet]) s.hide();
+        refreshFixed();             // 營地小屋 S3：先決定瓶子、訪客出不出現，再搬家（syncItems 裡的 planEvictions 要看到它們佔的格子）
         const fresh = syncItems();
-        refreshFixed();
         refreshBag();
         refreshDot();
         resortAll();
@@ -856,7 +963,8 @@ export function create(parent, nav) {
         const owned = ownedFinds((g, l) => Save.stars(g, l)).length;
         if (fresh.length) announce(fresh);
         else if (!owned) say({ title: '這裡是你的營地', text: '按著畫面拖就可以走。按「出發」去島上闖關，每過一關新的，就會帶一樣東西回來擺。' + welcomeExtra(fresh.starters.length, fresh.starterBagged.length), seconds: 12 });
-        else if (fresh.starters.length || fresh.starterBagged.length) say({ title: '營地多了新東西', text: starterNote(fresh.starters, fresh.starterBagged, fresh.starterWhere), seconds: 12 });
+        else if (fresh.starters.length || fresh.starterBagged.length) say({ title: '營地多了新東西', text: starterNote(fresh.starters, fresh.starterBagged, fresh.starterWhere) + evictNote(fresh.evicted), seconds: 12 });
+        else if (fresh.evicted.length) say({ text: evictNote(fresh.evicted), seconds: 8 });
         else hush();
     };
     screen.onDisable(() => {
@@ -884,12 +992,28 @@ export function create(parent, nav) {
         get ground() { return ground.progress; },
         get bubble() { return bubble.active ? lastSay : null; },
         get bag() { return bagged().map(f => f.id); },
+        /** 營地小屋與種花 S1：最近一次開營地搬了哪些。 */
+        get evicted() { return evicted.map(m => ({ id: m.id, to: m.to === 'bag' ? 'bag' : { u: m.to.u, v: m.to.v } })); },
         get sheets() { return { bag: bagSheet.open, ask: askSheet.open, today: todaySheet.open, fire: fireSheet.open }; },
         get today() { return todayNodes.map(n => n.task); },
         get fireCards() { return fireNodes.map(n => n.findId); },
         get asking() { return asking ? { title: asking.options.title, text: asking.options.text, solved: asking.solved, wrong: asking.wrong, fact: asking.options.fact } : null; },
         get fixed() { return { bottle: bottleNode.active, visitor: visitorNode.active, plant: Daily.plant() }; },
         get fixedTaps() { return fixedTaps; },
+        /** 營地小屋與種花 S10：小屋、花圃有沒有畫（有節點、開著）、現在畫著哪幾朵花、點了幾次、小屋裡幾件、背包底下那一行。 */
+        get garden2d() {
+            return {
+                hut: !!(hutThing && hutThing.node.active), beds: bedThings.filter(t => t.node.active).map(t => t.id),
+                plants: Object.keys(gardenShown).sort().map(s => ({ slot: s, k: gardenShown[s].k, g: gardenShown[s].g })),
+                hutTaps, bedTaps, inHut: inHut(), bagNote: bagNote.text, bagTiles: bagTiles.map(t => t.findId)
+            };
+        },
+        /** 那一格（地面）在螢幕上的框（Pixi global）。 */
+        cellBox(c, r) { const a = marks.toGlobal({ x: c * TW, y: r * TH }), b = marks.toGlobal({ x: (c + 1) * TW, y: (r + 1) * TH }); return { x0: a.x, y0: a.y, x1: b.x, y1: b.y }; },
+        /** 鏡頭停在 (x, y)（格子單位）不跟隊員；給 null 放掉。 */
+        lookAt(x, y) { if (x === null || x === undefined) { camHold = false; return; } camHold = true; cam.x = x * TW; cam.y = y * TH; applyCamera(); ground.update(cam, view(), 12); },
+        /** 固定物的節點（'hut'、'bedA'…）或一朵花的圖（格子編號 'A3'）：測試藏起來比像素用。 */
+        nodeOf(id) { if (flowerArt[id]) return flowerArt[id]; const t = things.find(x => x.kind === 'fix' && x.id === id); return t ? t.node : null; },
         decorate(on) { setMode(on ? 'decorate' : 'walk'); },
         tapCell(c, r) { hush(); walkToPoint({ x: c + 0.5, y: r + 0.5 }); },
         tapThing(id) { const t = things.find(x => x.id === id && x.kind !== 'prop'); if (t) tapThing(t); return !!t; },
@@ -898,7 +1022,7 @@ export function create(parent, nav) {
         cellOf(id) { const t = itemOf(id); return t ? { c: t.c, r: t.r } : null; },
         moveItem(id, c, r) { const t = itemOf(id); return t ? moveItem(t, c, r) : { ok: false, why: 'none' }; },
         stow(id) { const t = itemOf(id); if (t) stow(t); return !!t; },
-        takeOut(id) { const f = findById(id), s = Save.spot(id); return !!f && !!s && !!s.bag && !itemOf(id) && takeOut(f); },
+        takeOut(id) { const f = findById(id); return !!f && Save.where(id) === 'bag' && !itemOf(id) && takeOut(f); },
         arrive() {
             if (!hero.path || !hero.path.length) return false;
             const last = hero.path[hero.path.length - 1], then = hero.then;
@@ -924,6 +1048,11 @@ export function create(parent, nav) {
                 if (!findPath(map, o, { x: map.home.c + 0.5, y: map.home.r + 0.5 }, { c: s[0], r: s[1] })) problems.push('走不到 ' + id);
             }
             if (footBlocked(map, o, hero.x, hero.y)) problems.push('隊員站在擋路的格子裡');
+            // 營地小屋與種花 S10：地圖上有的小屋、花圃都要畫出來（不然是看不見的牆）
+            for (const id of Object.keys(map.places)) {
+                const p = map.places[id];
+                if ((p.hut || p.bed) && !things.some(t => t.kind === 'fix' && t.id === id && t.node.active)) problems.push(id + ' 擋著格子卻沒有畫出來');
+            }
             return { problems, count: items().length, cells: map.cols + '×' + map.rows };
         }
     };

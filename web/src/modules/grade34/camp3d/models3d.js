@@ -10,6 +10,7 @@
 //   group,                       加進 scene 的那一個
 //   add(id, kind) → bool         kind 不認得回 false；建形狀丟錯會原樣往外丟（world 接住、退回看板、報一次錯）
 //   remove(id) / has(id) / ids
+//   setHidden(id, on)            營地小屋 S3：收在合上的小屋裡（不畫、boxPoints 回 null）
 //   groupOf(id)                  那一件的根（點擊打形狀用）
 //   pose(id, p, over)            p＝items3d.poseOf(id)；over＝{ x, y, z, s } 頂在頭上時換掉位置、多縮一點（null＝照 p）；
 //                                p.top＝浮著（拖著、頂在頭上）：畫在最上面（畫之前把深度清掉，帳篷、樹、隊員都擋不住它，跟看板拖著的那一份一樣）
@@ -330,6 +331,13 @@ export function createModels3d(kit) {
             if (inst.lampMat) inst.lampMat.dispose();
         },
         has(id) { return byId.has(id); },
+        /** 營地小屋 S3：收起來（true）／放出來（false）一件（小屋合上時室內的擺設）。收著的不畫、boxPoints 回 null；下一次 pose 照常擺。 */
+        setHidden(id, on) {
+            const inst = byId.get(id);
+            if (!inst) return;
+            inst.hidden = !!on;
+            if (inst.hidden) inst.root.visible = false;
+        },
         get ids() { return Array.from(byId.keys()); },
         kindOf(id) { const inst = byId.get(id); return inst ? inst.kind : null; },
         groupOf(id) { const inst = byId.get(id); return inst ? inst.root : null; },
@@ -339,7 +347,7 @@ export function createModels3d(kit) {
             if (!inst || !p) return;
             const spec = inst.spec, k = p.size / MODEL_BASE;
             const sx = k * p.sx, sy = k * p.sy;
-            inst.root.visible = p.visible && sx > 1e-6 && sy > 1e-6;
+            inst.root.visible = p.visible && !inst.hidden && sx > 1e-6 && sy > 1e-6;       // hidden＝營地小屋 S3 收在合上的小屋裡
             if (!inst.root.visible) return;
             // 會上下飄的（氣球）：往上飄的那一段只給氣球（繩子伸長），木樁留在地上
             const oy = spec.bob ? p.oy : 0;
@@ -384,7 +392,7 @@ export function createModels3d(kit) {
          *  沒有這一件、還在等著落下的回 null。 */
         boxPoints(id, p) {
             const inst = byId.get(id);
-            if (!inst) return null;
+            if (!inst || inst.hidden) return null;
             if (p) { if (!p.visible || !(p.sx > 1e-6) || !(p.sy > 1e-6)) return null; homeOf(inst, p, HM); }
             else if (!inst.root.visible) return null;
             const m = p ? HM : inst.home, bd = inst.bounds, pts = [];

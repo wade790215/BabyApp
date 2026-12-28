@@ -29,6 +29,14 @@ export function groundFromRay(origin, dir, logZ, logR, logMax) {
     return null;
 }
 
+/** 營地小屋與種花 S8：跟 groundFromRay 一樣，但打的是離地 h 高的那一層（花圃的土面）。彎過之後高 h 的點在半徑 R+h 的同一個角度上，
+ *  所以把射線往下移 h、半徑加 h 解同一條式子，再把角度換回平的 z。h ≤ 0 就是 groundFromRay。 */
+export function groundFromRayAt(origin, dir, h, logZ, logR, logMax) {
+    if (!(h > 0)) return groundFromRay(origin, dir, logZ, logR, logMax);
+    const hit = groundFromRay({ x: origin.x, y: origin.y - h, z: origin.z }, dir, logZ, logR + h, logMax);
+    return hit ? { x: hit.x, z: logZ + (hit.z - logZ) * logR / (logR + h) } : null;
+}
+
 /** 螢幕上的點 (px, py) 落在哪些框裡，挑最前面的那個。boxes: [{ id, x0, y0, x1, y1, depth }]；
  *  depth 越大越前面（跟 2D 的「腳底 y 越大越前面」同一個意思）；一樣大取陣列裡比較後面的。沒有回 null。 */
 export function pickBoxes(boxes, px, py) {

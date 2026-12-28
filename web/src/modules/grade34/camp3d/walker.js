@@ -15,6 +15,9 @@ export function createWalker(map, occ, { speed = 3.6 } = {}) {
         speed,
         get facing() { return facing; },      // 角度換成最近的四個方向（除錯相容）
         place(x, y) { w.x = x; w.y = y; },
+        /** 換一張地圖（營地小屋 S3：進屋換成 makeHutMap 的那一張、出來換回戶外的）。走到一半的路照走（路上的點本來就算好了）。 */
+        setMap(m) { if (m) map = m; },
+        get map() { return map; },
         stop() { w.path = null; w.then = null; w.walking = false; },
         /** x 往右為正、y 往畫面上方為正，長度 0～1；一推就取消原本的路（不叫 then）。 */
         steer(sx, sy) {

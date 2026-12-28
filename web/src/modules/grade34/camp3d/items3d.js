@@ -12,6 +12,8 @@
 // 2026-12-27（S2 舉在頭上搬）只加不改：haloAt(id, m)——world 把拖著的那一件畫在隊員頭上時，光暈那一幀跟過去。不叫的話跟原本一模一樣。
 // 2026-12-27（S3b 立體擺設）只加不改：setModel(id, on)、poseOf(id)——那一件改由 models3d 畫：看板縮成 0 不畫（影子、光暈、it.m 照常），
 //   write() 順便把算好的姿勢（位置、繞底邊轉、繞 pf 高度轉、縮放、idle 往上飄多少、燈）記下來給 poseOf。沒叫 setModel 的跟原本一模一樣。
+// 2026-12-27（營地小屋 S3）只加不改：setStash(id, on)、stashed(id)——小屋合上時室內的擺設：看板、影子縮成 0、不算光暈（rebuildHalo 跳過）、不做 idle；
+//   add 的 opts.floor（站在多高的地板上，看板和影子一起墊高；室內是 hut3d 的 HUT_FLOOR）。不叫、不給的話跟原本一模一樣。
 
 const EMOJI_FONT = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';   // 跟 avatar/itemart.js 同一串
 const TILT = 0.3;            // 往後仰幾弧度（抵銷鏡頭俯角造成的壓扁）
@@ -182,12 +184,12 @@ export function createItems3d(kit, { capacity = 96, cell = 96, atlas = 1024 } = 
         }
     }
     function isBusy(it) {
-        return it.delay > 0 || it.falling || it.hop >= 0 || it.shake >= 0 || Math.abs(it.liftNow - it.lift) > 1e-3 || !!it.act || (!!it.idle && idleOn);
+        return it.delay > 0 || it.falling || it.hop >= 0 || it.shake >= 0 || Math.abs(it.liftNow - it.lift) > 1e-3 || !!it.act || (!!it.idle && idleOn && !it.stash);
     }
     function write(it, t) {
         let y = it.y, rz = 0, ox = 0, sx = 1, sy = 1, lifted = it.liftNow;
         fx.oy = fx.ox = fx.oz = fx.rz = fx.rc = 0; fx.pf = 0.5; fx.sx = fx.sy = 1;
-        if (it.idle && idleOn && !wobbling) idleFx(it);
+        if (it.idle && idleOn && !wobbling && !it.stash) idleFx(it);
         if (it.act) actFx(it);
         if (it.flipped && !(it.act && it.act.kind === 'flip')) fx.rc += Math.PI;
         if (it.delay > 0) { sx = sy = 0; }
@@ -205,7 +207,7 @@ export function createItems3d(kit, { capacity = 96, cell = 96, atlas = 1024 } = 
         if (wobbling && it.id !== wobbleExcept) rz += Math.sin(t * 9 + it.phase * 6.283) * WOBBLE_TURN;
         // S3a：idle／act 的偏移（全是 0 的時候跟原本一模一樣）
         y += fx.oy; rz += fx.rz; sx *= fx.sx; sy *= fx.sy;
-        let px = it.x + ox + fx.ox, pz = it.z + fx.oz, h = y + lifted;
+        let px = it.x + ox + fx.ox, pz = it.z + fx.oz, h = y + lifted + it.floor;      // floor：站在比地面高的地板上（營地小屋 S3 的室內）
         if (it.model) {                              // S3b：立體的那一件要的是還沒換算成看板之前的姿勢
             const ps = it.pose;
             ps.x = px; ps.y = h; ps.z = pz; ps.rz = rz; ps.rc = fx.rc; ps.pf = fx.pf; ps.sx = sx; ps.sy = sy; ps.oy = fx.oy;
@@ -221,12 +223,13 @@ export function createItems3d(kit, { capacity = 96, cell = 96, atlas = 1024 } = 
         q.setFromEuler(e3.set(-TILT, 0, rz));
         m4.compose(pv.set(px, h, pz), q, sv.set(it.size * sx, it.size * sy, 1));
         it.m.copy(m4);                               // 沒藏之前的矩陣（matrixOf 回這個）
-        mesh.setMatrixAt(it.idx, it.hidden || it.model ? ZERO : m4);
+        mesh.setMatrixAt(it.idx, it.hidden || it.model || it.stash ? ZERO : m4);
         if (it.hidx >= 0) { hm4.copy(it.m).multiply(HALO_LOCAL); halo.mesh.setMatrixAt(it.hidx, hm4); halo.mesh.instanceMatrix.needsUpdate = true; }
         // 影子：留在地上，越高越小越淡；還在等落下的不畫
-        const fade = Math.max(0, 1 - h / (it.size * 4 + 2));
+        const fade = Math.max(0, 1 - (h - it.floor) / (it.size * 4 + 2));
         const k = it.delay > 0 ? 0 : (0.45 + 0.55 * fade);
-        shadow.setMatrixAt(it.idx, m4.compose(pv.set(it.x + fx.ox, 0.03, it.z + 0.04 + fx.oz), q.identity(), sv.set(it.size * 0.36 * k, 1, it.size * 0.15 * k)));
+        if (it.stash) shadow.setMatrixAt(it.idx, ZERO);          // 營地小屋 S3：收在合上的小屋裡，影子也不畫
+        else shadow.setMatrixAt(it.idx, m4.compose(pv.set(it.x + fx.ox, 0.03 + it.floor, it.z + 0.04 + fx.oz), q.identity(), sv.set(it.size * 0.36 * k, 1, it.size * 0.15 * k)));
         const lf = Math.min(1, lifted * 0.7 + (y > 0 ? Math.min(1, y * 0.3) : 0)) * 0.6;
         shadow.instanceColor.setXYZ(it.idx,
             SHADOW_COLOR[0] + (GRASS_COLOR[0] - SHADOW_COLOR[0]) * lf, SHADOW_COLOR[1] + (GRASS_COLOR[1] - SHADOW_COLOR[1]) * lf, SHADOW_COLOR[2] + (GRASS_COLOR[2] - SHADOW_COLOR[2]) * lf);
@@ -273,7 +276,7 @@ export function createItems3d(kit, { capacity = 96, cell = 96, atlas = 1024 } = 
         let n = 0;
         lit.length = 0;
         for (const it of list) {
-            if (it.light === true && n < HALO_MAX) { it.hidx = n++; lit.push(it); } else it.hidx = -1;
+            if (it.light === true && !it.stash && n < HALO_MAX) { it.hidx = n++; lit.push(it); } else it.hidx = -1;      // 收在小屋裡的（S3）不算
         }
         halo.mesh.count = n;
         halo.mesh.visible = n > 0;
@@ -311,12 +314,12 @@ export function createItems3d(kit, { capacity = 96, cell = 96, atlas = 1024 } = 
         group,
         /** 加一件。drop ≥ 0＝延遲幾秒之後從上面落下（落地彈一下、叫一次 onLand）；< 0＝直接站在那裡。 */
         add(id, icon, x, z, opts) {
-            const { size = 0.9, drop = -1, onLand } = opts || {};
+            const { size = 0.9, drop = -1, onLand, floor = 0 } = opts || {};
             if (byId.has(id)) items.remove(id);
             if (list.length >= capacity) { console.warn('items3d：擺設滿了（' + capacity + '）'); return false; }
             const entry = acquire(icon);
             if (!entry) return false;                           // 圖集的格子用完了
-            const it = { id, x, z, size, y: 0, vy: 0, lift: 0, liftNow: 0, delay: 0, falling: false, hop: -1, shake: -1, onLand: onLand || null, phase: hash(String(id)), idx: list.length, entry, hidden: false, m: new THREE.Matrix4(), idle: null, act: null, light: null, flipped: false, flipNow: 0, hidx: -1 };
+            const it = { id, x, z, size, y: 0, vy: 0, lift: 0, liftNow: 0, delay: 0, falling: false, hop: -1, shake: -1, onLand: onLand || null, phase: hash(String(id)), idx: list.length, entry, hidden: false, stash: false, floor: +floor || 0, m: new THREE.Matrix4(), idle: null, act: null, light: null, flipped: false, flipNow: 0, hidx: -1 };
             if (drop >= 0) { it.delay = Math.max(1e-4, drop); it.y = DROP_FROM; }
             list.push(it); byId.set(id, it);
             writeUV(it); sync(); writeColor(it);
@@ -370,9 +373,22 @@ export function createItems3d(kit, { capacity = 96, cell = 96, atlas = 1024 } = 
             const it = byId.get(id);
             if (!it || it.hidden === !on) return;
             it.hidden = !on;
-            mesh.setMatrixAt(it.idx, it.hidden || it.model ? ZERO : it.m);
+            mesh.setMatrixAt(it.idx, it.hidden || it.model || it.stash ? ZERO : it.m);
             mesh.instanceMatrix.needsUpdate = true;
         },
+        // ---- 2026-12-27 加的（營地小屋 S3，只加不改：不叫的話跟原本一模一樣） ----
+        /** 收起來（true）／放出來（false）一件：小屋合上時室內的擺設用。看板、影子都縮成 0，不算光暈、不做 idle；
+         *  落下、彈、晃、act 照常在算（it.m 照常寫，放出來就是那時候該在的樣子）。跟 setVisible 是分開的兩個開關。 */
+        setStash(id, on) {
+            const it = byId.get(id);
+            if (!it || !!it.stash === !!on) return;
+            it.stash = !!on;
+            write(it, clockT);
+            if (it.light === true) rebuildHalo();
+            if (isBusy(it)) active.add(it);
+        },
+        /** 那一件現在是不是收著（setStash）；沒有回 false。 */
+        stashed(id) { const it = byId.get(id); return !!(it && it.stash); },
         /** 那一件現在是不是藏著（setVisible(id, false)）；沒有回 false。 */
         hidden(id) { const it = byId.get(id); return !!(it && it.hidden); },
         /** 平的世界座標和看板的寬高，給 world 投影成螢幕框。 */

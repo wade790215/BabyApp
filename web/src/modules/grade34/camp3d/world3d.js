@@ -71,7 +71,7 @@
 // world.marks.decor({ focus, cell, selected })   佈置的格線、綠格紅格（cell.ok）、選起來的黃圈（都是 {c, r}；null＝不畫）
 // world.marks.inner                    marks3d 回的那個物件（除錯）【規格沒有】
 // ---- 手指 ----
-// world.pointAt(global) → { x, y } | null    手指下面的地面（格子單位小數；射線跟滾筒求交點，精確）；
+// world.pointAt(global, h) → { x, y } | null 手指下面的地面（格子單位小數；射線跟滾筒求交點，精確；h＝打離地 h 高的那一層，S8 花圃的土面用）；
 //                                             沒打到地面（天空、彎得太後面）、或手指在 3D 畫布外面回 null
 // world.cellAt(global) → { c, r } | null     在地圖裡才回（手指在畫布外面回 null）
 // world.pick(global, kinds) → id | null       手指下面最前面的那一樣；kinds 是 ['item','fix','hero'] 的子集（省略＝全部）。樹和石頭不算
@@ -109,19 +109,37 @@
 // world.stage / camera / scene / THREE  除錯用【規格沒有】
 // world.parts → { items, deco, props, places, marks, hero, bottle, ground }   除錯、自動檢查用：裡面的零件（不要拿來改東西）【規格沒有】
 // world.ambient → null | { info, burst(kind), positions(kind), update, group, dispose }   會動的小東西（S4）；?noambient 時是 null
+//                                      S9：地圖是 softBeds(map)；開營地時把小屋／帳篷／樹的模型量成高度表交給它（setSolids），每幀交開了的花頂（setPerches）
 // world.models → null | { ids, info, kindOf(id), groupOf(id) }   立體擺設（S3b）；?nomodel 時是 null。info＝{ count, calls, triangles, per }【規格沒有】
+// world.flags → { nohut, noflower }   營地小屋與種花（2026-12-27 S0）：網址 ?nohut／?noflower 有沒有帶（S2 起 ?nohut 不建小屋、S7 起 ?noflower 不建花）
+// world.hut → null | { open, fade, bent, info, style, setOpen(k), setStyle(wall, floor), group, shell, lid, interior,
+//                      want, k, enters, exits, shown, indoor }   後面那幾個是 S3 加的（進出的目標、進度、次數、室內的擺設放出來了沒、有哪幾件）
+// world.area → 'yard' | 'hut'          營地小屋 S3：現在在屋外還是屋裡（畫面叫 enterHut／exitHut 換）
+// world.enterHut({ snap }) / world.exitHut({ snap })   營地小屋 S3：進屋（鏡頭 HUT_CAM_TIME 秒滑到 ROOM_CAM 看小屋中間、屋頂 HUT_LID_TIME 秒淡掉、
+//                                      室內的擺設打開的第一幀放出來）／出來（反過來；合上那一刻室內的擺設收起來）。在屋裡時：鏡頭不跟人、不能拖、不能捲；
+//                                      pick 只點得到室內的擺設、'door'（門）、'hero'；setCam 改的是出來時用的那組；setCameraMode('decorate') 用 ROOM_DECOR_CAM
+// world.addItem(..., { hut: true })    營地小屋 S3：室內的擺設（站在室內地板高度；小屋合上時看板、影子、光暈、模型都不畫、點不到）
+// world.setGarden(garden)               花（S7，flowers3d.js）：畫面在開營地、refresh 時把 Save.garden() 交進來（world 不 import save.js）
+// world.flowers → null | { info, plants, bounced, bent, perches(), bounce(slot), setVisible(on), set(plants), indexOf(slot), group, meshes }
+//                                      ?noflower 或建不起來時是 null；花圃（world.beds）照樣畫。bedA／bedB／bedC 是固定物：點了走到那一塊的站位
+//                                      營地小屋（S2，hut3d.js）；?nohut 或建不起來時是 null。'hut' 也是固定物（FIXED_IDS／FADES）：點得到（走到門口 (18,8)）、
+//                                      擋住隊員時淡掉（跟帳篷同一套量法，透明度交給 hut3d 套）。info＝{ triangles, visible, calls, open, fade }
 // world.dispose()                      自己建的全部放掉（連舞台），之後不能再用
 import { createStage3d } from './stage3d.js';
 import { LOG, LOG_MAX, bendPoint } from './bend.js';
 import { createGround } from './ground3d.js';
 import { createProps, createPlaces, blobShadow } from './props3d.js';
-import { CAMS, DECOR_CAM, createCameraRig } from './camera3d.js';
+import { CAMS, DECOR_CAM, ROOM_CAM, ROOM_DECOR_CAM, HUT_CAM_TIME, createCameraRig } from './camera3d.js';
 import { createItems3d, LIGHT_DIM } from './items3d.js';
 import { createModels3d } from './models3d.js';
 import { createMarks3d } from './marks3d.js';
-import { createAmbient3d } from './ambient3d.js';
+import { createAmbient3d, addTris, solidField } from './ambient3d.js';
+import { softBeds } from '../campgrid.js';
+import { createHut, HUT_FLOOR } from './hut3d.js';
+import { createBeds, createFlowers } from './flowers3d.js';
+import { FLOWERS, bedLayout, plantsOf } from '../garden.js';
 import { createHero } from './hero3d.js';
-import { groundFromRay, pickBoxes, clampTarget } from './pick3d.js';
+import { groundFromRay, groundFromRayAt, pickBoxes, clampTarget } from './pick3d.js';
 import { CAMP_MAP } from '../campmap.js';
 
 const ITEM_Z = 0.55;            // 擺設站在格子裡多下面（0＝上緣、1＝下緣；2D 是 0.72，3D 的看板往後仰，0.55 看起來就在格子中間）
@@ -136,6 +154,8 @@ const HERO_W = 0.62;            // 隊員點得到的框多寬（格）
 const LEAD = 0.6;               // 鏡頭往走路的方向多看幾格
 const CAM_MARGIN = 3;           // 鏡頭看的點離地圖邊至少幾格
 const MODE_TIME = 0.4;          // 平常↔佈置的鏡頭滑多久
+const HUT_LID_TIME = 0.35;      // 營地小屋 S3：進出時屋頂（＋前牆）淡掉／淡回來多久（鏡頭另外照 camera3d 的 HUT_CAM_TIME 滑）
+const DOOR_BOX = { w: 1.2, h: 1.7, d: 0.5 };      // 營地小屋 S3：在屋裡時「門」點得到的框（中心在門外那一格 stand 的 x、前牆的 z）
 const EDGE_SPEED = 7;           // 佈置時靠邊捲動，每秒幾格
 const FADE_TO = 0.45;           // 擋住隊員時變多透明
 const FADE_EASE = 10;
@@ -194,10 +214,12 @@ const FIXED_BOX = {
     plant: { w: 0.8, h: 1.0, d: 0.55 },
     bottle: { w: 0.62, h: 0.85, d: 0.5 },
     visitor: { w: VISITOR_SIZE, h: VISITOR_SIZE, d: 0.4 },
-    ruins: { w: 3.0, h: 1.55, d: 2.0 }
+    ruins: { w: 3.0, h: 1.55, d: 2.0 },
+    hut: { w: 6.3, h: 2.7, d: 6.7 },                // 營地小屋（S2）：牆 6×6 格、屋簷前後多伸 0.35（左右 0.12，S3 縮的）、屋脊 2.65（煙囪比它高的那一截不算）
+    bedA: { w: 5, h: 0.3, d: 2 }, bedB: { w: 5, h: 0.3, d: 2 }, bedC: { w: 5, h: 0.3, d: 2 }     // 花圃（S7）：只算木框和土那麼高（花不算），後面那一格的地面才點得到
 };
-const FIXED_IDS = ['tent', 'sign', 'fire', 'plant', 'bottle', 'visitor', 'ruins'];
-const FADES = ['tent', 'sign', 'ruins'];           // 高的、會擋住隊員的那幾樣
+const FIXED_IDS = ['tent', 'sign', 'fire', 'plant', 'bottle', 'visitor', 'ruins', 'hut', 'bedA', 'bedB', 'bedC'];
+const FADES = ['tent', 'sign', 'ruins', 'hut'];    // 高的、會擋住隊員的那幾樣（小屋的透明度交給 hut3d 自己套：fades.hut.apply）
 const RESERVED = { plant: '#plant', visitor: '#visitor' };
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -285,6 +307,9 @@ export function createWorld3d(opts) {
         if (opts.report) opts.report(msg); else console.error(msg);
     }
 
+    // 營地小屋與種花（S0）：查問題用的退路旗子，先只記下來（S2 小屋、S7 花才會照它不建）。opts.hut／opts.flower === false 等於帶了網址參數
+    const search = String(window.location.search);
+    const flags = { nohut: opts.hut === false || /[?&]nohut(&|=|$)/.test(search), noflower: opts.flower === false || /[?&]noflower(&|=|$)/.test(search) };
     const stage = createStage3d({ pixi, report: opts.report });        // 建不起來會丟錯，原樣往外傳
     const built = [];               // 已經建好的零件（建到一半丟錯時要收掉的）
     try {
@@ -313,7 +338,9 @@ export function createWorld3d(opts) {
         lead: LEAD,
         tween: null,               // { t, from, to }
         back: null,                // 進佈置之前的平常鏡頭（回來用）
-        pan: null                  // { x, z }：按下去那一點的地面
+        pan: null,                 // { x, z }：按下去那一點的地面
+        area: 'yard',              // 營地小屋 S3：'yard'｜'hut'（在屋裡時鏡頭固定看小屋中間、用 ROOM_CAM／ROOM_DECOR_CAM）
+        yard: null                 // 營地小屋 S3：進屋之前的平常鏡頭（出來時滑回這一組；在屋裡選近中遠改的是它）
     };
     let view = { w: 1, h: 1 };
     function prepCamera() {
@@ -364,7 +391,7 @@ export function createWorld3d(opts) {
     const ambCtx = { hero: { x: 0, y: 0 }, cam: { x: 0, y: 0 } };
     if (opts.ambient !== false && !/[?&]noambient(&|=|$)/.test(String(window.location.search))) {
         try {
-            ambient = createAmbient3d(kit, map, { trees: props.trees });
+            ambient = createAmbient3d(kit, softBeds(map), { trees: props.trees });     // S9：花圃不算擋路（蝴蝶飛得過去、停得到花）
             scene.add(ambient.group);
             built.push(() => { if (ambient) ambient.dispose(); });
         } catch (e) { fail(e, 'ambient'); ambient = null; }
@@ -412,6 +439,132 @@ export function createWorld3d(opts) {
         pivot.add(r);
         fixed.ruins.group = pivot;
     }
+    // 營地小屋（S2，hut3d.js）：Group 的原點就在地面中心，彈一下、晃一下直接用。?nohut（或 opts.hut === false）不建，
+    // fixed 裡也拿掉（點不到、不量遮擋）。建不起來報錯、世界照樣開（跟 ambient 一樣）
+    let hut = null;
+    if (fixed.hut && !flags.nohut) {
+        try {
+            hut = createHut(THREE, kit, map);
+            scene.add(hut.group);
+            built.push(() => { if (hut) hut.dispose(); });
+            fixed.hut.group = hut.group;
+        } catch (e) { fail(e, 'hut'); hut = null; }
+    }
+    if (!hut) delete fixed.hut;
+    // S9：小鳥、落葉不穿過高的東西——照小屋（shell＋lid）、帳篷、告示板、營火、盆栽、石頭迷宮、每一棵樹真的模型量一張高度表交給 ambient（不另外寫高度數字）
+    if (ambient) {
+        try {
+            scene.updateMatrixWorld(true);
+            const tris = [];
+            const addObj = o => o.traverse(m => { if (m.isMesh && !m.isInstancedMesh && m.geometry) addTris(tris, m.geometry, m.matrixWorld.elements); });
+            if (hut) { addTris(tris, hut.shell.geometry, hut.shell.matrixWorld.elements); addTris(tris, hut.lid.geometry, hut.lid.matrixWorld.elements); }
+            for (const id of ['tent', 'sign', 'fire', 'plant', 'ruins']) if (things[id]) addObj(things[id]);
+            if (props.treeParts) for (let i = 0; i < props.trees.length; i++) for (const p of props.treeParts(i)) addTris(tris, p.geometry, p.matrix.elements);
+            ambient.setSolids(solidField(tris));
+        } catch (e) { fail(e, 'ambient'); }
+    }
+    // 營地小屋 S3：進出。k＝打開的進度（0 合上～1 打開），每幀往 want 走 HUT_LID_TIME 秒；k > 0 時室內的擺設放出來（打開的第一幀就出來），
+    // 回到 0 才收起來（items3d.setStash：看板、影子、光暈、idle；models3d.setHidden）。area 在 cam.area（鏡頭、點擊、遮擋都看它）。
+    const hutK = { k: 0, want: 0, shown: false, enters: 0, exits: 0, peek: 0, peeks: 0 };      // peek：在屋外暫時打開屋頂還剩幾秒（2026-12-28 擺設跨門搬進去時給她看）
+    const indoor = new Set();       // 室內的擺設（addItem 給 o.hut）
+    const hutCenter = fixed.hut ? { x: fixed.hut.x, z: fixed.hut.z } : null;
+    const doorAt = fixed.hut ? { x: fixed.hut.place.stand[0] + 0.5, z: fixed.hut.place.cells[1] + fixed.hut.place.cells[3] } : null;
+    function stashIndoor(id) {
+        const on = !hutK.shown;
+        items.setStash(id, on);
+        if (models) models.setHidden(id, on);
+    }
+    function stepHut(dt) {
+        if (!hut) return;
+        if (hutK.peek > 0) { hutK.peek -= dt; if (hutK.peek <= 0) { hutK.peek = 0; if (cam.area !== 'hut') hutK.want = 0; } }
+        if (hutK.k !== hutK.want) {
+            const s = dt / HUT_LID_TIME;
+            hutK.k = hutK.want > hutK.k ? Math.min(hutK.want, hutK.k + s) : Math.max(hutK.want, hutK.k - s);
+            hut.setOpen(ease(hutK.k));
+        }
+        const shown = hutK.k > 0;
+        if (shown !== hutK.shown) { hutK.shown = shown; indoor.forEach(stashIndoor); }
+    }
+    /** 鏡頭滑到 to（time 秒），看的點從現在滑到 (x1, z1)。 */
+    function hutTween(to, x1, z1, toWalk, snap) {
+        const from = { dist: rig.tune.dist, pitch: rig.tune.pitch, fov: rig.tune.fov, up: rig.tune.up, radius: rig.tune.radius };
+        cam.tween = { t: snap ? HUT_CAM_TIME : 0, time: HUT_CAM_TIME, from, to: camCopy(to), toWalk, at: { x0: rig.target.x, z0: rig.target.z, x1, z1 } };
+        if (snap) updateCamera(0);
+    }
+    /** 現在選的平常鏡頭（近中遠那一組）：佈置中是 cam.back、正在滑回平常的話是那一趟的終點、不然是 want。 */
+    function walkCamNow() {
+        if (cam.mode === 'decorate' && cam.back) return camCopy(cam.back);
+        if (cam.tween && cam.tween.toWalk) return camCopy(cam.tween.to);
+        return { dist: rig.want.dist, pitch: rig.want.pitch, fov: rig.want.fov, up: rig.want.up, radius: rig.tune.radius };
+    }
+    function enterHut(o) {
+        if (!hut || disposed) return false;
+        const snap = !!(o && o.snap);
+        if (cam.area !== 'hut') {
+            cam.yard = walkCamNow();
+            cam.area = 'hut';
+            cam.pan = null;
+            hutK.enters++;
+            hutTween(cam.mode === 'decorate' ? ROOM_DECOR_CAM : ROOM_CAM, hutCenter.x, hutCenter.z, false, snap);
+        }
+        hutK.want = 1; hutK.peek = 0;
+        if (snap) { hutK.k = 1; hut.setOpen(1); stepHut(0); }
+        return true;
+    }
+    /** 屋外暫時打開屋頂 sec 秒再合上（鏡頭不動、area 不變；室內的擺設跟著屋頂放出來、收回去）。在屋裡、沒有小屋回 false。 */
+    function peekHut(sec) {
+        if (!hut || disposed || cam.area === 'hut') return false;
+        hutK.want = 1; hutK.peek = Math.max(hutK.peek, sec); hutK.peeks++;
+        return true;
+    }
+    function exitHut(o) {
+        if (disposed) return false;
+        const snap = !!(o && o.snap);
+        if (cam.area === 'hut') {
+            cam.area = 'yard';
+            hutK.exits++;
+            const back = cam.yard || WALK_CAM, t = clampTarget(hs.x, hs.y, map, CAM_MARGIN);
+            if (cam.mode === 'decorate') { cam.back = back; hutTween(DECOR_CAM, t.x, t.z, false, snap); }
+            else hutTween(back, t.x, t.z, true, snap);
+            cam.yard = null;
+        }
+        hutK.want = 0; hutK.peek = 0;
+        if (snap && hut) { hutK.k = 0; hut.setOpen(0); stepHut(0); }
+        return true;
+    }
+    /** 射線打一個沒彎的立方體（門的框用）：回 t，打不到 Infinity。 */
+    function rayAabb(o, d, x0, y0, z0, x1, y1, z1) {
+        let lo = -Infinity, hi = Infinity;
+        const a = [o.x, o.y, o.z], v = [d.x, d.y, d.z], mn = [x0, y0, z0], mx = [x1, y1, z1];
+        for (let i = 0; i < 3; i++) {
+            if (Math.abs(v[i]) < 1e-12) { if (a[i] < mn[i] || a[i] > mx[i]) return Infinity; continue; }
+            let t1 = (mn[i] - a[i]) / v[i], t2 = (mx[i] - a[i]) / v[i];
+            if (t1 > t2) { const s = t1; t1 = t2; t2 = s; }
+            if (t1 > lo) lo = t1;
+            if (t2 < hi) hi = t2;
+        }
+        return hi >= lo && hi > 0 ? Math.max(lo, 0) : Infinity;
+    }
+    // 花圃和花（S7，flowers3d.js）：花圃（土和木框）一直畫（+1 draw call），點花圃＝走到那一塊的站位（fixed 的 group 是一份沒加進 scene 的方塊，
+    // 只給點擊的射線用）；花另外一組（最多 +4）。?noflower（或 opts.flower === false）只是不建花，花圃照樣畫、照樣點得到
+    let beds = null, flowers = null, gardenPlants = [];
+    const bedLay = bedLayout(map.places);
+    if (bedLay.slots.length) {
+        try {
+            beds = createBeds(THREE, kit, bedLay);
+            scene.add(beds.group);
+            built.push(() => { if (beds) beds.dispose(); });
+            for (const id of Object.keys(beds.picks)) if (fixed[id]) fixed[id].group = beds.picks[id];
+        } catch (e) { fail(e, 'beds'); beds = null; }
+    }
+    if (beds && !flags.noflower) {
+        try {
+            flowers = createFlowers(THREE, kit, bedLay, { beds, flowers: FLOWERS });
+            scene.add(flowers.group);
+            built.push(() => { if (flowers) flowers.dispose(); });
+        } catch (e) { fail(e, 'flowers'); flowers = null; }
+    }
+    for (const id of ['bedA', 'bedB', 'bedC']) if (fixed[id] && !fixed[id].group) delete fixed[id];
     if (fixed.bottle) { fixed.bottle.group = bottle; bottle.position.set(fixed.bottle.x, 0, fixed.bottle.z); }
     bottle.visible = !!(fixed.bottle && fixed.bottle.active);
     // 盆栽：藏起盆子上面的莖和兩片葉子，換成一張表情符號看板
@@ -445,6 +598,13 @@ export function createWorld3d(opts) {
     for (const id of FADES) {
         const g = fixed[id] && fixed[id].group;
         if (!g) continue;
+        if (id === 'hut') {
+            // 小屋：材質不換（hut3d 自己有 shell、lid 兩份），透明度交給 hut.setFade（屋頂還要跟「打開」取比較淡的那個）
+            g.updateWorldMatrix(true, true);
+            const bound = new THREE.Box3().setFromObject(g).expandByScalar(0.2);
+            fades.hut = { mats: [], apply: a => hut.setFade(a), thin: null, alpha: 1, want: 1, see: false, bound, cover: 0, level: 0, hide: false, since: FIX_HOLD };
+            continue;
+        }
         // 細零件（userData.thin）的材質另外一份（就算跟別片共用同一個材質也分開複製），才能只把它們變淡
         const swap = new Map(), swapThin = new Map(), mats = [], thinMats = [], thinMeshes = [];
         const old = new Set();
@@ -489,6 +649,7 @@ export function createWorld3d(opts) {
     /** 整樣東西的透明度；細零件跟著取「整樣」和「它自己」比較淡的那個。 */
     function setAlpha(f, a) {
         f.alpha = a;
+        if (f.apply) f.apply(a);
         applyAlpha(f.mats, a);
         f.see = a < 0.999;
         if (f.thin) applyAlpha(f.thin.mats, Math.min(a, f.thin.alpha));
@@ -679,8 +840,16 @@ export function createWorld3d(opts) {
         const s = FIXED_BOX[id], b = solidBox(f.x, f.z, s.w, s.h, s.d);
         return id === 'plant' ? padBox(b) : b;
     }
+    /** 營地小屋 S3：在屋裡時「門」的框（屋子合上、在屋外、沒有小屋時 null）。 */
+    function doorBox() {
+        return cam.area === 'hut' && doorAt ? solidBox(doorAt.x, doorAt.z, DOOR_BOX.w, DOOR_BOX.h, DOOR_BOX.d) : null;
+    }
+    /** 營地小屋 S3：這一件擺設現在點不點得到——在屋裡只有室內的、在屋外只有戶外的（合上時室內的本來就收起來了）。 */
+    const itemPickable = id => (cam.area === 'hut' ? indoor.has(id) : !indoor.has(id));
     function boxOf(id) {
         if (id === 'hero') return padBox(heroBox(), false);
+        if (id === 'door') return padBox(doorBox(), false);
+        if (indoor.has(id) && items.stashed(id)) return null;      // 收在合上的小屋裡：螢幕上沒有它
         if (fixed[id]) return padBox(fixedBox(id), false);       // 盆栽、訪客在 fixedBox 裡已經補過
         if (typeof id === 'string' && id.charAt(0) === '#') return null;
         return padBox(itemBox(id));
@@ -784,6 +953,10 @@ export function createWorld3d(opts) {
     /** 射線打到那一樣的「形狀」的距離，每一條一個（打不到 Infinity）。 */
     function shapeHits(id, o, dirs) {
         if (id === 'hero') return rayMeshes(hero.root, o, dirs);
+        if (id === 'door') {        // 營地小屋 S3：門（屋裡時）打一個方塊就好（門框細，打形狀會很難點）；排在最後（+1000）：隊員站在門口時點隊員還是隊員
+            const b = DOOR_BOX, x = doorAt.x, z = doorAt.z;
+            return dirs.map(d => rayAabb(o, d, x - b.w / 2, 0, z - b.d / 2, x + b.w / 2, b.h, z + b.d / 2) + 1000);
+        }
         if (fixed[id]) {
             const f = fixed[id];
             if (id === 'visitor') return rayBoard(RESERVED.visitor, f.icon || '🐢', o, dirs);
@@ -828,15 +1001,22 @@ export function createWorld3d(opts) {
     // ---------- 每一幀 ----------
     let clock = 0, visitorClock = 0;
     function updateCamera(dt) {
+        let at = null;              // 營地小屋 S3：進出的那一趟連看的點一起滑（tw.at），這一幀不另外跟人
         if (cam.tween) {
-            const tw = cam.tween;
-            tw.t = Math.min(MODE_TIME, tw.t + dt);
-            const k = ease(tw.t / MODE_TIME), end = tw.t >= MODE_TIME;
+            const tw = cam.tween, T = tw.time || MODE_TIME;
+            tw.t = Math.min(T, tw.t + dt);
+            const k = ease(tw.t / T), end = tw.t >= T;
             for (const key of ['dist', 'pitch', 'fov', 'up']) { rig.tune[key] = rig.want[key] = end ? tw.to[key] : lerp(tw.from[key], tw.to[key], k); }
             rig.tune.radius = end ? tw.to.radius : lerp(tw.from.radius, tw.to.radius, k);
-            if (tw.t >= MODE_TIME) cam.tween = null;
+            if (tw.at) at = { x: end ? tw.at.x1 : lerp(tw.at.x0, tw.at.x1, k), z: end ? tw.at.z1 : lerp(tw.at.z0, tw.at.z1, k) };
+            if (end) cam.tween = null;
         }
-        if (cam.mode === 'walk') {
+        if (at) {
+            rig.target.x = at.x; rig.target.z = at.z;
+            rig.follow(at.x, at.z, dt);
+        } else if (cam.area === 'hut' && hutCenter) {
+            rig.follow(hutCenter.x, hutCenter.z, dt);          // 在屋裡：固定看小屋中間（平常、佈置都一樣，不能拖）
+        } else if (cam.mode === 'walk') {
             let gx, gz;
             if (cam.goal) { gx = cam.goal.x; gz = cam.goal.z; }
             else { const lead = cam.lead * hs.moving; gx = hs.x + Math.sin(hs.face) * lead; gz = hs.y + Math.cos(hs.face) * lead; }
@@ -1108,7 +1288,7 @@ export function createWorld3d(opts) {
         for (const id of Object.keys(fades)) {
             const f = fades[id], fx = fixed[id];
             f.since += dt;
-            if (!fx.active) { f.cover = 0; f.level = 0; f.hide = false; }
+            if (!fx.active || (id === 'hut' && cam.area === 'hut')) { f.cover = 0; f.level = 0; f.hide = false; }      // 營地小屋 S3：在屋裡時小屋不因為擋到隊員淡掉
             else {
                 f.level += (f.cover - f.level) * ks;
                 const next = f.hide ? f.level >= FIX_OFF : f.level > FIX_ON;
@@ -1305,9 +1485,12 @@ export function createWorld3d(opts) {
         ['ambient', dt => {
             if (!ambient) return;
             ambCtx.hero.x = hs.x; ambCtx.hero.y = hs.y; ambCtx.cam.x = rig.target.x; ambCtx.cam.y = rig.target.z;
+            ambient.setPerches(flowers ? flowers.perches(true) : null);         // S9：開了的花頂（現在搖到、彈到哪），拔掉、長大馬上就知道
             ambient.update(dt, clock, ambCtx);
         }],
         ['fixed', updateFixed],
+        ['hut', dt => { stepHut(dt); if (hut) hut.update(dt); }],
+        ['flowers', dt => { if (flowers) flowers.update(dt); }],
         ['fades', updateFades],
         ['trees', updateTrees],
         ['drag', updateDrag],
@@ -1351,6 +1534,66 @@ export function createWorld3d(opts) {
     const world = {
         THREE, stage, scene, camera, rig,
         parts: { items, deco, props, places, marks, hero, bottle, ground },
+        /** ?nohut／?noflower 有沒有帶（S0：只記、不做事） */
+        flags,
+        /** 營地小屋 S3：'yard'｜'hut'。畫面（campscreen3d）決定什麼時候進出，這裡只管鏡頭、屋頂、室內的擺設藏不藏、點得到誰。 */
+        get area() { return cam.area; },
+        /** 進屋：鏡頭 HUT_CAM_TIME 秒滑到 ROOM_CAM（佈置中是 ROOM_DECOR_CAM）看小屋中間、屋頂 HUT_LID_TIME 秒淡掉。{ snap: true }＝馬上到位。沒有小屋回 false。 */
+        enterHut: o => enterHut(o),
+        /** 出來：鏡頭滑回進屋前選的那組、看隊員；屋頂淡回來，合上的那一刻室內的擺設收起來。{ snap: true }＝馬上到位。 */
+        exitHut: o => exitHut(o),
+        /** 屋外暫時打開屋頂 sec 秒（擺設跨門搬進去時給她看一眼，2026-12-28）。在屋裡、沒有小屋回 false。 */
+        peekHut: sec => peekHut(sec),
+        /** 營地小屋（S2）：除錯、自動檢查用；?nohut 或建不起來時是 null。setOpen 現在只給除錯叫（進出小屋是 S3）。 */
+        get hut() {
+            if (disposed || !hut) return null;
+            return {
+                get open() { return hut.open; },
+                get fade() { return hut.fade; },
+                get bent() { return hut.bent; },
+                get info() { return hut.info; },
+                get style() { return hut.style; },
+                /** S3：打開的目標（0／1）、進度（沒 ease 過的）、進出幾次、室內的擺設現在放出來了沒、室內有哪幾件 */
+                get want() { return hutK.want; },
+                get k() { return hutK.k; },
+                get enters() { return hutK.enters; },
+                get exits() { return hutK.exits; },
+                get shown() { return hutK.shown; },
+                get peek() { return hutK.peek; },
+                get peeks() { return hutK.peeks; },
+                get indoor() { return Array.from(indoor); },
+                setOpen: k => hut.setOpen(k),
+                setStyle: (wall, floor) => hut.setStyle(wall, floor),
+                group: hut.group, shell: hut.shell, lid: hut.lid, interior: hut.interior
+            };
+        },
+        /** 花的存檔換了（開營地、refresh、S8 種／拔之後）：照 garden.js 的 plantsOf 換掉畫面上的花。world 不讀存檔，畫面把 Save.garden() 交進來。 */
+        setGarden(garden) {
+            if (disposed) return;
+            gardenPlants = plantsOf(garden);
+            if (flowers) flowers.set(gardenPlants);
+        },
+        /** 花（S7）：除錯、自動檢查用；?noflower 或建不起來時是 null（花圃還在，看 world.beds）。bounce(slot) 給 S8、perches() 給 S9。 */
+        get flowers() {
+            if (disposed || !flowers) return null;
+            return {
+                get info() { return flowers.info; },
+                get plants() { return flowers.plants; },
+                get bounced() { return flowers.bounced; },
+                get bent() { return flowers.bent; },
+                perches: live => flowers.perches(live),
+                bounce: slot => flowers.bounce(slot),
+                setVisible: on => flowers.setVisible(on),
+                set: plants => flowers.set(plants),
+                indexOf: slot => flowers.indexOf(slot),
+                group: flowers.group, meshes: flowers.meshes
+            };
+        },
+        /** 花圃（S7）：{ group, mesh, picks, rects, triangles, bent }；建不起來時是 null。 */
+        get beds() {
+            if (disposed || !beds) return null;
+            return { group: beds.group, mesh: beds.mesh, picks: beds.picks, rects: beds.rects, triangles: beds.triangles, get bent() { return beds.bent; }, plants: gardenPlants.length };
+        },
         attach() { if (!disposed) { stage.attach(); prepCamera(); } },
         detach() { stage.detach(); },
         get active() { return stage.active; },
@@ -1400,7 +1643,7 @@ export function createWorld3d(opts) {
             const drop = o.drop === undefined ? -1 : o.drop, onLand = o.onLand;
             const land = drop >= 0 ? (x => { pending.delete(id); if (onLand) onLand(x); }) : onLand;
             if (models) models.remove(id);   // 同一個 id 重加：舊的模型不算了
-            const ok = items.add(id, icon, c + 0.5, r + ITEM_Z, { size: o.size || ITEM_SIZE, drop, onLand: land });
+            const ok = items.add(id, icon, c + 0.5, r + ITEM_Z, { size: o.size || ITEM_SIZE, drop, onLand: land, floor: o.hut ? HUT_FLOOR : 0 });
             if (ok && o.model && models) {
                 // S3b：建模型；建不起來（丟錯）這一件退回看板、報一次（同一個錯只報一次）
                 let made = false;
@@ -1412,7 +1655,9 @@ export function createWorld3d(opts) {
                 iconOf[id] = icon;
                 if (drop >= 0) pending.add(id); else pending.delete(id);
                 lifted.delete(id);
-            }
+                // 營地小屋 S3：o.hut＝室內的擺設（小屋合上時收起來：看板、影子、光暈、模型都不畫、點不到）
+                if (o.hut) { indoor.add(id); stashIndoor(id); } else indoor.delete(id);
+            } else indoor.delete(id);
             return ok;
         },
         removeItem(id) {
@@ -1421,7 +1666,7 @@ export function createWorld3d(opts) {
             dragDrop(id);
             if (models) models.remove(id);
             items.remove(id);
-            itemIds.delete(id); pending.delete(id); lifted.delete(id); delete iconOf[id];
+            itemIds.delete(id); pending.delete(id); lifted.delete(id); delete iconOf[id]; indoor.delete(id);
         },
         hasItem(id) { return !reservedId(id) && !disposed && items.has(id); },
         get itemIds() { return disposed ? [] : Array.from(itemIds); },
@@ -1521,7 +1766,8 @@ export function createWorld3d(opts) {
             if (o.snap) {
                 prepCamera();
                 const gx = cam.goal ? cam.goal.x : hs.x, gz = cam.goal ? cam.goal.z : hs.y;
-                setTarget(gx, gz);
+                if (cam.area === 'hut' && hutCenter) setTarget(hutCenter.x, hutCenter.z);       // 營地小屋 S3：在屋裡一律看小屋中間
+                else setTarget(gx, gz);
             }
         },
         /** 近／中／遠（'near'|'mid'|'far'）。畫面一律叫這個（rig.setCam 也被換成這個）：使用者選的隨時記得住——
@@ -1530,6 +1776,7 @@ export function createWorld3d(opts) {
             const c = CAMS[name];
             if (!c || disposed) return;
             const pick = r => ({ dist: c.dist, pitch: c.pitch, fov: c.fov, up: c.up, radius: r });
+            if (cam.area === 'hut') { cam.yard = pick(cam.yard ? cam.yard.radius : WALK_CAM.radius); return; }      // 營地小屋 S3：屋裡的鏡頭不動，出來時用新選的
             if (cam.mode === 'decorate') { cam.back = pick(cam.back ? cam.back.radius : WALK_CAM.radius); return; }
             if (cam.tween && cam.tween.toWalk) {
                 const from = { dist: rig.tune.dist, pitch: rig.tune.pitch, fov: rig.tune.fov, up: rig.tune.up, radius: rig.tune.radius };
@@ -1544,6 +1791,13 @@ export function createWorld3d(opts) {
             if (mode === cam.mode) return;
             const from = { dist: rig.tune.dist, pitch: rig.tune.pitch, fov: rig.tune.fov, up: rig.tune.up, radius: rig.tune.radius };
             let to;
+            if (cam.area === 'hut') {
+                // 營地小屋 S3：屋裡的兩組（S4 的室內佈置才會叫到 decorate）；固定看小屋中間、不能拖、不能捲。進屋前的平常鏡頭留在 cam.yard
+                cam.pan = null;
+                cam.tween = { t: 0, from, to: camCopy(mode === 'decorate' ? ROOM_DECOR_CAM : ROOM_CAM), toWalk: false };
+                cam.mode = mode;
+                return;
+            }
             if (mode === 'decorate') {
                 // 回去要用的平常鏡頭：正在滑回平常的話，是那一趟的終點（want 這時候正被補間改著，不能抄）；不然是現在選的那組
                 if (cam.tween && cam.tween.toWalk) cam.back = camCopy(cam.tween.to);
@@ -1558,6 +1812,7 @@ export function createWorld3d(opts) {
         },
         get cameraMode() { return cam.mode; },
         panStart(global) {
+            if (cam.area === 'hut') { cam.pan = null; return false; }       // 營地小屋 S3：屋裡不能拖鏡頭
             const p = world.pointAt(global);
             cam.pan = p ? { x: p.x, z: p.y } : null;
             return !!cam.pan;
@@ -1572,7 +1827,7 @@ export function createWorld3d(opts) {
         },
         panEnd() { cam.pan = null; },
         edgeScroll(ex, ey, dt) {
-            if (!ex && !ey) return;
+            if ((!ex && !ey) || cam.area === 'hut') return;         // 營地小屋 S3：屋裡不邊緣捲動
             prepCamera();
             setTarget(rig.target.x + clamp(ex, -1, 1) * EDGE_SPEED * dt, rig.target.z - clamp(ey, -1, 1) * EDGE_SPEED * dt);
         },
@@ -1588,11 +1843,11 @@ export function createWorld3d(opts) {
             inner: marks
         },
         // ---- 手指 ----
-        pointAt(global) {
+        pointAt(global, h) {        // h（S8）：打離地 h 高的那一層（花圃的土面 SOIL_Y）；省略＝地面
             if (!global) return null;
             const r = ray(global);
             if (outside(r.v)) return null;
-            const hit = groundFromRay(r.origin, r.dir, LOG.z.value, LOG.r.value, LOG_MAX);
+            const hit = groundFromRayAt(r.origin, r.dir, h || 0, LOG.z.value, LOG.r.value, LOG_MAX);
             return hit ? { x: hit.x, y: hit.z } : null;
         },
         cellAt(global) {
@@ -1608,8 +1863,10 @@ export function createWorld3d(opts) {
             const want = kinds || ['item', 'fix', 'hero'], boxes = [];
             const has = k => want.indexOf(k) >= 0;
             const inBox = b => v.x >= b.x0 && v.x <= b.x1 && v.y >= b.y0 && v.y <= b.y1;
-            if (has('item')) itemIds.forEach(id => { const b = padBox(itemBox(id)); if (b && inBox(b)) { b.id = id; boxes.push(b); } });
-            if (has('fix')) for (const id of FIXED_IDS) { const b = fixedBox(id); if (b && inBox(b)) { b.id = id; boxes.push(b); } }
+            // 營地小屋 S3：在屋裡只點得到室內的擺設、門、隊員；在屋外室內的擺設點不到（itemPickable）
+            if (has('item')) itemIds.forEach(id => { if (!itemPickable(id)) return; const b = padBox(itemBox(id)); if (b && inBox(b)) { b.id = id; boxes.push(b); } });
+            if (has('fix') && cam.area !== 'hut') for (const id of FIXED_IDS) { const b = fixedBox(id); if (b && inBox(b)) { b.id = id; boxes.push(b); } }
+            if (has('fix') && cam.area === 'hut') { const b = doorBox(); if (b && inBox(b)) { b.id = 'door'; boxes.push(b); } }
             if (has('hero')) { const b = heroBox(); if (b && inBox(b)) { b.id = 'hero'; boxes.push(b); } }
             if (!boxes.length) return null;
             // 1. 手指那一點真的畫著誰（表情符號不放寬）：打到形狀的裡面挑最近的＝跟畫出來的前後一致
@@ -1716,7 +1973,7 @@ export function createWorld3d(opts) {
     rig.setCam = name => world.setCam(name);
     /** 現在選的是近中遠的哪一組（照 cam.back／want 的數值對回去；都對不上回 null）。 */
     function camName() {
-        const c = cam.mode === 'decorate' ? cam.back : (cam.tween && cam.tween.toWalk ? cam.tween.to : rig.want);
+        const c = cam.area === 'hut' ? cam.yard : cam.mode === 'decorate' ? cam.back : (cam.tween && cam.tween.toWalk ? cam.tween.to : rig.want);
         if (!c) return null;
         const near = (a, b) => Math.abs(a - b) < 1e-6;
         for (const k of Object.keys(CAMS)) if (near(CAMS[k].dist, c.dist) && near(CAMS[k].pitch, c.pitch) && near(CAMS[k].fov, c.fov) && near(CAMS[k].up, c.up)) return k;

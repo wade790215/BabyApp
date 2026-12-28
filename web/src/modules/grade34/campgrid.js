@@ -19,7 +19,7 @@ export function hash2(c, r, salt = 0) {
 
 export function parseMap(def) {
     const rows = def.rows.length, cols = def.rows[0].length;
-    const map = { cols, rows, tile: TILE, w: cols * TILE.w, h: rows * TILE.h, ground: [], flowers: {}, props: [], places: def.places, yard: def.yard, home: { c: def.home[0], r: def.home[1] }, solid: {}, noPlace: {}, reserved: {}, placeAt: {}, optional: {} };
+    const map = { cols, rows, tile: TILE, w: cols * TILE.w, h: rows * TILE.h, ground: [], flowers: {}, props: [], places: def.places, yard: def.yard, home: { c: def.home[0], r: def.home[1] }, solid: {}, noPlace: {}, reserved: {}, placeAt: {}, optional: {}, beds: {} };
     for (let r = 0; r < rows; r++) {
         const line = def.rows[r], out = [];
         if (line.length !== cols) throw new Error('地圖第 ' + r + ' 列長度不對');
@@ -40,11 +40,22 @@ export function parseMap(def) {
             map.noPlace[key(c, r)] = 1;
             map.placeAt[key(c, r)] = id;
             if (p.optional) map.optional[key(c, r)] = id; else map.solid[key(c, r)] = 1;
+            if (p.bed) map.beds[key(c, r)] = id;
         }
         map.reserved[key(p.stand[0], p.stand[1])] = 1;
     }
+    // 可以走、但不能擺的格子（2026-12-27：小屋後牆那一排）：[左上 c, 左上 r, 寬, 高]
+    for (const cl of def.noPlace || []) for (let r = cl[1]; r < cl[1] + cl[3]; r++) for (let c = cl[0]; c < cl[0] + cl[2]; c++) map.noPlace[key(c, r)] = 1;
     map.reserved[key(map.home.c, map.home.r)] = 1;
     return map;
+}
+
+/** 給會動的小東西（蝴蝶、落葉）用的地圖：花圃（places 裡 bed: true 的）從 solid 拿掉，蝴蝶才飛得過去、停得到花上；
+ *  花圃的格子照樣列在 beds（{ 'c,r': 哪一塊 }），落葉看它避開。不改原本的地圖，回一份淺拷貝（solid 是新的物件）。2026-12-27 */
+export function softBeds(map) {
+    const solid = Object.assign({}, map.solid);
+    for (const k of Object.keys(map.beds || {})) delete solid[k];
+    return Object.assign({}, map, { solid, beds: Object.assign({}, map.beds) });
 }
 
 export const inMap = (map, c, r) => c >= 0 && r >= 0 && c < map.cols && r < map.rows;

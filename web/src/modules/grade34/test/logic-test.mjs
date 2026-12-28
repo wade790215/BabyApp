@@ -12,7 +12,7 @@ import { SUDOKU_LEVELS, generate as makeSudoku, boxOf, countSolutions, clash, ea
 import { SCALE_LEVELS, SCALE_ROUND, makeScaleRound, sideWeight } from '../games/scalelogic.js';
 import { CUBES_LEVELS, CUBES_ROUND, makeCubesRound, total, topView, frontView, rightView } from '../games/cubeslogic.js';
 import { SPEAK_LEVELS, compare, bestMatch, displayWords, speakStars } from '../games/speaklogic.js';
-import { mergeBundles, sameBundle, cleanBundle, totalStars, exportText, importText, spotStamp } from '../savemerge.js';
+import { mergeBundles, sameBundle, cleanBundle, totalStars, exportText, importText, spotStamp, spotWhere } from '../savemerge.js';
 import { parseWords, buildQuestion, blanked, WEEK_MAX, WEEK_CHOICES } from '../games/weekwords.js';
 import { FINDS, STARTERS, STARTER_CELLS, ownedDeco, findById, FIND_LIMITS, ISLANDS, findFor, ownedFinds, nextFind, factVisible, quizFinds, progressLine, diary } from '../finds.js';
 import { STORIES, STORY_LIMIT, revealPoints, revealed, justRevealed, storyDone } from '../story.js';
@@ -29,9 +29,18 @@ import { createModels3d, MODEL_KINDS, MODEL_SPECS, MODEL_BASE, modelTriangles, m
 import * as THREE_ITEMS from '../../../../vendor/three.module.min.js';
 import { basic as itemBasic, lambert as itemLambert, bend as itemBend, bendPoint as itemBendPoint, LOG as itemLOG } from '../camp3d/bend.js';
 import { createItems3d, LIGHT_DIM } from '../camp3d/items3d.js';
-import { groundFromRay, pickBoxes, clampTarget, bendFlat } from '../camp3d/pick3d.js';
+import { groundFromRay, groundFromRayAt, pickBoxes, clampTarget, bendFlat } from '../camp3d/pick3d.js';
 import { createWalker, nearest, FACE_ANGLE } from '../camp3d/walker.js';
+import { HUT, HUT_YARD, INDOOR_MAX, makeHutMap, planEvictions, planIndoorEvictions, HUT_WALLS, HUT_FLOORS, hutStyleOf, indoorWhy, indoorFree } from '../hutplan.js';
+import { WALLS as HUT3D_WALLS, FLOORS as HUT3D_FLOORS, HUT_DEFAULT } from '../camp3d/hut3d.js';
+import { cleanGarden, mergeGarden, cleanHut, mergeHut, GARDEN_LIMITS } from '../savemerge.js';
+import * as Garden from '../garden.js';
 import { ambientSpots, pickTarget, nearSolid, solidDist, segmentClear, segmentOut, fleeTarget, blockersOf, hiddenAt, waterClearance, createAmbient3d, COUNTS as AMBIENT_COUNTS } from '../camp3d/ambient3d.js';
+import { addTris, solidField, fieldTop, liftField, liftAt, leafAt, leafPathClear, birdLane, LEAF_FALL, BIRD_LANES } from '../camp3d/ambient3d.js';     // S9
+import { colorDelta, colorGap, PERCH_GAP } from '../camp3d/ambient3d.js';     // S9 補：停著的蝴蝶看得出來
+import { createHut } from '../camp3d/hut3d.js';                     // S9：小鳥、落葉不穿過小屋（Node 裡建真的小屋量）
+import { createProps, createPlaces } from '../camp3d/props3d.js';   // S9
+import { createFlowers } from '../camp3d/flowers3d.js';             // S9：蝴蝶停花（Node 裡建真的花）
 
 let failed = 0, checks = 0;
 function check(ok, message) {
@@ -556,9 +565,9 @@ console.log('格子營地');
     check(same, '撞格子怎麼挪：輸入打亂順序結果一樣（200 組）');
     check(legal, '每一件都落在能擺的格子上（舊的 (u, v) 隨便填也一樣）');
     check(unique, '沒有兩件在同一格');
-    const want = Grid.spotOfCell(map, 5, 3);
+    const want = Grid.spotOfCell(map, 12, 10);        // 2026-12-28 修正 5：原本用 (10,3)，那一格變成 bedA 的站位（不能擺），換一格空草地
     const clash = Grid.resolveItems(map, [{ id: 'a', u: want.u, v: want.v, at: 10 }, { id: 'b', u: want.u, v: want.v, at: 20 }]);
-    check(clash.cells.b.c === 5 && clash.cells.b.r === 3 && (clash.cells.a.c !== 5 || clash.cells.a.r !== 3) && clash.moved.join() === 'a', '同一格：比較晚擺的留下來，另一件挪到旁邊');
+    check(clash.cells.b.c === 12 && clash.cells.b.r === 10 && (clash.cells.a.c !== 12 || clash.cells.a.r !== 10) && clash.moved.join() === 'a', '同一格：比較晚擺的留下來，另一件挪到旁邊');
     const n1 = Grid.nearestFree(map, 12, 5, {}), n2 = Grid.nearestFree(map, 12, 5, {});
     check(n1.c === n2.c && n1.r === n2.r && Grid.placeable(map, n1.c, n1.r), '找最近的空格：同樣的輸入每次一樣');
 
@@ -659,6 +668,25 @@ console.log('營地 3D 的數學');
         const high = bendFlat(0, 3, logZ + R * 2, logZ, R, 1.45);
         check(Math.abs(Math.hypot(high.y + R, high.z - logZ) - (R + 3)) < 1e-9, 'bendFlat：高 3 的點離軸 R+3');
     }
+    // 營地小屋與種花 S8：groundFromRayAt——高 h 的那一層（花圃的土面）：隨機鏡頭朝「彎過的 (x, h, z)」射，要反解回 (x, z)；h ≤ 0 跟 groundFromRay 一樣
+    {
+        let n = 0, bad = 0, worstH = 0, same = true;
+        for (let t = 0; t < 3000 && n < 200; t++) {
+            const logZ = rr(-5, 25), R = rr(8, 45), LM = 1.45, h = rr(0.05, 0.4);
+            const cam = { x: rr(-10, 40), y: rr(4, 24), z: logZ + rr(2, 20) };
+            const fx = rr(-10, 40), fz = logZ + rr(-1.2, 1.2) * R, p = bendFlat(fx, h, fz, logZ, R, LM);
+            if ((p.y + R) * (cam.y - p.y) + (p.z - logZ) * (cam.z - p.z) <= 1e-3) continue;
+            n++;
+            const d = { x: p.x - cam.x, y: p.y - cam.y, z: p.z - cam.z };
+            const hit = groundFromRayAt(cam, d, h, logZ, R, LM);
+            if (!hit) { bad++; continue; }
+            worstH = Math.max(worstH, Math.abs(hit.x - fx), Math.abs(hit.z - fz));
+            const g0 = groundFromRay(cam, d, logZ, R, LM), g1 = groundFromRayAt(cam, d, 0, logZ, R, LM);
+            if (JSON.stringify(g0) !== JSON.stringify(g1)) same = false;
+        }
+        check(n === 200 && bad === 0 && worstH < 1e-6, 'groundFromRayAt：200 組隨機鏡頭打高 h 的那一層，來回誤差 < 1e-6（最大 ' + worstH.toExponential(2) + '、沒解 ' + bad + '）');
+        check(same, 'groundFromRayAt：h = 0 跟 groundFromRay 一模一樣');
+    }
 
     // pickBoxes
     const boxes = [
@@ -750,6 +778,44 @@ console.log('營地 3D 的數學');
         w.steer(0, 0);
         w.step(0.05);
         check(!w.walking, 'walker：搖桿放開、沒有路：停下來');
+    }
+    {   // 營地小屋 S3：setMap 換成室內的地圖——門外那一格走得進室內、室內的每一格空的都走得到、推搖桿出不了牆；換回戶外又走不進去
+        const hm = makeHutMap(map), w = createWalker(map, getOcc);
+        w.place(HUT.out[0] + 0.5, HUT.out[1] + 0.5);
+        w.walkToPoint({ x: 19.5, y: 4.5 });
+        let stepIn = false;
+        const inHut = (x, y) => x >= HUT_YARD.c && x < HUT_YARD.c + HUT_YARD.cols && y >= HUT_YARD.r && y < HUT_YARD.r + HUT_YARD.rows;
+        for (let i = 0; i < 400; i++) { w.step(0.05); if (inHut(w.x, w.y)) stepIn = true; }
+        check(!stepIn && !inHut(w.x, w.y), 'walker.setMap：戶外的地圖點小屋中間，繞到旁邊、不會走進小屋（小屋是 solid；停在 ' + w.x.toFixed(1) + ',' + w.y.toFixed(1) + '）');
+        w.stop(); w.place(HUT.out[0] + 0.5, HUT.out[1] + 0.5);
+        w.setMap(hm);
+        check(w.map === hm, 'walker.setMap：map 換過去了');
+        let reached = 0, total = 0, outside = false;
+        for (let r = HUT_YARD.r; r < HUT_YARD.r + HUT_YARD.rows; r++) for (let c = HUT_YARD.c; c < HUT_YARD.c + HUT_YARD.cols; c++) {
+            total++;
+            w.goTo({ c, r });
+            for (let i = 0; i < 400 && (w.path || w.walking); i++) {
+                w.step(0.05);
+                const cc = Math.floor(w.x), rr = Math.floor(w.y);
+                if (!((cc >= HUT_YARD.c && cc < HUT_YARD.c + HUT_YARD.cols && rr >= HUT_YARD.r && rr < HUT_YARD.r + HUT_YARD.rows) || (cc === HUT.out[0] && rr === HUT.out[1]))) outside = true;
+            }
+            if (Math.abs(w.x - c - 0.5) < 1e-6 && Math.abs(w.y - r - 0.5) < 1e-6) reached++;
+        }
+        check(reached === total && !outside, 'walker.setMap：室內 ' + total + ' 格都走得到（' + reached + '）、路上沒有出小屋');
+        const pushes = [[16.5, 4.5, -1, 0], [21.5, 4.5, 1, 0], [19.5, 2.5, 0, 1], [16.5, 7.5, 0, -1]];
+        let inWall = true;
+        for (const p of pushes) {
+            w.stop(); w.place(p[0], p[1]); w.steer(p[2], p[3]);
+            for (let i = 0; i < 60; i++) w.step(0.05);
+            w.steer(0, 0);
+            if (!(w.x > 16 && w.x < 22 && w.y > 2 && w.y < 8)) inWall = false;
+        }
+        check(inWall, 'walker.setMap：在室內四面推搖桿都出不了牆');
+        w.setMap(map); w.stop(); w.place(HUT.out[0] + 0.5, HUT.out[1] + 0.5); w.steer(0, 1);
+        for (let i = 0; i < 40; i++) w.step(0.05);
+        w.steer(0, 0);
+        check(w.y > 8, 'walker.setMap：換回戶外的地圖，門外推搖桿往上走不進去（進去是畫面決定的）');
+        check(w.setMap(null) === undefined && w.map === map, 'walker.setMap(null)：不換');
     }
     {   // 面向
         const w = createWalker(map, getOcc);
@@ -1007,14 +1073,21 @@ console.log('營地的小東西（ambient3d）');
     const f = CAMP_MAP.places.fire.cells;
     check(sp.fire.x === f[0] + 0.5 && sp.fire.z === f[1] + 0.5, 'ambientSpots：營火在 (13.5, 8.5)');
     const rnd = seeded(77);
-    let bad = 0;
+    let bad = 0, wentHome = 0;
+    // 2026-12-28（營地小屋與種花 S9）：ambient 實際用的地圖是 softBeds（花圃不算擋路），這一項改拿它測
+    const bmap = Grid.softBeds(amap);
     for (let i = 0; i < 1000; i++) {
         const around = { x: 2 + rnd() * 24, y: 1 + rnd() * 14 };
-        const p = pickTarget(rnd, around, amap);
+        const p = pickTarget(rnd, around, bmap);
         const c = Math.floor(p.x), r = Math.floor(p.z);
-        if (!Grid.inYard(amap, c, r) || amap.ground[r][c] !== 'grass' || amap.solid[c + ',' + r] || !Number.isFinite(p.x + p.z)) bad++;
+        // 2026-12-27（營地小屋與種花 S1）：右上角現在是小屋＋石頭迷宮＋石板地，附近 24 次都挑不到草地時照設計回家那一格（泥地），
+        // 那不是挑錯，分開數；挑到的點照舊一個都不能錯。回家的一定要剛好是家那一格的中心（遊戲裡有帶 from，挑不到是原地不動）
+        if (p.x === bmap.home.c + 0.5 && p.z === bmap.home.r + 0.5) { wentHome++; continue; }
+        if (!Grid.inYard(bmap, c, r) || bmap.ground[r][c] !== 'grass' || bmap.solid[c + ',' + r] || !Number.isFinite(p.x + p.z)) bad++;
     }
-    check(bad === 0, 'pickTarget：一千次都落在院子裡的草地上、不是擋路的格子（壞了 ' + bad + ' 次）');
+    check(bad === 0, 'pickTarget：一千次挑到的點都落在院子裡的草地上、不是擋路的格子（壞了 ' + bad + ' 次）');
+    // S1 放寬成 ≤ 20（花圃算擋路時量到 14）；S9 換成 softBeds 之後量到 11＝只有小屋那一角（S1 量過「只有小屋」也是 11），門檻收回到量到的值
+    check(wentHome <= 11, 'pickTarget：附近挑不到、回家那一格的不超過 11 次（' + wentHome + ' 次；舊地圖是 0，多的都在小屋那一角）');
     const home = pickTarget(() => 0.5, { x: -50, y: -50 }, amap);
     check(home.x === amap.home.c + 0.5 && home.z === amap.home.r + 0.5, 'pickTarget：附近挑不到就回家那一格');
     check(AMBIENT_COUNTS.butterfly === 5 && AMBIENT_COUNTS.spark === 8 && AMBIENT_COUNTS.sparkPool === 16 && AMBIENT_COUNTS.smoke === 3 && AMBIENT_COUNTS.leaf === 4 && AMBIENT_COUNTS.ripple === 5 && AMBIENT_COUNTS.bird === 2, '數量表：5／8（池 16）／3／4／5／2');
@@ -1024,6 +1097,9 @@ console.log('營地的小東西（ambient3d）');
     check(sp.ripples.length >= 20 && sp.ripples.every(q => q.max >= 0.3 && q.max <= 0.6 && ringOnWater(q.x, q.z, q.max) && waterClearance(amap, q.x, q.z) >= q.max + 0.33), 'ambientSpots：波紋的候選點（' + sp.ripples.length + ' 個）最大的圈整個在水格上、離岸邊的浪花還有 0.33 以上');
     check(segmentClear(amap, 9, 6, 16.5, 6, 0.45) === false && segmentClear(amap, 13.5, 4, 13.5, 9.5, 0.45) === false, 'segmentClear：橫過帳篷、直直穿過營火都是不通');
     check(segmentClear(amap, 3.5, 11.5, 9, 11.5, 0.45) === true && nearSolid(amap, 12.5, 6, 0.1) === true && nearSolid(amap, 6.5, 11.5, 0.45) === false, 'segmentClear／nearSolid：空草地是通的、帳篷裡面是擋的');
+    // 2026-12-27（營地小屋與種花 S1）：花圃 bedB 在 c16-20 r10-11。穿過花圃的線在原本的地圖上不通、softBeds 的地圖上通（蝴蝶才飛得過去）
+    const amapSoft = Grid.softBeds(amap);
+    check(segmentClear(amap, 15.5, 10.5, 23, 10.5, 0.45) === false && nearSolid(amap, 19.5, 10.5, 0.45) === true && segmentClear(amapSoft, 15.5, 10.5, 23, 10.5, 0.45) === true && nearSolid(amapSoft, 19.5, 10.5, 0.45) === false && segmentClear(amap, 20.5, 12.5, 26, 12.5, 0.45) === true && nearSolid(amap, 24.5, 12.5, 0.45) === false, 'segmentClear／nearSolid：穿過花圃在原本的地圖上不通、softBeds 之後通；花圃旁別的空草地照樣通');
     let pbad = 0, pstay = 0;
     {
         const r2 = seeded(5150);
@@ -1076,9 +1152,20 @@ console.log('營地的小東西（ambient3d）');
             check(n === 300 && mud > 100 && ok === 300 && bad === 0, 'fleeTarget：營火四周的泥地圈 300 個起點（' + mud + ' 個在非草地上），每一個都挑得到目標、離隊員多 1 格以上（' + ok + '／300）、路上不穿固定物（' + bad + ' 次）');
         }
         let pk = 0;
-        for (let i = 0; i < 1000; i++) { const f = band[Math.floor(r3() * band.length)], p = pickTarget(r3, { x: f.x, y: f.z }, amap, 6, { x: f.x, z: f.z }); if (!(p.x === f.x && p.z === f.z)) pk++; }
-        check(pk > 800, 'pickTarget（起點在邊界帶裡）：一千次有 ' + pk + ' 次挑得到別的點（要 > 800）');
-        check(segmentOut(amap, 14.6, 6.35, 14.5, 3.9, 0.45) === true && segmentOut(amap, 14.6, 6.35, 15.5, 6.35, 0.45) === false && segmentOut(amap, 13.5, 8.5, 13.5, 4, 0.45) === false, 'segmentOut：邊界帶裡沿著邊滑開是通的、往固定物裡鑽不通、起點在固定物裡不通');
+        // 2026-12-27（營地小屋與種花 S1）：邊界帶是照「離不能走的格子 0.35～0.45」算的，三塊花圃（當時還是 solid）加上小屋多了一圈邊，窄的地方變多：
+        // 只有小屋時是 901、加上花圃是 748，門檻曾從 800 放寬到 700。2026-12-28（S9）：蝴蝶改用 softBeds 的地圖（規格 2.10），這一項的邊界帶和 pickTarget
+        // 都改拿 softBeds 的地圖（花圃的邊不算），門檻收回原本的 800
+        const bandSoft = [];
+        for (let x = 2; x < 26; x += 0.05) for (let z = 2; z < 15; z += 0.05) {
+            const c = Math.floor(x), r = Math.floor(z);
+            if (!(Grid.inYard(bmap, c, r) && bmap.ground[r][c] === 'grass' && !bmap.solid[c + ',' + r])) continue;
+            const d = solidDist(bmap, x, z, 1);
+            if (d >= 0.35 && d < 0.45) bandSoft.push({ x, z, d });
+        }
+        for (let i = 0; i < 1000; i++) { const f = bandSoft[Math.floor(r3() * bandSoft.length)], p = pickTarget(r3, { x: f.x, y: f.z }, bmap, 6, { x: f.x, z: f.z }); if (!(p.x === f.x && p.z === f.z)) pk++; }
+        check(bandSoft.length > 500 && pk > 800, 'pickTarget（起點在邊界帶裡，softBeds 的地圖）：一千次有 ' + pk + ' 次挑得到別的點（要 > 800；邊界帶 ' + bandSoft.length + ' 個位置）');
+        // 2026-12-27：告示板從 (15,6) 左移到 (14,6)，邊界帶的起點從告示板左邊 (14.6) 換到右邊 (15.4)，方向跟著左右對調
+        check(segmentOut(amap, 15.4, 6.35, 15.5, 3.9, 0.45) === true && segmentOut(amap, 15.4, 6.35, 14.5, 6.35, 0.45) === false && segmentOut(amap, 13.5, 8.5, 13.5, 4, 0.45) === false, 'segmentOut：邊界帶裡沿著邊滑開是通的、往固定物裡鑽不通、起點在固定物裡不通');
     }
     const blk = blockersOf(amap, null);
     check(hiddenAt(blk, 12.5, 3.2) === true && hiddenAt(blk, 12.5, 9.5) === false && hiddenAt(blk, 4.5, 12.5) === false, 'hiddenAt：帳篷正後面（北邊）會被擋住、營火南邊和空草地不會');
@@ -1117,6 +1204,212 @@ console.log('營地的小東西（ambient3d）');
         check(S.birdFlights >= 8 && S.birdBad === 0, '小鳥 10 分鐘：飛了 ' + S.birdFlights + ' 趟，位置都是鏡頭看點加偏移（前面 2 格、高 1.5，左右 9 格內；壞了 ' + S.birdBad + ' 次）');
         check(S.triMax <= 600 && S.sparkMax <= 16, '小東西的三角形最多 ' + S.triMax + '（≤ 600）、火星最多 ' + S.sparkMax + '（≤ 16）');
         amb.dispose();
+    }
+    // ---- S9（營地小屋與種花，2026-12-28）：蝴蝶停在開了的花上；小鳥、落葉不穿過小屋（還有帳篷、樹）。Node 裡建真的小屋、帳篷、樹、花來量 ----
+    {
+        const ctx9 = new Proxy({}, { get: (t, k) => (k in t ? t[k] : (typeof k === 'string' ? () => ({ addColorStop() {} }) : undefined)), set: (t, k, v) => { t[k] = v; return true; } });
+        const hadDoc9 = typeof globalThis.document !== 'undefined';
+        if (!hadDoc9) globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext: () => ctx9 }) };
+        const T3 = THREE_ITEMS, kit9 = { THREE: T3, basic: itemBasic, lambert: itemLambert, bend: itemBend };
+        const hut = createHut(T3, kit9, amap);
+        hut.group.updateMatrixWorld(true);
+        const props = createProps(amap, CAMP_MAP), places = createPlaces(amap);
+        places.group.updateMatrixWorld(true);
+        // 高度表：跟 world3d 一樣的那幾樣（小屋的 shell＋lid、五個固定物、每一棵樹）
+        const tris = [];
+        addTris(tris, hut.shell.geometry, hut.shell.matrixWorld.elements); addTris(tris, hut.lid.geometry, hut.lid.matrixWorld.elements);
+        const tall = [];         // 獨立量「這一點在不在模型裡」用：小屋以外的帳篷、石頭迷宮、告示板、每一棵樹的 mesh（各自的外框）
+        const keepMesh = (geo, m4) => { const me = new T3.Mesh(geo, new T3.MeshBasicMaterial({ side: T3.DoubleSide })); me.matrixAutoUpdate = false; me.matrix.copy(m4); me.matrixWorld.copy(m4); if (!geo.boundingBox) geo.computeBoundingBox(); tall.push({ me, box: geo.boundingBox.clone().applyMatrix4(m4) }); };
+        for (const id of ['tent', 'sign', 'fire', 'plant', 'ruins']) places.things[id].traverse(m => { if (m.isMesh && !m.isInstancedMesh) { addTris(tris, m.geometry, m.matrixWorld.elements); if (id === 'tent' || id === 'ruins' || id === 'sign') keepMesh(m.geometry, m.matrixWorld); } });
+        for (let i = 0; i < props.trees.length; i++) for (const p of props.treeParts(i)) { addTris(tris, p.geometry, p.matrix.elements); keepMesh(p.geometry, p.matrix); }
+        const field = solidField(tris);
+        // 小屋實體的頂（獨立量：從上面往下打射線打 shell＋lid，第一個打到的點）
+        const ray = new T3.Raycaster(), DOWN = new T3.Vector3(0, -1, 0), O = new T3.Vector3(), roofMemo = {};
+        const roofAt = (x, z) => { const k = Math.round(x * 50) + ',' + Math.round(z * 50); if (k in roofMemo) return roofMemo[k]; ray.set(O.set(x, 20, z), DOWN); const h = ray.intersectObjects([hut.shell, hut.lid], false); return (roofMemo[k] = h.length ? h[0].point.y : 0); };
+        const inHut = p => p.x >= 16 && p.x <= 22 && p.z >= 2 && p.z <= 8 && p.y < roofAt(p.x, p.z);
+        const tallAt = (x, z) => { let top = 0; for (const t of tall) { if (x < t.box.min.x || x > t.box.max.x || z < t.box.min.z || z > t.box.max.z) continue; ray.set(O.set(x, 20, z), DOWN); const h = ray.intersectObject(t.me, false); if (h.length && h[0].point.y > top) top = h[0].point.y; } return top; };
+        const inTall = p => p.y < tallAt(p.x, p.z);
+        // 純函式
+        const lowTri = addTris([], { attributes: { position: { array: new Float32Array([0, 0.02, 0, 1, 0.02, 0, 0, 0.03, 1]), itemSize: 3, count: 3 } } }, null);
+        const hiTri = addTris([], { attributes: { position: { array: new Float32Array([0, 0.02, 0, 1, 0.02, 0, 0, 1.5, 1]), itemSize: 3, count: 3 } } }, null);
+        check(lowTri.length === 0 && hiTri.length === 9, 'addTris：貼地的三角形（影子）不算、有高度的算');
+        let under = 0, over = 0, maxOver = 0;
+        for (let x = 16.05; x < 22; x += 0.1) for (let z = 2.05; z < 8; z += 0.1) { const rf = roofAt(x, z), ft = fieldTop(field, x, z, 0); if (ft < rf - 1e-4) under++; maxOver = Math.max(maxOver, ft - rf); if (ft > rf + 0.6) over++; }
+        check(field && under === 0 && fieldTop(field, 10.5, 12.5, 0) === 0 && fieldTop(field, 19, 9.6, 0) === 0 && Math.abs(field.maxH - 3.08) < 0.05,
+            '高度表：小屋範圍裡每 0.1 格都不低於真的屋頂（低了 ' + under + ' 點）、最多高 ' + maxOver.toFixed(2) + '；空草地、小屋前面 1.2 格是 0；最高 ' + (field ? field.maxH.toFixed(2) : '-') + '（煙囪頂 3.08，從模型量的）');
+        const lf = liftField(field, 0.4, 0.6);
+        let liftBad = 0, steep = 0, liftN = 0;
+        for (let x = 0.1; x < 28; x += 0.2) for (let z = 0.1; z < 16; z += 0.2) {
+            const la = liftAt(lf, x, z);
+            if (Math.abs(liftAt(lf, x + 0.1, z) - la) > 0.6 * 0.1 * 1.6 + 1e-4 || Math.abs(liftAt(lf, x, z + 0.1) - la) > 0.6 * 0.1 * 1.6 + 1e-4) steep++;
+            if (fieldTop(field, x, z, 0) <= 0) continue;
+            const top = Math.max(x >= 15.5 && x <= 22.5 && z >= 1.5 && z <= 8.5 ? roofAt(x, z) : 0, tallAt(x, z));
+            if (top > 0) { liftN++; if (la < top + 0.4 - 1e-4) liftBad++; }
+        }
+        check(liftN > 1000 && liftBad === 0 && steep === 0, '小鳥的爬升表：模型底下的 ' + liftN + ' 點都比真的模型頂（往下打射線量的）高 0.4 以上（' + liftBad + ' 點不夠）、坡度不超過設定的 0.6（' + steep + ' 點太陡）');
+        const lp = leafAt(22.6, 5, 1.3, 1), lp0 = leafAt(22.6, 5, 1.3, 0);
+        check(Math.abs(lp.x - 22.6) < 1e-9 && Math.abs(lp.z - 5) < 1e-9 && lp.y === LEAF_FALL.y && Math.abs(lp0.y - LEAF_FALL.top) < 1e-9 && inHut(leafAt(22.6, 5, 1.3, 0.2)),
+            'leafAt：k=1 躺在落點上、k=0 在最高處；落點在小屋右邊 (22.6, 5) 時飄下來的路會穿過屋頂');
+        check(leafPathClear(field, 22.6, 5, 1.3) === false && leafPathClear(field, 10.5, 12.5, 1.3) === true && leafPathClear(null, 22.6, 5, 1.3) === true,
+            'leafPathClear：穿過屋頂的路不行、空草地上行、沒有高度表時照舊');
+        check(birdLane(null, 14.5, 4.5, 1.5, 15) === 2 && BIRD_LANES.indexOf(birdLane(lf, 14.5, 4.5, 1.5, 15)) >= 0, 'birdLane：沒有高度表時是 2 格、有的時候是候選的其中一條');
+        // 模擬：隊員站在小屋附近 9 個地方各 90 秒（鏡頭跟著她，跟遊戲裡一樣），每 20 秒放一趟小鳥；花圃三塊各有開了的花（蝴蝶的停花路徑也一起量）
+        const smap = Grid.softBeds(amap), lay = Garden.bedLayout(amap.places);
+        const fl = createFlowers(T3, kit9, lay, { flowers: Garden.FLOWERS });
+        const sim = (withSolids, seed) => {
+            const amb = createAmbient3d(kit9, smap, { trees: props.trees, seed });
+            if (withSolids) amb.setSolids(field);
+            fl.set([{ slot: 'B1', k: 'tulip', g: 2 }, { slot: 'B3', k: 'rose', g: 2 }, { slot: 'C2', k: 'sunflower', g: 2 }, { slot: 'A2', k: 'cosmos', g: 2 }, { slot: 'C4', k: 'hibiscus', g: 2 }]);
+            const heroes = [[14, 4], [14, 2], [15, 5], [24, 4], [18, 9], [20, 9], [23, 6], [12, 4], [22, 10]];
+            const S = { bird: 0, birdNear: 0, birdIn: 0, birdTall: 0, leaf: 0, leafNear: 0, leafIn: 0, leafTall: 0, butter: 0, butterIn: 0, butterSolid: 0, butterTall: 0, visits: 0 };
+            let t = 0;
+            for (const h of heroes) {
+                const hero = { x: h[0] + 0.5, y: h[1] + 0.5 };
+                for (let i = 0; i < 90 * 30; i++) {
+                    if (i % 600 === 0) amb.burst('birds');
+                    t += 1 / 30;
+                    amb.setPerches(fl.perches(true));
+                    amb.update(1 / 30, t, { hero, cam: hero });
+                    fl.update(1 / 30);
+                    if (i % 2) continue;
+                    for (const p of amb.positions('bird')) { S.bird++; if (p.x > 15 && p.x < 23 && p.z > 1.5 && p.z < 9) S.birdNear++; if (inHut(p)) S.birdIn++; if (inTall(p)) S.birdTall++; }
+                    for (const p of amb.positions('leaf')) { if (p.y <= 0.0401) continue; S.leaf++; if (p.x > 15 && p.x < 23 && p.z > 1.5 && p.z < 9) S.leafNear++; if (inHut(p)) S.leafIn++; if (inTall(p)) S.leafTall++; }
+                    for (const p of amb.positions('butterfly')) { S.butter++; if (inHut(p)) S.butterIn++; if (nearSolid(smap, p.x, p.z, 0.15)) S.butterSolid++; if (inTall(p)) S.butterTall++; }
+                }
+            }
+            S.visits = amb.perch.visits; S.lifted = amb.birdLane.lifted;
+            amb.dispose();
+            return S;
+        };
+        const S9 = sim(true, 9090), S0 = sim(false, 9090);
+        check(S9.birdNear > 1500 && S9.leafNear > 1000 && S9.birdIn === 0 && S9.leafIn === 0 && S9.butterIn === 0,
+            '小屋附近 9 個站位各 90 秒：小鳥 ' + S9.bird + ' 點（小屋上空 ' + S9.birdNear + '）、掉落中的葉子 ' + S9.leaf + ' 點（小屋附近 ' + S9.leafNear + '）、蝴蝶 ' + S9.butter + ' 點，進到小屋實體裡的：小鳥 ' + S9.birdIn + '、葉子 ' + S9.leafIn + '、蝴蝶 ' + S9.butterIn);
+        check(S9.birdTall === 0 && S9.leafTall === 0 && S9.butterSolid === 0,
+            '同一段：小鳥、葉子也沒有進到帳篷、石頭迷宮、告示板、樹的模型裡（' + S9.birdTall + '、' + S9.leafTall + '）；蝴蝶沒有貼進不能走的格子（softBeds 的地圖，' + S9.butterSolid + ' 次）；蝴蝶停花 ' + S9.visits + ' 次；小鳥爬升 ' + S9.lifted + ' 幀');
+        check(S0.birdIn > 0 && S0.leafIn > 0, '對照：同一段不給高度表（舊的飛法）時小鳥 ' + S0.birdIn + '、葉子 ' + S0.leafIn + ' 個點在小屋裡（量法抓得到）；樹、帳篷裡小鳥 ' + S0.birdTall + '、葉子 ' + S0.leafTall + '；蝴蝶在樹冠的柱子裡 ' + S9.butterTall + ' 點（沒有處理，只回報）');
+        // 停花：bedC 前排三朵開了；隊員在家門口（離花 4 格以上），120 秒
+        {
+            const amb = createAmbient3d(kit9, smap, { trees: props.trees, seed: 3131 });
+            amb.setSolids(field);
+            let t = 0, hero = { x: 11.5, y: 8.5 };
+            const tick = n => { for (let i = 0; i < n; i++) { t += 1 / 30; amb.setPerches(fl.perches(true)); amb.update(1 / 30, t, { hero, cam: hero }); fl.update(1 / 30); } };
+            const bfly = i => amb.positions('butterfly')[i];
+            fl.set([{ slot: 'C0', k: 'tulip', g: 2 }, { slot: 'C2', k: 'sunflower', g: 2 }, { slot: 'C4', k: 'rose', g: 2 }, { slot: 'C6', k: 'cosmos', g: 1 }, { slot: 'C8', k: 'hibiscus', g: 0 }]);
+            check(fl.perches().map(p => p.slot).join() === 'C0,C2,C4', 'flowers3d.perches()：只有開了的花（g=2），花苞、小芽不算');
+            let sitFrames = 0, sitFar = 0, sitHigh = 0, maxD = 0;
+            for (let f = 0; f < 120 * 30; f++) {
+                tick(1);
+                const live = fl.perches(true), still = fl.perches();
+                for (const q of amb.perch.list) {
+                    if (!q.sitting) continue;
+                    sitFrames++;
+                    const p = live.find(z => z.slot === q.slot), s = still.find(z => z.slot === q.slot), pos = bfly(q.i);
+                    const d = s ? Math.hypot(pos.x - s.x, pos.z - s.z) : 99;
+                    maxD = Math.max(maxD, d);
+                    if (d >= 0.15) sitFar++;
+                    if (!p || Math.abs(pos.y - p.y) > 0.05 || Math.hypot(pos.x - p.x, pos.z - p.z) > 0.01) sitHigh++;     // 花在搖：蝴蝶跟的是上一幀的花頂，差一點點
+                }
+            }
+            const v1 = amb.perch.visits;
+            check(v1 >= 1 && sitFrames > 30 && sitFar === 0 && sitHigh === 0, '三朵開了的花、120 秒：蝴蝶停了 ' + v1 + ' 次（' + sitFrames + ' 幀），停著時離花（沒有搖的位置）的平面距離最多 ' + maxD.toFixed(3) + '（要 < 0.15）、就在現在花頂上（' + sitHigh + ' 幀不是）');
+            // 隊員走近：停著的那一隻飛開
+            let sat = null;
+            for (let f = 0; f < 120 * 30 && !sat; f++) { tick(1); sat = amb.perch.list.find(q => q.sitting) || null; }
+            if (sat) {
+                const b0 = bfly(sat.i), sc0 = amb.perch.leaves.scared;
+                hero = { x: b0.x + 0.3, y: b0.z };
+                tick(30);
+                const b1 = bfly(sat.i), still = amb.perch.list.find(q => q.i === sat.i);
+                check(amb.perch.leaves.scared === sc0 + 1 && !still && Math.hypot(b1.x - hero.x, b1.z - hero.y) - 0.3 >= 0.9, '隊員走到停著的蝴蝶旁邊：飛開了（離隊員多 ' + (Math.hypot(b1.x - hero.x, b1.z - hero.y) - 0.3).toFixed(2) + ' 格）');
+                hero = { x: 11.5, y: 8.5 };
+            } else check(false, '隊員走近：120 秒內沒有一隻停在花上');
+            // 拔掉正停著的那一朵：馬上飛起來，之後沒有一隻停在那裡（空氣中）
+            sat = null;
+            for (let f = 0; f < 120 * 30 && !sat; f++) { tick(1); sat = amb.perch.list.find(q => q.sitting) || null; }
+            if (sat) {
+                const top = fl.perches(true).find(p => p.slot === sat.slot), g0 = amb.perch.leaves.gone;
+                fl.set([{ slot: 'C0', k: 'tulip', g: 2 }, { slot: 'C2', k: 'sunflower', g: 2 }, { slot: 'C4', k: 'rose', g: 2 }].filter(p => p.slot !== sat.slot));
+                tick(1);
+                let stuck = 0, onIt = 0;
+                for (let f = 0; f < 60; f++) { tick(1); for (const q of amb.perch.list) if (q.slot === sat.slot) onIt++; const b = bfly(sat.i); if (Math.hypot(b.x - top.x, b.y - top.y, b.z - top.z) < 0.05) stuck++; }
+                check(amb.perch.leaves.gone === g0 + 1 && onIt === 0 && stuck === 0, '拔掉蝴蝶停著的那一朵：馬上飛起來（gone +' + (amb.perch.leaves.gone - g0) + '）、之後 2 秒沒有一隻還停在那一格（' + onIt + '）、沒有停在空氣中（' + stuck + ' 幀）');
+            } else check(false, '拔掉：120 秒內沒有一隻停在花上');
+            // 那一朵彈起來（長大）：先飛開
+            fl.set([{ slot: 'C0', k: 'tulip', g: 2 }, { slot: 'C2', k: 'sunflower', g: 2 }, { slot: 'C4', k: 'rose', g: 2 }]);
+            sat = null;
+            for (let f = 0; f < 120 * 30 && !sat; f++) { tick(1); sat = amb.perch.list.find(q => q.sitting) || null; }
+            if (sat) {
+                const b0 = amb.perch.leaves.bounce;
+                fl.bounce(sat.slot);
+                tick(2);
+                check(amb.perch.leaves.bounce === b0 + 1 && !amb.perch.list.some(q => q.slot === sat.slot), '停著的那一朵彈起來（長大）：蝴蝶先飛開（bounce +' + (amb.perch.leaves.bounce - b0) + '），正在彈的那一朵沒有蝴蝶');
+            } else check(false, '彈一下：120 秒內沒有一隻停在花上');
+            // 只有花苞和小芽：120 秒一次都不停
+            fl.set([{ slot: 'C0', k: 'tulip', g: 1 }, { slot: 'C2', k: 'sunflower', g: 0 }, { slot: 'C4', k: 'rose', g: 1 }, { slot: 'B1', k: 'rose', g: 0 }]);
+            const v2 = amb.perch.visits;
+            let going = 0;
+            for (let f = 0; f < 120 * 30; f++) { tick(1); going += amb.perch.list.length; }
+            check(amb.perch.visits === v2 && going === 0 && amb.perch.perches === 0, '只有花苞和小芽，120 秒：停 ' + (amb.perch.visits - v2) + ' 次、往花飛 ' + going + ' 幀');
+            amb.dispose();
+        }
+        // 沒有開的花時跟沒接 setPerches 一模一樣（不多吃亂數、不改飛法）
+        {
+            const a1 = createAmbient3d(kit9, smap, { trees: props.trees, seed: 5 }), a2 = createAmbient3d(kit9, smap, { trees: props.trees, seed: 5 });
+            let diff = 0, t = 0;
+            for (let i = 0; i < 1800; i++) { t += 1 / 30; a1.setPerches([]); a1.update(1 / 30, t, {}); a2.update(1 / 30, t, {}); const p = a1.positions('butterfly'), q = a2.positions('butterfly'); for (let k = 0; k < p.length; k++) if (p[k].x !== q[k].x || p[k].y !== q[k].y || p[k].z !== q[k].z) diff++; }
+            check(diff === 0, '沒有開的花：蝴蝶 60 秒的位置跟沒接 setPerches 的一模一樣（' + diff + ' 個不一樣）');
+            a1.dispose(); a2.dispose();
+        }
+        // 停著的蝴蝶看得出來（2026-12-28）：五種花各種五朵（bedC 前排）、隊員在家門口，每種最多 120 秒。停著的每一幀都要：
+        // 離花心頂 ≥ 0.09 格（花瓣外緣，不是正中間）、z 比花心小 0.03 以上（螢幕上在花心上面）、放大 ≥ 1.4、蝴蝶跟花瓣和花心的色差 ≥ PERCH_GAP
+        {
+            check(colorDelta(0xFFFFFF, 0xFFFFFF) === 0 && colorDelta(0x000000, 0xFFFFFF) > 99 && colorDelta(0xFFC83A, 0xF2B632) < 15
+                && colorGap(0xFFC83A, { petal: 0xF2B632, center: 0x7A4A24 }) < PERCH_GAP && colorGap(0x5C9BF5, { petal: 0xF2B632, center: 0x7A4A24 }) >= PERCH_GAP && colorGap(0xFFC83A, {}) === Infinity,
+                'colorDelta／colorGap：黃蝴蝶跟向日葵差 ' + colorDelta(0xFFC83A, 0xF2B632).toFixed(1) + '（不停）、藍的 ' + colorGap(0x5C9BF5, { petal: 0xF2B632, center: 0x7A4A24 }).toFixed(1) + '（停）；花沒給顏色＝Infinity');
+            const amb = createAmbient3d(kit9, smap, { trees: props.trees, seed: 4242 });
+            amb.setSolids(field);
+            let t = 0;
+            const hero = { x: 11.5, y: 8.5 }, rows = [], bad = [];
+            for (const f of Garden.FLOWERS) {
+                fl.set([]); t += 1 / 30; amb.setPerches(fl.perches(true)); amb.update(1 / 30, t, { hero, cam: hero });     // 先全部拔掉一幀（同一格換一種花，正往那一格飛的會照舊停上去）
+                fl.set(['C0', 'C2', 'C4', 'C6', 'C8'].map(slot => ({ slot, k: f.id, g: 2 })));
+                let sitF = 0, minD = 9, minUp = 9, minS = 9, minGap = 999;
+                for (let i = 0; i < 120 * 30 && sitF < 90; i++) {
+                    t += 1 / 30; amb.setPerches(fl.perches(true)); amb.update(1 / 30, t, { hero, cam: hero }); fl.update(1 / 30);
+                    const live = fl.perches(true), pos = amb.positions('butterfly');
+                    for (const q of amb.perch.list) {
+                        if (!q.sitting) continue;
+                        const p = live.find(z => z.slot === q.slot), b = pos[q.i];
+                        if (!p) continue;
+                        sitF++;
+                        minD = Math.min(minD, Math.hypot(b.x - p.cx, b.y - p.cy, b.z - p.cz));
+                        minUp = Math.min(minUp, p.cz - b.z);
+                        minS = Math.min(minS, q.scale);
+                        minGap = Math.min(minGap, colorGap(q.color, p));
+                    }
+                }
+                rows.push(f.id + ' 停 ' + sitF + ' 幀、離花心 ≥ ' + minD.toFixed(3) + '、往後 ≥ ' + minUp.toFixed(3) + '、放大 ≥ ' + minS.toFixed(2) + '、色差 ≥ ' + minGap.toFixed(0));
+                if (!(sitF > 0 && minD >= 0.09 && minUp >= 0.03 && minS >= 1.4 && minGap >= PERCH_GAP)) bad.push(f.id);
+            }
+            check(!bad.length, '五種花各停：' + rows.join('｜') + (bad.length ? '｜不行的：' + bad.join('、') : ''));
+            // 色差的篩子本身：花的顏色換成跟某一隻蝴蝶一樣，那一隻一次都不停（另一隻照停）
+            for (const same of [0x5C9BF5, 0xFFFFFF]) {
+                fl.set(['C0', 'C2', 'C4', 'C6', 'C8'].map(slot => ({ slot, k: 'sunflower', g: 2 })));
+                t += 1 / 30; amb.setPerches([]); amb.update(1 / 30, t, { hero, cam: hero });        // 上一段停著、正往花飛的先放掉
+                const on = {};
+                for (let i = 0; i < 120 * 30; i++) {
+                    t += 1 / 30;
+                    amb.setPerches(fl.perches(true).map(p => Object.assign({}, p, { petal: same, center: same })));
+                    amb.update(1 / 30, t, { hero, cam: hero }); fl.update(1 / 30);
+                    for (const q of amb.perch.list) if (q.sitting) on[q.color] = (on[q.color] || 0) + 1;
+                }
+                const other = same === 0x5C9BF5 ? 0xFFFFFF : 0x5C9BF5;
+                check(!on[same] && on[other] > 0, '花瓣、花心都換成 #' + same.toString(16) + '：那個顏色的蝴蝶停 ' + (on[same] || 0) + ' 幀（要 0）、另一隻 ' + (on[other] || 0) + ' 幀');
+            }
+            amb.dispose();
+        }
+        fl.dispose(); hut.dispose(); props.dispose(); places.dispose();
+        if (!hadDoc9) delete globalThis.document;
     }
 }
 
@@ -1341,6 +1634,1331 @@ console.log('立體擺設（S3b：itemacts 的 ITEM_MODELS、models3d、items3d.
     const src = fs.readFileSync(new URL('../camp3d/models3d.js', import.meta.url), 'utf8').replace(/\/\/.*$/gm, '');
     check(!/\?\.|\?\?|\.at\(|structuredClone|replaceAll|Object\.hasOwn|#[a-zA-Z_]\w*\s*[=(;]/.test(src) && !/^\s*await\b/m.test(src), 'models3d.js 沒有舊 iPad 不能用的寫法（?.、??、.at(、structuredClone、replaceAll、Object.hasOwn、#私有、頂層 await）');
     check(!/from ['"][^'"]*three/.test(src), 'models3d.js 不 import three（THREE 從 kit 拿）');
+}
+
+console.log('小屋地圖與遷移（營地小屋與種花 S1：campmap、hutplan、softBeds）');
+{
+    const map = Grid.parseMap(CAMP_MAP);
+    const P = map.places, K = (c, r) => c + ',' + r;
+    const home = { x: map.home.c + 0.5, y: map.home.r + 0.5 };
+    const rect = cl => { const out = []; for (let r = cl[1]; r < cl[1] + cl[3]; r++) for (let c = cl[0]; c < cl[0] + cl[2]; c++) out.push([c, r]); return out; };
+    // 地圖本身
+    check(!!P.hut && P.hut.hut === true && P.hut.cells.join() === HUT.cells.join() && P.hut.stand.join() === HUT.out.join(), 'campmap 的 places.hut 跟 hutplan 的 HUT 一樣（cells、門外站的格）');
+    check(HUT.door[0] === HUT.out[0] && HUT.door[1] === HUT.out[1] - 1 && HUT_YARD.c === HUT.cells[0] && HUT_YARD.r === HUT.cells[1] && HUT_YARD.cols === HUT.cells[2] && HUT_YARD.rows === HUT.cells[3], '門格在門外那一格正上方、HUT_YARD 就是小屋佔的那一塊');
+    const beds = ['bedA', 'bedB', 'bedC'];
+    check(beds.every(id => P[id] && P[id].bed === true && P[id].cells[2] === 5 && P[id].cells[3] === 2), '三塊花圃都在，各 5×2、帶 bed 記號');
+    const blockCells = rect(P.hut.cells).concat(...beds.map(id => rect(P[id].cells)));
+    check(blockCells.every(([c, r]) => map.solid[K(c, r)] && !Grid.placeable(map, c, r)), '小屋和花圃的格子都是 solid、不能擺（' + blockCells.length + ' 格）');
+    check(blockCells.every(([c, r]) => map.ground[r][c] !== 'water' && Grid.inYard(map, c, r)) && beds.every(id => rect(P[id].cells).every(([c, r]) => map.ground[r][c] === 'grass')), '都在院子裡的地上；花圃整塊是草地');
+    check([16, 17, 18, 19, 20, 21].every(c => !Grid.placeable(map, c, 1) && !map.solid[K(c, 1)]), '後牆那一排 r1 c16-21 不能擺（可以走）');
+    check([16, 17, 18].every(c => !map.props.some(p => p.c === c && p.r === 1)), 'r1 c16-18 的樹拿掉了（樹冠不穿進後牆）');
+    check(!map.props.some(p => p.c === 19 && p.r === 2), '(19,2) 的石頭拿掉了');
+    check(P.ruins.cells.join() === '23,2,3,2' && P.ruins.stand.join() === '24,4', '石頭迷宮右移到 [23,2,3,2]、站 (24,4)');
+    check(rect(P.ruins.cells).every(([c, r]) => !rect(P.hut.cells).some(h => h[0] === c && h[1] === r)) && P.ruins.cells[0] >= P.hut.cells[0] + P.hut.cells[2] + 1, '石頭迷宮跟小屋東牆中間空一格');
+    // 每個站的格子都走得到（含小屋門外、三塊花圃）
+    check(Grid.keepsReach(map, {}, -9, -9), 'keepsReach：新地圖上 home 到每個 stand 都連得起來');
+    const stands = Object.keys(P).map(id => [id, P[id].stand]);
+    check(stands.every(([, s]) => !map.solid[K(s[0], s[1])] && map.reserved[K(s[0], s[1])]), '每個 stand 能站、而且是 reserved（不能擺）');
+    const noPath = stands.filter(([, s]) => !Grid.findPath(map, {}, home, { c: s[0], r: s[1] })).map(([id]) => id);
+    check(noPath.length === 0, '從 home 走得到每個 stand（含 hut 的 (18,8)、bedA／bedB／bedC）' + (noPath.length ? '：走不到 ' + noPath.join(',') : ''));
+    check(Object.keys(P).every(id => { const s = P[id].stand; return !map.placeAt[K(s[0], s[1])]; }), '沒有一個 stand 落在別的固定物上');
+    // 基本擺設
+    const cells = STARTERS.map(f => STARTER_CELLS[f.id]);
+    check(cells.every(c => Grid.placeable(map, c[0], c[1]) && Grid.keepsReach(map, {}, c[0], c[1])), 'STARTER_CELLS 都還能擺、擺了不擋路');
+    const sp = planStarters(map, { starters: STARTERS, hasSpot: () => false, occ: {}, count: 0, cells: STARTER_CELLS, fallback: [12, 9] });
+    check(sp.placed.length === 3 && sp.placed.every(p => !map.placeAt[K(p.cell.c, p.cell.r)] && Grid.placeable(map, p.cell.c, p.cell.r)), 'planStarters 不會挑到小屋和花圃');
+    const crowd = {};
+    for (const c of cells) crowd[K(c[0], c[1])] = 'x';      // 約定的格子都被佔了：退到旁邊時也不能挑到小屋和花圃
+    const sp2 = planStarters(map, { starters: STARTERS, hasSpot: () => false, occ: crowd, count: 0, cells: STARTER_CELLS, fallback: [12, 9] });
+    check(sp2.placed.length === 3 && sp2.placed.every(p => !map.placeAt[K(p.cell.c, p.cell.r)] && Grid.placeable(map, p.cell.c, p.cell.r)), '約定的格子都被佔：退到旁邊時也不挑小屋、花圃');
+    // 室內的地圖
+    const hm = makeHutMap(map);
+    let walk = 0, place = 0;
+    for (let r = 0; r < hm.rows; r++) for (let c = 0; c < hm.cols; c++) { if (!Grid.isBlocked(hm, c, r)) walk++; if (Grid.placeable(hm, c, r)) place++; }
+    check(walk === 37 && place === 35, 'makeHutMap：能走的格子 36＋1（' + walk + '）、能擺的 35（' + place + '）');
+    check(hm.reserved[K(HUT.door[0], HUT.door[1])] && !Grid.placeable(hm, HUT.door[0], HUT.door[1]) && !Grid.isBlocked(hm, HUT.out[0], HUT.out[1]) && !Grid.placeable(hm, HUT.out[0], HUT.out[1]), '門格 reserved、門外那一格能走不能擺');
+    check(hm.home.c === HUT.door[0] && hm.home.r === HUT.door[1] && Object.keys(hm.places).length === 0 && hm.yard.c === HUT_YARD.c && hm.yard.cols === 6, 'home 是門格、沒有 places、yard 是 HUT_YARD');
+    check(!!Grid.findPath(hm, {}, { x: HUT.out[0] + 0.5, y: HUT.out[1] + 0.5 }, { c: 16, r: 2 }) && Grid.findPath(hm, {}, { x: HUT.out[0] + 0.5, y: HUT.out[1] + 0.5 }, { c: 15, r: 8 }) === null, '從門外走得到室內最裡面的角、走不到屋外別的格子');
+    const hc = Grid.cellOfSpot(hm, 0.42, 0.58), hs = Grid.spotOfCell(hm, hc.c, hc.r);
+    check(hc.c >= 16 && hc.c <= 21 && hc.r >= 2 && hc.r <= 7 && Grid.cellOfSpot(hm, hs.u, hs.v).c === hc.c, '室內的 (u, v) 換成室內的格子、再換回來一樣');
+    check(INDOOR_MAX === 24 && INDOOR_MAX <= place, 'INDOOR_MAX 是 24、不超過能擺的格子數');
+    check(!map.solid[K(16, 2)] === false && hm !== map && map.yard.c === 1, 'makeHutMap 不改到戶外的地圖');
+    // softBeds：花圃從 solid 拿掉、另外列在 beds；其他不動
+    const soft = Grid.softBeds(map);
+    const bedCells = [].concat(...beds.map(id => rect(P[id].cells)));
+    check(bedCells.every(([c, r]) => !soft.solid[K(c, r)] && soft.beds[K(c, r)]) && Object.keys(soft.beds).length === 30, 'softBeds：花圃 30 格不是 solid、列在 beds');
+    check(rect(P.hut.cells).every(([c, r]) => soft.solid[K(c, r)]) && map.solid[K(bedCells[0][0], bedCells[0][1])] && Object.keys(soft.solid).length === Object.keys(map.solid).length - 30, 'softBeds：小屋和別的照樣 solid；原本的地圖沒被改');
+    check(Object.keys(map.beds || {}).length === 30 && beds.every(id => map.beds[K(P[id].cells[0], P[id].cells[1])] === id), 'parseMap 也把花圃列在 map.beds（格子 → 哪一塊）');
+    // planEvictions
+    const spotAt = (c, r, at) => Object.assign(Grid.spotOfCell(map, c, r), { at: at || 5 });
+    const spots = {
+        'make-1': spotAt(18, 4), 'make-2': spotAt(17, 3), 'make-3': spotAt(6, 2), 'make-4': spotAt(19, 1),       // 小屋裡、小屋裡、花圃、後牆那一排
+        'make-5': spotAt(6, 4), 'make-6': { bag: 1, at: 3 }, 'make-7': { bag: 1, in: 'hut', u: 0.4, v: 0.6, at: 4 }, 'make-8': spotAt(18, 8)      // 好好的、背包、室內、門外站的格
+    };
+    const ev = planEvictions(map, spots, {});
+    const evIds = ev.map(e => e.id).join();
+    check(evIds === 'make-1,make-2,make-3,make-4,make-8', 'planEvictions：只搬存的格子現在不能擺的那幾件、照 id 排（' + evIds + '）');
+    check(JSON.stringify(ev) === JSON.stringify(planEvictions(map, spots, {})) && JSON.stringify(planEvictions(map, JSON.parse(JSON.stringify(spots)), {})) === JSON.stringify(ev), '同樣的輸入跑兩次，結果一樣');
+    const evCells = ev.map(e => Grid.cellOfSpot(map, e.to.u, e.to.v));
+    check(ev.every(e => e.to !== 'bag') && evCells.every(c => Grid.placeable(map, c.c, c.r)), '搬過去的格子都能擺');
+    const stayCell = Grid.cellOfSpot(map, spots['make-5'].u, spots['make-5'].v);
+    check(new Set(evCells.map(c => K(c.c, c.r))).size === evCells.length && !evCells.some(c => c.c === stayCell.c && c.r === stayCell.r), '搬過去的格子彼此不重疊、也不壓到留在原位的那件');
+    // 兩件存在同一格（舊裝置合併後真的會有）、而且離它最近的那一格已經有一件留著：搬過去的兩件不能疊在一起、也不能壓到留著的那件
+    const nearX = Grid.starterCell(map, {}, [19, 5]);
+    const twin = { 'make-a': spotAt(19, 5), 'make-b': spotAt(19, 5), 'make-c': spotAt(nearX.c, nearX.r) };
+    const evTwin = planEvictions(map, twin, {});
+    const twinCells = evTwin.map(e => e.to === 'bag' ? 'bag' : (c => K(c.c, c.r))(Grid.cellOfSpot(map, e.to.u, e.to.v)));
+    check(evTwin.length === 2 && twinCells.indexOf('bag') < 0 && twinCells[0] !== twinCells[1] && twinCells.indexOf(K(nearX.c, nearX.r)) < 0, '兩件存在同一格、最近的空格已經有人：搬過去彼此不重疊、不壓到留著的（' + twinCells.join(' ') + '）');
+    const occAll = {}; occAll[K(stayCell.c, stayCell.r)] = 'make-5';
+    let reachAll = true;
+    for (const c of evCells) { if (!Grid.keepsReach(map, occAll, c.c, c.r)) reachAll = false; occAll[K(c.c, c.r)] = 'x'; }
+    check(reachAll, '一件一件搬下去，路都還是通的');
+    const nearOk = ev.every((e, i) => { const from = Grid.cellOfSpot(map, spots[e.id].u, spots[e.id].v); return Math.max(Math.abs(evCells[i].c - from.c), Math.abs(evCells[i].r - from.r)) <= 4; });
+    check(nearOk, '搬到離原位不遠的地方（4 格以內）');
+    const fenceOcc = { '17,8': '@visitor' };
+    check(planEvictions(map, { 'make-1': spotAt(18, 7) }, fenceOcc).every(e => { const c = Grid.cellOfSpot(map, e.to.u, e.to.v); return !(c.c === 17 && c.r === 8); }), '傳進來的 occ（瓶子、訪客）佔的格子不會被搬上去');
+    check(planEvictions(map, { 'make-5': spotAt(6, 4), 'make-6': { bag: 1, at: 1 }, 'make-7': { bag: 1, in: 'hut', u: 0.1, v: 0.9, at: 1 } }, {}).length === 0 && planEvictions(map, {}, {}).length === 0, '沒有東西擋著：回空陣列');
+    // 80 件的上限（S1 修正 2）：搬家不會讓地上加小屋變多，剛好 80 件照常搬到旁邊；存檔超過 80 件（多台合併後）才收進背包、收到 80 為止
+    const many = {};
+    let n = 0;
+    const manyOcc = {};      // 一格一格放、每放一件都不能堵路（跟真的擺法一樣），放 77 件
+    for (let r = 0; r < map.rows && n < 77; r++) for (let c = 0; c < map.cols && n < 77; c++) if (Grid.placeable(map, c, r) && Grid.keepsReach(map, manyOcc, c, r)) { manyOcc[K(c, r)] = 'f'; many['f-' + String(n).padStart(3, '0')] = spotAt(c, r); n++; }
+    many['g-hut'] = { bag: 1, in: 'hut', u: 0.5, v: 0.5, at: 1 };
+    many['h-a'] = spotAt(18, 4); many['h-b'] = spotAt(6, 5);
+    const ev80 = planEvictions(map, many, {});
+    check(n === 77 && ev80.length === 2 && ev80.every(e => e.to !== 'bag'), '地上 79 件＋小屋 1 件＝80：要搬的兩件照常搬到旁邊（搬家不增加件數）');
+    many['g-hut2'] = { bag: 1, in: 'hut', u: 0.3, v: 0.3, at: 1 };
+    const ev81 = planEvictions(map, many, {});
+    check(ev81.length === 2 && ev81[0].id === 'h-a' && ev81[0].to === 'bag' && ev81[1].to !== 'bag', '81 件（合併後超過）：照順序收一件進背包、收到 80 為止，另一件照常搬（' + JSON.stringify(ev81.map(e => e.to === 'bag' ? 'bag' : 'ok')) + '）');
+    many['g-hut3'] = { bag: 1, in: 'hut', u: 0.2, v: 0.2, at: 1 };
+    check(planEvictions(map, many, {}).every(e => e.to === 'bag'), '82 件：要搬的兩件都收進背包');
+    delete many['g-hut']; delete many['g-hut2']; delete many['g-hut3'];
+    const ev79 = planEvictions(map, many, {});
+    check(ev79.length === 2 && ev79.every(e => e.to !== 'bag'), '79 件：照常搬到旁邊');
+
+    // ----- S1 修正 2：擺得好好的、可是把新的站位圍死了 -----
+    // 套用 planEvictions 的結果，回 { occ, where: { id: 'c,r'|'bag'|'hut' } }；occ 含傳進去的固定物
+    const applyMoves = (sp, moves, fixedOcc) => {
+        const occ = Object.assign({}, fixedOcc), where = {}, to = {};
+        for (const m of moves) to[m.id] = m.to;
+        for (const id of Object.keys(sp).sort()) {
+            const s = sp[id];
+            if (s.in === 'hut') { where[id] = 'hut'; continue; }
+            if (s.bag) { where[id] = 'bag'; continue; }
+            const t = to[id] !== undefined ? to[id] : s;
+            if (t === 'bag') { where[id] = 'bag'; continue; }
+            const c = Grid.cellOfSpot(map, t.u, t.v);
+            where[id] = K(c.c, c.r);
+            occ[K(c.c, c.r)] = occ[K(c.c, c.r)] ? occ[K(c.c, c.r)] + '|' + id : id;
+        }
+        return { occ, where };
+    };
+    // 套用之後的條件：每件在能擺的格子、不疊格、沒有擺設不見、路都通、再跑一次回空
+    const settled = (sp, fixedOcc) => {
+        const moves = planEvictions(map, sp, fixedOcc), a = applyMoves(sp, moves, fixedOcc), why = [];
+        const cells = Object.keys(a.where).map(id => a.where[id]).filter(w => w.indexOf(',') > 0);
+        if (cells.some(w => { const p = w.split(','); return !Grid.placeable(map, +p[0], +p[1]); })) why.push('有擺設在不能擺的格子');
+        if (Object.keys(a.occ).some(k => a.occ[k].indexOf('|') >= 0)) why.push('疊格');
+        if (Object.keys(a.where).length !== Object.keys(sp).length) why.push('擺設不見了');
+        if (!Grid.keepsReach(map, a.occ, -9, -9)) why.push('有站位走不到');
+        const next = {};
+        for (const id of Object.keys(sp)) {
+            const w = a.where[id];
+            next[id] = w === 'bag' ? { bag: 1, at: 9 } : w === 'hut' ? sp[id] : (p => Object.assign(Grid.spotOfCell(map, +p[0], +p[1]), { at: sp[id].at }))(w.split(','));
+        }
+        if (planEvictions(map, next, fixedOcc).length) why.push('再跑一次不是空的');
+        return { moves, why, where: a.where, occ: a.occ };
+    };
+    const choke = (label, sp, expectIds, fixedOcc) => {
+        const before = {};
+        for (const id of Object.keys(sp)) if (!sp[id].bag) { const c = Grid.cellOfSpot(map, sp[id].u, sp[id].v); before[K(c.c, c.r)] = id; }
+        const res = settled(sp, fixedOcc || {});
+        const ids = res.moves.map(m => m.id).join();
+        const okIds = typeof expectIds === 'number' ? res.moves.length === expectIds : ids === expectIds;      // 數字＝只看搬幾件（三件圍一格時搬哪一件都對）
+        check(!Grid.keepsReach(map, Object.assign({}, fixedOcc, before), -9, -9), '（前提）' + label + '：照存檔擺，有站位走不到');
+        check(res.why.length === 0 && okIds && res.moves.every(m => m.to !== 'bag'), label + '：只搬 ' + expectIds + (typeof expectIds === 'number' ? ' 件' : '') + '、都搬到能擺的空格、路都通、再跑一次回空（搬了 ' + ids + (res.why.length ? '；' + res.why.join('、') : '') + '）');
+        return res;
+    };
+    // 2026-12-28 修正 5：花圃的站位移到側邊（bedA (10,3)、bedB (15,11)、bedC (9,6)），每一個都有三個出口，要三件才圍得死。
+    // 原本 bedA 站 (7,4) 時 (8,4) 一件就圍死（那時的「一件」「兩件都擋著」幾項換成下面三件圍一格、兩件圍不死）
+    check(P.bedA.stand.join() === '10,3' && P.bedB.stand.join() === '15,11' && P.bedC.stand.join() === '9,6', '（前提）bedA 站 (10,3)、bedB 站 (15,11)、bedC 站 (9,6)（修正 5 的側邊站位）');
+    const ringOf = (s, tag) => { const o = {}; let i = 0; for (const d of [[0, -1], [1, 0], [0, 1], [-1, 0]]) { const c = s[0] + d[0], r = s[1] + d[1]; if (Grid.placeable(map, c, r)) o[tag + '-' + (++i)] = spotAt(c, r); } return o; };
+    for (const id of ['bedA', 'bedB', 'bedC']) {
+        const ring = ringOf(P[id].stand, id);
+        check(Object.keys(ring).length === 3, id + ' 的站位 (' + P[id].stand + ') 四周剛好三格能擺（另一邊是花圃）：要三件才圍得死（' + Object.keys(ring).length + ' 格）');
+        choke(id + ' 的站位 (' + P[id].stand + ') 被四周三件圍住：只搬一件', ring, 1);
+        const two = {}; Object.keys(ring).slice(0, 2).forEach(k => { two[k] = ring[k]; });
+        const tw = settled(two, {});
+        check(tw.moves.length === 0 && tw.why.length === 0, id + ' 的站位四周只擺兩件：路照樣通，什麼都不搬');
+    }
+    const ringA = ringOf(P.bedA.stand, 'make'), ringAIds = Object.keys(ringA);
+    const rA = choke('bedA 的站位被三件圍死＋(18,4) 一件在小屋裡＋(12,10) 一件沒擋路', Object.assign({}, ringA, { 'make-h': spotAt(18, 4), 'make-z': spotAt(12, 10) }), 2);
+    check(rA.where['make-z'] === '12,10' && rA.where['make-h'] !== 'hut' && rA.moves.some(m => m.id === 'make-h') && rA.moves.filter(m => ringAIds.indexOf(m.id) >= 0).length === 1, '沒擋路的那件不動、小屋裡那件搬了、圍站位的三件只搬一件（' + rA.moves.map(m => m.id).join() + '）');
+    const ring = choke('(17,8)、(19,8)、(18,9) 三件圍住小屋門口 (18,8)：只搬一件', { 'make-1': spotAt(17, 8), 'make-2': spotAt(19, 8), 'make-3': spotAt(18, 9) }, 1);
+    check(['make-1', 'make-2', 'make-3'].filter(id => ring.where[id] === { 'make-1': '17,8', 'make-2': '19,8', 'make-3': '18,9' }[id]).length === 2, '圍住小屋門口的另外兩件留在原位');
+    // 兩層圍牆：一件搬開還不夠，要搬到真的有一條路
+    const thick = { 't-1': spotAt(17, 8), 't-2': spotAt(19, 8), 't-3': spotAt(18, 9), 't-4': spotAt(17, 9), 't-5': spotAt(19, 9), 't-6': spotAt(16, 8), 't-7': spotAt(20, 8) };
+    const thickRes = settled(thick, {});
+    check(thickRes.why.length === 0 && thickRes.moves.length >= 1 && thickRes.moves.length <= 2, '小屋門口被兩層圍住：搬最少的幾件（' + thickRes.moves.map(m => m.id).join() + '）、路都通' + (thickRes.why.length ? '：' + thickRes.why.join('、') : ''));
+    // 同時有不能擺的、圍死的
+    // 修正 5：站位那一格改成 bedA 的 (10,3)、圍死的改成 bedA 站位四周三件（原本是 (7,4) 和 (8,4) 一件）
+    const mixedSp = { 'm-1': spotAt(18, 4), 'm-2': spotAt(6, 2), 'm-3': spotAt(19, 1), 'm-4': spotAt(P.bedA.stand[0], P.bedA.stand[1]), 'm-6': spotAt(17, 8), 'm-7': spotAt(19, 8), 'm-8': spotAt(18, 9), 'm-9': spotAt(12, 10) };
+    const mixedRing = ringOf(P.bedA.stand, 'm-5');
+    const mixed = choke('同時有不能擺的（小屋裡、花圃、後牆、bedA 的站位）和圍死的（bedA 站位四周三件、小屋門口三件）', Object.assign(mixedSp, mixedRing), 6);
+    const mixedMoved = mixed.moves.map(m => m.id);
+    check(['m-1', 'm-2', 'm-3', 'm-4'].every(id => mixedMoved.indexOf(id) >= 0) && Object.keys(mixedRing).filter(id => mixedMoved.indexOf(id) >= 0).length === 1 && ['m-6', 'm-7', 'm-8'].filter(id => mixedMoved.indexOf(id) >= 0).length === 1,
+        '同時有兩種：不能擺的四件都搬、圍站位的三件搬一件、圍門口的三件搬一件（' + mixedMoved.join() + '）');
+    check(mixed.where['m-9'] === '12,10' && ['m-6', 'm-7', 'm-8'].filter(id => mixedMoved.indexOf(id) < 0).every(id => mixed.where[id] === { 'm-6': '17,8', 'm-7': '19,8', 'm-8': '18,9' }[id]), '同時有兩種：沒擋路的、圍門口但沒被挑中的都不動');
+    // 出現了的瓶子、訪客（optional）佔的格子也算擋路，也不會被搬上去
+    const fixedBoth = { '19,14': '@bottle', '22,9': '@visitor' };
+    check(Grid.keepsReach(map, fixedBoth, -9, -9), '（前提）瓶子、訪客都出現時，空的營地路都通');
+    const rBoth = choke('瓶子、訪客都出現時，三件圍死 bedA 的站位＋(18,4) 一件在小屋裡', Object.assign(ringOf(P.bedA.stand, 'make'), { 'make-h': spotAt(18, 4) }), 2, fixedBoth);
+    check(rBoth.moves.some(m => m.id === 'make-h'), '瓶子、訪客都出現時：小屋裡那件也搬了（' + rBoth.moves.map(m => m.id).join() + '）');
+    // 訪客的站位 (21,9)：右邊是訪客、上下左三件圍住
+    choke('訪客出現、訪客的站位 (21,9) 被 (20,9)、(21,8)、(21,10) 圍住', { 'v-1': spotAt(20, 9), 'v-2': spotAt(21, 8), 'v-3': spotAt(21, 10) }, 1, fixedBoth);
+    const visitorGone = settled({ 'v-1': spotAt(20, 9), 'v-2': spotAt(21, 8), 'v-3': spotAt(21, 10) }, {});
+    check(visitorGone.moves.length === 0 && visitorGone.why.length === 0, '同樣三件、訪客沒出現：(22,9) 那一格可以走，站位本來就走得到，什麼都不搬');
+    // 同一格存了兩件（多台合併）：時間晚的留著，另一件搬到旁邊（寫回存檔，畫面上就不會有沒檢查路的挪位）
+    const dup = settled({ 'd-1': spotAt(12, 10, 5), 'd-2': spotAt(12, 10, 9) }, {});
+    check(dup.why.length === 0 && dup.moves.length === 1 && dup.moves[0].id === 'd-1' && dup.where['d-2'] === '12,10', '同一格兩件：時間晚的 d-2 留著、d-1 搬到旁邊');
+    // 鍵順序：spots、occ 的鍵換個順序，結果一字不差（同一格兩件時間一樣、兩件搶同一個最近的空格，都要跟順序無關）
+    const orderCase = { 'z-1': spotAt(18, 4, 5), 'a-2': spotAt(18, 4, 5), 'k-3': spotAt(8, 4, 7), 'k-4': spotAt(12, 10, 3), 'b-5': spotAt(12, 10, 3), 'q-6': spotAt(17, 8), 'q-7': spotAt(19, 8), 'q-8': spotAt(18, 9) };
+    const reversed = {};
+    for (const id of Object.keys(orderCase).reverse()) reversed[id] = orderCase[id];
+    const shuffled = {};
+    const rnd0 = seeded(77);
+    for (const id of Object.keys(orderCase).sort(() => rnd0() - 0.5)) shuffled[id] = orderCase[id];
+    const occRev = { '22,9': '@visitor', '19,14': '@bottle' };
+    const o1 = JSON.stringify(planEvictions(map, orderCase, fixedBoth)), o2 = JSON.stringify(planEvictions(map, reversed, occRev)), o3 = JSON.stringify(planEvictions(map, shuffled, fixedBoth));
+    check(o1 === o2 && o1 === o3, '鍵順序不同（spots 倒過來、打亂，occ 倒過來）：結果一字不差');
+    check(settled(orderCase, fixedBoth).why.length === 0, '鍵順序那一組套用之後：能擺、不疊、路通、再跑一次回空');
+
+    // ----- 隨機：舊地圖（S1 之前）上合法的擺法，到新地圖上跑 planEvictions -----
+    // 舊地圖＝S1 之前的 campmap.js（git 的 HEAD 版），內容照抄在這裡，測試的時候不叫 git
+    const OLD_MAP = {
+        rows: [
+            'TTTTTTTTTTTTTTTTTTTTTTTTTTTT',
+            'TTT..TT..TTTT...TTT..######T',
+            'TT..B..............R.######T',
+            'T....................######T',
+            'T...B..................=...T',
+            'T......................=...T',
+            'T..B...................=..BT',
+            'T........=========.....=...T',
+            'T...,,...===================',
+            'T...,,...=========.........T',
+            'T.B..........=.............T',
+            'T............=........B....T',
+            'R............=.............R',
+            '::...........=..........::::',
+            '::::::::::::::::::::::::::::',
+            ':::::~~:::::::::::::::::~~::',
+            '~~~:::~~~~~~~~~~~~~~~~::~~~~',
+            '~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
+            '~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
+            '~~~~~~~~~~~~~~~~~~~~~~~~~~~~'
+        ],
+        yard: { c: 1, r: 1, cols: 26, rows: 15 },
+        home: [11, 8],
+        places: {
+            tent: { cells: [11, 5, 3, 2], stand: [12, 7] }, sign: { cells: [15, 6, 1, 1], stand: [15, 7] }, fire: { cells: [13, 8, 1, 1], stand: [12, 8] },
+            plant: { cells: [4, 7, 1, 1], stand: [4, 8] }, bottle: { cells: [19, 14, 1, 1], stand: [19, 13], optional: true },
+            visitor: { cells: [22, 9, 1, 1], stand: [21, 9], optional: true }, ruins: { cells: [22, 2, 3, 2], stand: [23, 4] }
+        }
+    };
+    const old = Grid.parseMap(OLD_MAP);
+    check(old.yard.c === map.yard.c && old.yard.cols === map.yard.cols && old.yard.rows === map.yard.rows && Grid.keepsReach(old, {}, -9, -9), '（前提）舊地圖讀得進來、yard 跟新地圖一樣、路都通');
+    // 「容易圍到新站位」的格子：新站位的上下左右，舊地圖上能擺的（隨機時一半從這裡挑，才常常碰到圍死）
+    const hot = [];
+    for (const id of Object.keys(P)) for (const d of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const c = P[id].stand[0] + d[0], r = P[id].stand[1] + d[1]; if (Grid.placeable(old, c, r) && hot.indexOf(K(c, r)) < 0) hot.push(K(c, r)); }
+    const oldCells = [];
+    for (let r = 0; r < old.rows; r++) for (let c = 0; c < old.cols; c++) if (Grid.placeable(old, c, r)) oldCells.push([c, r]);
+    const rnd = seeded(20261227);
+    const stat = { runs: 0, moved: 0, maxMoved: 0, bagged: 0, choked: 0, chokeMoves: 0, maxChoke: 0, extra: 0, bad: [], orderBad: 0 };
+    for (let t = 0; t < 600; t++) {
+        const fixedOcc = {};
+        if (rnd() < 0.4) fixedOcc['19,14'] = '@bottle';
+        if (rnd() < 0.4) fixedOcc['22,9'] = '@visitor';
+        const want = Math.floor(rnd() * 81), occ = Object.assign({}, fixedOcc), sp = {};
+        let placed = 0;
+        for (let tries = 0; placed < want && tries < want * 6 + 40; tries++) {
+            const cell = rnd() < 0.5 ? hot[Math.floor(rnd() * hot.length)].split(',').map(Number) : oldCells[Math.floor(rnd() * oldCells.length)];
+            if (occ[K(cell[0], cell[1])] || !Grid.keepsReach(old, occ, cell[0], cell[1])) continue;
+            const id = 'x-' + String(placed).padStart(2, '0');
+            occ[K(cell[0], cell[1])] = id;
+            sp[id] = Object.assign(Grid.spotOfCell(old, cell[0], cell[1]), { at: 1 + Math.floor(rnd() * 5) });
+            placed++;
+        }
+        const hutN = placed < 80 && rnd() < 0.3 ? Math.min(80 - placed, 1 + Math.floor(rnd() * 4)) : 0;
+        for (let i = 0; i < hutN; i++) sp['y-' + i] = { bag: 1, in: 'hut', u: 0.1 + i * 0.2, v: 0.5, at: 2 };
+        if (rnd() < 0.3) sp['w-bag'] = { bag: 1, at: 3 };
+        const res = settled(sp, fixedOcc);
+        stat.runs++;
+        if (res.why.length) stat.bad.push(t + '：' + res.why.join('、'));
+        stat.moved += res.moves.length; stat.maxMoved = Math.max(stat.maxMoved, res.moves.length);
+        stat.bagged += res.moves.filter(m => m.to === 'bag').length;
+        // 只看「存的格子新地圖上能擺」的那幾件：本來路就通的話一件都不該搬（最少件數）；不通的話記下搬了幾件
+        const keep = {}, keepIds = [];
+        for (const id of Object.keys(sp)) { if (sp[id].bag) continue; const c = Grid.cellOfSpot(map, sp[id].u, sp[id].v); if (Grid.placeable(map, c.c, c.r)) { keep[K(c.c, c.r)] = id; keepIds.push(id); } }
+        const keptMoved = res.moves.filter(m => keepIds.indexOf(m.id) >= 0).length;
+        if (Grid.keepsReach(map, Object.assign({}, fixedOcc, keep), -9, -9)) { if (keptMoved) stat.extra++; }
+        else { stat.choked++; stat.chokeMoves += keptMoved; stat.maxChoke = Math.max(stat.maxChoke, keptMoved); }
+        if (t % 10 === 0) {
+            const rev = {};
+            for (const id of Object.keys(sp).reverse()) rev[id] = sp[id];
+            if (JSON.stringify(planEvictions(map, rev, fixedOcc)) !== JSON.stringify(res.moves)) stat.orderBad++;
+        }
+    }
+    console.log('    隨機 ' + stat.runs + ' 組：平均搬 ' + (stat.moved / stat.runs).toFixed(2) + ' 件、最多 ' + stat.maxMoved + ' 件、進背包 ' + stat.bagged + ' 次；有站位被圍死的 ' + stat.choked + ' 組，為了路搬的平均 ' + (stat.chokeMoves / Math.max(1, stat.choked)).toFixed(2) + ' 件、最多 ' + stat.maxChoke + ' 件');
+    check(stat.bad.length === 0, '隨機 ' + stat.runs + ' 組舊存檔：套用之後每件都在能擺的格子、不疊、沒有不見、路都通、再跑一次回空' + (stat.bad.length ? '：' + stat.bad.slice(0, 3).join('｜') : ''));
+    check(stat.extra === 0, '隨機：路本來就通的那幾組，擺得下的擺設一件都沒被搬（' + stat.extra + ' 組多搬了）');
+    check(stat.choked >= 50, '隨機：真的有不少組碰到站位被圍死（' + stat.choked + ' 組，要 ≥ 50 組才算有測到）');
+    check(stat.orderBad === 0, '隨機：鍵順序倒過來，結果一樣（' + stat.orderBad + ' 組不一樣）');
+}
+
+console.log('小屋存檔合併（營地小屋與種花 S1：cleanSpot 留 in、laterSpot、spotWhere、Save.where）');
+{
+    const W = camp => ({ v: 2, progress: {}, look: null, lookAt: 0, world: { camp, seen: [], days: {}, queue: {} } });
+    const inHut = { bag: 1, in: 'hut', u: 0.42, v: 0.58, at: 5 }, washed = { bag: 1, at: 5 };
+    const c1 = cleanBundle(W({ 'make-3': inHut })).world.camp['make-3'];
+    check(c1 && c1.bag === 1 && c1.in === 'hut' && c1.u === 0.42 && c1.v === 0.58 && c1.at === 5, 'cleanSpot 留著 in、u、v（' + JSON.stringify(c1) + '）');
+    const c2 = cleanBundle(W({ 'make-3': { bag: 1, in: 'tent', u: 0.4, v: 0.6, at: 5 }, 'make-4': { in: 'hut', u: 0.4, v: 0.6, at: 5 } })).world.camp;
+    check(JSON.stringify(c2['make-3']) === '{"bag":1,"at":5}' && c2['make-4'].in === undefined && c2['make-4'].bag === undefined, '認不得的 in 洗成背包；沒有 bag 的不算在小屋（照舊是地上）');
+    const ab = mergeBundles(W({ 'make-3': inHut }), W({ 'make-3': washed })).world.camp['make-3'];
+    const ba = mergeBundles(W({ 'make-3': washed }), W({ 'make-3': inHut })).world.camp['make-3'];
+    check(ab.in === 'hut' && ba.in === 'hut' && JSON.stringify(ab) === JSON.stringify(ba), 'laterSpot：{bag,in,u,v,at:5} 對 {bag,at:5}，兩種合併順序都是帶 in 的贏');
+    const later = mergeBundles(W({ 'make-3': inHut }), W({ 'make-3': { bag: 1, at: 6 } })).world.camp['make-3'];
+    const later2 = mergeBundles(W({ 'make-3': { bag: 1, at: 6 } }), W({ 'make-3': inHut })).world.camp['make-3'];
+    check(later.in === undefined && later.at === 6 && later2.in === undefined, 'at 大的照樣贏（晚收進背包的蓋掉小屋裡的）');
+    const ground = { u: 0.5, v: 0.5, at: 5 };
+    const g1 = mergeBundles(W({ 'make-3': inHut }), W({ 'make-3': ground })).world.camp['make-3'], g2 = mergeBundles(W({ 'make-3': ground }), W({ 'make-3': inHut })).world.camp['make-3'];
+    check(g1.in === 'hut' && g2.in === 'hut', 'at 一樣時，小屋裡的也贏地上的（兩種順序一樣）');
+    const h2 = { bag: 1, in: 'hut', u: 0.1, v: 0.2, at: 5 };
+    const hh = mergeBundles(W({ x: inHut }), W({ x: h2 })).world.camp.x;
+    check(!!hh && hh.in === 'hut' && JSON.stringify(hh) === JSON.stringify(mergeBundles(W({ x: h2 }), W({ x: inHut })).world.camp.x), '兩邊都在小屋裡、時間一樣：照舊比內容，順序無關');
+    check(sameBundle(mergeBundles(W({ x: inHut }), W({ x: inHut })), W({ x: inHut })) && !sameBundle(W({ x: inHut }), W({ x: washed })), 'sameBundle 看得出 in 的差別');
+    check(cleanBundle({ v: 3, progress: {}, world: { camp: { 'make-3': inHut }, extra: 1 } }).v === 2, '（現況）cleanBundle 不看 v，一律吐第二版');
+    check(spotWhere(null) === null && spotWhere(undefined) === null && spotWhere(ground) === 'ground' && spotWhere(washed) === 'bag' && spotWhere(inHut) === 'hut', 'spotWhere：null／ground／bag／hut 四種');
+    // Save.where：拿 save.js 本身（Node 沒有 localStorage，prefs 自己退回記憶體）
+    let saveMod = null;
+    try { saveMod = await import('../save.js'); } catch (e) { saveMod = null; }
+    check(!!saveMod, 'save.js 在 Node 載得進來（測 Save.where 用）');
+    if (saveMod) {
+        const S = saveMod.Save;
+        S.reset();
+        const w0 = S.where('make-1');
+        S.placeItem('make-1', 0.5, 0.5);
+        const w1 = S.where('make-1');
+        S.bagItem('make-1');
+        const w2 = S.where('make-1');
+        S.placeIndoor('make-1', 0.42, 0.58);
+        const w3 = S.where('make-1'), sp = S.spot('make-1');
+        check(w0 === null && w1 === 'ground' && w2 === 'bag' && w3 === 'hut', 'Save.where：還沒放過 null、地上 ground、背包 bag、小屋 hut（' + [w0, w1, w2, w3].join('／') + '）');
+        check(sp.bag === 1 && sp.in === 'hut' && sp.u === 0.42 && sp.v === 0.58 && sp.at > 0, 'placeIndoor 存成 { bag: 1, in: hut, u, v, at }（舊版讀到會當成在背包）');
+        S.placeItem('make-2', 0.2, 0.2); S.placeItem('make-3', 0.3, 0.3); S.bagItem('make-4');
+        check(S.placedCount() === 3 && S.placedCount(['make-1', 'make-4']) === 1, 'placedCount：地上＋小屋（背包不算），可以只數給的那幾件');
+        S.placeItem('make-1', 0.5, 0.5);
+        check(S.where('make-1') === 'ground' && S.spot('make-1').in === undefined, '從小屋拿回地上：in 不見了');
+        S.reset();
+    }
+}
+
+{
+    // 營地小屋與種花 S1：新檔和這次改的純函式檔沒有舊 iPad 不能用的寫法；savemerge.js 照舊不 import 任何東西、hutplan.js 只 import campgrid.js
+    const strip = name => fs.readFileSync(new URL('../' + name, import.meta.url), 'utf8').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const name of ['hutplan.js', 'campgrid.js', 'campmap.js', 'save.js', 'savemerge.js', 'camphints.js']) {
+        const src = strip(name);
+        check(!/\?\.|\?\?|\.at\(|structuredClone|replaceAll|Object\.hasOwn|#[a-zA-Z_]\w*\s*[=(;]/.test(src) && !/^await\b/m.test(src), name + ' 沒有舊 iPad 不能用的寫法');
+    }
+    check(!/^\s*import\b/m.test(strip('savemerge.js')) && !/^\s*import\b/m.test(strip('camphints.js')), 'savemerge.js、camphints.js 不 import 任何東西');
+    const imps = strip('hutplan.js').match(/^\s*import\b.*$/gm) || [];
+    check(imps.length === 1 && /from '\.\/campgrid\.js'/.test(imps[0]), 'hutplan.js 只 import campgrid.js');
+}
+
+console.log('告示板的位置、室內佈置、牆和地板（營地小屋與種花 S4、S5：campmap、hutplan 的 indoorWhy／indoorFree／HUT_WALLS／HUT_FLOORS）');
+{
+    const map = Grid.parseMap(CAMP_MAP), K = (c, r) => c + ',' + r;
+    // 小事 A：告示板從 (15,6) 左移到 (14,6)，站 (14,7)（原本被小屋的左屋簷擋一角）
+    const S = map.places.sign;
+    check(S.cells.join() === '14,6,1,1' && S.stand.join() === '14,7', '告示板在 (14,6)、站 (14,7)（' + S.cells.join() + '／' + S.stand.join() + '）');
+    check(map.solid[K(14, 6)] && !Grid.placeable(map, 14, 6) && map.reserved[K(14, 7)] && !map.solid[K(14, 7)], '(14,6) 擋著、不能擺；(14,7) 能站、不能擺');
+    check(!map.solid[K(15, 6)] && Grid.placeable(map, 15, 6) && !map.reserved[K(15, 7)] && Grid.placeable(map, 15, 7), '舊位置 (15,6)、(15,7) 空出來了：能走、能擺');
+    const tent = map.places.tent.cells;
+    check(!(14 >= tent[0] && 14 < tent[0] + tent[2] && 6 >= tent[1] && 6 < tent[1] + tent[3]) && Object.keys(map.places).every(id => id === 'sign' || map.placeAt[K(14, 6)] !== id), '(14,6) 沒有撞到帳篷 c11-13 或別的固定物');
+    check(map.ground[6][14] !== 'water' && !map.props.some(p => p.c === 14 && p.r === 6) && Object.values(STARTER_CELLS).every(c => !(c[0] === 14 && (c[1] === 6 || c[1] === 7))), '(14,6) 不是水、沒有樹石頭；不是基本擺設約定的格子');
+    check(Grid.keepsReach(map, {}, -9, -9) && !!Grid.findPath(map, {}, { x: map.home.c + 0.5, y: map.home.r + 0.5 }, { c: 14, r: 7 }), '搬了之後 home 到每個站位（含 (14,7)）都走得到');
+    // 舊存檔擺在 (14,6)、(14,7) 的擺設：開營地要搬走；(15,6) 的留在原位
+    const sp = c => Grid.spotOfCell(map, c[0], c[1]);
+    const mv = planEvictions(map, { a: Object.assign({ at: 5 }, sp([14, 6])), b: Object.assign({ at: 6 }, sp([14, 7])), c: Object.assign({ at: 7 }, sp([15, 6])) }, {});
+    const ids = mv.map(m => m.id).join();
+    const landed = mv.every(m => m.to !== 'bag' && (() => { const cc = Grid.cellOfSpot(map, m.to.u, m.to.v); return Grid.placeable(map, cc.c, cc.r); })());
+    check(ids === 'a,b' && landed, '舊存檔在 (14,6)、(14,7) 的兩件搬到旁邊能擺的格子、(15,6) 的不動（搬了 ' + ids + '）');
+    check(planEvictions(map, { c: Object.assign({ at: 7 }, sp([15, 6])) }, {}).length === 0, '擺在 (15,6) 的一件：新地圖上不用搬');
+
+    // 牆和地板：五款、id 跟 hut3d 畫得出來的一樣、認不得畫成預設
+    check(HUT_WALLS.map(s => s.id).join() === 'plain,stripe,dot,check,leaf' && HUT_FLOORS.map(s => s.id).join() === 'wood,tile,mat,stone,rug', '五款牆 plain／stripe／dot／check／leaf、五款地板 wood／tile／mat／stone／rug');
+    check(HUT_WALLS.every(s => !!s.name && /^[a-z0-9_-]{1,24}$/.test(s.id)) && HUT_FLOORS.every(s => !!s.name && /^[a-z0-9_-]{1,24}$/.test(s.id)), '每一款都有名字、id 合存檔的規則（savemerge 的 STYLE）');
+    check(HUT3D_WALLS.join() === HUT_WALLS.map(s => s.id).join() && HUT3D_FLOORS.join() === HUT_FLOORS.map(s => s.id).join(), 'hut3d.js 畫得出來的款式跟 hutplan.js 的清單一樣');
+    check(HUT_DEFAULT.wall === HUT_WALLS[0].id && HUT_DEFAULT.floor === HUT_FLOORS[0].id, '預設是清單的第一款（plain／wood）');
+    const J = x => JSON.stringify(x);
+    check(J(hutStyleOf({ wall: 'dot', floor: 'rug' })) === '{"wall":"dot","floor":"rug"}' && J(hutStyleOf({ wall: '', floor: '' })) === '{"wall":"plain","floor":"wood"}' && J(hutStyleOf(null)) === '{"wall":"plain","floor":"wood"}', 'hutStyleOf：認得的照用、空字串和沒有存檔是預設');
+    const odd = { wall: 'newstyle-9', floor: 'x_y' }, oddCopy = J(odd);
+    check(J(hutStyleOf(odd)) === '{"wall":"plain","floor":"wood"}' && J(odd) === oddCopy, '認不得的款式畫成預設、不改傳進來的那一份（不寫回存檔）');
+
+    // 室內佈置的規則（indoorWhy）
+    const hm = makeHutMap(map), D = HUT.door;
+    check(indoorWhy(hm, {}, 17, 3) === '' && indoorWhy(hm, {}, D[0], D[1]) === 'ground' && indoorWhy(hm, {}, HUT.out[0], HUT.out[1]) === 'out' && indoorWhy(hm, {}, 15, 4) === 'out', '室內空格可以放；門格 ground；門外那一格、屋外 out');
+    check(indoorWhy(hm, { [K(17, 3)]: 'x' }, 17, 3) === 'full', '有東西的格子 full');
+    // 門格左右上三格都放了＝門被圍死（第三格放下去時說 path）
+    check(indoorWhy(hm, { [K(17, 7)]: 'a', [K(19, 7)]: 'b' }, 18, 6) === 'path', '門格旁邊三格放了兩格，第三格（門的正上方）放下去會把門圍死：path');
+    // 一條從左牆到右牆的牆把後半間隔開：最後一格放下去說 path
+    const wall = {};
+    for (const c of [16, 17, 18, 19, 20]) wall[K(c, 4)] = 'w' + c;
+    check(indoorWhy(hm, wall, 21, 4) === 'path' && indoorWhy(hm, wall, 17, 6) === '', '一整排把後面隔開的最後一格：path；放在別的地方可以');
+    // 角落一件被兩件圍住：空格都還走得到，不算擋路（規格是「門到每一格的路」）；可是角落是空的、被兩件圍住就是 path
+    check(indoorWhy(hm, { [K(16, 2)]: 'corner', [K(17, 2)]: 'n' }, 16, 3) === '' && indoorWhy(hm, { [K(17, 2)]: 'n' }, 16, 3) === 'path', '擺設被圍住不算擋路；空的角落被圍住才是 path');
+    // 照規則一直放，最多放得下幾件、放完每一格空的都走得到；數字不小於 INDOOR_MAX（24 件放得下）
+    const occ = {};
+    let n = 0;
+    for (;;) { const cell = indoorFree(hm, occ, D[0], D[1]); if (!cell) break; occ[K(cell.c, cell.r)] = 'i' + n++; }
+    let ok = true;
+    for (const k of Object.keys(occ)) { const [c, r] = k.split(',').map(Number); const o2 = Object.assign({}, occ); delete o2[k]; if (indoorWhy(hm, o2, c, r) !== '') ok = false; }
+    check(n >= INDOOR_MAX && n <= 35 && ok, '從門口往裡一直放（indoorFree）：放得下 ' + n + ' 件（≥ INDOOR_MAX ' + INDOOR_MAX + '）、每一件拿起來再放回去都合規則');
+    check(indoorFree(hm, occ, D[0], D[1]) === null, '放滿之後 indoorFree 回 null');
+    // 隨機擺法：indoorWhy 說可以的，放下去之後從門走得到每一格空的
+    const rnd = seeded(20261227 + 4);
+    let bad = 0, tries = 0;
+    for (let t = 0; t < 300; t++) {
+        const o = {};
+        for (let i = 0; i < 40; i++) { const c = 16 + Math.floor(rnd() * 6), r = 2 + Math.floor(rnd() * 6); if (indoorWhy(hm, o, c, r) === '') o[K(c, r)] = 'x' + i; }
+        tries++;
+        const seen = {}, q = [[D[0], D[1]]];
+        seen[K(D[0], D[1])] = 1;
+        while (q.length) { const cur = q.pop(); for (const d of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const c = cur[0] + d[0], r = cur[1] + d[1]; if (seen[K(c, r)] || Grid.isBlocked(hm, c, r, o)) continue; seen[K(c, r)] = 1; q.push([c, r]); } }
+        for (let r = 2; r < 8; r++) for (let c = 16; c < 22; c++) if (!o[K(c, r)] && !seen[K(c, r)]) bad++;
+    }
+    check(bad === 0, '隨機 ' + tries + ' 種照規則的擺法：每一格空的都從門走得到（走不到 ' + bad + ' 格）');
+
+    // 2026-12-28 planIndoorEvictions：開營地、refresh 時把小屋裡不合規則的擺設搬開（門格、同一格兩件、牆外、超過 24 件、把空格跟門隔開）
+    {
+        const sp = (c, r, at) => { const s = Grid.spotOfCell(hm, c, r); return { bag: 1, in: 'hut', u: s.u, v: s.v, at }; };
+        const apply = (spots, moves, at) => { const o = Object.assign({}, spots); for (const m of moves) o[m.id] = m.to === 'bag' ? { bag: 1, at } : { bag: 1, in: 'hut', u: m.to.u, v: m.to.v, at }; return o; };
+        // 檢查一份存檔的室內：門格空、不重複、≤ 24、每一格空的從門走得到；回不對的地方（'' ＝都對）
+        const audit = spots => {
+            const o = {};
+            let n = 0;
+            for (const id of Object.keys(spots)) {
+                const s = spots[id];
+                if (!s || s.in !== 'hut') continue;
+                if (!(typeof s.u === 'number' && s.u >= 0 && s.u <= 1 && typeof s.v === 'number' && s.v >= 0 && s.v <= 1)) return id + ' 的 u／v 不對';
+                const c = Grid.cellOfSpot(hm, s.u, s.v), k = K(c.c, c.r);
+                if (c.c === D[0] && c.r === D[1]) return id + ' 在門格';
+                if (o[k]) return k + ' 兩件';
+                o[k] = id; n++;
+            }
+            if (n > INDOOR_MAX) return '室內 ' + n + ' 件';
+            const seen = {}, q = [[D[0], D[1]]];
+            seen[K(D[0], D[1])] = 1;
+            while (q.length) { const cur = q.pop(); for (const d of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const c = cur[0] + d[0], r = cur[1] + d[1]; if (seen[K(c, r)] || Grid.isBlocked(hm, c, r, o)) continue; seen[K(c, r)] = 1; q.push([c, r]); } }
+            for (let r = 2; r < 8; r++) for (let c = 16; c < 22; c++) if (!o[K(c, r)] && !seen[K(c, r)]) return '(' + c + ',' + r + ') 從門走不到';
+            return '';
+        };
+        // 回報的那一個：(17,7)、(19,7)、(18,6) 三件把門圍住，其他 33 格走不到
+        const fence = { a: sp(17, 7, 10), b: sp(19, 7, 20), c: sp(18, 6, 30) };
+        const fm = planIndoorEvictions(hm, fence), fa = apply(fence, fm, 99);
+        check(audit(fence) !== '' && fm.length === 1 && fm[0].to !== 'bag' && audit(fa) === '' && planIndoorEvictions(hm, fa).length === 0,
+            'planIndoorEvictions：三件把門圍住＝只搬一件、搬完每一格空的都走得到、再跑一次回 []（' + J(fm) + '）');
+        check(planIndoorEvictions(hm, {}).length === 0 && planIndoorEvictions(hm, { x: sp(17, 3, 1), y: { u: 0.5, v: 0.5, at: 2 }, z: { bag: 1, at: 3 } }).length === 0, 'planIndoorEvictions：空的、合規則的、地上和背包的都不動');
+        const dup = { p: sp(17, 3, 5), q: sp(17, 3, 9), d: sp(D[0], D[1], 1), w: { bag: 1, in: 'hut', u: 1.4, v: -0.3, at: 2 } };
+        const dm = planIndoorEvictions(hm, dup);
+        check(dm.map(m => m.id).join() === 'd,p,w' && audit(apply(dup, dm, 99)) === '', 'planIndoorEvictions：同一格兩件留晚的（q）、門格的、牆外的都搬（' + J(dm) + '）');
+        // 隨機：1200 份任意的室內存檔
+        const rr = seeded(20261228);
+        const pick = a => a[Math.floor(rr() * a.length)];
+        let fails = [], moved = 0, bagged = 0, runs = 0;
+        for (let t = 0; t < 1200; t++) {
+            const spots = {}, n0 = Math.floor(rr() * 42);
+            for (let i = 0; i < n0; i++) {
+                const id = 'f' + Math.floor(rr() * 1e6).toString(36) + i, at = pick([0, 1, 2, 3, 1766880000000 + Math.floor(rr() * 1e6)]), kind = rr();
+                if (kind < 0.65) spots[id] = sp(16 + Math.floor(rr() * 6), 2 + Math.floor(rr() * 6), at);             // 室內某一格（含門格、重複）
+                else if (kind < 0.8) spots[id] = { bag: 1, in: 'hut', u: rr(), v: rr(), at };                         // 格子裡任意一點
+                else if (kind < 0.88) spots[id] = { bag: 1, in: 'hut', u: pick([-0.5, 1.2, NaN, '0.3', null]), v: pick([rr(), 2, -1]), at };     // 牆外、不是數字
+                else if (kind < 0.94) spots[id] = { u: rr(), v: rr(), at };                                         // 地上（不歸它管）
+                else spots[id] = { bag: 1, at };                                                                    // 背包
+            }
+            const moves = planIndoorEvictions(hm, spots);
+            runs++;
+            const after = apply(spots, moves, 1766990000000);
+            const why = audit(after);
+            const hutIds = Object.keys(spots).filter(id => spots[id].in === 'hut').sort();
+            const lost = Object.keys(spots).length !== Object.keys(after).length || hutIds.some(id => !(after[id].in === 'hut' || (after[id].bag && !after[id].in)));
+            const others = moves.some(m => spots[m.id].in !== 'hut');
+            const again = planIndoorEvictions(hm, after);
+            // 鍵順序打亂：結果一樣
+            const keys = Object.keys(spots), shuf = {};
+            for (let i = keys.length - 1; i > 0; i--) { const j = Math.floor(rr() * (i + 1)); const x = keys[i]; keys[i] = keys[j]; keys[j] = x; }
+            for (const k of keys) shuf[k] = spots[k];
+            const same = J(planIndoorEvictions(hm, shuf)) === J(moves);
+            if (why || lost || others || again.length || !same) fails.push(t + '：' + (why || (lost ? '少了東西' : others ? '搬了不是屋裡的' : again.length ? '再跑一次還要搬 ' + J(again) : '鍵順序不同結果不同')));
+            moved += moves.filter(m => m.to !== 'bag').length; bagged += moves.filter(m => m.to === 'bag').length;
+        }
+        check(fails.length === 0, 'planIndoorEvictions 隨機 ' + runs + ' 份室內存檔：門格空、每一格空的都從門走得到、不重複、≤ 24 件、沒有少東西、只動屋裡的、再跑一次回 []、跟鍵順序無關（搬 ' + moved + ' 件、收進背包 ' + bagged + ' 件）' + (fails.length ? '；' + fails.slice(0, 3).join('；') : ''));
+    }
+}
+
+console.log('花：種子和生長（營地小屋與種花 S6：garden.js、Save.onRecord、Daily 的過關勾子）');
+{
+    const G = Garden, J = x => JSON.stringify(x);
+    const deepFreeze = o => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); for (const k of Object.keys(o)) deepFreeze(o[k]); } return o; };
+    const D1 = 'devaaaa1', D2 = 'devbbbb2', DAY1 = '2026-12-27', DAY2 = '2026-12-28';
+
+    // 五種花、小知識
+    check(G.FLOWERS.map(f => f.id).join() === 'sunflower,tulip,cosmos,hibiscus,rose', '五種花：向日葵、鬱金香、波斯菊、扶桑花、玫瑰');
+    for (const f of G.FLOWERS) {
+        check(/^[a-z]+$/.test(f.id) && !!f.name && !!f.icon && (f.shape === 'flat' || f.shape === 'cup') && f.colors.length >= 1 && f.colors.every(c => /^#[0-9A-Fa-f]{6}$/.test(c)) && /^#[0-9A-Fa-f]{6}$/.test(f.center), f.id + '：id、名字、icon、形狀、顏色都有');
+        check(f.ask === undefined, f.id + '：沒有 ask（沒有畫面用到，2026-12-28 修正 3 拿掉）');
+        check(Array.from(f.fact).length <= FIND_LIMITS.fact && f.fact.length > 5, f.id + '：小知識的字數在上限內（' + FIND_LIMITS.fact + '）');
+        check(G.FLOWER_CHECKED[f.id] === '', f.id + '：大人還沒看過（FLOWER_CHECKED 是空的）');
+        check(G.flowerById(f.id) === f, f.id + '：flowerById 找得到');
+    }
+    check(Object.keys(G.FLOWER_CHECKED).join() === G.FLOWERS.map(f => f.id).join() && G.FLOWERS.filter(f => f.shape === 'cup').length === 2, 'FLOWER_CHECKED 的鑰匙跟五種花一樣；杯形兩種（鬱金香、玫瑰）');
+    check(!G.flowerVisible('tulip') && G.flowerVisible('tulip', true) && G.flowerVisible(G.FLOWERS[1], true) && !G.flowerVisible('nope', true) && !G.flowerVisible(null, true), 'flowerVisible：沒看過不顯示、?draft 顯示、不認得的不顯示');
+    for (const checked of ['', '2026-12-28']) for (const draft of [false, true]) {
+        G.FLOWER_CHECKED.tulip = checked;
+        check(G.flowerVisible('tulip', draft) === factVisible({ checked }, draft), 'flowerVisible 跟 finds.js 的 factVisible 同一個意思（checked=' + (checked || '空') + '、draft=' + draft + '）');
+    }
+    G.FLOWER_CHECKED.tulip = '2026-12-28';
+    check(G.flowerVisible('tulip') && !G.flowerVisible('rose'), '大人看過鬱金香（FLOWER_CHECKED 填了）之後只有鬱金香的小知識顯示');
+    G.FLOWER_CHECKED.tulip = '';
+    // 營地小屋與種花 S8：花圃面板和隊員說的字（camphints.js）
+    {
+        const H = await import('../camphints.js');
+        check(['constructor', 'toString', '__proto__', 'hasOwnProperty', 'valueOf'].every(k => G.flowerById(k) === null && !G.flowerVisible(k, true)), 'S8 flowerById／flowerVisible：物件原型上的名字（constructor、__proto__…）都當成認不得');
+        check(H.gardenSeedLine(3) === '種子：3' && H.gardenSeedLine(-2) === '種子：0' && H.gardenSeedLine(undefined) === '種子：0', 'S8 gardenSeedLine：「種子：N」，負的、沒給當 0');
+        check(H.gardenFrameHint(0, 5) === H.GARDEN_NO_SEED && H.gardenFrameHint(2, 0) === '這一塊種滿了。' && H.gardenFrameHint(2, 3) === '點一格來種花。（種子：2）', 'S8 gardenFrameHint：沒種子說怎麼拿、種滿了、有種子有空格叫她點一格');
+        check([0, 1, 2, 5].map(H.gardenStageName).join() === '小芽,花苞,開花了,開花了', 'S8 gardenStageName：0 小芽、1 花苞、2 以上開花了');
+        check(H.gardenBloomNote(0, G.STAGES) === '再過 2 關就開花。' && H.gardenBloomNote(1, G.STAGES) === '再過 1 關就開花。' && H.gardenBloomNote(2, G.STAGES) === '已經長到最大了，會一直開著。', 'S8 gardenBloomNote：還要過幾關（照 STAGES 算）');
+        check(H.gardenPlantedNote('玫瑰') === '種好玫瑰了！過一關，它就會長大。' && H.GARDEN_NO_SEED === '還沒有種子。過關會拿到種子，一天最多三包。', 'S8 種好、沒種子的那一句（2026-12-28：統一叫「種子」、不說「過一關就會」）');
+        const all = [H.GARDEN_PICK_TITLE, H.GARDEN_PULL, H.GARDEN_PULL_AGAIN, H.GARDEN_KEEP, H.GARDEN_NO_SEED, H.GARDEN_PULLED, H.GARDEN_HIDDEN, H.GARDEN_CANT];
+        check(all.every(s => typeof s === 'string' && s.length > 0 && Array.from(s).length <= 24), 'S8 花圃的字都有、都不長（≤ 24 字）');
+        check(H.GARDEN_FACT_LATER === '', 'S8 還沒看過的花：卡上的事實那一行是空的（2026-12-28 拿掉「等大人看過就會出現」）');
+        check([H.GARDEN_NO_SEED, H.GARDEN_PULLED, H.gardenFrameHint(0, 3), G.giftNote({ seed: 1, full: false, grew: 1 })].every(s => s.indexOf('花種') < 0), '小孩看得到的字都叫「種子」，不叫「花種」');
+        check(H.HUT_2D === '這裡進不了小屋。' && H.GARDEN_2D === '這裡只能看花，不能種。', '2D 營地點小屋、花圃的那一句不提「3D 營地」，也不提「平板」（電腦上也會出現）');
+        check([H.HUT_2D, H.GARDEN_2D].every(s => s.indexOf('平板') < 0 && s.indexOf('3D') < 0), '2D 那兩句不提裝置');
+    }
+    check(G.SEED_PER_PACK === 1 && G.PACKS_PER_DAY === 3 && G.BAG_MAX === 10 && G.STAGES === 3 && G.PULL_REFUND === undefined && G.PREV_MAX === GARDEN_LIMITS.prev && G.DEBT_PER_GIFT === 1 && G.COUNT_LIMITS.got === GARDEN_LIMITS.seedMax && G.COUNT_LIMITS.n === GARDEN_LIMITS.nMax && G.COUNT_LIMITS.today === GARDEN_LIMITS.todayMax, '常數照使用者 2026-12-27 定的：1 顆／3 包／10 顆／三階；拔花一定還種子（沒有 PULL_REFUND 了）；每次補債最多 1 顆；prev、got、n、today 的上限 garden.js 和 savemerge.js 各一份、一樣');
+
+    // 花圃格子編號：只認編號的樣子；位置從 map.places 來，不在 garden.js 寫死
+    const gmap = Grid.parseMap(CAMP_MAP), lay = G.bedLayout(CAMP_MAP.places), K = (c, r) => c + ',' + r;
+    check(G.ALL_SLOTS.length === 30 && new Set(G.ALL_SLOTS).size === 30 && lay.slots.join() === G.ALL_SLOTS.join(), 'ALL_SLOTS 三十格，跟 campmap 的三塊花圃排出來的一樣（A0..A9、B0..B9、C0..C9）');
+    const at0 = s => lay.cellOfSlot(s).join();
+    check(at0('A0') === '5,2' && at0('A4') === '9,2' && at0('A5') === '5,3' && at0('A9') === '9,3' && at0('B0') === '16,10' && at0('B9') === '20,11' && at0('C0') === '4,5' && at0('C9') === '8,6', '格子編號＝(r−r0)×5＋(c−c0)：A0 在 (5,2)、A5 在 (5,3)、B9 在 (20,11)、C0 在 (4,5)');
+    check(G.ALL_SLOTS.every(s => { const [c, r] = lay.cellOfSlot(s); return lay.slotOf(c, r) === s && gmap.beds[K(c, r)] === G.bedOf(s) && gmap.solid[K(c, r)]; }), '每一格：slotOf／cellOfSlot 來回對得上，在 map.beds 裡、是 solid');
+    check(lay.slotOf(10, 2) === null && lay.slotOf(4, 2) === null && lay.cellOfSlot('D0') === null && lay.cellOfSlot('constructor') === null && lay.cellOfSlot('__proto__') === null && lay.slotOf('constructor', 1) === null, '花圃外面、不是編號的都回 null');
+    check(G.bedOf('A3') === 'bedA' && G.bedOf('C9') === 'bedC' && G.bedOf('D0') === null && G.bedOf('A10') === null && G.bedOf('a3') === null && G.bedOf(5) === null, 'bedOf：編號 → 哪一塊花圃');
+    check(G.isSlot('A0') && G.isSlot('C9') && !G.isSlot('A10') && !G.isSlot('D0') && !G.isSlot('') && !G.isSlot(null) && !G.isSlot('constructor'), 'isSlot 只認 A0..C9');
+    let universe = 0, agree = true;
+    for (const L of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')) for (let i = 0; i < 12; i++) { const s = L + i; universe++; if (GARDEN_LIMITS.slot.test(s) !== G.isSlot(s)) agree = false; }
+    check(agree && universe === 312, 'savemerge 的格子編號規則跟 garden.js 的 isSlot 一樣（A0..Z11 全比對）');
+    check(GARDEN_LIMITS.gMax === G.STAGES - 1, 'savemerge 的 g 上限＝STAGES－1（兩邊各寫一份，要一起改）');
+
+    // 過關送種子：一天最多 3 包、換一天又送
+    let g = G.emptyGarden();
+    deepFreeze(g);
+    const gifts = [];
+    for (let i = 0; i < 5; i++) { const r = G.giftOnRecord(g, D1, DAY1); g = deepFreeze(r.garden); gifts.push(r.seed + (r.full ? 'F' : '')); }
+    check(gifts.join() === '1,1,1,0,0' && G.seedCount(g) === 3 && G.givenToday(g, DAY1) === 3 && G.givenToday(g, DAY2) === 0, '一天過 5 關只送 3 包（' + gifts.join() + '），袋子 3 顆，今天送了 3 包');
+    const r2 = G.giftOnRecord(g, D1, DAY2);
+    check(r2.seed === 1 && !r2.full && G.seedCount(r2.garden) === 4 && G.givenToday(r2.garden, DAY2) === 1 && G.givenToday(r2.garden, DAY1) === 3 && r2.garden.seeds[D1].day === DAY2 && J(r2.garden.seeds[D1].prev) === J([[DAY1, 3]]), '換一天又送（4 顆，新的一天送了 1 包；前一天的 3 包收進 prev，還查得到）');
+    check(J(g) === J(deepFreeze(JSON.parse(J(g)))), '送種子沒有改到傳進來的那一份（凍結過還是沒丟錯）');
+    // 袋子滿了不送
+    const full = deepFreeze({ seeds: { [D1]: { got: 10, n: 4, day: '', today: 0, prev: [] } }, plots: {}, ext: {} });
+    const rf = G.giftOnRecord(full, D1, DAY1);
+    check(rf.seed === 0 && rf.full === true && rf.garden === full, '袋子 10 顆時不送（full: true，原樣傳回）');
+    const nine = deepFreeze({ seeds: { [D1]: { got: 9, n: 3, day: '', today: 0, prev: [] } }, plots: {}, ext: {} });
+    const rn = G.giftOnRecord(nine, D1, DAY1), rn2 = G.giftOnRecord(rn.garden, D1, DAY1);
+    check(rn.seed === 1 && G.seedCount(rn.garden) === 10 && rn2.seed === 0 && rn2.full === true, '9 顆時送最後一顆，再來就滿了');
+    const emptyG = () => G.emptyGarden();
+    check(G.giftOnRecord(emptyG(), 'x', DAY1).seed === 0 && G.giftOnRecord(emptyG(), D1, '今天').seed === 0 && G.giftOnRecord(emptyG(), D1, '2026-1-1').seed === 0 && G.giftOnRecord(null, D1, DAY1).seed === 1 && G.giftOnRecord(G.giftOnRecord(emptyG(), D1, DAY1).garden, D1, DAY1).seed === 1, '裝置 id、日期不合法時什麼都不送；沒有花（null）當空的');
+
+    // 兩台裝置同一天各送 2 包：合起來今天是 4（超過上限 3），之後不再送
+    const two = (dev, n) => { let x = G.emptyGarden(); for (let i = 0; i < n; i++) x = G.giftOnRecord(x, dev, DAY1).garden; return x; };
+    const gA = two(D1, 2), gB = two(D2, 2);
+    for (const merged of [mergeGarden(gA, gB), mergeGarden(gB, gA)]) {
+        check(G.givenToday(merged, DAY1) === 4 && G.seedCount(merged) === 4, '兩台各送 2 包，合起來今天是 4 包、袋子 4 顆（已經超過上限 3，不收回）');
+        check(G.giftOnRecord(merged, D1, DAY1).seed === 0 && G.giftOnRecord(merged, D2, DAY1).seed === 0 && G.giftOnRecord(merged, D1, DAY1).full === false, '合併之後兩台都不再送（不是因為袋子滿）');
+        check(G.giftOnRecord(merged, D1, DAY2).seed === 1, '換一天又送');
+    }
+    // 離線的兩台各送滿 3 包：當天 6 包，接受，不砍
+    const s3A = two(D1, 3), s3B = two(D2, 3), s6 = mergeGarden(s3A, s3B);
+    check(G.givenToday(s6, DAY1) === 6 && G.seedCount(s6) === 6 && G.giftOnRecord(s6, D2, DAY1).seed === 0, '兩台離線各送滿 3 包：當天 6 包留著（不收回），之後不再送');
+    // 袋子超過上限：合併後留著，只是不再送
+    const bagA = { seeds: { [D1]: { got: 5, n: 1, day: '', today: 0, prev: [] } }, plots: {}, ext: {} }, bagB = { seeds: { [D2]: { got: 6, n: 1, day: '', today: 0, prev: [] } }, plots: {}, ext: {} };
+    const over = mergeGarden(bagA, bagB);
+    check(G.seedCount(over) === 11 && G.giftOnRecord(over, D1, DAY1).full === true && G.giftOnRecord(over, D1, DAY1).seed === 0, '兩台各自合法、合起來 11 顆：留著不砍（seedCount 11），不再送、說袋子滿了');
+
+    // growAll：最多長到 g=2，墓碑和開花的不動
+    const base = deepFreeze({ seeds: {}, plots: { A0: { k: 'tulip', at: 5, g: 0 }, A1: { k: 'rose', at: 5, g: 1 }, A2: { k: 'cosmos', at: 5, g: 2 }, A3: { at: 9, x: 1 }, A4: { k: 'zzz', at: 5, g: 0 } }, ext: {} });
+    const gr1 = G.growAll(base), gr2 = G.growAll(gr1.garden), gr3 = G.growAll(gr2.garden);
+    check(gr1.grew === 3 && gr1.garden.plots.A0.g === 1 && gr1.garden.plots.A1.g === 2 && gr1.garden.plots.A2.g === 2 && gr1.garden.plots.A4.g === 1 && J(gr1.garden.plots.A3) === '{"at":9,"x":1}', 'growAll：沒開的長一階（認不得的種類也長），開花的和墓碑不動');
+    check(gr2.grew === 2 && gr3.grew === 0 && gr3.garden === gr2.garden && Object.keys(gr3.garden.plots).every(s => gr3.garden.plots[s].x || gr3.garden.plots[s].g === 2), 'growAll 最多長到 g=2（再叫沒有變，原樣傳回）');
+    let many = base.plots.A0 ? G.growAll(base).garden : null;
+    for (let i = 0; i < 20; i++) many = G.growAll(many).garden;
+    check(Object.keys(many.plots).every(s => many.plots[s].x || many.plots[s].g === 2) && G.growAll(G.emptyGarden()).grew === 0, '叫二十次也不會超過 g=2；沒有花時什麼都沒長');
+    check(G.stageOf({ g: 7 }) === 2 && G.stageOf({ g: -1 }) === 0 && G.stageOf({}) === 0 && G.stageOf(null) === 0, 'stageOf 夾在 0..2');
+    check(J(G.plantsOf(base).map(p => p.slot + p.g)) === '["A00","A11","A22","A40"]', 'plantsOf 只列活著的花，照編號排');
+    {
+        const big = G.plantsOf({ plots: { A0: { k: 'rose', g: 1, at: 1766880000123 }, A1: { k: 'rose', g: 0, at: 'x' }, A2: { k: 'rose', g: 0 } } });
+        check(big.length === 3 && big[0].at === 1766880000123 && big[1].at === 0 && big[2].at === 0 && Object.keys(big[0]).join() === 'slot,k,g,at', 'plantsOf 的 at：毫秒時間戳不溢位（2026-12-28 以前 `| 0` 會變亂數）、不是數字回 0、欄位照舊');
+    }
+
+    // 種和拔
+    const bag1 = deepFreeze(G.giftOnRecord(G.emptyGarden(), D1, DAY1).garden);
+    check(G.plantAt(bag1, 'x', 'A0', 'tulip', 100).why === 'dev' && G.plantAt(bag1, D1, 'D0', 'tulip', 100).why === 'slot' && G.plantAt(bag1, D1, 'A0', 'cactus', 100).why === 'kind' && G.plantAt(G.emptyGarden(), D1, 'A0', 'tulip', 100).why === 'noseed', 'plantAt 失敗的原因：dev、slot、kind、noseed');
+    const pl = G.plantAt(bag1, D1, 'A0', 'tulip', 1000);
+    check(pl.ok && pl.garden.plots.A0.k === 'tulip' && pl.garden.plots.A0.g === 0 && pl.garden.plots.A0.at === 1000 && G.seedCount(pl.garden) === 0 && J(pl.garden.seeds) === J(bag1.seeds), '種下去：那一格 g=0、袋子 0（Σ got 一個都沒動，只是多了一朵活著的花）');
+    const again = G.plantAt(pl.garden, D1, 'A0', 'rose', 2000), nosd = G.plantAt(pl.garden, D1, 'A1', 'rose', 2000);
+    check(!again.ok && again.why === 'taken' && !nosd.ok && nosd.why === 'noseed' && again.garden === pl.garden, '有花的那一格不能再種；沒有種子不能種（原樣傳回）');
+    const pu = G.pullAt(deepFreeze(pl.garden), D1, 'A0', 500);          // 這台時鐘比種的時候還慢：墓碑還是要比種下去的晚
+    check(pu.ok && J(pu.garden.plots.A0) === '{"at":1001,"x":1}' && G.seedCount(pu.garden) === 1 && J(pu.garden.seeds) === J(bag1.seeds), '拔掉：墓碑 {at, x:1}（時間比種的那筆大，就算時鐘慢），花少一朵、種子自然回到袋子（計數一個都沒動）');
+    check(G.pullAt(pu.garden, D1, 'A0', 9999).why === 'empty' && G.pullAt(pl.garden, D1, 'B3', 1).why === 'empty' && G.pullAt(pl.garden, D1, 'D0', 1).why === 'slot' && G.pullAt(pl.garden, 'x', 'A0', 1).why === 'dev', 'pullAt：墓碑、空格是 empty，不是編號是 slot，id 不合法是 dev');
+    const re = G.plantAt(pu.garden, D1, 'A0', 'rose', 10);
+    check(re.ok && re.garden.plots.A0.k === 'rose' && re.garden.plots.A0.at === 1002 && re.garden.plots.A0.g === 0 && G.seedCount(re.garden) === 0, '拔掉之後在同一格重種：時間比墓碑大（就算時鐘慢），種子又用掉');
+    const loop = (() => { let x = pl.garden; for (let i = 0; i < 6; i++) { x = G.pullAt(x, D1, 'A0', 5).garden; x = G.plantAt(x, D1, 'A0', 'tulip', 5).garden; } return x; })();
+    check(G.seedCount(loop) === 0 && G.plantsOf(loop).length === 1, '種了拔、拔了種來回六次：袋子沒有多出種子');
+
+    // 「今天」換日跟 today.js 一致
+    check(dayKey(new Date(2026, 11, 27, 23, 59, 59)) === DAY1 && dayKey(new Date(2026, 11, 28, 0, 0, 0)) === DAY2, '（今天.js）23:59:59 還是 12-27、00:00:00 就是 12-28');
+    const night = G.giftOnRecord(two(D1, 3), D1, dayKey(new Date(2026, 11, 27, 23, 59, 59))), morning = G.giftOnRecord(two(D1, 3), D1, dayKey(new Date(2026, 11, 28, 0, 0, 0)));
+    check(night.seed === 0 && morning.seed === 1, '23:59 送滿了不送；過了午夜（00:00）又送');
+    check(G.giftNote(null) === '' && G.giftNote({ seed: 0, full: false, grew: 0 }) === '' && G.giftNote({ seed: 1, full: false, grew: 0 }) === '拿到一包種子' && G.giftNote({ seed: 1, full: false, grew: 2 }) === '拿到一包種子，營地的花長大了' && G.giftNote({ seed: 0, full: true, grew: 1 }) === '種子袋滿了，營地的花長大了' && G.giftNote({ seed: 0, full: true, grew: 0 }) === '種子袋滿了', 'giftNote：沒事不寫；花種、花長大了、袋子滿了合成一行');
+    check(Array.from(G.giftNote({ seed: 1, full: false, grew: 1 })).length <= 14 && Array.from(G.giftNote({ seed: 0, full: true, grew: 1 })).length <= 14, 'giftNote 實際會出現的組合（送了＋長大、滿了＋長大）最長 14 個字（過關面板那一行不擠）');
+
+    // 配上 Save、Daily：真的走一遍「過關 → 送種子、長一階」
+    let saveMod = null, dailyMod = null;
+    try { saveMod = await import('../save.js'); dailyMod = await import('../daily.js'); } catch (e) { console.log('    ', e && e.message); }
+    check(!!saveMod && !!dailyMod, 'save.js、daily.js 在 Node 載得進來');
+    if (saveMod && dailyMod) {
+        const S = saveMod.Save, Daily = dailyMod.Daily;
+        S.reset();
+        Daily.setup([], {});
+        Daily.setup([], {});             // 叫兩次也只掛一個勾子
+        Daily.pretend(DAY1);
+        const id = S.deviceId();
+        check(/^[a-z0-9]{8}$/.test(id) && S.deviceId() === id, 'Save.deviceId：8 個小寫英數字、每次問都一樣');
+        const k1 = S.record('make', 0, 3);
+        check(!!k1.gift && k1.gift.seed === 1 && !k1.gift.full && k1.gift.grew === 0 && S.seeds() === 1 && S.takeRecord() === k1, '過一關（新關）：rec.gift 送了 1 顆、沒有花長大、袋子 1 顆');
+        check(S.plantFlower('A0', 'tulip').ok && S.seeds() === 0 && S.garden().plots.A0.g === 0 && !S.plantFlower('A0', 'rose').ok && S.plantFlower('A1', 'rose').why === 'noseed', 'Save.plantFlower：種得下去；有花、沒種子都種不了');
+        const k2 = S.record('make', 0, 3), k3 = S.record('make', 0, 2), k4 = S.record('make', 0, 3);
+        check(k2.gift.seed === 1 && k2.gift.grew === 1 && k3.gift.seed === 1 && k3.gift.grew === 1 && S.garden().plots.A0.g === 2, '重玩同一關也送、也長：兩次之後開花（g=2）');
+        check(k4.gift.seed === 0 && !k4.gift.full && k4.gift.grew === 0 && S.garden().plots.A0.g === 2 && S.seeds() === 2 && G.givenToday(S.garden(), DAY1) === 3, '第 4 次：今天送滿 3 包不送，花已經開了不長（花長大不受每天上限管，是因為沒有東西可以長了）');
+        S.plantFlower('A1', 'rose');
+        const k5 = S.record('make', 1, 1);
+        check(k5.gift.seed === 0 && k5.gift.grew === 1 && S.garden().plots.A1.g === 1, '今天送滿了，花還是照長（A1 剛種的長到 g=1）');
+        const before = J(S.garden()), before0 = J(S.record('make', 2, 0).gift);
+        check(before0 === undefined && J(S.garden()) === before && S.seeds() === 1, '沒過關（0 顆星）：不送種子、不長花、沒有 gift');
+        check(S.record('make', 3, 0) && J(S.garden()) === before, '再來一次 0 顆星也一樣');
+        Daily.pretend(DAY2);
+        const k6 = S.record('make', 0, 3);
+        check(k6.gift.seed === 1 && k6.gift.grew === 1 && S.garden().plots.A1.g === 2 && G.givenToday(S.garden(), DAY2) === 1, '換一天（?day=）又送');
+        for (let i = 0; i < 12; i++) S.record('make', 0, 3);
+        check(S.seeds() >= 0 && S.seeds() <= 10 && G.givenToday(S.garden(), DAY2) === 3, '連過很多關：今天最多送 3 包、袋子在 0..10');
+        // 袋子滿了：不送，但花照長
+        S.reset(); S.setGarden({ seeds: { [S.deviceId()]: { got: 11, n: 1, day: '', today: 0, prev: [] } }, plots: { B0: { k: 'cosmos', at: 7, g: 0 } }, ext: {} });
+        const kf = S.record('make', 0, 3);
+        check(kf.gift.seed === 0 && kf.gift.full === true && kf.gift.grew === 1 && S.seeds() === 10, '袋子滿了：rec.gift.full，不送，但花照長');
+        const notes = Daily.resultNotes(kf);
+        check(notes.lines.indexOf('種子袋滿了，營地的花長大了') >= 0, 'resultNotes 多一行「種子袋滿了，營地的花長大了」');
+        S.reset();
+        const k7 = S.record('make', 0, 3), n7 = Daily.resultNotes(k7);
+        check(n7.lines.indexOf('拿到一包種子') >= 0 && n7.lines.filter(l => /種子|花/.test(l)).length === 1, 'resultNotes 有「拿到一包種子」這一行，而且種子、花的字只有一行');
+        const n8 = Daily.resultNotes({ game: 'make', level: 0, stars: 3, best: 3, improved: false, before: 3, first: false, gift: { seed: 0, full: false, grew: 0 } });
+        check(n8.lines.every(l => !/花/.test(l)) && Daily.resultNotes(null).lines.length === 0 && Daily.resultNotes({ game: 'make', level: 0, stars: 3, first: false }).lines.every(l => !/花/.test(l)), '沒事就沒有花的那一行（沒有 gift、gift 全是 0、沒有 rec）');
+        // 勾子出錯不能讓過關壞掉
+        const warn = console.warn; let warned = 0; console.warn = () => { warned++; };
+        const off = S.onRecord(() => { throw new Error('壞掉的勾子'); });
+        let k8 = null, thrown = false;
+        try { k8 = S.record('make', 1, 2); } catch (e) { thrown = true; }
+        off();
+        console.warn = warn;
+        check(!thrown && !!k8 && k8.stars === 2 && warned === 1 && S.stars('make', 1) === 2 && !!k8.gift, '勾子丟錯：過關照樣存好、rec 照樣回、其他勾子（花）照樣跑');
+        let called = 0; const off2 = S.onRecord(() => { called++; }); S.record('make', 2, 1); off2(); S.record('make', 2, 1);
+        check(called === 1, 'onRecord 回的函式可以取消');
+        // 訪客的短任務不叫 Save.record：兩支畫面都是先處理 short 再記
+        for (const name of ['games/measure.js', 'games/quiz.js']) {
+            const src = fs.readFileSync(new URL('../' + name, import.meta.url), 'utf8');
+            check(src.indexOf('short: true') >= 0 && src.indexOf('short: true') < src.indexOf('Save.record('), name + '：訪客的短任務先 return，才輪到 Save.record（所以不送種子、不長花）');
+        }
+        const mk = await import('../games/makelogic.js'), rl = await import('../games/routelogic.js'), sd = await import('../games/sudokulogic.js');
+        check([mk.makeStars(99), measureStars(99), rl.routeStars(99, 1), speakStars(99, 99), sd.sudokuStars(99)].every(n => n >= 1), '每個遊戲過關最少 1 顆星（沒有「0 顆星也過關」的路）');
+        Daily.pretend('');
+        check(Daily.key === dayKey(new Date()) || Daily.key === dayKey(new Date(Date.now() + 1000)), 'Daily.key（種子用的「今天」）跟 today.js 的 dayKey 一樣');
+        S.reset();
+    }
+}
+
+console.log('花：合併（營地小屋與種花 S6：cleanGarden、mergeGarden、world.garden）');
+{
+    const G = Garden, J = x => JSON.stringify(x);
+    const D1 = 'devaaaa1', D2 = 'devbbbb2', DAY1 = '2026-12-27', DAY2 = '2026-12-28';
+    const W = (extra) => Object.assign({ camp: {}, seen: [], days: {}, queue: {} }, extra || {});
+    const B = world => ({ v: 2, progress: {}, look: null, lookAt: 0, world });
+
+    // 舊存檔：沒有 garden／hut，clean 之後不會多出空殼
+    const oldWorld = { camp: { 'make-1': { u: 0.5, v: 0.5, at: 5 } }, seen: ['make-1'], days: { [DAY1]: { bottle: '0' } }, queue: { bottle: 1 } };
+    const oldBundle = { v: 2, progress: { make: { 0: { stars: 3, plays: 1, at: 9 } } }, look: null, lookAt: 0, world: oldWorld };
+    const cw = cleanBundle(oldBundle).world;
+    check(Object.keys(cw).sort().join() === 'camp,days,queue,seen' && !('garden' in cw) && !('hut' in cw), '舊存檔 clean 之後只有 camp、days、queue、seen，沒有多出 garden／hut');
+    check(J(cleanBundle(oldBundle)) === J(cleanBundle(cleanBundle(oldBundle))) && sameBundle(oldBundle, mergeBundles(oldBundle, oldBundle)) && !('garden' in mergeBundles(oldBundle, oldBundle).world) && !('hut' in mergeBundles(oldBundle, B(W())).world), '舊存檔合併、合自己：照舊，沒有多出空殼');
+    for (const junk of [null, undefined, {}, [], 5, 'x', { seeds: {}, plots: {}, ext: {} }, { seeds: [], plots: 'a', ext: 3 }, { seeds: { devaaaa1: { got: 0 } } }, { plots: { A0: { at: 0, k: 'tulip' } } }]) {
+        check(cleanGarden(junk) === null && !('garden' in cleanBundle(B({ garden: junk })).world), '空的或看不懂的 garden 洗掉、欄位不出現（' + J(junk) + '）');
+    }
+    for (const junk of [null, {}, [], 5, 'x', { wall: '', floor: '', at: 0 }, { wall: 'BAD STYLE', floor: 'x'.repeat(40), at: 0 }]) {
+        check(cleanHut(junk) === null && !('hut' in cleanBundle(B({ hut: junk })).world), '空的或看不懂的 hut 洗掉、欄位不出現（' + J(junk) + '）');
+    }
+    check(J(Object.keys(cleanBundle(B({ garden: { seeds: { [D1]: { got: 1 } } }, hut: { wall: 'dot', floor: 'wood', at: 5 } })).world).sort()) === '["camp","days","garden","hut","queue","seen"]', '有花、有款式的存檔：兩欄都在');
+    check(mergeBundles(B(W({ garden: { seeds: { [D1]: { got: 2 } } }, hut: { wall: 'dot', floor: '', at: 3 } })), B(W())).world.garden.seeds[D1].got === 2 && mergeBundles(B(W()), B(W({ hut: { wall: 'dot', floor: '', at: 3 } }))).world.hut.wall === 'dot', '一邊有就留（花、款式都是；另一邊是舊存檔）');
+    const rt = importText(exportText(B(W({ garden: { seeds: { [D1]: { got: 2, day: DAY1, today: 1 } }, plots: { A0: { k: 'rose', at: 5, g: 1 } } }, hut: { wall: 'leaf', floor: 'rug', at: 9 } })), s => Buffer.from(s, 'utf8').toString('base64')), s => Buffer.from(s, 'base64').toString('utf8'));
+    check(!!rt && rt.world.garden.plots.A0.k === 'rose' && rt.world.garden.seeds[D1].got === 2 && rt.world.hut.floor === 'rug', '匯出再匯入（換裝置貼過去）：花和款式都帶得過去');
+
+    // clean 的規則
+    const dirty = cleanGarden({
+        seeds: { [D1]: { got: 3.9, n: -2, used: 7, back: '2', day: '2026-12-27', today: 5 }, 'BAD': { got: 1 }, 'ab': { got: 1 }, 'constructor': { got: 4 }, __proto__x: { got: 1 }, [D2]: { got: 1e9, n: 1e12, day: '今天', today: 4, prev: [['2026-12-20', 2]] }, devcccc3: 'x' },
+        plots: { A0: { k: 'tulip', at: 5, g: 99 }, A10: { k: 'tulip', at: 5 }, D0: { k: 'tulip', at: 5 }, a1: { k: 'tulip', at: 5 }, B1: { k: 'Tulip', at: 5 }, B2: { k: 'x'.repeat(30), at: 5 }, B3: { k: 'rose', at: 0 }, B4: { k: 'rose', at: -5 }, B5: { at: 7, x: 1, k: 'rose', g: 2 }, B6: { k: 'rose', at: 5, c: '#ff00aa' }, B7: { k: 'rose', at: 5, c: 'bad color!' }, B8: 'x', C0: { k: 'zz_9', at: 5, g: -1 }, '__proto__': { k: 'rose', at: 5 } },
+        ext: {}
+    });
+    check(J(Object.keys(dirty.seeds)) === J(['constructor', D1, D2].sort()) && dirty.seeds[D1].got === 3 && dirty.seeds[D1].n === 0 && dirty.seeds[D1].today === 5 && J(Object.keys(dirty.seeds[D1])) === '["got","n","day","today","prev"]', 'seeds：id 不合法的、不是物件的丟掉；數字取整數、負的當 0；舊開發存檔的 used／back 直接忽略（不丟例外、不留在洗好的那份裡）');
+    check(dirty.seeds[D2].got === GARDEN_LIMITS.seedMax && dirty.seeds[D2].n === GARDEN_LIMITS.nMax && dirty.seeds[D2].day === '' && dirty.seeds[D2].today === 0 && J(dirty.seeds[D2].prev) === '[["2026-12-20",2]]', 'seeds：數字有上限（got 99999、n 十億）；day 不合法就清成空、today 跟著 0（prev 照留）');
+    check(J(Object.keys(dirty.plots)) === J(['A0', 'B5', 'B6', 'B7', 'C0']) && dirty.plots.A0.g === 2 && J(dirty.plots.B5) === '{"at":7,"x":1}' && dirty.plots.B6.c === '#ff00aa' && !('c' in dirty.plots.B7) && dirty.plots.C0.g === 0 && dirty.plots.A0.k === 'tulip', 'plots：只認 A0..C9；種類要小寫英數、at 要大於 0；g 夾在 0..2；墓碑只留 at、x；c 不合法就拿掉');
+    check(Object.getPrototypeOf(dirty.plots) === Object.prototype && ({}).k === undefined && dirty.plots.k === undefined, '__proto__ 當鑰匙不會污染物件');
+    const cc = cleanGarden(dirty);
+    check(J(cc) === J(dirty), 'cleanGarden 洗兩次跟洗一次一樣');
+    // ext
+    const big = { at: 5, list: Array.from({ length: 64 }, () => 'x'.repeat(200)) };
+    check(cleanGarden({ ext: big }) === null && J(cleanGarden({ seeds: { [D1]: { got: 1 } }, ext: big }).ext) === '{}', 'ext 超過 4KB：整包丟掉（沒有別的東西時整個 garden 也沒有）');
+    const okExt = cleanGarden({ ext: { z: 1, a: { y: [1, 2, null], b: 'x' }, at: 7, bad: Infinity } });
+    check(J(okExt.ext) === '{"a":{"b":"x","y":[1,2,null]},"at":7,"bad":null,"z":1}', 'ext 原樣留著（key 排好序、不是 JSON 的數字變 null）：' + J(okExt.ext));
+    const evil = cleanGarden({ ext: JSON.parse('{"__proto__":{"polluted":1},"at":3,"deep":{"a":{"a":{"a":{"a":{"a":{"a":{"a":1}}}}}}}}') });
+    check(({}).polluted === undefined && Object.getPrototypeOf(evil.ext) === Object.prototype && J(cleanGarden(evil)) === J(evil) && J(evil.ext).length < 200, 'ext 的 __proto__ 不污染、太深的截掉、洗兩次一樣');
+    check(Array.from({ length: 80 }, (_, i) => i).length === 80 && cleanGarden({ ext: { l: Array.from({ length: 80 }, (_, i) => i) } }).ext.l.length === 64, 'ext 的陣列最多留 64 個');
+
+    // 裝置數上限
+    const crowd = (from, to, dayFor) => { const s = {}; for (let i = from; i < to; i++) s['dev' + String(10000 + i)] = { got: 1 + (i % 3), n: 1, day: dayFor ? dayFor(i) : '', today: 0 }; return { seeds: s }; };
+    const c40 = cleanGarden(crowd(0, 40, i => (i === 39 ? DAY2 : '')));
+    const rev = { seeds: {} }; for (const k of Object.keys(crowd(0, 40, i => (i === 39 ? DAY2 : '')).seeds).reverse()) rev.seeds[k] = crowd(0, 40, i => (i === 39 ? DAY2 : '')).seeds[k];
+    check(Object.keys(c40.seeds).length === GARDEN_LIMITS.devices && 'dev10039' in c40.seeds && J(cleanGarden(rev)) === J(c40) && J(cleanGarden(c40)) === J(c40), '裝置超過 32 台：留 32 台（day 最晚的一定在）、跟輸入順序無關、洗兩次一樣');
+    const cA = crowd(0, 25), cB = crowd(15, 40);
+    check(J(mergeGarden(cA, cB)) === J(mergeGarden(cB, cA)) && J(mergeGarden(cA, cA)) === J(cleanGarden(cA)) && Object.keys(mergeGarden(cA, cB).seeds).length === 32, '超過 32 台時合併還是交換、合自己不變（結合律只保證在 32 台以內）');
+    // 舊的裝置 id 被清掉（清瀏覽器資料）：舊那份計數留著，新 id 從 0 開始，不會重複算
+    const wiped = mergeGarden({ seeds: { devoldold: { got: 5, n: 3, day: DAY1, today: 3 } }, plots: { A0: { k: 'tulip', at: 5, g: 0 }, A1: { k: 'rose', at: 5, g: 0 } } }, { seeds: { devnewnew: { got: 1, n: 1, day: DAY2, today: 1 } } });
+    check(G.seedCount(wiped) === 4 && G.givenToday(wiped, DAY1) === 3 && G.givenToday(wiped, DAY2) === 1 && Object.keys(wiped.seeds).length === 2, '裝置 id 換了：舊 id 的計數留在存檔裡（袋子 5＋1－2 朵花＝4、當天的包數照算），沒有重複算也沒有掉');
+
+    // 合併的規則（每一種情況寫出結果）
+    const M = (a, b) => mergeGarden(a, b), SAME = (a, b) => J(M(a, b)) === J(M(b, a));
+    const bagged = { seeds: { [D1]: { got: 1, n: 1, day: DAY1, today: 1 } } };
+    const planted = G.plantAt(bagged, D1, 'A0', 'tulip', 100).garden;          // at 100、g 0，袋子 0
+    // (1) 拔掉的花不會復活：一台拔掉、一台離線時把它長大
+    const pulledA = G.pullAt(planted, D1, 'A0', 150).garden, grownB = G.growAll(planted).garden;
+    for (const m of [M(pulledA, grownB), M(grownB, pulledA)]) check(J(m.plots.A0) === '{"at":150,"x":1}' && G.plantsOf(m).length === 0 && G.seedCount(m) === 1, '拔掉的不復活：另一台離線長大的那份輸給墓碑，種子還回去了（袋子 1）');
+    // (2) 長大的不會倒退
+    const grew1 = G.growAll(planted).garden;
+    for (const m of [M(grew1, planted), M(planted, grew1)]) check(m.plots.A0.g === 1, '長大的不倒退：一台長到 g=1、一台還在 g=0，合起來 g=1');
+    const grew2 = G.growAll(grew1).garden;
+    for (const m of [M(grew2, grew1), M(grew1, grew2)]) check(m.plots.A0.g === 2, '一台 g=2、一台 g=1：g=2');
+    for (const m of [M(grew1, G.growAll(planted).garden)]) check(m.plots.A0.g === 1, '已知的取捨：兩台離線各過一關，合起來只長一階（g=1，不是 2）');
+    // (3) 拔掉重種（較晚的新一株）贏過舊的、不管舊的長多大
+    const replanted = G.plantAt(G.pullAt(planted, D1, 'A0', 150).garden, D1, 'A0', 'rose', 200).garden;
+    for (const m of [M(replanted, grew2), M(grew2, replanted)]) check(m.plots.A0.k === 'rose' && m.plots.A0.g === 0 && m.plots.A0.at === 200, '拔掉重種：新的一株（晚的 at）贏過舊的，就算舊的長到開花');
+    // (4) 同一格兩台各種一朵：晚的那朵留下，另一顆種子算種掉了
+    const seedBoth = { seeds: { [D1]: { got: 1, n: 1, day: '', today: 0 }, [D2]: { got: 1, n: 1, day: '', today: 0 } } };
+    const pA = G.plantAt(seedBoth, D1, 'B4', 'tulip', 100).garden, pB = G.plantAt(seedBoth, D2, 'B4', 'rose', 105).garden;
+    for (const m of [M(pA, pB), M(pB, pA)]) check(m.plots.B4.k === 'rose' && m.plots.B4.at === 105 && G.plantsOf(m).length === 1 && G.seedCount(m) === 1 && m.seeds[D1].got === 1 && m.seeds[D2].got === 1, '同一格兩台各種一朵：晚的（玫瑰）留下、早的那朵不見，它的種子自動回到袋子（Σ got 2－1 朵花＝1）');
+    const tieA = G.plantAt(seedBoth, D1, 'B4', 'tulip', 100).garden, tieB = G.plantAt(seedBoth, D2, 'B4', 'rose', 100).garden;
+    check(SAME(tieA, tieB) && M(tieA, tieB).plots.B4.k === 'tulip', '同一毫秒各種不同的花：不管哪個順序都是同一個結果（種類字母大的贏：tulip）');
+    // (5) 墓碑跟種下去剛好同一毫秒：墓碑贏
+    const stoneEq = { plots: { A1: { at: 50, x: 1 } } }, flowerEq = { plots: { A1: { k: 'rose', at: 50, g: 2 } } };
+    check(SAME(stoneEq, flowerEq) && M(stoneEq, flowerEq).plots.A1.x === 1, '墓碑跟種下去的 at 一樣：墓碑贏（兩種順序一樣）');
+    // 兩台各自拔同一朵：都還種子，合起來多一顆（已知的小取捨）
+    const pullX = G.pullAt(planted, D1, 'A0', 150).garden, pullY = G.pullAt(planted, D2, 'A0', 160).garden;
+    const bothPull = M(pullX, pullY);
+    check(SAME(pullX, pullY) && bothPull.plots.A0.x === 1 && bothPull.plots.A0.at === 160 && G.seedCount(bothPull) === 1, '兩台離線各拔同一朵：留較晚的墓碑，只還一顆（袋子是從花圃算的，不會多還）');
+    // 兩台各種同一顆（同步來的種子）：Σ 變負，袋子顯示 0；下一次送種子時先補平，使用者看到的是「+1」
+    const oneSeed = { seeds: { [D1]: { got: 1, n: 1, day: '', today: 0 } } };
+    const debt = M(G.plantAt(oneSeed, D1, 'A0', 'tulip', 10).garden, G.plantAt(oneSeed, D2, 'A1', 'rose', 10).garden);
+    check(G.plantsOf(debt).length === 2 && G.seedCount(debt) === 0 && debt.seeds[D1].got === 1 && !(D2 in debt.seeds), '兩台各用同一顆種子：花兩朵、袋子顯示 0（內部 Σ got－花＝−1，seedCount 夾在 0）');
+    const paid = G.giftOnRecord(debt, D1, DAY1);
+    check(paid.seed === 1 && G.seedCount(paid.garden) === 1 && G.seedCount(M(paid.garden, debt)) === 1 && G.seedCount(M(debt, paid.garden)) === 1, '下一次送種子時先把欠的補平：這一包送進來之後袋子真的是 1，再合併也還是 1');
+    // ext 合併
+    const eA = { ext: { at: 5, note: 'a' } }, eB = { ext: { at: 6, note: 'b' } }, eT1 = { ext: { at: 6, note: 'a' } }, eT2 = { ext: { at: 6, note: 'c' } };
+    check(M(eA, eB).ext.note === 'b' && M(eB, eA).ext.note === 'b' && SAME(eT1, eT2) && M(eT1, eT2).ext.note === 'c', 'ext：at 晚的整包贏；at 一樣時比內容、跟順序無關');
+    check(J(M({ ext: { at: 1, k: 1 } }, bagged).ext) === '{"at":1,"k":1}' && J(M(bagged, { ext: { at: 1, k: 1 } }).ext) === '{"at":1,"k":1}', 'ext：一邊有、一邊沒有，留有的那份');
+    // seeds 欄位取大的、day 晚的贏
+    const sA = { seeds: { [D1]: { got: 4, n: 3, day: DAY1, today: 2 } } }, sB = { seeds: { [D1]: { got: 3, n: 3, day: DAY1, today: 3 } } }, sC = { seeds: { [D1]: { got: 1, n: 2, day: DAY2, today: 1 } } }, sD = { seeds: { [D1]: { got: 2, n: 5, day: '2026-12-01', today: 1, prev: [[DAY1, 2]] } } };
+    check(J(M(sA, sB).seeds[D1]) === J({ got: 4, n: 3, day: DAY1, today: 3, prev: [] }) && SAME(sA, sB), 'seeds：got 取大的；n 一樣（正常是同一份）時比 day、today，結果跟順序無關');
+    check(J(M(sA, sC).seeds[D1]) === J({ got: 4, n: 3, day: DAY1, today: 2, prev: [] }) && SAME(sA, sC), 'seeds：n 大的整組 (n, day, today, prev) 贏，就算它的 day 比較早（不看日期）；got 還是取大的');
+    check(J(M(sA, sD).seeds[D1]) === J({ got: 4, n: 5, day: '2026-12-01', today: 1, prev: [[DAY1, 2]] }) && SAME(sA, sD), 'seeds：n 大的那一份帶著 prev 整組贏');
+    check(G.seedCount(M(sA, sB)) === 4 && G.seedCount({ seeds: { [D1]: { got: 0, n: 2, day: '', today: 0 } }, plots: { A0: { k: 'rose', at: 5, g: 0 } } }) === 0 && G.seedCount({ seeds: { [D1]: { got: 3 } }, plots: { A0: { k: 'rose', at: 5, g: 0 }, A1: { at: 6, x: 1 } } }) === 2, '袋子＝Σ got － 活著的花（墓碑不算），最少 0');
+    // 舊的開發存檔（帶 used／back）：忽略那兩欄，不丟例外
+    const legacy = { seeds: { [D1]: { got: 5, used: 2, back: 1, day: DAY1, today: 2 } }, plots: {}, ext: {} };
+    check(J(cleanGarden(legacy).seeds[D1]) === J({ got: 5, n: 0, day: DAY1, today: 2, prev: [] }) && G.seedCount(legacy) === 5 && J(M(legacy, legacy)) === J(cleanGarden(legacy)) && G.giftOnRecord(legacy, D1, DAY1).seed === 1 && G.giftOnRecord(legacy, D1, DAY1).garden.seeds[D1].n === 1, '舊格式（used／back）：清理時忽略那兩欄、不丟例外；照新規則算（袋子 5），之後送種子照常');
+
+    // 數值不繞回、日期、prev 排序（S6 修正 2）
+    {
+        const DAY0 = '2026-12-26', W32 = 4294967297;      // 2^32＋1：用 |0 會繞回成 1
+        const big = cleanGarden({ seeds: { [D1]: { got: W32, n: W32, day: DAY1, today: W32, prev: [[DAY0, W32], ['2026-12-25', Infinity], ['2026-12-24', NaN], ['2026-12-23', -3], ['2026-12-22', 1e30]] } }, plots: { A0: { k: 'rose', at: 5, g: W32 }, A1: { k: 'rose', at: 5, g: 1e30 }, A2: { k: 'rose', at: 5, g: Infinity }, A3: { k: 'rose', at: 5, g: NaN }, A4: { k: 'rose', at: 5, g: '2' } } });
+        check(big.seeds[D1].got === GARDEN_LIMITS.seedMax && big.seeds[D1].n === GARDEN_LIMITS.nMax && big.seeds[D1].today === 99 && J(big.seeds[D1].prev) === J([['2026-12-22', 99], [DAY0, 99]]), '超大數夾到上限、不繞回（today 2^32＋1 → 99、prev 的包數同樣、1e30 也是）；Infinity、NaN、負的當 0（那一筆 prev 丟掉）');
+        check(big.plots.A0.g === 2 && big.plots.A1.g === 2 && big.plots.A2.g === 0 && big.plots.A3.g === 0 && big.plots.A4.g === 2 && J(cleanGarden(big)) === J(big), '花的階段 g：超大數夾到最大階段 2（不是繞回成 1）、Infinity／NaN 當 0；洗兩次一樣');
+        check(G.stageOf({ g: W32 }) === 2 && G.stageOf({ g: Infinity }) === 0 && G.stageOf({ g: NaN }) === 0 && G.stageOf({ g: -1 }) === 0 && G.stageOf({ g: 1.9 }) === 1 && G.stageOf(null) === 0, 'garden.js 的 stageOf 也一樣：超大夾到 2、不是有限數當 0');
+        const rawBig = { seeds: { [D1]: { got: W32, n: 1, day: DAY1, today: W32, prev: [[DAY0, W32]] } }, plots: {} };
+        check(G.seedCount(rawBig) === GARDEN_LIMITS.seedMax && G.givenToday(rawBig, DAY1) === 99 && G.givenToday(rawBig, DAY0) === 99 && G.giftOnRecord(rawBig, D1, DAY1).seed === 0, '沒洗過的存檔直接餵 garden.js：袋子夾在 99999、今天的包數夾在 99（所以不會因為繞回成 1 又多送）');
+        // 日期要是存在的日期（月 1～12、日 1～31，不查閏年）
+        const bads = ['2026-13-01', '2026-00-10', '2026-12-32', '2026-12-00', '2026-1-01', '2026-12-3', 'abcd-ef-gh', '2026-99-99'];
+        // 2026-12-28 起查日曆：2/30、2/31、4/31、平年 2/29 也不收（以前只看月 1～12、日 1～31，2026-02-31 會收）
+        const calBads = ['2026-02-31', '2026-02-30', '2026-02-29', '2026-04-31', '2026-06-31', '2026-09-31', '2026-11-31', '2100-02-29', '0050-01-01'];
+        const dayClean = cleanGarden({ seeds: { [D1]: { got: 1, day: '2026-13-01', today: 3, prev: bads.concat(calBads).map(d => [d, 2]).concat([['2028-02-29', 1], ['2000-02-29', 1], [DAY1, 1]]) } } });
+        check(dayClean.seeds[D1].day === '' && dayClean.seeds[D1].today === 0 && J(dayClean.seeds[D1].prev) === J([['2000-02-29', 1], [DAY1, 1], ['2028-02-29', 1]]), '不存在的日期（月 13、日 32、月 0、日 0、格式不對、2/30、2/31、4/31、平年 2/29…）：day 清成空、prev 的那幾筆丟掉；閏年 2/29 照收');
+        check(calBads.every(d => cleanGarden({ seeds: { [D1]: { got: 1, day: d, today: 2 } } }).seeds[D1].day === ''), '查日曆：day 是 2/30、4/31、平年 2/29 這種時清成空、today 跟著 0');
+        check(bads.concat(calBads).every(d => G.giftOnRecord(G.emptyGarden(), D1, d).seed === 0) && G.giftOnRecord(G.emptyGarden(), D1, '2028-02-29').seed === 1 && G.giftOnRecord(G.emptyGarden(), D1, '2026-12-31').seed === 1, 'giftOnRecord：不存在的日期（含 2/31、平年 2/29）什麼都不送；閏年 2/29、12/31 照送');
+        // prev 一律照日期排（最舊在前），結果跟輸入順序無關；同一天重複只留包數大的；超過 6 筆留最新的 6 天
+        const pv = [['2026-12-24', 1], ['2026-12-20', 2], ['2026-12-22', 3], ['2026-12-21', 1], ['2026-12-23', 2], ['2026-12-19', 1], ['2026-12-18', 3], ['2026-12-22', 1]];
+        const ord1 = cleanGarden({ seeds: { [D1]: { got: 1, day: DAY1, today: 1, prev: pv } } }), ord2 = cleanGarden({ seeds: { [D1]: { got: 1, day: DAY1, today: 1, prev: pv.slice().reverse() } } });
+        check(J(ord1.seeds[D1].prev) === J([['2026-12-19', 1], ['2026-12-20', 2], ['2026-12-21', 1], ['2026-12-22', 3], ['2026-12-23', 2], ['2026-12-24', 1]]) && J(ord2) === J(ord1), 'prev：照日期排（最舊在前）、同一天只留包數大的、超過 6 筆留最新的 6 天、輸入反過來結果一樣');
+    }
+
+    // 合併時 n 大的那份整組贏，連 prev 也是它的（不是兩份的聯集）
+    {
+        const DAY0 = '2026-12-26';
+        const nBig = { seeds: { [D1]: { got: 3, n: 9, day: DAY2, today: 1, prev: [[DAY0, 2], [DAY1, 1]] } } };
+        const nSmall = { seeds: { [D1]: { got: 2, n: 4, day: DAY1, today: 3, prev: [[DAY0, 1], ['2026-12-20', 2]] } } };
+        const m1 = mergeGarden(nBig, nSmall), m2 = mergeGarden(nSmall, nBig);
+        check(J(m1.seeds[D1].prev) === J([[DAY0, 2], [DAY1, 1]]) && J(m2.seeds[D1].prev) === J(m1.seeds[D1].prev) && m1.seeds[D1].day === DAY2 && m1.seeds[D1].today === 1 && m1.seeds[D1].n === 9 && m1.seeds[D1].got === 3, '合併：n 大的那份整組 (n, day, today, prev) 贏，prev 就是它那份的（不是兩份的聯集；小的那份多出來的 2026-12-20 不見）');
+    }
+
+    // 隨機測試：合併的三個性質（交換、合兩次一樣、結合）各 2500 組；產生器故意讓同一台裝置在兩邊都有、n 常常一樣、day 一樣或不一樣、
+    // 有墓碑、同一格不同花、缺欄位、帶舊的 used／back、帶 prev
+    const rg = seeded(20261227), ri = n => Math.floor(rg() * n), pick = a => a[ri(a.length)];
+    const DEVS = ['dev00001', 'dev00002', 'dev00003', 'dev00004', 'constructor'], DAYS = ['2026-12-26', '2026-12-27', '2026-12-28', '2099-01-01', '2026-13-45', '2026-12-00'], POOL = ['A0', 'A1', 'B3', 'C9', 'C0'], HUGE = [4294967297, 1e30, Infinity, NaN, -1, '7', 4294967296];
+    const randPrev = () => { const out = []; for (let i = ri(4); i > 0; i--) out.push([pick(DAYS), rg() < 0.1 ? pick(HUGE) : ri(5)]); if (rg() < 0.1) out.push('x'); return out; };
+    const randEntry = () => {
+        const e = {};
+        if (rg() < 0.9) e.got = rg() < 0.05 ? pick(HUGE) : ri(7);
+        if (rg() < 0.85) e.n = rg() < 0.05 ? pick(HUGE) : ri(4);
+        if (rg() < 0.85) e.day = rg() < 0.15 ? '' : pick(DAYS);
+        if (rg() < 0.8) e.today = rg() < 0.08 ? pick(HUGE) : ri(5);
+        if (rg() < 0.35) e.prev = randPrev();
+        if (rg() < 0.2) { e.used = ri(5); e.back = ri(5); }
+        if (rg() < 0.04) e.n = 'x';
+        return e;
+    };
+    const randGarden = () => {
+        const seeds = {}, plots = {};
+        for (const d of DEVS) if (rg() < 0.6) seeds[d] = randEntry();
+        for (const s of POOL) if (rg() < 0.6) { const at = pick([100, 101, 102, 200]); plots[s] = rg() < 0.3 ? { at, x: 1 } : Object.assign({ k: pick(['tulip', 'rose', 'cosmos']), at, g: rg() < 0.08 ? pick(HUGE) : ri(3) }, rg() < 0.2 ? { c: '#fff' } : {}); }
+        const ext = rg() < 0.5 ? {} : { at: pick([0, 5, 6]), note: pick(['a', 'b']), list: [ri(3)] };
+        return { seeds, plots, ext };
+    };
+    const sumGot = g => { let t = 0; if (g) for (const d of Object.keys(g.seeds)) t += g.seeds[d].got; return t; };
+    let nonEmpty = 0, comm = 0, idem = 0, twice = 0, assoc = 0, mono = 0, nonneg = 0, atMax = 0, grow = 0, sameN = 0, sameDev = 0;
+    const N = 2500;
+    for (let i = 0; i < N; i++) {
+        const a = randGarden(), b = randGarden(), c = randGarden();
+        const ab = M(a, b), ba = M(b, a);
+        if (ab) nonEmpty++;
+        if (J(ab) === J(ba)) comm++;
+        if (J(M(a, a)) === J(cleanGarden(a))) idem++;
+        if (J(M(ab, b)) === J(ab) && J(M(ab, a)) === J(ab)) twice++;
+        if (J(M(M(a, b), c)) === J(M(a, M(b, c)))) assoc++;
+        const ca = cleanGarden(a) || { seeds: {}, plots: {} }, cb = cleanGarden(b) || { seeds: {}, plots: {} };
+        for (const d of Object.keys(ca.seeds)) if (cb.seeds[d]) { sameDev++; if (ca.seeds[d].n === cb.seeds[d].n) sameN++; }
+        let up = true, flowers = true;
+        if (ab) {
+            for (const side of [ca, cb]) for (const d of Object.keys(side.seeds)) { const e = side.seeds[d], m = ab.seeds[d]; if (!m || m.got < e.got || m.n < e.n) up = false; }
+            for (const side of [ca, cb]) for (const s of Object.keys(side.plots)) {
+                const e = side.plots[s], m = ab.plots[s];
+                if (!m || m.at < e.at) up = false;
+                else if (m.at === e.at && !e.x && !m.x && m.k === e.k && m.g < e.g) flowers = false;      // 同一株的階段不倒退
+            }
+            if (sumGot(ab) < sumGot(ca) || sumGot(ab) < sumGot(cb)) up = false;       // 合併前後 Σ got 不減少
+        }
+        if (up) mono++;
+        if (flowers) grow++;
+        const sc = G.seedCount(ab), sc2 = G.seedCount(M(M(a, c), b));
+        if (sc >= 0 && sc2 >= 0 && isFinite(sc) && Number.isInteger(sc) && Number.isInteger(sc2)) nonneg++;
+        if (!ab || Object.keys(ab.plots).every(s => ab.plots[s].g === undefined || ab.plots[s].g <= 2)) atMax++;
+    }
+    check(nonEmpty > N * 0.9 && sameDev > N && sameN > N * 0.2, '隨機合併測試不是空轉（' + nonEmpty + '／' + N + ' 組合起來不是空的；同一台兩邊都有 ' + sameDev + ' 次，其中 n 一樣 ' + sameN + ' 次）');
+    check(comm === N, '花的合併：A 併 B ＝ B 併 A（' + comm + '／' + N + ' 組）');
+    check(idem === N, '花的合併：自己併自己＝洗乾淨的自己（' + idem + '／' + N + ' 組）');
+    check(twice === N, '花的合併：併兩次等於併一次（' + twice + '／' + N + ' 組）');
+    check(assoc === N, '花的合併：三份怎麼括號都一樣（' + assoc + '／' + N + ' 組）');
+    check(mono === N, '花的合併不讓任何裝置的 got、n、任何一格的時間退步，Σ got 前後不減少（' + mono + '／' + N + ' 組）');
+    check(grow === N, '花的合併：同一株的階段不倒退（' + grow + '／' + N + ' 組）');
+    check(nonneg === N && atMax === N, '袋子數量在任何合併順序下都是 ≥0 的整數；g 不會超過 2（' + nonneg + '、' + atMax + '／' + N + '）');
+    // 整份存檔也一樣（world 裡有 camp、花、款式）
+    const randBundle = () => B(Object.assign(W({ camp: rg() < 0.5 ? { 'make-1': { u: rg(), v: rg(), at: ri(5) } } : {} }), rg() < 0.7 ? { garden: randGarden() } : {}, rg() < 0.7 ? { hut: { wall: pick(['', 'dot', 'leaf']), floor: pick(['', 'wood', 'rug']), at: pick([0, 5, 6, 7]) } } : {}));
+    let bc = 0, ba2 = 0, bi = 0;
+    for (let i = 0; i < 1000; i++) {
+        const a = randBundle(), b = randBundle(), c = randBundle();
+        if (J(mergeBundles(a, b)) === J(mergeBundles(b, a))) bc++;
+        if (J(mergeBundles(mergeBundles(a, b), c)) === J(mergeBundles(a, mergeBundles(b, c)))) ba2++;
+        if (J(mergeBundles(a, a)) === J(cleanBundle(a)) && sameBundle(mergeBundles(mergeBundles(a, b), b), mergeBundles(a, b))) bi++;
+    }
+    check(bc === 1000 && ba2 === 1000 && bi === 1000, '整份存檔（營地、花、款式）：交換、結合、合自己都一樣（' + bc + '、' + ba2 + '、' + bi + '／1000 組）');
+}
+
+console.log('花：種子從花圃算（S6 修正：刷種子、每日上限、不變量隨機模擬、過關勾子的順序）');
+{
+    const G = Garden, J = x => JSON.stringify(x);
+    const D1 = 'devaaaa1', D2 = 'devbbbb2', D3 = 'devcccc3', DAY0 = '2026-12-26', DAY1 = '2026-12-27', DAY2 = '2026-12-28', FUTURE = '2099-01-01';
+    const M = (a, b) => mergeGarden(a, b) || G.emptyGarden();
+    const clean = g => cleanGarden(g) || G.emptyGarden();       // 模擬 Save.setGarden：每次存都洗一遍
+    const sumGot = g => { let t = 0; for (const d of Object.keys(g.seeds)) t += g.seeds[d].got; return t; };
+    const alive = g => G.plantsOf(g).length;
+    const deepFreezeLocal = o => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); for (const k of Object.keys(o)) deepFreezeLocal(o[k]); } return o; };
+    const rr = seeded(31), ri = n => Math.floor(rr() * n);
+
+    // ① 刷種子：兩台交替離線拔同一朵、合併、再種回去，重複 50 輪，袋子＋地上的花不增加
+    {
+        let a = clean(G.giftOnRecord(G.emptyGarden(), D1, DAY1).garden);
+        a = clean(G.plantAt(a, D1, 'A0', 'tulip', 100).garden);
+        let b = a, tick = 1000, ok = true, total0 = G.seedCount(a) + alive(a), bagMax = 0, aliveMax = 0;
+        for (let round = 0; round < 50; round++) {
+            const dA = round % 2 === 0 ? D1 : D2, dB = round % 2 === 0 ? D2 : D1;
+            a = clean(G.pullAt(a, dA, 'A0', tick++).garden);        // 兩台各自離線拔同一朵
+            b = clean(G.pullAt(b, dB, 'A0', tick++).garden);
+            const m = M(a, b);                                      // 同步
+            a = M(a, m); b = M(b, m);
+            if (G.seedCount(a) + alive(a) !== total0 || G.seedCount(b) + alive(b) !== total0) ok = false;
+            const who = round % 3 === 0 ? 'a' : 'b';                // 其中一台再種回去（輪流）
+            const r = G.plantAt(who === 'a' ? a : b, who === 'a' ? D1 : D2, 'A0', 'tulip', tick++);
+            if (!r.ok) ok = false;
+            if (who === 'a') a = clean(r.garden); else b = clean(r.garden);
+            const m2 = M(a, b); a = M(a, m2); b = M(b, m2);
+            if (G.seedCount(a) + alive(a) !== total0) ok = false;
+            bagMax = Math.max(bagMax, G.seedCount(a)); aliveMax = Math.max(aliveMax, alive(a));
+        }
+        check(ok && bagMax <= 1 && aliveMax <= 1 && sumGot(a) === 1, '刷種子：兩台輪流離線拔同一朵、合併、種回去 50 輪，袋子＋花一直是 ' + total0 + '，Σ got 沒動（袋子最多 ' + bagMax + '、花最多 ' + aliveMax + '）');
+        const pa = G.pullAt(clean(G.plantAt(clean(G.giftOnRecord(G.emptyGarden(), D1, DAY1).garden), D1, 'B2', 'rose', 5).garden), D1, 'B2', 6).garden;
+        check(G.seedCount(pa) === 1 && G.seedCount(M(pa, pa)) === 1 && G.seedCount(M(M(pa, pa), pa)) === 1, '同一朵拔一次或拔十次，合幾次都只還一顆');
+    }
+
+    // ② 未來日期：一台的紀錄曾經帶著 2099（用過 ?day=），回到真的今天過 10 關，中間反覆跟舊副本合併，今天只送 3 包
+    {
+        const base = { seeds: { [D1]: { got: 1, n: 5, day: FUTURE, today: 3, prev: [] } }, plots: {}, ext: {} };
+        let g = clean(base), sent = 0;
+        const snaps = [clean(base)];
+        for (let i = 0; i < 10; i++) {
+            const r = G.giftOnRecord(g, D1, DAY1);
+            sent += r.seed;
+            g = clean(r.garden);
+            snaps.push(g);
+            g = M(g, snaps[ri(snaps.length)]);                       // 跟雲端的舊副本（每個時間點存的都有）併
+            g = M(snaps[ri(snaps.length)], g);
+        }
+        check(sent === 3 && G.givenToday(g, DAY1) === 3 && G.givenToday(g, FUTURE) === 3, '未來日期（2099）的舊紀錄：真的今天過 10 關只送 3 包（送了 ' + sent + '），2099 那天的 3 包還記著');
+        // 另一台（沒用過 ?day=）一直拿舊的整份來併：D2 的舊副本也帶著未來日期
+        let h = clean({ seeds: { [D1]: { got: 1, n: 5, day: FUTURE, today: 3 }, [D2]: { got: 1, n: 9, day: FUTURE, today: 3 } } }), sent2 = 0;
+        for (let i = 0; i < 10; i++) { const r = G.giftOnRecord(h, D1, DAY1); sent2 += r.seed; h = M(clean(r.garden), clean({ seeds: { [D2]: { got: 1, n: 9, day: FUTURE, today: 3 } } })); }
+        check(sent2 === 3, '兩台都帶過未來日期、反覆跟彼此的舊副本合併：今天（這台）也只送 3 包（送了 ' + sent2 + '）');
+        // prev 滿了（6 天）又帶過未來日期：比 prev 最舊的還早的日子可能是被擠掉的，不送；比最舊的晚的日子照常送（隔天恢復），之後那一天的 3 包記在 prev 裡
+        const fullPrev = () => clean({ seeds: { [D1]: { got: 1, n: 20, day: FUTURE, today: 3, prev: ['2026-12-20', '2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24', '2026-12-25'].map(d => [d, 3]) } } });
+        let early = fullPrev(), earlySent = 0;
+        for (let i = 0; i < 6; i++) { const r = G.giftOnRecord(early, D1, '2026-12-10'); earlySent += r.seed; early = clean(r.garden); }
+        let back = fullPrev(), backSent = 0, nextSent = 0;
+        for (let i = 0; i < 6; i++) { const r = G.giftOnRecord(back, D1, DAY1); backSent += r.seed; back = clean(r.garden); }
+        for (let i = 0; i < 6; i++) { const r = G.giftOnRecord(back, D1, DAY2); nextSent += r.seed; back = clean(r.garden); }
+        check(earlySent === 0 && J(early) === J(fullPrev()) && backSent === 3 && nextSent === 3 && G.givenToday(back, FUTURE) === 3 && G.givenToday(back, DAY1) === 3, '未來日期又 prev 滿了：比 prev 最舊的還早的日子不送（' + earlySent + ' 包、紀錄沒動），比較晚的日子照送 3 包（' + backSent + '），隔天也 3 包（' + nextSent + '），2099 那天的 3 包還記著');
+    }
+
+    // ③ 時鐘往前再往回：單台，同一個日曆日總共不超過 3 包
+    {
+        const plan = [DAY1, DAY1, DAY0, DAY0, DAY1, DAY1, DAY1, DAY2, DAY2, DAY0, DAY0, DAY0, DAY2, DAY2, FUTURE, FUTURE, DAY1, FUTURE, FUTURE, FUTURE, DAY1, DAY0, DAY2, DAY1];      // 每一天都是送一兩包、跳去別天、再回來接著送
+        let g = G.emptyGarden(), used = 0, tick = 1; const per = {};
+        for (const day of plan) {
+            const r = G.giftOnRecord(g, D1, day); g = clean(r.garden); per[day] = (per[day] || 0) + r.seed;
+            if (r.seed > 0) g = clean(G.plantAt(g, D1, G.ALL_SLOTS[used++], 'rose', tick++).garden);      // 種掉，袋子才不會滿
+        }
+        check(Object.keys(per).length === 4 && Object.keys(per).every(d => per[d] === 3), '時鐘往前、往回、跳到未來又回來：每個日曆日都剛好送 3 包（' + J(per) + '），回到原本那天時從 prev 找回已經送的包數接著算');
+        check(sumGot(g) === 12 && g.seeds[D1].n === 12 && g.seeds[D1].prev.length <= G.PREV_MAX, '共送 12 包，n＝12，prev 不超過 ' + G.PREV_MAX + ' 筆');
+        // 8、10、12 個日子輪流（超過 prev 的 6 天）各 10 圈：每個日曆日總共 ≤3 包（以前會從 0 重算，最舊那天每圈都又能送一輪）
+        for (const nDays of [8, 10, 12]) {
+            const days = []; for (let d = 1; d <= nDays; d++) days.push('2027-01-' + (d < 10 ? '0' : '') + d);
+            let h = G.emptyGarden(); const got = {};
+            for (let round = 0; round < 10; round++) for (const day of days) {
+                for (let k = 0; k < 4; k++) { const r = G.giftOnRecord(h, D1, day); h = clean(r.garden); got[day] = (got[day] || 0) + r.seed; }
+                h = clean({ seeds: { [D1]: Object.assign({}, h.seeds[D1], { got: 1 }) }, plots: {}, ext: {} });      // 袋子清回 1 顆（只為了不被袋子上限擋住，單台測試才這樣動 got）
+            }
+            const total = Object.keys(got).reduce((t, d) => t + got[d], 0);
+            check(Object.keys(got).every(d => got[d] <= G.PACKS_PER_DAY) && got[days[0]] === 3 && total <= 3 * nDays, nDays + ' 個日子輪流 10 圈：每個日曆日總共 ≤3 包，最舊那天也一樣（共送 ' + total + ' 包，最多的一天 ' + Math.max.apply(null, Object.keys(got).map(d => got[d])) + '）');
+        }
+        // prev 不超過 6 筆、一直照日期排
+        let sorted = true, hh = G.emptyGarden();
+        for (const day of [DAY2, DAY0, DAY1, FUTURE, DAY2, DAY1, '2026-12-29', '2026-12-30', DAY0, '2026-12-31', DAY1, '2027-01-02', '2027-01-03']) {
+            const r = G.giftOnRecord(hh, D1, day);
+            hh = clean({ seeds: { [D1]: Object.assign({}, r.garden.seeds[D1] || {}, { got: 1 }) }, plots: {}, ext: {} });
+            const pv = hh.seeds[D1].prev; if (pv.length > G.PREV_MAX || J(pv) !== J(pv.slice().sort((a, b) => (a[0] < b[0] ? -1 : 1)))) sorted = false;
+        }
+        check(sorted, 'prev 不超過 6 筆、一直照日期排（最舊在前）');
+    }
+
+    // ④ 規則：新模型的單點行為
+    {
+        let g = G.emptyGarden();
+        const r1 = G.giftOnRecord(g, D1, DAY1);
+        check(J(r1.garden.seeds[D1]) === J({ got: 1, n: 1, day: DAY1, today: 1, prev: [] }), '送一包：{ got: 1, n: 1, day, today: 1, prev: [] }');
+        const r2 = G.giftOnRecord(r1.garden, D1, DAY2);
+        check(J(r2.garden.seeds[D1]) === J({ got: 2, n: 2, day: DAY2, today: 1, prev: [[DAY1, 1]] }), '換日再送：前一天收進 prev，n＝2');
+        const full = deepFreezeLocal({ seeds: { [D1]: { got: 10, n: 4, day: '', today: 0, prev: [] } }, plots: {}, ext: {} });
+        const pulledMany = deepFreezeLocal(G.plantAt(G.plantAt(G.plantAt(clean(full), D1, 'A0', 'rose', 1).garden, D1, 'A1', 'rose', 2).garden, D1, 'A2', 'rose', 3).garden);
+        const withBack = G.pullAt(G.pullAt(G.pullAt(pulledMany, D1, 'A0', 9).garden, D1, 'A1', 9).garden, D1, 'A2', 9).garden;
+        check(G.seedCount(pulledMany) === 7 && G.seedCount(withBack) === 10 && G.giftOnRecord(withBack, D1, DAY1).full === true, '袋子 10 顆種 3 朵（剩 7）再拔 3 朵（回 10）：袋子滿了不送；種子只擋「送」');
+        // 拔花讓袋子超過 10：不擋，之後不送，直到低於 10
+        const over = M(clean({ seeds: { [D1]: { got: 9, n: 3 } }, plots: { A0: { k: 'rose', at: 5, g: 0 }, A1: { k: 'rose', at: 5, g: 0 }, A2: { k: 'rose', at: 5, g: 0 } } }), clean({ seeds: { [D2]: { got: 4, n: 1 } } }));
+        check(G.seedCount(over) === 10 && G.giftOnRecord(over, D1, DAY1).full === true, '袋子（Σ got 13 － 3 朵花）剛好 10：不送');
+        const over2 = G.pullAt(over, D1, 'A0', 99).garden;
+        check(G.seedCount(over2) === 11 && G.giftOnRecord(over2, D1, DAY1).seed === 0 && G.giftOnRecord(over2, D1, DAY1).full === true, '拔花讓袋子變 11：留著不砍，不送');
+        let withPlant = over2, bag = G.seedCount(withPlant);
+        for (const s of ['B0', 'B1']) { withPlant = G.plantAt(withPlant, D1, s, 'rose', 100).garden; }
+        check(G.seedCount(withPlant) === bag - 2 && G.giftOnRecord(withPlant, D1, DAY1).seed === 1, '種下兩朵之後袋子低於 10（' + G.seedCount(withPlant) + '）：又可以送');
+        // 同一格兩台各種一朵：只留一朵，另一顆自動回到袋子
+        const one = clean({ seeds: { [D1]: { got: 1, n: 1 }, [D2]: { got: 1, n: 1 } } });
+        const same = M(clean(G.plantAt(one, D1, 'C5', 'tulip', 10).garden), clean(G.plantAt(one, D2, 'C5', 'rose', 11).garden));
+        check(alive(same) === 1 && G.seedCount(same) === 1, '同一格兩台各種一朵：只留一朵、另一顆回到袋子（比以前算種掉好）');
+        // 欠一顆：兩台用同一顆種子各種一格
+        const two = M(clean(G.plantAt(clean({ seeds: { [D1]: { got: 1, n: 1 } } }), D1, 'A0', 'tulip', 5).garden), clean(G.plantAt(clean({ seeds: { [D1]: { got: 1, n: 1 } } }), D2, 'A1', 'rose', 5).garden));
+        const paid = G.giftOnRecord(two, D3, DAY1);
+        check(alive(two) === 2 && G.seedCount(two) === 0 && paid.seed === 1 && G.seedCount(paid.garden) === 1 && paid.garden.seeds[D3].got === 2, '兩台用同一顆種子各種一格：花 2 朵、袋子 0；下一次送種子先補欠（got＋2：欠 1＋這包 1），袋子是 1');
+        check(G.seedCount(M(paid.garden, two)) === 1 && G.seedCount(M(two, paid.garden)) === 1, '補平之後再合併回來也還是 1');
+    }
+
+    // ④b 補債有上限：每次送種子最多補 DEBT_PER_GIFT 顆（以前一次補全部：兩台各補 15，Σ got 從 15 變 47，新裝置 id 配舊副本還能一路刷）
+    {
+        const EXTRA = ['devnew001', 'devnew002', 'devnew003', 'devnew004', 'devnew005', 'devnew006', 'devnew007', 'devnew008', 'devnew009', 'devnew010', 'devnew011', 'devnew012', 'devnew013', 'devnew014', 'devnew015', 'devnew016'];
+        const base = clean({ seeds: { [D1]: { got: 15, n: 15 } } });
+        let a = base, b = base;
+        for (let i = 0; i < 15; i++) { a = clean(G.plantAt(a, D1, G.ALL_SLOTS[i], 'rose', 100 + i).garden); b = clean(G.plantAt(b, D2, G.ALL_SLOTS[15 + i], 'tulip', 100 + i).garden); }
+        const m = M(a, b);
+        check(alive(m) === 30 && sumGot(m) === 15 && G.seedCount(m) === 0, '15 顆種子兩台離線各種 15 朵、合併：花 30 朵、Σ got 15、袋子 0（欠 15）');
+        const ga = G.giftOnRecord(m, D1, DAY1), gb = G.giftOnRecord(m, D2, DAY1);
+        const both = M(clean(ga.garden), clean(gb.garden));
+        check(ga.seed === 1 && gb.seed === 1 && sumGot(clean(ga.garden)) === 15 + 2 && sumGot(both) <= 15 + 2 * (G.SEED_PER_PACK + G.DEBT_PER_GIFT) && sumGot(both) === 19, '欠 15：兩台各自離線過一關再合併，Σ got ＝ ' + sumGot(both) + '（≤ 15＋2×2＝19；以前是 47），不是各補 15');
+        check(G.seedCount(ga.garden) === 0 && G.seedCount(both) === 0, '欠很多時小孩看到「拿到一包種子」袋子還是 0（接受的取捨）');
+        // 新的裝置 id 配舊副本：每一輪都是「新裝置從舊副本出發過一關、合進來」，16 輪
+        let acc = m, sends = 0;
+        for (const id of EXTRA) { const r = G.giftOnRecord(m, id, DAY1); if (r.seed > 0) sends++; acc = M(acc, clean(r.garden)); }
+        check(sends === 16 && sumGot(acc) - 15 <= sends * (G.SEED_PER_PACK + G.DEBT_PER_GIFT) && sumGot(acc) - 15 === 32, '新裝置 id＋舊副本重複 16 輪：Σ got 增加 ' + (sumGot(acc) - 15) + '，≤ 送種子次數 ' + sends + ' × 2＝' + sends * 2 + '（以前補債一次補全部，會一路刷到 Σ got 512）');
+        // 每次成功送種子，Σ got 的增加 ≤ SEED_PER_PACK + DEBT_PER_GIFT（欠 1、欠很多、不欠都一樣）
+        let worst = 0;
+        for (const debtN of [0, 1, 2, 5, 15]) {
+            let x = clean({ seeds: { [D1]: { got: debtN, n: 1 } } });
+            for (let i = 0; i < debtN; i++) x = clean(G.plantAt(x, D1, G.ALL_SLOTS[i], 'rose', 10 + i).garden);
+            x = M(x, clean({ seeds: { [D2]: { got: 0, n: 1 } }, plots: Object.fromEntries(Array.from({ length: debtN }, (_, i) => [G.ALL_SLOTS[20 + i % 10], { k: 'tulip', at: 5 + i, g: 0 }])) }));
+            const r = G.giftOnRecord(x, D3, DAY1);
+            worst = Math.max(worst, sumGot(clean(r.garden)) - sumGot(x));
+        }
+        check(worst === G.SEED_PER_PACK + G.DEBT_PER_GIFT, '欠 0、1、2、5、15 時，每次送種子 Σ got 最多增加 ' + worst + '（＝ SEED_PER_PACK＋DEBT_PER_GIFT）');
+    }
+
+    // ⑤ 不變量的隨機模擬：2～3 台裝置隨機過關、種、拔、互相合併、換日、改時鐘，各 200 步、500 局
+    {
+        const rg = seeded(20261227), ri = n => Math.floor(rg() * n), pick = a => a[ri(a.length)];
+        const SLOTS = G.ALL_SLOTS, KINDS = G.FLOWERS.map(f => f.id), DAYSET = ['2026-12-20', '2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24', DAY0, DAY1, DAY2, '2026-12-29', FUTURE];      // 完整 30 格、10 個日子（比 prev 的 6 天多，會擠掉最舊的）
+        const IDS = [D1, D2, D3];
+        let runs = 0, steps = 0, minLocal = 0, doublesTotal = 0, debtTotal = 0, maxDebtRatio = 0, maxPerDay = 0, bad = '', sendsTotal = 0, plantsTotal = 0, runsWithDouble = 0, worstRaw = 0, phantomTotal = 0, zeroAfterSend = 0, bagMax = 0, maxStep = 0;
+        for (let run = 0; run < 500 && !bad; run++) {
+            const D = 2 + (run % 2), devs = []; for (let i = 0; i < D; i++) devs.push({ id: IDS[i], g: G.emptyGarden(), day: DAY1, skew: i === 0 ? 40 : 0 });
+            let tick = 1000, sends = 0, debtPaid = 0, doubles = 0, plants = 0, phantom = 0;
+            const perDay = {};
+            const ghost = () => { let x = G.emptyGarden(); for (const d of devs) x = M(x, d.g); return x; };
+            const rawOf = g => sumGot(g) - alive(g);
+            for (let step = 0; step < 200 && !bad; step++) {
+                const d = pick(devs), roll = rg();
+                tick += 10;
+                if (roll < 0.30) {                       // 過關
+                    const before = sumGot(d.g), localRaw = rawOf(d.g), ghostRaw = rawOf(ghost()), r = G.giftOnRecord(d.g, d.id, d.day), grown = G.growAll(r.garden);
+                    d.g = clean(grown.garden);
+                    if (r.seed > 0) {
+                        sends++; perDay[d.day] = (perDay[d.day] || 0) + 1;
+                        const paid = sumGot(d.g) - before - r.seed;
+                        debtPaid += paid;
+                        if (paid !== Math.min(G.DEBT_PER_GIFT, Math.max(0, -localRaw))) bad = '補的債 ' + paid + ' 不等於 min(' + G.DEBT_PER_GIFT + '，這台看到的欠 ' + (-localRaw) + ')';
+                        if (sumGot(d.g) - before > G.SEED_PER_PACK + G.DEBT_PER_GIFT) bad = '這次送種子 Σ got 增加 ' + (sumGot(d.g) - before) + '，超過 ' + (G.SEED_PER_PACK + G.DEBT_PER_GIFT);
+                        maxStep = Math.max(maxStep, sumGot(d.g) - before);
+                        if (G.seedCount(d.g) === 0) zeroAfterSend++;
+                        if (paid > 0 && ghostRaw >= 0) phantom += paid;       // 全部合起來其實不欠，只是這台還沒收到別台的拔花（幻影債）
+                    }
+                    else if (sumGot(d.g) !== before) bad = '沒送卻動了 got';
+                } else if (roll < 0.55) {                // 種
+                    const slot = pick(SLOTS), had = G.seedCount(d.g), raw = rawOf(ghost());
+                    const r = G.plantAt(d.g, d.id, slot, pick(KINDS), tick - d.skew);
+                    if (r.ok) { if (had < 1) bad = '袋子 0 卻種得下去'; if (raw < 1) doubles++; plants++; d.g = clean(r.garden); }
+                    else if (had >= 1 && r.why !== 'taken') bad = '有種子卻種不下去：' + r.why;
+                } else if (roll < 0.70) {                // 拔
+                    const r = G.pullAt(d.g, d.id, pick(SLOTS), tick - d.skew);
+                    if (r.ok) { const got0 = sumGot(d.g); d.g = clean(r.garden); if (sumGot(d.g) !== got0) bad = '拔花動了 got'; }
+                } else if (roll < 0.90) {                // 合併（任意兩台、單向或雙向）
+                    const e = pick(devs.filter(x => x !== d)), m = M(d.g, e.g);
+                    d.g = m; if (rg() < 0.5) e.g = m;
+                } else {                                  // 換日／時鐘亂跳
+                    d.day = pick(DAYSET);
+                }
+                steps++;
+                for (const x of devs) {
+                    const c = G.seedCount(x.g);
+                    if (!(c >= 0) || !Number.isInteger(c)) bad = '袋子不是 ≥0 的整數：' + c;
+                    minLocal = Math.min(minLocal, rawOf(x.g)); bagMax = Math.max(bagMax, c);
+                }
+            }
+            if (bad) { bad = '第 ' + run + ' 局：' + bad; break; }
+            let fin = G.emptyGarden(); for (const d of devs) fin = M(fin, d.g);
+            const raw = rawOf(fin), got = sumGot(fin);
+            worstRaw = Math.min(worstRaw, raw);
+            if (raw < -doubles) bad = '第 ' + run + ' 局：收斂後 Σgot－花 ＝ ' + raw + '，比 －（雙花次數 ' + doubles + '）還低';
+            else if (got > sends * G.SEED_PER_PACK + debtPaid) bad = '第 ' + run + ' 局：總拿到 ' + got + ' 顆，超過送出 ' + sends + ' 包＋補債 ' + debtPaid;
+            else if (got !== sends * G.SEED_PER_PACK + debtPaid) bad = '第 ' + run + ' 局：總拿到 ' + got + '，跟送出＋補債 ' + (sends + debtPaid) + ' 對不上';
+            else if (debtPaid > sends * G.DEBT_PER_GIFT) bad = '第 ' + run + ' 局：補債 ' + debtPaid + ' 顆，超過 送出包數 × ' + G.DEBT_PER_GIFT + '＝' + sends * G.DEBT_PER_GIFT;
+            else if (Object.keys(perDay).some(k => perDay[k] > G.PACKS_PER_DAY * D)) bad = '第 ' + run + ' 局：某一天送了 ' + J(perDay) + '，超過 3 包 × ' + D + ' 台';
+            runs++; sendsTotal += sends; plantsTotal += plants; doublesTotal += doubles; debtTotal += debtPaid; phantomTotal += phantom;
+            if (doubles > 0) runsWithDouble++;
+            if (sends > 0) maxDebtRatio = Math.max(maxDebtRatio, debtPaid / (sends * G.DEBT_PER_GIFT));
+            for (const k of Object.keys(perDay)) maxPerDay = Math.max(maxPerDay, perDay[k] / D);
+        }
+        check(!bad && runs === 500, '不變量的隨機模擬 500 局×200 步（2～3 台）：' + (bad || '袋子任何時刻 ≥0 整數；收斂後 Σgot－花 ≥ －雙花次數；總拿到＝送出×' + G.SEED_PER_PACK + '＋補債；每次送種子 Σ got 最多 +' + (G.SEED_PER_PACK + G.DEBT_PER_GIFT) + '；補債 ≤ 送出包數 × ' + G.DEBT_PER_GIFT + '；每天每台 ≤3 包'));
+        check(sendsTotal > 5000 && plantsTotal > 5000 && runsWithDouble > 20, '模擬不是空轉：送了 ' + sendsTotal + ' 包、種了 ' + plantsTotal + ' 次、有雙花的局 ' + runsWithDouble + '（雙花共 ' + doublesTotal + ' 次、補債共 ' + debtTotal + ' 顆）');
+        console.log('    模擬統計：' + steps + ' 步；送 ' + sendsTotal + ' 包、種 ' + plantsTotal + '；雙花 ' + doublesTotal + ' 次（' + runsWithDouble + ' 局）；補債 ' + debtTotal + ' 顆（其中幻影債 ' + phantomTotal + '；單局最高佔上界 ' + (maxDebtRatio * 100).toFixed(0) + '%）；送了但袋子還是 0 共 ' + zeroAfterSend + ' 次；袋子最多 ' + bagMax + '；單次送種子 Σ got 最多 +' + maxStep + '；任一台任一時刻最低的（Σgot－花）＝' + minLocal + '；收斂後最低 ' + worstRaw + '；每天每台平均最多送 ' + maxPerDay.toFixed(2) + ' 包');
+    }
+
+    // ⑦ 太遠的日期不採計、日期查日曆（2026-12-28，規格檔尾「S6 修正 3」）
+    {
+        const SM = await import('../savemerge.js');
+        const R = G.DAY_RANGE, T0 = Date.UTC(2026, 11, 28) / 864e5;
+        const key = n => new Date(n * 864e5).toISOString().slice(0, 10), num0 = s => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) / 864e5;
+        // 測試用：送完把這台的 got 歸零，袋子永遠不會滿（只看每日上限；giftOnRecord 回來的那台是新的一份，改它不影響別的）
+        const give = (g, dev, T) => { const r = G.giftOnRecord(g, dev, T); if (r.seed) r.garden.seeds[dev].got = 0; return r; };
+        const rec = (day, prev, today) => ({ got: 1, n: 50, day: key(day), today: today || 3, prev: prev.map(d => [key(d), 3]) });
+        const run6 = from => [0, 1, 2, 3, 4, 5].map(i => from + i);
+        // (1) 常數和邊界
+        check(R === 28, 'DAY_RANGE＝28（壞紀錄最壞連續擋 30 天：23 天＋紀錄自己記著的 7 天；29 會變 31）');
+        const T = key(T0), at = (r, day) => G.givenToday({ seeds: { devbad999: r } }, key(day));
+        check(at(rec(T0 + 100, run6(T0 + 40)), T0) === 0 && at(rec(T0 + 4000, run6(T0 + 3000)), T0) === 0 && at(rec(T0 + 29, run6(T0 + 29 + 30)), T0) === 0, '日期都在 29 天以後的紀錄：今天不擋（幾個月、幾年後都一樣）');
+        check(at(rec(T0 + 28, run6(T0 + 22)), T0) === 3 && at(rec(T0 + 29, run6(T0 + 23)), T0) === 3 && at(rec(T0 + 30, run6(T0 + 24)), T0) === 0 && at(rec(T0 + 29, run6(T0 + 24)), T0) === 0, '邊界：day 在 28 天內，或 prev 六筆都在 28 天內才擋；day 29 天以後而且 prev 有一筆在 29 天以後就不擋');
+        check(at(rec(T0 + 4000, run6(T0 + 20)), T0) === 3 && at(rec(T0 + 4000, run6(T0 + 20)), T0 - 10) === 0, 'day 很遠但 prev 六筆都在 28 天內：照舊擋（保守）；再往前到 prev 最新那筆 28 天以外就不擋');
+        check(at(rec(T0 - 40, run6(T0 - 50)), T0) === 0 && at(rec(T0 + 3, run6(T0 - 400)), T0) === 0, '比今天早的日期（再遠都一樣）不會讓今天被擋（「往前」太遠的只會讓 day 比 prev 早的條件不成立，不採計也一樣不擋）');
+        check(at(rec(T0 + 100, run6(T0 + 40)), T0 + 40) === 3 && at(rec(T0 + 100, run6(T0 + 40)), T0 + 100) === 3, '紀錄自己記著的那一天（day 或 prev 剛好是今天）照算，不管多久以前同步進來的');
+        // 壞紀錄（自己的或別台的）同步進來：今天馬上能拿
+        for (const own of [false, true]) {
+            const id = own ? D1 : 'devbad999';
+            let g = clean({ seeds: { [id]: rec(T0 + 400, run6(T0 + 390)) } }), got = 0;
+            for (let i = 0; i < 5; i++) { const r = give(g, i % 2 ? D2 : D1, T); got += r.seed; g = r.garden; }
+            check(got === 3, (own ? '這台自己' : '別台') + '的紀錄帶著一年多後的 7 個日期：今天照樣送 3 包（送了 ' + got + '）');
+        }
+        // 剛好最壞的形狀：prev 六天挨著、day 接在後面
+        {
+            const O = T0 + 40, bad = clean({ seeds: { devbad999: rec(O + 6, run6(O)) } });
+            let g = bad, runLen = 0, maxRun = 0, zero = 0;
+            for (let t = T0; t <= O + 40; t++) { let got = 0; for (let k = 0; k < 3; k++) { const r = give(g, k % 2 ? D2 : D1, key(t)); got += r.seed; g = r.garden; } if (!got) { zero++; runLen++; maxRun = Math.max(maxRun, runLen); } else runLen = 0; }
+            check(maxRun === 30 && zero === 30, '最壞的形狀（prev 六天挨著、day 接在後面、每天都 3 包）：全家連續 ' + maxRun + ' 天、總共 ' + zero + ' 天拿不到，之後恢復');
+        }
+        // (2) 正常使用 300 局 × 120 天：時鐘正確、每天玩、1～3 台；一半一直同步、一半隨機同步。「可能被擠掉」一次都不會算進去，一直同步的每天剛好 min(3, 過關數)
+        {
+            let misses = 0, phantom = 0, over = 0, days = 0, packs = 0;
+            const claims = (g, day) => { let n = 0; for (const d of Object.keys(g.seeds)) { const e = g.seeds[d]; if (e.day === day) n += e.today; for (const p of e.prev) if (p[0] === day) n += p[1]; } return n; };
+            for (let run = 0; run < 300; run++) {
+                const D = 1 + (run % 3), synced = run % 2 === 0, ids = [D1, D2, D3].slice(0, D);
+                let shared = G.emptyGarden(); const own = {}; for (const id of ids) own[id] = G.emptyGarden();
+                for (let t = 0; t < 120; t++) {
+                    const day = key(T0 + t); let clears = 0, given = 0;
+                    const plays = []; for (const id of ids) for (let k = ri(5); k > 0; k--) plays.push(id);
+                    for (let i = plays.length - 1; i > 0; i--) { const j = ri(i + 1); const x = plays[i]; plays[i] = plays[j]; plays[j] = x; }
+                    for (const id of plays) {
+                        const view = synced ? shared : own[id];
+                        if (G.givenToday(view, day) !== claims(clean(view), day)) phantom++;
+                        const r = give(view, id, day); clears++; given += r.seed;
+                        if (synced) shared = r.garden; else { own[id] = r.garden; if (rr() < 0.3) { const o = ids[ri(D)]; const m = M(own[id], own[o]); own[id] = m; if (rr() < 0.5) own[o] = m; } }
+                    }
+                    days++; packs += given;
+                    if (synced && given !== Math.min(3, clears)) misses++;
+                    if (!synced && given > 3 * D) over++;
+                }
+            }
+            check(misses === 0 && phantom === 0 && over === 0, '正常使用 300 局 × 120 天（1～3 台、時鐘正確）：一直同步的每天剛好 min(3, 過關數)（漏送 ' + misses + ' 天）；「可能被擠掉」一次都沒有算進去（' + phantom + ' 次）；隨機同步的每天 ≤ 3×台數（' + over + '）；共 ' + days + ' 天送 ' + packs + ' 包');
+            console.log('    太遠不採計・正常使用：' + days + ' 天、送 ' + packs + ' 包、漏送 ' + misses + '、多算 ' + phantom);
+        }
+        // (3) 帶壞日期的紀錄 2000 組逐日推進：幾天、幾個月、幾年後；自己的或別台的；7 筆；包數 1～3
+        {
+            const rb = seeded(1228), rbi = n => Math.floor(rb() * n);
+            let worstRun = 0, worstZero = 0, at0 = 0, far0 = 0, shapes = {};
+            for (let c = 0; c < 2000; c++) {
+                const scale = [3, 10, 40, 400, 4000][rbi(5)], base = rbi(scale), set = {};
+                let size = 0; while (size < 7) { const o = base + (rbi(3) === 0 ? rbi(scale) : rbi(10)) - (rbi(4) === 0 ? rbi(20) : 0); if (!set[o]) { set[o] = 1; size++; } }
+                const ds = Object.keys(set).map(Number).sort((a, b) => a - b).map(o => T0 + o);
+                const own = rbi(2) === 0, all3 = rbi(2) === 0, id = own ? D1 : 'devbad999';
+                const bad = { got: 7, n: own ? 1000 : 9, day: key(ds[6]), today: all3 ? 3 : 1 + rbi(3), prev: ds.slice(0, 6).map(d => [key(d), all3 ? 3 : 1 + rbi(3)]) };
+                let g = clean({ seeds: { [id]: bad } });
+                const want = {}; for (let t = 0; t <= 31; t++) want[T0 + t] = 1;
+                for (const d of ds) for (let t = d - 31; t <= d; t++) if (t >= T0) want[t] = 1;     // 其他的日子附近沒有任何紀錄日期，一定拿得到（跳過，省時間）
+                const list = Object.keys(want).map(Number).sort((a, b) => a - b);
+                let runLen = 0, maxRun = 0, zero = 0, last = null;
+                for (const t of list) {
+                    if (last !== null && t !== last + 1) runLen = 0;
+                    last = t;
+                    let got = 0; for (let k = 0; k < 3; k++) { const r = give(g, k % 2 ? D2 : D1, key(t)); got += r.seed; g = r.garden; }
+                    if (t === T0 && ds[0] > T0 + R) { far0++; if (got === 3) at0++; }
+                    if (!got) { zero++; runLen++; if (runLen > maxRun) maxRun = runLen; } else runLen = 0;
+                }
+                worstRun = Math.max(worstRun, maxRun); worstZero = Math.max(worstZero, zero);
+                shapes[own ? 'own' : 'other'] = 1;
+            }
+            check(worstRun <= 30 && worstZero <= 30 && at0 === far0 && far0 > 300 && shapes.own && shapes.other, '帶壞日期的紀錄 2000 組逐日推進：最長連續 ' + worstRun + ' 天、一組最多總共 ' + worstZero + ' 天拿不到（≤30）；日期都在 29 天以後的 ' + far0 + ' 組當天都拿到 3 包（' + at0 + '）');
+            console.log('    太遠不採計・壞紀錄 2000 組：最長連續 ' + worstRun + ' 天、一組最多總共 ' + worstZero + ' 天拿不到；日期都在 29 天以後的 ' + far0 + ' 組當天拿到 3 包的 ' + at0 + ' 組');
+        }
+        // (4) 刷種子：時鐘都在 29 天的範圍裡來回時，每個日曆日這台最多 3 包；任何跳法每跳一次最多 3 包；
+        //     同一個日曆日這台拿到第 4 包以上，只會發生在「這台曾經在比它最後送的那天早 29 天以上的日子拿到種子」之後（＝時鐘往回跳了 29 天以上）
+        {
+            const rc = seeded(31228), rci = n => Math.floor(rc() * n);
+            let worstIn = 0, worstVisit = 0, reGets = 0, badRe = '', worstAny = 0, jumps = 0;
+            for (let run = 0; run < 400 && !badRe; run++) {
+                const inWin = run % 2 === 0, devs = run % 4 < 2 ? [D1] : [D1, D2];
+                let g = G.emptyGarden(), day = T0 + 5000; const per = {}, jumped = {};
+                for (let v = 0; v < 200 && !badRe; v++) {
+                    const id = devs[rci(devs.length)];
+                    day = inWin ? T0 + 5000 + rci(29) : day + (rci(3) === 0 ? rci(121) - 60 : rci(11) - 5);
+                    const T = key(day); let got = 0;
+                    for (let k = 0; k < 5; k++) {
+                        const before = g.seeds[id], r = give(g, id, T);
+                        if (!r.seed) break;
+                        if (before && before.day && num0(before.day) - day >= R + 1 && !jumped[id]) { jumped[id] = 1; jumps++; }
+                        const pk = id + T; per[pk] = (per[pk] || 0) + 1; got++;
+                        if (per[pk] > 3) { reGets++; if (!jumped[id]) badRe = id + ' 在 ' + T + ' 拿到第 ' + per[pk] + ' 包，之前沒有往回跳 29 天以上'; }
+                        g = r.garden;
+                    }
+                    worstVisit = Math.max(worstVisit, got);
+                }
+                const top = Math.max.apply(null, [0].concat(Object.keys(per).map(k => per[k])));
+                if (inWin) worstIn = Math.max(worstIn, top); else worstAny = Math.max(worstAny, top);
+            }
+            check(!badRe && worstIn === 3 && worstVisit === 3, '時鐘在 29 天的範圍裡隨便來回（1～2 台）：每台每個日曆日最多 ' + worstIn + ' 包；任何跳法跳一次最多 ' + worstVisit + ' 包；同一天第 4 包以後（' + reGets + ' 次，跳很遠的那一半）都在那台往回跳過 29 天以上之後（' + jumps + ' 台次）' + (badRe ? '：' + badRe : '') + '（跳很遠的那一半同一天最多 ' + worstAny + ' 包）');
+            console.log('    太遠不採計・調時鐘：29 天內來回同一天最多 ' + worstIn + ' 包；亂跳（每次 ±5 天、三分之一 ±60 天）同一天最多 ' + worstAny + ' 包、第 4 包以後 ' + reGets + ' 次、往回跳過 29 天以上 ' + jumps + ' 台次；跳一次最多 ' + worstVisit + ' 包');
+        }
+        // (5) 日期查日曆：garden.js 和 savemerge.js 兩份一樣（1899～2101 每一天＋一堆不合法的）
+        {
+            let diff = 0, n = 0, valid = 0;
+            for (let y = 1899; y <= 2101; y += (y < 1905 || y > 2095 || y % 4 === 0 ? 1 : 3)) for (let m = 0; m <= 13; m++) for (let d = 0; d <= 32; d++) {
+                const s = String(y).padStart(4, '0') + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+                const a = G.validSeedDay(s), b = SM.gardenDayOk(s), real = m >= 1 && m <= 12 && d >= 1 && d <= new Date(Date.UTC(y, m, 0)).getUTCDate();
+                n++; if (a !== b || a !== real) diff++; if (a) valid++;
+            }
+            const odd = ['', null, 5, '2026-1-01', '2026-01-1', ' 2026-01-01', '2026-01-01 ', '0099-12-31', '0050-01-01', '2026/01/01', '２０２６-01-01'];
+            check(diff === 0 && valid > 20000 && odd.every(s => !G.validSeedDay(s) && !SM.gardenDayOk(s)) && G.validSeedDay('2028-02-29') && !G.validSeedDay('2026-02-29') && G.validSeedDay('2000-02-29') && !G.validSeedDay('1900-02-29'), '日期查日曆：garden.js 和 savemerge.js 的判斷在 ' + n + ' 個字串上一樣、跟日曆一樣（' + valid + ' 個合法）；閏年 2/29 收、平年和 1900 不收；西元 100 年以前、格式不對的不收');
+        }
+        // (6) 合併的三個性質，日期包含很遠的、不存在的（2/30、4/31、平年 2/29）、閏年 2/29：各 3000 組
+        {
+            const rm = seeded(41228), rmi = n => Math.floor(rm() * n), pk = a => a[rmi(a.length)];
+            const DAYZ = ['2026-12-27', '2026-12-28', '2027-01-20', '2027-03-01', '2031-06-30', '2099-01-01', '2026-02-30', '2026-04-31', '2027-02-29', '2028-02-29', '2026-11-31', '2000-02-29'];
+            const re = () => { const e = { got: rmi(6), n: rmi(4), day: rm() < 0.1 ? '' : pk(DAYZ), today: rmi(4) }; if (rm() < 0.6) { e.prev = []; for (let i = rmi(8); i > 0; i--) e.prev.push([pk(DAYZ), rmi(4)]); } return e; };
+            const rgd = () => { const s = {}; for (const d of [D1, D2, D3]) if (rm() < 0.7) s[d] = re(); return { seeds: s, plots: rm() < 0.5 ? { A0: { k: 'rose', at: pk([5, 6]), g: rmi(3) } } : {} }; };
+            let c1 = 0, c2 = 0, c3 = 0, c4 = 0, noBad = 0;
+            for (let i = 0; i < 3000; i++) {
+                const a = rgd(), b = rgd(), c = rgd(), ab = M(a, b);
+                if (J(ab) === J(M(b, a))) c1++;
+                if (J(M(a, a)) === J(clean(a))) c2++;
+                if (J(M(ab, b)) === J(ab) && J(M(ab, a)) === J(ab)) c3++;
+                if (J(M(M(a, b), c)) === J(M(a, M(b, c)))) c4++;
+                if (Object.keys(ab.seeds).every(d => (!ab.seeds[d].day || G.validSeedDay(ab.seeds[d].day)) && ab.seeds[d].prev.every(p => G.validSeedDay(p[0])))) noBad++;
+            }
+            check(c1 === 3000 && c2 === 3000 && c3 === 3000 && c4 === 3000 && noBad === 3000, '合併（日期有很遠的、不存在的、閏年的）：交換、合自己、併兩次、結合各 3000 組都一樣（' + [c1, c2, c3, c4].join('、') + '），合出來的存檔裡沒有不存在的日期（' + noBad + '）');
+        }
+    }
+
+    // ⑥ 過關勾子在存檔寫完之後才呼叫
+    {
+        let saveMod = null, setMod = null;
+        try { saveMod = await import('../save.js'); setMod = await import('../../../core/settings.js'); } catch (e) { console.log('    ', e && e.message); }
+        check(!!saveMod && !!setMod, 'save.js、core/settings.js 在 Node 載得進來');
+        if (saveMod && setMod) {
+            const S = saveMod.Save, prefs = setMod.prefs;
+            S.reset();
+            let seen = null;
+            const off = S.onRecord(rec => {
+                let stored = null;
+                try { stored = JSON.parse(prefs.getString('babyapp.g34.progress', '{}')); } catch (e) { stored = null; }
+                seen = { inPrefs: stored && stored.hookgame && stored.hookgame[3] ? stored.hookgame[3].stars : -1, cache: S.stars('hookgame', 3), recBest: rec.best };
+            });
+            S.record('hookgame', 3, 2);
+            off();
+            check(!!seen && seen.inPrefs === 2 && seen.cache === 2 && seen.recBest === 2, '勾子被叫到的時候，這一關已經寫進 prefs 和記憶體了（寫完才呼叫）：' + J(seen));
+            S.reset();
+        }
+    }
+}
+
+console.log('小屋花色：合併（營地小屋與種花 S6：world.hut）');
+{
+    const J = x => JSON.stringify(x), W = extra => Object.assign({ camp: {}, seen: [], days: {}, queue: {} }, extra || {}), B = world => ({ v: 2, progress: {}, look: null, lookAt: 0, world });
+    check(J(cleanHut({ wall: 'dot', floor: 'wood', at: 5 })) === '{"wall":"dot","floor":"wood","at":5}', 'cleanHut：樣子 { wall, floor, at }（鍵的順序固定）');
+    check(J(cleanHut({ wall: 'newstyle-9', floor: 'x_y', at: 5 })) === '{"wall":"newstyle-9","floor":"x_y","at":5}', '認不得的款式 id（沒有人定義過的）原樣留著，不是丟掉也不是換成預設');
+    check(J(cleanHut({ wall: 'A'.repeat(5), floor: 'a'.repeat(25), at: 5 })) === '{"wall":"","floor":"","at":5}' && J(cleanHut({ wall: 'a b', floor: 5, at: 5 })) === '{"wall":"","floor":"","at":5}' && J(cleanHut({ wall: ['dot'], floor: null, at: 5 })) === '{"wall":"","floor":"","at":5}', '款式 id 只收小寫英數、減號、底線、24 字內；不合的當沒選（空字串＝預設）');
+    check(J(cleanHut({ wall: '', floor: '', at: 5 })) === '{"wall":"","floor":"","at":5}' && J(cleanHut({ wall: 'dot', at: 'abc' })) === '{"wall":"dot","floor":"","at":0}' && cleanHut({ wall: 'dot', floor: 'wood', at: 1e15 }).at === 0, '「換回預設」（兩個都空、at 大於 0）要留著，才蓋得掉別台的舊款式；at 不合理當 0');
+    const x = { wall: 'dot', floor: 'wood', at: 5 }, y = { wall: 'leaf', floor: 'rug', at: 6 };
+    check(J(mergeHut(x, y)) === J(y) && J(mergeHut(y, x)) === J(y), 'world.hut：at 晚的贏（兩種順序一樣）');
+    const back = { wall: '', floor: '', at: 9 };
+    check(J(mergeHut(y, back)) === J(back) && J(mergeHut(back, y)) === J(back), '換回預設的那台（at 晚）贏過別台舊的款式');
+    const t1 = { wall: 'dot', floor: 'wood', at: 5 }, t2 = { wall: 'dot', floor: 'rug', at: 5 }, t3 = { wall: 'leaf', floor: '', at: 5 };
+    check(J(mergeHut(t1, t2)) === J(mergeHut(t2, t1)) && J(mergeHut(t1, t3)) === J(mergeHut(t3, t1)) && J(mergeHut(t2, t3)) === J(mergeHut(t3, t2)) && J(mergeHut(t1, t1)) === J(t1), 'at 一樣：用固定的決勝規則（比 JSON 字串），跟順序無關');
+    check(J(mergeHut(null, x)) === J(x) && J(mergeHut(x, null)) === J(x) && mergeHut(null, null) === null && mergeHut({}, undefined) === null, '一邊沒有：留有的；兩邊都沒有：沒有');
+    const rg = seeded(77), ri = n => Math.floor(rg() * n), pick = a => a[ri(a.length)];
+    const rh = () => (rg() < 0.15 ? null : { wall: pick(['', 'plain', 'dot', 'weird-1']), floor: pick(['', 'wood', 'tile', 'odd_2']), at: pick([0, 5, 6, 7]) });
+    let c1 = 0, c2 = 0, c3 = 0, c4 = 0;
+    for (let i = 0; i < 1500; i++) {
+        const a = rh(), b = rh(), c = rh();
+        if (J(mergeHut(a, b)) === J(mergeHut(b, a))) c1++;
+        if (J(mergeHut(a, a)) === J(cleanHut(a))) c2++;
+        const ab = mergeHut(a, b);
+        if (J(mergeHut(ab, b)) === J(ab) && J(mergeHut(ab, a)) === J(ab)) c3++;
+        if (J(mergeHut(mergeHut(a, b), c)) === J(mergeHut(a, mergeHut(b, c)))) c4++;
+    }
+    check(c1 === 1500 && c2 === 1500 && c3 === 1500 && c4 === 1500, '小屋款式的合併：交換、合自己、併兩次、結合都一樣（各 1500 組：' + [c1, c2, c3, c4].join('、') + '）');
+    const mb = mergeBundles(B(W({ hut: x })), B(W({ hut: y })));
+    check(J(mb.world.hut) === J(y) && J(mergeBundles(B(W({ hut: y })), B(W({ hut: x }))).world.hut) === J(y), 'mergeBundles 也一樣：hut 晚的贏');
+    // Save 的讀寫（Node 沒有 localStorage，prefs 退回記憶體）
+    let saveMod = null;
+    try { saveMod = await import('../save.js'); } catch (e) { saveMod = null; }
+    check(!!saveMod, 'save.js 載得進來（測 hutStyle、garden、deviceId）');
+    if (saveMod) {
+        const S = saveMod.Save;
+        S.reset();
+        check(J(S.hutStyle()) === '{"wall":"","floor":""}' && !('hut' in S.world()) && !('garden' in S.world()) && J(S.garden()) === '{"seeds":{},"plots":{},"ext":{}}' && !('garden' in S.bundle().world) && !('hut' in S.bundle().world), '全新存檔：款式是空的（預設）、garden 是空的一份、整份存檔裡沒有 garden／hut 兩欄');
+        S.setHutStyle('dot', 'wood');
+        const at1 = S.world().hut.at;
+        S.setHutStyle('leaf', 'weird-style');
+        const h2 = S.hutStyle();
+        check(h2.wall === 'leaf' && h2.floor === 'weird-style' && S.world().hut.at > at1 && S.bundle().world.hut.floor === 'weird-style', 'Save.setHutStyle／hutStyle：換得進去、時間每次都比上一筆大、認不得的款式原樣存、原樣讀（不改寫）');
+        S.setHutStyle('plain', '');
+        check(J(S.hutStyle()) === '{"wall":"plain","floor":""}', '只換牆：地板空字串＝預設');
+        const other = B(W({ hut: { wall: 'check', floor: 'stone', at: Date.now() + 1e6 }, garden: { seeds: { devzzzz9: { got: 3, n: 3, day: '2026-12-27', today: 2 } }, plots: { C4: { k: 'rose', at: 5, g: 1 } } } }));
+        const ab1 = S.absorb(other), ab2 = S.absorb(other);
+        check(ab1.changed && !ab2.changed && S.hutStyle().wall === 'check' && S.garden().plots.C4.k === 'rose' && S.seeds() === 2, 'Save.absorb：別台傳來的款式（時間晚）和花合進來（袋子 3 顆種子－1 朵花＝2），再合一次沒有變');
+        S.setGarden(null);
+        check(!('garden' in S.world()) && S.seeds() === 0, 'Save.setGarden(null)／洗完是空的：這一欄拿掉');
+        S.setGarden({ seeds: { [S.deviceId()]: { got: 2, n: 2, day: '', today: 0 } } });
+        check(S.seeds() === 2 && !S.plantFlower('Z9', 'tulip').ok && S.plantFlower('A3', 'tulip').ok && S.pullFlower('A3').ok && S.seeds() === 2 && !S.pullFlower('A3').ok, 'Save.plantFlower／pullFlower：種、拔、袋子數對、重複拔失敗');
+        // 裝置 id：存在 prefs、不同步
+        const idBefore = S.deviceId(), ser = JSON.stringify(S.bundle());
+        check(ser.indexOf(idBefore) >= 0 === (S.garden().seeds[idBefore] !== undefined) && JSON.stringify(Object.keys(S.bundle())) === '["v","progress","look","lookAt","world"]', '裝置 id 不是存檔的獨立欄位（只會以花的計數鑰匙出現）');
+        S.reset();
+        check(S.deviceId() === idBefore, 'Save.reset 之後裝置 id 還是同一個（reset 只清進度）');
+        S.reset();
+    }
+}
+
+{
+    // S6：新檔和這次改的檔沒有舊 iPad 不能用的寫法；garden.js、savemerge.js 不 import 任何東西
+    const strip = name => fs.readFileSync(new URL('../' + name, import.meta.url), 'utf8').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const name of ['garden.js', 'savemerge.js', 'save.js', 'daily.js']) {
+        const src = strip(name);
+        check(!/\?\.|\?\?|\.at\(|structuredClone|replaceAll|Object\.hasOwn|#[a-zA-Z_]\w*\s*[=(;]/.test(src) && !/^await\b/m.test(src), name + ' 沒有舊 iPad 不能用的寫法（S6）');
+    }
+    check(!/^\s*import\b/m.test(strip('garden.js')) && !/^\s*import\b/m.test(strip('savemerge.js')), 'garden.js、savemerge.js 不 import 任何東西（S6）');
 }
 
 console.log(failed === 0 ? '全部通過（' + checks + ' 項）' : failed + ' 項沒過（共 ' + checks + ' 項）');

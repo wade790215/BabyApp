@@ -24,6 +24,18 @@ export function greetings(ground, bag) {
 /** 點到帳篷、告示板這些固定物（佈置時，點一下不是拖）：說它們不能搬。 */
 export const FIXED_HINT = '這個不能搬喔，能搬的是帶回來的東西。';
 
+// ---- 營地小屋 S4、S5：室內佈置、牆和地板 ----
+export const HUT_FULL = '小屋裡放滿了，先收幾樣進背包。';
+export const HUT_ALL_FULL = '東西太多了，先收幾樣進背包。';
+export const HUT_NO_ROOM = '小屋裡沒有空位了。';
+export const YARD_NO_ROOM = '外面沒有空位了。';
+export const HUT_DOOR_HINT = '把東西拖到門外，就會搬到外面。';
+export const HUT_STYLE_BUTTON = '牆和地板';
+export const HUT_STYLE_WALL = '牆';
+export const HUT_STYLE_FLOOR = '地板';
+/** 搬進小屋、搬到外面之後隊員說的。 */
+export function hutMovedNote(name, into) { return '「' + name + '」' + (into ? '放進小屋了。' : '搬到外面了。'); }
+
 const names = list => list.map(f => '「' + f.name + '」').join('、');
 
 /** 舊存檔第一次進來，補了基本擺設：placed＝擺在地上的、bagged＝放不下進背包的（都是 find 物件）。
@@ -56,3 +68,47 @@ export function welcomeExtra(placedCount, baggedCount) {
     if (baggedCount > 0) return '背包裡先放了幾樣小東西，按「背包」就能拿出來。';
     return '';
 }
+
+/** 營地小屋與種花 S1：開營地時把被小屋、花圃佔掉格子的擺設搬走了，隊員說的那一句。moves＝hutplan.js 的 planEvictions 回的
+ *  [{ id, to: { u, v } | 'bag' }]；沒搬回 ''。 */
+export function evictNote(moves) {
+    const list = moves || [];
+    const bag = list.filter(m => m.to === 'bag').length, moved = list.length - bag;
+    if (!list.length) return '';
+    if (!moved) return '我把 ' + bag + ' 件收進背包了。';
+    return '我把 ' + moved + ' 件搬到旁邊了。' + (bag ? '還有 ' + bag + ' 件先收進背包。' : '');
+}
+
+// ---------- 營地小屋與種花 S8：種花、拔花的字（3D 的花圃面板和隊員說的話用） ----------
+export const GARDEN_PICK_TITLE = '種什麼花？';
+export const GARDEN_PULL = '拔掉';
+export const GARDEN_PULL_AGAIN = '再按一次就拔掉';
+export const GARDEN_KEEP = '不要';
+export const GARDEN_NO_SEED = '還沒有種子。過關會拿到種子，一天最多三包。';      // 2026-12-28：統一叫「種子」；過關不一定送（一天最多 PACKS_PER_DAY 包、袋子滿了不送），不說「就會」
+export const GARDEN_PULLED = '拔起來了，種子收回袋子。';
+export const GARDEN_HIDDEN = '現在看不到花。';
+export const GARDEN_CANT = '這一格現在不能種。';
+export const GARDEN_FACT_LATER = '';       // 2026-12-28：還沒看過的花，卡上那一行什麼都不寫（以前寫「等大人看過就會出現」）；草稿模式照樣出事實
+/** 袋子裡有幾顆種子（面板上、隊員說的話裡都用這一句）。 */
+export function gardenSeedLine(n) { return '種子：' + Math.max(0, n | 0); }
+/** 點到花圃的框（沒點到哪一格）時隊員說的：seeds＝袋子裡幾顆，empty＝這一塊還有幾格空的。 */
+export function gardenFrameHint(seeds, empty) {
+    if (!(seeds > 0)) return GARDEN_NO_SEED;
+    if (!(empty > 0)) return '這一塊種滿了。';
+    return '點一格來種花。（' + gardenSeedLine(seeds) + '）';
+}
+/** 花長到第幾階（0 小芽、1 花苞、2 開花）的名字。 */
+export function gardenStageName(g) { return g >= 2 ? '開花了' : g === 1 ? '花苞' : '小芽'; }
+/** 還要過幾關才開花（stages＝garden.js 的 STAGES）。 */
+export function gardenBloomNote(g, stages) {
+    const left = Math.max(0, (stages || 3) - 1 - (g | 0));
+    return left ? '再過 ' + left + ' 關就開花。' : '已經長到最大了，會一直開著。';      // 上面那一行已經寫「開花了」，這裡不重複
+}
+/** 種好之後隊員說的。 */
+export function gardenPlantedNote(name) { return '種好' + (name || '花') + '了！過一關，它就會長大。'; }
+
+// ---------- 營地小屋與種花 S10：2D 營地（?camp2d、開不了 WebGL）只看不種、不進小屋 ----------
+export const HUT_2D = '這裡進不了小屋。';         // 2026-12-28：小孩不知道什麼是「3D 營地」；修正 3：電腦上也會看到，不提「平板」
+export const GARDEN_2D = '這裡只能看花，不能種。';
+/** 2D 背包底下接的那一小句：小屋裡放著幾件（2D 看不到小屋裡面，不說的話東西像不見了）。0 件回 ''。 */
+export function hutKeepsNote(n) { return n > 0 ? '另外有 ' + n + ' 件放在小屋裡。' : ''; }

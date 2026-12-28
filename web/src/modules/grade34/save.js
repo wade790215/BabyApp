@@ -3,7 +3,8 @@
 // core 整理好共用的存檔之後，換掉這一支裡面的讀寫就好，外面的用法不用變。
 import { prefs } from '../../core/settings.js';
 import { Store } from '../../core/store.js';
-import { mergeBundles, sameBundle, cleanBundle, spotStamp } from './savemerge.js';
+import { mergeBundles, sameBundle, cleanBundle, spotStamp, spotWhere, cleanGarden, cleanHut } from './savemerge.js';
+import { emptyGarden, seedCount, plantAt, pullAt } from './garden.js';
 
 // 雲端同步：進度另外抄一份到檔案櫃的 g34/progress.json，core/sync.js 會把它跟家人照片一起同步。
 // 這台的進度還是以 localStorage 為準，那個檔只是拿來搬的：別台的檔進來就合併（每關取星星多的，savemerge.js），
@@ -15,8 +16,10 @@ const listeners = new Set();
 
 const KEY = 'babyapp.g34.progress';
 const LOOK_KEY = 'babyapp.g34.avatar';   // 探險隊員的造型（JSON；認不認得由 avatar/wardrobe.js 的 cleanLook 管）
-const WORLD_KEY = 'babyapp.g34.world';   // 營地那一邊（擺在哪、圖鑑看過哪些、每天的事、排隊的進度），格式見 savemerge.js
+const WORLD_KEY = 'babyapp.g34.world';   // 營地那一邊（擺在哪、圖鑑看過哪些、每天的事、排隊的進度、花、小屋款式），格式見 savemerge.js
+const DEVICE_KEY = 'babyapp.g34.device'; // 這台裝置的 id（種子的計數是每台各一份）。只存在這台，不同步、不進備份；清掉瀏覽器資料就會換一個新的，舊的那一份計數留在存檔裡不會重複算
 let data = null, world = null;
+const recordHooks = [];
 
 // 網址加 ?unlock：每一關都開著（給大人試玩、挑關卡用）
 const unlockAll = typeof location !== 'undefined' && new URLSearchParams(location.search).has('unlock');
@@ -72,7 +75,15 @@ export const Save = {
         pushFile();
         const rec = { game, level, stars, best: all[game][level].stars, improved: stars > before, before, first };
         this.lastRecord = rec;
+        for (const fn of recordHooks.slice()) {          // 過關後要多做的事（送種子、長花…）；出錯不能讓過關壞掉
+            try { fn(rec); } catch (e) { console.warn('[G34] 過關後的事出錯', e); }
+        }
         return rec;
+    },
+    /** record 存完之後叫 fn(rec)（rec 就是 record 回的那一份，可以在上面加欄位給過關面板看）。例外會被吃掉（只 console.warn）。回一個取消用的函式。 */
+    onRecord(fn) {
+        recordHooks.push(fn);
+        return () => { const i = recordHooks.indexOf(fn); if (i >= 0) recordHooks.splice(i, 1); };
     },
     lastRecord: null,
     takeRecord() { const r = this.lastRecord; this.lastRecord = null; return r; },
@@ -86,13 +97,30 @@ export const Save = {
     // ----- 營地那一邊 -----
     /** 整份（唯讀，別改它）。 */
     world() { return loadWorld(); },
-    /** 這件發現在營地的哪裡：{ u, v, at }、{ bag: 1, at } 或 null（還沒放過）。 */
+    /** 這件發現在營地的哪裡：{ u, v, at }、{ bag: 1, at }、{ bag: 1, in: 'hut', u, v, at }（小屋裡）或 null（還沒放過）。
+     *  要問「在不在背包、在不在地上」一律用 where，不要看 .bag（小屋裡的也帶 bag: 1，那是給舊版程式看的）。 */
     spot(id) { return loadWorld().camp[id] || null; },
+    /** 這件在哪：'ground' 地上、'bag' 背包、'hut' 小屋裡、null 還沒放過。只有 'bag' 算在背包裡。 */
+    where(id) { return spotWhere(loadWorld().camp[id]); },
+    /** 地上加小屋裡一共擺了幾件（背包不算）：GROUND_MAX（80）的上限算的是這個。ids＝只數這幾件（例如營地上擁有的擺設），不給就數整份存檔。 */
+    placedCount(ids) {
+        const camp = loadWorld().camp;
+        let n = 0;
+        for (const id of ids || Object.keys(camp)) { const w = spotWhere(camp[id]); if (w === 'ground' || w === 'hut') n++; }
+        return n;
+    },
     /** opts.auto＝程式自動送的（基本擺設第一次補上）：時間記成 0，合併時永遠輸給任何一台上「人真的動過」的安排（搬過、收過都算）。 */
     placeItem(id, u, v, opts) {
         const w = loadWorld(), old = w.camp[id];
         const at = spotStamp(old, Date.now(), !!(opts && opts.auto));
         w.camp[id] = { u: Math.round(Math.max(0, Math.min(1, u)) * 1000) / 1000, v: Math.round(Math.max(0, Math.min(1, v)) * 1000) / 1000, at };
+        saveWorld();
+    },
+    /** 擺進小屋：u、v 是 hutplan.js 的 HUT_YARD 裡的比例。存成 { bag: 1, in: 'hut', u, v, at }（舊版程式讀到會當成在背包）。時間戳規則跟 placeItem 一樣。 */
+    placeIndoor(id, u, v, opts) {
+        const w = loadWorld(), old = w.camp[id];
+        const at = spotStamp(old, Date.now(), !!(opts && opts.auto));
+        w.camp[id] = { bag: 1, in: 'hut', u: Math.round(Math.max(0, Math.min(1, u)) * 1000) / 1000, v: Math.round(Math.max(0, Math.min(1, v)) * 1000) / 1000, at };
         saveWorld();
     },
     bagItem(id, opts) {
@@ -101,6 +129,51 @@ export const Save = {
         w.camp[id] = { bag: 1, at };
         saveWorld();
     },
+    // ----- 花（2026-12-27；規則在 garden.js、清理合併在 savemerge.js） -----
+    /** 這台裝置的 id（8 個小寫英數字，第一次要用時產生、存在 prefs，不同步）。 */
+    deviceId() {
+        let id = prefs.getString(DEVICE_KEY, '');
+        if (!/^[a-z0-9]{4,16}$/.test(id)) {
+            id = '';
+            while (id.length < 8) id += Math.floor(Math.random() * 36).toString(36);
+            prefs.set(DEVICE_KEY, id);
+        }
+        return id;
+    },
+    /** 現在的花（唯讀，別改它）；沒有時是空的一份 { seeds: {}, plots: {}, ext: {} }。 */
+    garden() { return loadWorld().garden || emptyGarden(); },
+    /** 換成這一份花（會先洗乾淨；洗完什麼都沒有就把這一欄拿掉）。garden.js 的函式回來的新一份用這個存。 */
+    setGarden(g) {
+        const w = loadWorld(), clean = cleanGarden(g);
+        if (clean) w.garden = clean; else delete w.garden;
+        saveWorld();
+    },
+    /** 袋子裡現在有幾顆種子。 */
+    seeds() { return seedCount(this.garden()); },
+    /** 種一顆：回 { ok, why }（why 看 garden.js 的 plantAt）。成功就存。 */
+    plantFlower(slot, kind) {
+        const r = plantAt(this.garden(), this.deviceId(), slot, kind, Date.now());
+        if (r.ok) this.setGarden(r.garden);
+        return { ok: r.ok, why: r.why };
+    },
+    /** 拔一朵（種子還回袋子）：回 { ok, why }。成功就存。 */
+    pullFlower(slot) {
+        const r = pullAt(this.garden(), this.deviceId(), slot, Date.now());
+        if (r.ok) this.setGarden(r.garden);
+        return { ok: r.ok, why: r.why };
+    },
+
+    // ----- 小屋的壁紙和地板 -----
+    /** { wall, floor }：''＝沒選過（用預設）。認不認得出那個款式是 hutplan 的事。 */
+    hutStyle() { const h = loadWorld().hut; return { wall: h ? h.wall : '', floor: h ? h.floor : '' }; },
+    /** 換款式（要兩個都給，不要換的就把現在的再給一次）。時間一定比上一筆大，所以這台換的一定贏過同步來的舊款式。 */
+    setHutStyle(wall, floor) {
+        const w = loadWorld(), old = w.hut;
+        const next = cleanHut({ wall, floor, at: Math.max(Date.now(), old ? old.at + 1 : 0) });
+        if (next) w.hut = next; else delete w.hut;
+        saveWorld();
+    },
+
     seen(id) { return loadWorld().seen.indexOf(id) >= 0; },
     markSeen(id) {
         const w = loadWorld();
@@ -223,7 +296,7 @@ function pushFile() {
     writing = (async () => {
         try {
             const mine = Save.bundle(), there = await readFile();
-            if (!there && Object.keys(mine.progress).length === 0 && !mine.look && Object.keys(mine.world.camp).length === 0 && Object.keys(mine.world.days).length === 0) return;
+            if (!there && Object.keys(mine.progress).length === 0 && !mine.look && Object.keys(mine.world.camp).length === 0 && Object.keys(mine.world.days).length === 0 && !mine.world.garden && !mine.world.hut) return;
             if (there && sameBundle(mine, there)) return;
             await Store.write(FILE, new Blob([JSON.stringify(mine)], { type: 'application/json' }));
         } catch (e) {
