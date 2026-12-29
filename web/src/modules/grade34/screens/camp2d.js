@@ -9,6 +9,7 @@ import * as ui from '../../../core/ui.js';
 import * as rt from '../../../core/runtime.js';
 import { Graphics } from '../../../../vendor/pixi.min.mjs';
 import { VoiceService } from '../../../core/audio.js';
+import { campSfx } from '../campsfx.js';       // 放下擺設的音效（2026-12-29）
 import { T, background, button, sheet, shake } from '../theme.js';
 import { Save } from '../save.js';
 import { Daily } from '../daily.js';
@@ -474,7 +475,7 @@ export function create(parent, nav) {
         };
         if (at) goTo(at, arrived, at.path); else arrived();
     }
-    function addItem(find, cell, fresh) {
+    function addItem(find, cell, fresh, fromBag) {
         const node = iconNode(ui, 'Item_' + find.id, field, find.icon, { fill: ITEM_FILL, resolution: 1 });
         const t = addThing({ id: find.id, kind: 'item', find, c: cell.c, r: cell.r, x: cell.c + 0.5, y: cell.r + ITEM_FOOT, size: [ITEM_BOX, ITEM_BOX], node });
         const phase = cell.c * 1.7 + cell.r;
@@ -486,7 +487,7 @@ export function create(parent, nav) {
                 node.setLift(y);
                 yield 0.25 + (fresh - 1) * 0.18;
                 while (y > 0) { speed += 2600 * rt.time.dt; y = Math.max(0, y - speed * rt.time.dt); node.setLift(y); yield; }
-                VoiceService.playBloop(0.9);
+                if (fromBag) campSfx('place', 0.9); else VoiceService.playBloop(0.9);
                 bounce(node);
             });
         }
@@ -496,7 +497,7 @@ export function create(parent, nav) {
         t.c = cell.c; t.r = cell.r; t.x = cell.c + 0.5; t.y = cell.r + ITEM_FOOT;
         put(t); resortAll();
         bounce(t.node);
-        VoiceService.playBloop(0.8);
+        campSfx('place', 0.8);
         const spot = spotOfCell(map, cell.c, cell.r);
         Save.placeItem(t.id, spot.u, spot.v);
     }
@@ -616,7 +617,7 @@ export function create(parent, nav) {
         if (!cell) { bagNote.setText('地上沒有空位了。'); return false; }
         const spot = spotOfCell(map, cell.c, cell.r);
         Save.placeItem(find.id, spot.u, spot.v);
-        const t = addItem(find, cell, 1);
+        const t = addItem(find, cell, 1, true);
         resortAll();
         refreshBag();
         if (mode === 'decorate') selected = t;

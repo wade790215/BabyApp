@@ -7,6 +7,7 @@
 // 規格 docs/specs/2026-12-25-營地3D.md（第 2.2、2.3、4 節）；舊的 2D 規格 docs/specs/2026-12-24-格子營地.md。
 import * as ui from '../../../core/ui.js';
 import { VoiceService } from '../../../core/audio.js';
+import { campSfx, campSfxLog } from '../campsfx.js';       // 種花、拔花、放下擺設的音效（2026-12-29）
 import { T } from '../theme.js';
 import { Save } from '../save.js';
 import { Daily } from '../daily.js';
@@ -238,7 +239,7 @@ export function create(parent, nav) {
             if (to === 'hut') Save.placeIndoor(find.id, spot.u, spot.v); else Save.placeItem(find.id, spot.u, spot.v);
             dropThing(t);
             addItem(find, got.cell, 0, to);
-            VoiceService.playBloop(0.8);
+            campSfx('place', 0.8);
             hutDecor.crossed++; hutDecor.last = { id: find.id, to, cell: got.cell };
             // 2026-12-28：從院子搬進去＝屋頂打開 HUT_PEEK 秒、那一件在裡面彈一下再合上（不然只看到它不見了）
             if (to === 'hut' && area === 'yard' && world.peekHut(HUT_PEEK)) {
@@ -555,10 +556,10 @@ export function create(parent, nav) {
             actSound(t.id, a.sfx);
             return true;
         }
-        function addItem(find, cell, fresh, where) {
+        function addItem(find, cell, fresh, where, fromBag) {
             const t = { id: find.id, kind: 'item', find, c: cell.c, r: cell.r, area: where === 'hut' ? 'hut' : 'yard' };      // area：營地小屋 S3
             // 新帶回來的從上面落下來（2D 是 0.25 秒起、一件晚 0.18 秒）；落地的木頭聲照 2D
-            const o = fresh ? { drop: 0.25 + (fresh - 1) * 0.18, onLand: () => VoiceService.playBloop(0.9) } : {};
+            const o = fresh ? { drop: 0.25 + (fresh - 1) * 0.18, onLand: () => (fromBag ? campSfx('place', 0.9) : VoiceService.playBloop(0.9)) } : {};
             if (ITEM_MODELS[find.id]) o.model = ITEM_MODELS[find.id];          // S3b：這幾件畫成立體模型（?nomodel 時 world 不理）
             if (t.area === 'hut') o.hut = true;         // 營地小屋 S3：室內的擺設（小屋合上時 world 把它整個藏起來）
             const ok = world.addItem(find.id, find.icon, cell.c, cell.r, o);
@@ -574,7 +575,7 @@ export function create(parent, nav) {
             t.c = cell.c; t.r = cell.r;
             world.placeItem(t.id, cell.c, cell.r);
             world.bounce(t.id);
-            VoiceService.playBloop(0.8);
+            campSfx('place', 0.8);
             const spot = spotOfCell(mapOf(t), cell.c, cell.r);
             if (t.area === 'hut') Save.placeIndoor(t.id, spot.u, spot.v);       // S4：室內的擺設（u、v 是 HUT_YARD 裡的比例）
             else Save.placeItem(t.id, spot.u, spot.v);
@@ -747,7 +748,7 @@ export function create(parent, nav) {
             if (!cell) { panels.bagNote(HUT_NO_ROOM); return false; }
             const spot = spotOfCell(hutMap, cell.c, cell.r);
             Save.placeIndoor(find.id, spot.u, spot.v);
-            const t = addItem(find, cell, 1, 'hut');
+            const t = addItem(find, cell, 1, 'hut', true);
             panels.refreshBag();
             if (mode === 'decorate' && t) selected = t;
             return true;
@@ -759,7 +760,7 @@ export function create(parent, nav) {
             if (!cell) { panels.bagNote('地上沒有空位了。'); return false; }
             const spot = spotOfCell(map, cell.c, cell.r);
             Save.placeItem(find.id, spot.u, spot.v);
-            const t = addItem(find, cell, 1);
+            const t = addItem(find, cell, 1, undefined, true);
             panels.refreshBag();
             if (mode === 'decorate' && t) selected = t;
             return true;
@@ -924,7 +925,7 @@ export function create(parent, nav) {
             if (!r.ok) { VoiceService.playBloop(0.7); gardenSay(r.why === 'noseed' ? GARDEN_NO_SEED : GARDEN_CANT); gardenSync(); return false; }
             gardenLog.planted++;
             gardenSync();           // 新的那一朵不在 seenStages 裡：gardenSync 讓它彈一下
-            VoiceService.playBloop(1.3);
+            campSfx('plant', 1.3);
             const f = flowerById(kind);
             gardenSay(gardenPlantedNote(f ? f.name : '') + gardenSeedLine(Save.seeds()));
             return true;
@@ -935,7 +936,7 @@ export function create(parent, nav) {
             gardenSync();
             if (!r.ok) { VoiceService.playBloop(0.7); return false; }
             gardenLog.pulled++;
-            VoiceService.playBloop(0.8);
+            campSfx('pull', 0.8);
             gardenSay(GARDEN_PULLED + gardenSeedLine(Save.seeds()));
             return true;
         }
@@ -1383,6 +1384,8 @@ export function create(parent, nav) {
             reloadNow() { location.reload(); },
             get fixedTaps() { return fixedTaps; },
             // ---- 營地小屋與種花 S8 ----
+            /** 營地三個音效（種花、拔花、放下擺設）：最後叫的是哪個、每種叫了幾次、最後一次是不是退回了木頭聲。 */
+            get campSfx() { return Object.assign({}, campSfxLog); },
             /** 花圃：面板現在怎樣（which pick｜card｜null、slot、kind、armed、面板上的字）＋種子、存檔的花、記憶體裡上次看到的階段、點了幾次、彈過哪些。 */
             get garden() {
                 const st = gardenUi.state;

@@ -2514,6 +2514,30 @@ async function main() {
             if (r.selected !== took[0]) why.push('拿出來之後選起來的是 ' + r.selected);
             if (why.length) return why.join('；');
         });
+        await step('hut', '2026-12-29 營地音效：背包放出來（落地那一下）、搬到另一格各叫一次 place（清單有檔＝新的檔）；放不下的（回 ok:false）不叫', async () => {
+            if (took.length < 2) return { skip: '上一步沒湊到背包的擺設' };
+            await inHut();
+            const r = await G(`(() => {
+                g.decorate(true); g.simulate(1.5);
+                const id = ${Q(took[1])}, n0 = g.campSfx.place;
+                const ok = g.takeOut(id); g.simulate(1.5);
+                const n1 = g.campSfx, cur = g.cellOf(id);
+                let to = null;
+                for (const [c, r] of [[20, 6], [17, 6], [19, 4], [16, 6], [21, 6], [20, 3], [17, 3]]) if ((!cur || c !== cur.c || r !== cur.r) && g.indoorWhy(c, r, id) === '') { to = [c, r]; break; }
+                const m = to ? g.moveItem(id, to[0], to[1]) : null;
+                const n2 = g.campSfx;
+                const bad = g.moveItem(id, 0, 0), n3 = g.campSfx;
+                return { n0, ok, n1, to, m, n2, bad, n3 };
+            })()`);
+            note(JSON.stringify(r));
+            const why = [];
+            if (!r.ok) why.push('takeOut 回 false');
+            if (r.n1.place !== r.n0 + 1 || r.n1.last !== 'place' || r.n1.lastFallback) why.push('從背包放出來之後 campSfx ' + JSON.stringify(r.n1) + '（place 要從 ' + r.n0 + ' 變 ' + (r.n0 + 1) + '）');
+            if (!r.to || !r.m || !r.m.ok) why.push('搬到別格失敗 ' + JSON.stringify({ to: r.to, m: r.m }));
+            else if (r.n2.place !== r.n1.place + 1) why.push('搬到別格沒叫 place：' + r.n1.place + ' → ' + r.n2.place);
+            if (r.bad && r.bad.ok === false && r.n3.place !== r.n2.place) why.push('放不下（' + JSON.stringify(r.bad) + '）還叫了 place');
+            if (why.length) return why.join('；');
+        });
         await step('hut', 'S4 屋裡用手指拖到另一格：存檔跟著換；拖到門格、牆外、會把門圍死的格子：放回原位、存檔不變', async () => {
             if (!took.length) return { skip: '上一步沒拿出來' };
             await inHut();
@@ -3537,6 +3561,24 @@ async function main() {
             if (why.length) return why.join('；');
         });
 
+        await step('garden', '2026-12-29 營地音效：種成功叫 plant、拔掉叫 pull（清單有檔就是新的檔，不是退回的木頭聲）；沒有種子種不下去＝不叫 plant', async () => {
+            await R8('return setG({}, 2);');
+            const n = await G('Object.assign({}, g.campSfx)');
+            const ok = await G('g.plant("A0", "rose")');
+            const a = await G('Object.assign({}, g.campSfx)');
+            const pulled = await G('g.pull("A0")');
+            const b = await G('Object.assign({}, g.campSfx)');
+            await R8('return setG({}, 0);');
+            const c0 = await G('g.campSfx.plant');
+            const no = await G('g.plant("A1", "rose")');
+            const c1 = await G('g.campSfx.plant');
+            note(JSON.stringify({ n, a, b, ok, pulled, no, c0, c1 }));
+            const why = [];
+            if (ok !== true || a.last !== 'plant' || a.plant !== n.plant + 1 || a.lastFallback) why.push('種下去之後 campSfx 是 ' + JSON.stringify(a));
+            if (pulled !== true || b.last !== 'pull' || b.pull !== n.pull + 1 || b.lastFallback) why.push('拔掉之後 campSfx 是 ' + JSON.stringify(b));
+            if (no !== false || c1 !== c0) why.push('沒有種子還叫了 plant（' + c0 + ' → ' + c1 + '）');
+            if (why.length) return why.join('；');
+        });
         await step('garden', 'S8 拔花：要按兩次——按一次再按「不要」或 ✕ 什麼都不變；按兩次＝那一格沒有花、沒有花的像素、種子多一顆', async () => {
             await R8('return setG({ A2: { k: "rose", at: Date.now(), g: 2 } }, 0);');
             await sleep(500);
