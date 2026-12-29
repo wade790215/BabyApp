@@ -3338,5 +3338,35 @@ console.log('小屋花色：合併（營地小屋與種花 S6：world.hut）');
     check(/export const HELP\s*=/.test(helpSrc) && /common:/.test(helpSrc) && /piano:/.test(helpSrc) && /clarinet:/.test(helpSrc), '說明面板的字集中在 instrumentui.js 的 HELP（common、piano、clarinet）');
 }
 
+{
+    console.log('營地樂器 S4：單簧管畫面（screens/clarinet.js、music/layouts.js 的 CLARINET_STAFF）');
+    const strip = name => fs.readFileSync(new URL('../' + name, import.meta.url), 'utf8').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const name of ['screens/clarinet.js', 'music/layouts.js', 'screens/instrumentui.js']) {
+        const src = strip(name);
+        check(!/\?\.|\?\?|\.at\(|structuredClone|replaceAll|Object\.hasOwn|randomUUID|cancelAndHoldAtTime|#[a-zA-Z_]\w*\s*[=(;]/.test(src) && !/^await\b/m.test(src), name + ' 沒有舊 iPad 不能用的寫法（S4）');
+    }
+    const importsOf = name => (strip(name).match(/^\s*import\b[^;]*?from\s+['"]([^'"]+)['"]/gm) || []).map(l => /from\s+['"]([^'"]+)['"]/.exec(l)[1]);
+    const okImport = spec => /^\.\.\/\.\.\/\.\.\/core\//.test(spec) || /^\.\.\/\.\.\/\.\.\/\.\.\/vendor\//.test(spec) || /^\.\.?\/(?!\.\.)/.test(spec) || /^\.\.\/(music|theme|avatar)/.test(spec);
+    const imps = importsOf('screens/clarinet.js');
+    const bad = imps.filter(x => !okImport(x) || /age2-4|shell\//.test(x));
+    check(bad.length === 0, 'clarinet.js 只 import core、vendor 和本模組（' + (bad.join('、') || '沒有別的') + '）');
+    const src = strip('screens/clarinet.js');
+    const layImport = (src.match(/import\s*\{([^}]*)\}\s*from\s*'\.\.\/music\/layouts\.js'/) || [])[1] || '';
+    check(/\bCLARINET_ZONES\b/.test(layImport) && /\bCLARINET_LABEL\b/.test(layImport) && /\bCLARINET_STAFF\b/.test(layImport) && /\bCLARINET_BOARD\b/.test(layImport) && /\bzoneAt\b/.test(layImport) && /\bfitBoard\b/.test(layImport), 'clarinet.js 的板子、24 個控制、拇指長條、出聲、音名那一格、五線譜都從 layouts.js 拿');
+    check(!/\b(cx|cy|drawR)\s*:\s*[\d.]/.test(src) && !/\bsegments\s*:/.test(src) && !/\{\s*id\s*:\s*'(L1|L2|L3|R1|R2|R3|A|GS|SK\d|LP_|RP_|L_EBS|R_BFS|THUMB|BLOW)/.test(src), 'clarinet.js 沒有自己寫一份控制的座標（沒有 cx／cy／drawR／segments／{ id: \'L1\' … }）');
+    check(/createTouchpad\(/.test(src) && !/(art|ink|zonesG|baseG|board)[^;\n]*\.(onTap|onDown|listen)\(/.test(src) && !/\.on\(\s*'pointer/.test(src), 'clarinet.js 的控制走 touchpad，板子不接 Pixi 的點擊');
+    check(/fingeringOf\(/.test(src) && /nearest\(/.test(src) && /diffText\(/.test(src) && /createSettle\(/.test(src) && /\.glide\(/.test(src) && /\.air\(/.test(src), 'clarinet.js 走 settle → fingeringOf，認得的 noteOn／glide、認不得的 air＋nearest／diffText');
+    check(/writtenToSounding\(/.test(src) && !/(midi|Midi|written)\w*\s*-\s*2\b/.test(src),'實際音高用 notes.js 的 writtenToSounding，不自己減 2');
+    const S = Lay.CLARINET_STAFF, L = Lay.CLARINET_LABEL, B = Lay.CLARINET_BOARD;
+    const hit = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+    const sBox = { x0: S.x, y0: S.y, x1: S.x + S.w, y1: S.y + S.h }, lBox = { x0: L.x, y0: L.y, x1: L.x + L.w, y1: L.y + L.h };
+    const touching = Lay.CLARINET_ZONES.filter(z => hit(Lay.zoneBounds(z), sBox)).map(z => z.id);
+    check(touching.length === 0 && !hit(sBox, lBox) && sBox.x0 >= 0 && sBox.y0 >= 0 && sBox.x1 <= B.w && sBox.y1 <= B.h, '五線譜那一格在板子裡、不碰任何控制和音名那一格（' + (touching.join('、') || '都沒碰') + '）');
+    const idx = fs.readFileSync(new URL('../index.js', import.meta.url), 'utf8'), boot = fs.readFileSync(new URL('../boot.js', import.meta.url), 'utf8');
+    check(/import \{ create as clarinet \} from '\.\/screens\/clarinet\.js'/.test(idx) && /screens\s*[:=][^\n]*\bclarinet\b|[,{]\s*clarinet\s*[,}]/.test(idx), 'index.js 登記了 clarinet');
+    check(/const plain = \[[^\]]*'clarinet'[^\]]*\]/.test(boot), 'boot.js 的 plain 有 clarinet');
+    check(/'camp'/.test(src) && /nav\.show\('camp'\)/.test(src), '單簧管的返回回營地');
+}
+
 console.log(failed === 0 ? '全部通過（' + checks + ' 項）' : failed + ' 項沒過（共 ' + checks + ' 項）');
 process.exit(failed === 0 ? 0 : 1);

@@ -23,6 +23,8 @@ export function fitBoard(board, area) {
 export const CLARINET_BOARD = { w: 19.2, h: 12.6 };
 /** 音名顯示的那一格（不是觸控區）。 */
 export const CLARINET_LABEL = { x: 0.3, y: 0.2, w: 6.5, h: 3.2 };
+/** 五線譜那一格（S4 加的，不是觸控區）：草圖把它畫在音名那一格裡，但 E3～G6 加上下加線放不下，挪到右上角的空地（右側鍵 SK1 的右邊、R2 的上面）。 */
+export const CLARINET_STAFF = { x: 11.9, y: 0.3, w: 6.9, h: 4.9 };
 const HOLE_DRAW_R = 0.55, HOLE_TOUCH_R = 0.82;
 const PK = 1.05;                 // 小指鍵邊長
 const SIDE_W = 0.95, SIDE_H = 0.78;

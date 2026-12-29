@@ -1,0 +1,677 @@
+// 營地樂器 S4：單簧管（2026-12-29，規格 docs/specs/2026-12-29-營地樂器.md 2.2、2.3、2.4、2.5、2.7、S4）。
+// 現在只有網址 ?show=clarinet 進得去（營地的入口是 S5）；「‹ 返回」回營地。
+//   上方列：‹ 返回、標題、（靜音時的小字）、音名切換（C D E／Do Re Mi）、「？」說明
+//   板子（19.2×12.6 公分、等比縮放置中）：照 music/layouts.js 的 CLARINET_ZONES 畫 7 孔＋17 鍵、左拇指斜長條（T／T＋R／R 三段）、右拇指「出聲」，
+//   左上角是譜上的音（大字）和實際音高（小字，−2 半音）、認不得時的提示，右上角是五線譜。座標全部來自 layouts.js，這裡沒有另一份。
+// 手指走 music/touchpad.js（DOM pointer 事件），板子上的東西只負責畫、不接 Pixi 的點擊；上面那幾顆鈕照舊是 Pixi 的點擊。
+// 流程：手指一變 → music/settle.js（等手指到齊；時間到了沒是每一幀和 setTimeout 兩條路一起看）→ clarinetdata 的 fingeringOf → 認得：起音 noteOn／同一口氣內換音 glide；
+//       認不得：只有很小聲的氣聲（air），畫面寫「最接近：○○（多按了 …）」；沒按出聲＝沒聲音，但畫面照樣寫現在這個按法是什麼音。先出聲再改畫面。
+// 除錯：__g34.screens.clarinet.game（寫在最下面）。
+import * as ui from '../../../core/ui.js';
+import { Container, Graphics, Text, TextStyle } from '../../../../vendor/pixi.min.mjs';
+import { T, background } from '../theme.js';
+import { openBus, instrumentBar, muteLine, isMuted } from './instrumentui.js';
+import { createVoice } from '../music/synth.js';
+import { createTouchpad } from '../music/touchpad.js';
+import { createSettle, QUIET_MS, MAX_MS } from '../music/settle.js';
+import { noteName, writtenToSounding, pitchClass, octaveOf } from '../music/notes.js';
+import { KEYS, toMask, idsOf, fingeringOf, nearest, diffText } from '../music/clarinetdata.js';
+import {
+    CLARINET_BOARD, CLARINET_LABEL, CLARINET_STAFF, CLARINET_ZONES, BOTTOM_DEAD, fitBoard, zoneAt, zoneBounds,
+    zoneContains, segmentCenter, zoneCenter as boardZoneCenter
+} from '../music/layouts.js';
+
+// ───── 多指、等待、發聲的參數（實機沒試過，都是起始值；改這裡就好） ─────
+const QUERY = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
+const numParam = (name, fallback) => { const v = QUERY ? parseFloat(QUERY.get(name)) : NaN; return isFinite(v) && v >= 0 ? v : fallback; };
+/** 等手指到齊：最後一次變化後安靜幾毫秒才換音（規格 D6 起始 40；網址 ?settle=25 這一次換別的值）。 */
+const SETTLE_QUIET = numParam('settle', QUIET_MS);
+/** 從第一次變化起最多等幾毫秒（起始 90；?settlemax= 換）。 */
+const SETTLE_MAX = Math.max(SETTLE_QUIET, numParam('settlemax', MAX_MS));
+const BREATH_VEL = 1;               // 出聲的力道（沒有力道感應）
+const AIR_LEVEL = 1;                // 認不得的指法：氣聲的大小（合成器裡再乘 0.06）
+/** 按著孔或鍵的手指能不能滑進「出聲」：不行（只有從出聲開始的手指算在吹；規格 2.2「每根手指一開始落在哪一區就屬於哪一區」）。 */
+const SLIDE_INTO_BLOW = false;
+const SETTLE_LOG = 30;              // 除錯：記最近幾次換音
+const MIN_SCALE = 60;               // 板子 1 公分最少幾個設計單位（1600×900 約 65、1024×768 約 70）
+const MIN_CM = { hole: 1.6, pinky: 1.0, side: 0.75 };      // 最小尺寸（板子公分，跟 S2 的檢查同一套）
+
+const COLORS = {
+    board: 0x223055, tube: 0x2B211E, tubeEdge: 0x4A3A33, barrel: 0x5A463D, ring: 0xC9CED6,
+    hole: 0x120D0B, key: 0xC9CED6, keyDark: 0x8D95A3, down: T.yellow,
+    left: T.sky, right: T.coral, blow: T.mint, blowDown: T.yellow,
+    staff: 0xA9B4D6, note: 0xFFFFFF
+};
+const HAND = {};
+KEYS.forEach(k => { HAND[k.id] = k.hand; });
+HAND.THUMB = 'L'; HAND.BLOW = 'R';
+const ZONE = {};
+CLARINET_ZONES.forEach(z => { ZONE[z.id] = z; });
+const THUMB_ZONE = ZONE.THUMB, BLOW_ZONE = ZONE.BLOW;
+const ZONES_NO_BLOW = CLARINET_ZONES.filter(z => z.id !== 'BLOW');
+const SEG_NAMES = THUMB_ZONE.segments.map(s => s.name);          // 由下往上 T、T+REG、REG
+const PINKY_LEFT = { P_E: 'LP_E', P_F: 'LP_F', P_FS: 'LP_FS' };
+const PINKY_RIGHT = { P_E: 'RP_E', P_F: 'RP_F', P_FS: 'RP_FS' };
+// 五線譜：固定拼法（跟 notes.js 一樣）每個音在第幾個字母、要不要寫升降
+const LETTER_STEP = [0, 0, 1, 2, 2, 3, 3, 4, 4, 5, 6, 6];
+const ACCIDENTAL = ['', '♯', '', '♭', '', '', '♯', '', '♯', '', '♭', ''];
+const STAFF_LOW = 23, STAFF_HIGH = 46, STAFF_BOTTOM = 30;        // E3、G6、第一線 E4（以 C0＝0 的白鍵步數）
+const K = 100;                      // 畫圖的座標是公分的幾倍（見 ink）
+/** 用公分下筆、實際畫在 K 倍座標的筆（只包這支檔用到的幾個方法）。 */
+function pen(g) {
+    const w = {
+        clear: () => { g.clear(); return w; },
+        circle: (x, y, r) => { g.circle(x * K, y * K, r * K); return w; },
+        ellipse: (x, y, rx, ry) => { g.ellipse(x * K, y * K, rx * K, ry * K); return w; },
+        rect: (x, y, ww, h) => { g.rect(x * K, y * K, ww * K, h * K); return w; },
+        roundRect: (x, y, ww, h, r) => { g.roundRect(x * K, y * K, ww * K, h * K, r * K); return w; },
+        poly: pts => { g.poly(pts.map(v => v * K)); return w; },
+        fill: c => { g.fill(c); return w; },
+        stroke: o => { g.stroke(Object.assign({}, o, { width: o.width * K })); return w; }
+    };
+    return w;
+}
+const stepOf = midi => octaveOf(midi) * 7 + LETTER_STEP[pitchClass(midi)];
+
+/** 觸控層的區名 → 這一區等於按了哪些鍵（長條是 'THUMB:0'～'THUMB:2'）。 */
+function zoneKeys(name) {
+    if (name === 'BLOW') return [];
+    if (name.indexOf('THUMB:') === 0) return THUMB_ZONE.segments[+name.slice(6)].keys;
+    return ZONE[name] ? ZONE[name].keys : [];
+}
+const baseZone = name => (name ? (name.indexOf('THUMB:') === 0 ? 'THUMB' : name) : null);
+
+export function create(parent, nav) {
+    const screen = ui.screen('G34Clarinet', parent);
+    background(screen);
+
+    // ----- 狀態 -----
+    let voice = null, lastVoice = null, bus = null, dirty = true, timer = null;
+    const holders = {};             // 鍵名 → 幾根手指按著（同一個控制兩根手指只算一次）
+    let blowCount = 0;              // 幾根手指在出聲上
+    let mask = 0;                   // 現在手指的樣子（24 位元）
+    let tone = false;               // 現在發的是有音高的聲音（不是只有氣聲）
+    let soundingMidi = null;        // 正在響的譜上的音（只有氣聲時 null）
+    const counts = { attacks: 0, glides: 0, airs: 0, stops: 0 };
+    const log = [];                 // 最近幾次 settle 的事件
+    let settle = createSettle({ quiet: SETTLE_QUIET, max: SETTLE_MAX, initial: 0 });
+    let pixiTaps = 0, lastTap = '';
+    const tapped = name => { pixiTaps++; lastTap = name; };
+    const buttons = {};
+
+    const bar = instrumentBar(screen, {
+        onBack: () => nav.show('camp'), caption: '單簧管', kind: 'clarinet',
+        onNames: () => { dirty = true; relabel(); },
+        onHelp: open => { if (open) pad.releaseAll('manual'); },      // 說明面板蓋住板子：按著的先放開
+        onTap: tapped
+    });
+    Object.assign(buttons, bar.buttons);
+    ui.anchor(bar.title, [0.15, 0.925], [0.3, 0.99]);
+    const mute = muteLine(screen, [0.31, 0.925], [0.64, 0.99]);
+    const helpOpen = () => bar.helpSheet.open;
+
+    // ----- 板子 -----
+    const board = ui.child('Board', screen);
+    ui.anchor(board, [0.01, 0], [0.99, 0.915]);
+    const art = new Container();            // 板子公分（scale＝設計單位／公分）
+    const ink = new Container();            // 圖畫在 K 倍的座標裡再縮回來：Pixi 照半徑決定圓要切幾段，直接用公分畫（半徑 0.55）圓會變成八角形
+    ink.scale.set(1 / K);
+    art.addChild(ink);
+    const baseG = new Graphics(), zonesG = new Graphics(), staffG = new Graphics();
+    ink.addChild(baseG); ink.addChild(zonesG); ink.addChild(staffG);
+    const words = new Container();          // 字不縮放（才不糊），位置照 fit 算
+    board.addChild(art);
+    board.addChild(words);
+    let fit = { scale: 1, x: 0, y: 0, w: 0, h: 0 };
+    board.layoutFn = n => {
+        fit = fitBoard(CLARINET_BOARD, { x: n.rectLeft, y: n.rectTop, w: n._w, h: n._h });
+        art.position.set(fit.x, fit.y);
+        art.scale.set(fit.scale);
+        relabel();
+        dirty = true;
+    };
+
+    const makeText = (color, weight) => {
+        const t = new Text({ text: '', style: new TextStyle({ fontFamily: ui.FONT, fontWeight: weight || '700', fontSize: 20, fill: color, align: 'left' }) });
+        words.addChild(t);
+        return t;
+    };
+    const big = makeText(T.ink, '800'), real = makeText(T.dim, '600'), hintT = makeText(T.yellow, '600');
+    big.anchor.set(0, 0); real.anchor.set(0, 0); hintT.anchor.set(0, 0);
+    const clef = makeText(COLORS.staff, '400'), acc = makeText(COLORS.note, '700');
+    clef.anchor.set(0.5, 0.5); acc.anchor.set(1, 0.5);
+    clef.text = '𝄞';     // 𝄞（舊 iPad 畫不畫得出來沒試過，規格風險 R12）
+    const keyLabels = {};           // 區名 → Text
+    const captions = [];            // 「左手」這種固定的字：{ t, x, y, size, rot }
+    const BW = CLARINET_BOARD.w;
+    function caption(text, x, y, size, color, rot) {
+        const t = makeText(color || T.dim, '700');
+        t.anchor.set(0.5, 0.5);
+        t.text = text;
+        captions.push({ t, x, y, size, rot: rot || 0 });
+        return t;
+    }
+    caption('左手', 1.6, 5.6, 0.42, COLORS.left);
+    caption('右手', BW - 1.6, 5.6, 0.42, COLORS.right);
+    caption('左小指', 1.685, 10.45, 0.3, COLORS.left);
+    caption('右小指', BW - 1.685, 10.45, 0.3, COLORS.right);
+    caption('左拇指', THUMB_ZONE.cx - 1.75, THUMB_ZONE.cy - 0.35, 0.3, COLORS.left);
+    const blowWord = caption('出聲', BLOW_ZONE.cx, BLOW_ZONE.cy - 0.12, 0.55, T.dark);
+    caption('右拇指', BLOW_ZONE.cx, BLOW_ZONE.cy + 0.45, 0.26, T.dark);
+    THUMB_ZONE.segments.forEach((s, i) => {
+        const c = segmentCenter(THUMB_ZONE, i);
+        captions.push({ t: (() => { const t = makeText(T.dark, '800'); t.anchor.set(0.5, 0.5); t.text = ['T', 'T+R', 'R'][i]; return t; })(), x: c.x, y: c.y, size: 0.34, rot: THUMB_ZONE.angle * Math.PI / 180 });
+    });
+
+    /** 鍵上的小字（小指鍵、A、G♯ 照音名設定；側鍵寫 1～4；孔和兩個 sliver 不寫）。 */
+    const KEY_WORDS = {
+        LP_CS: [1, 8], LP_E: [4, 11], LP_FS: [6, 1], LP_F: [5, 0],
+        RP_GS: [8, 3], RP_E: [4, 11], RP_FS: [6, 1], RP_F: [5, 0],
+        A: [9], GS: [8]
+    };
+    function keyWord(id) {
+        if (/^SK\d$/.test(id)) return id.slice(2);
+        const pcs = KEY_WORDS[id];
+        if (!pcs) return '';
+        return pcs.map(pc => noteName(pc + 60, bar.mode, false)).join('/');
+    }
+    CLARINET_ZONES.forEach(z => {
+        if (z.kind === 'hole' || z.kind === 'sliver' || z.kind === 'thumb' || z.kind === 'blow') return;
+        const t = makeText(T.dark, '700');
+        t.anchor.set(0.5, 0.5);
+        keyLabels[z.id] = t;
+    });
+
+    // ----- 出聲（先出聲，畫面下一幀才改） -----
+    const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    const noteText = midi => noteName(midi, bar.mode, true);
+    function remember(ev, from, to) {
+        log.push({ t: Math.round(ev.t), type: ev.type, from, to, waited: Math.round(ev.waited || 0) });
+        if (log.length > SETTLE_LOG) log.shift();
+    }
+    function sound(ev) {
+        if (!ev) return;
+        if (ev.type === 'stop') {
+            if (voice) voice.noteOff('breath');
+            counts.stops++;
+            remember(ev, soundingMidi === null ? (tone ? '?' : '氣聲') : noteText(soundingMidi), null);
+            tone = false; soundingMidi = null;
+            dirty = true;
+            return;
+        }
+        const f = fingeringOf(ev.set);
+        const from = soundingMidi === null ? (ev.type === 'start' ? null : '氣聲') : noteText(soundingMidi);
+        if (f) {
+            const sounding = writtenToSounding(f.midi);
+            if (ev.type === 'start') { if (voice) voice.noteOn('breath', sounding, BREATH_VEL); counts.attacks++; }
+            else if (!tone || soundingMidi !== f.midi) { if (voice) voice.glide('breath', sounding); counts.glides++; }
+            tone = true; soundingMidi = f.midi;
+            remember(ev, from, noteText(f.midi));
+        } else {
+            if (voice) voice.air('breath', AIR_LEVEL);
+            counts.airs++;
+            tone = false; soundingMidi = null;
+            remember(ev, from, '氣聲');
+        }
+        dirty = true;
+    }
+    // 等手指到齊的時間到了沒：兩條路一起看，誰先到誰處理（settle.poll 換過一次就不在等了，所以不會換兩次）。
+    //   每一幀（screen.onUpdate，只在 waiting 時才看）＋ setTimeout（分頁在背景、沒有幀的時候的備援）。
+    //   只靠 setTimeout 的話：無頭 Chrome 在除錯協定的觸控之後 setTimeout(1) 要約 100 毫秒才跑，換音從 40 毫秒拖成 100（S4 量到的；實機沒量過）。
+    let waiting = false;
+    const via = { frame: 0, timer: 0 };     // 除錯：換音（或起音）是哪一條路先看到的
+    function schedule() {
+        if (timer) { clearTimeout(timer); timer = null; }
+        const w = settle.wait(now());
+        waiting = w >= 0;
+        if (!waiting) return;
+        timer = setTimeout(() => { timer = null; pollSettle('timer'); }, Math.ceil(w) + 1);
+    }
+    function pollSettle(path) {
+        if (!waiting) return;
+        const t = now(), ev = settle.poll(t);
+        if (!ev && settle.wait(t) >= 0) { if (!timer) schedule(); return; }      // 還沒到：計時器照舊等著
+        if (ev) via[path]++;
+        sound(ev);
+        schedule();
+    }
+    function stopWaiting() {
+        if (timer) { clearTimeout(timer); timer = null; }
+        waiting = false;
+    }
+    function pressedIds() {
+        const list = [];
+        for (const id in holders) if (holders[id] > 0) list.push(id);
+        return list;
+    }
+    const moves = [];               // 除錯：最近幾次手指的樣子變了（時間、按法）
+    function fingersChanged() {
+        const m = toMask(pressedIds());
+        if (m !== mask) { moves.push({ t: now(), mask: m }); if (moves.length > 40) moves.shift(); }
+        mask = m;
+        sound(settle.push(mask, now()));
+        schedule();
+        dirty = true;
+    }
+    function blowChanged(on) {
+        sound(settle.blow(on, now()));
+        schedule();
+        dirty = true;
+    }
+
+    // ----- 手指 -----
+    const toBoard = g => { ui.flushLayout(); const p = art.toLocal(g); return { x: p.x, y: p.y }; };
+    function inBottom(g) {
+        const p = screen.fromWorld(g), r = screen.rect;
+        return (p.y - r.yMin) / Math.max(1, r.height) < BOTTOM_DEAD;
+    }
+    /** 一點落在哪一區（觸控層的區名）。從出聲開始的手指一直是出聲；別的手指不會滑進出聲。 */
+    function judgeAt(b, prev, f) {
+        if (f && f.startZone === 'BLOW') return 'BLOW';
+        if (f && inBottom({ x: f.gx, y: f.gy })) return null;
+        // 剛按下去（startZone 還沒定）才看得到出聲；之後別的手指滑不進出聲
+        const zones = !(f && f.startZone) || SLIDE_INTO_BLOW ? CLARINET_ZONES : ZONES_NO_BLOW;
+        const h = zoneAt(zones, b.x, b.y, baseZone(prev));
+        if (!h) return null;
+        return h.segment >= 0 ? h.id + ':' + h.segment : h.id;
+    }
+    const pad = createTouchpad({
+        toLocal: toBoard,
+        accept(g, info, b) {
+            if (helpOpen() || !screen.activeInHierarchy) return false;
+            if (inBottom(g)) return false;
+            return zoneAt(CLARINET_ZONES, b.x, b.y, null) !== null;      // 落在任何區之外的手指不做任何事
+        },
+        judge: judgeAt,
+        onEnter(f, name, how) {
+            if (name === 'BLOW') { blowCount++; if (blowCount === 1) blowChanged(true); return; }
+            const keys = zoneKeys(name);
+            let changed = false;
+            for (const k of keys) { holders[k] = (holders[k] || 0) + 1; if (holders[k] === 1) changed = true; }
+            if (changed || how === 'slide') fingersChanged();
+            dirty = true;
+        },
+        onLeave(f, name, how) {
+            const silent = how === 'cancel' || how === 'stop';      // 全部放開：onAllOff 一次收
+            if (name === 'BLOW') {
+                blowCount = Math.max(0, blowCount - 1);
+                if (blowCount === 0 && !silent) blowChanged(false);
+                return;
+            }
+            for (const k of zoneKeys(name)) holders[k] = Math.max(0, (holders[k] || 0) - 1);
+            if (!silent && how !== 'slide') fingersChanged();       // 滑去別區：接著的 onEnter 再算
+            dirty = true;
+        },
+        onAllOff() {
+            const was = settle.state.blowing;
+            for (const k in holders) holders[k] = 0;
+            blowCount = 0; mask = 0;
+            stopWaiting();
+            settle.reset(0);
+            if (voice) voice.allOff(true);
+            if (was) { counts.stops++; log.push({ t: Math.round(now()), type: 'allOff', from: soundingMidi === null ? '氣聲' : noteText(soundingMidi), to: null, waited: 0 }); if (log.length > SETTLE_LOG) log.shift(); }
+            tone = false; soundingMidi = null;
+            dirty = true;
+        }
+    });
+
+    // ----- 現在要顯示什麼 -----
+    /** 畫面上的音：吹著的時候照正在響的那一組（等手指到齊之後的），沒吹的時候照現在手指的樣子。 */
+    function shownMask() { return settle.state.blowing && settle.state.sounding !== null ? settle.state.sounding : mask; }
+    function readout() {
+        const m = shownMask(), f = fingeringOf(m);
+        if (f) {
+            const unchecked = !f.verified || f.rules.length > 0;
+            return {
+                known: true, midi: f.midi, label: f.label, verified: f.verified, rules: f.rules,
+                name: noteText(f.midi), sounding: writtenToSounding(f.midi),
+                real: '實際音高 ' + noteText(writtenToSounding(f.midi)),
+                hint: unchecked ? '指法未核對' : ''
+            };
+        }
+        const near = nearest(m);
+        const hint = near.length ? '最接近：' + near.map(it => noteText(it.midi) + '（' + diffText(it) + '）').join('或 ') : '認不得這個按法';
+        return { known: false, midi: null, label: null, verified: false, rules: [], name: '？', sounding: null, real: '認不得這個按法', hint: near.length ? hint : '' };
+    }
+
+    // ----- 畫 -----
+    function isDown(name) {
+        if (name === 'BLOW') return blowCount > 0;
+        return zoneKeys(name).length > 0 && zoneKeys(name).every(k => holders[k] > 0);
+    }
+    function fingerSegments() {
+        const set = {};
+        pad.fingers.forEach(f => { if (f.zone && String(f.zone).indexOf('THUMB:') === 0) set[+String(f.zone).slice(6)] = true; });
+        return set;
+    }
+    function rotRect(g, z, color, alpha) {
+        const a = (z.angle || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), hw = z.w / 2, hh = z.h / 2;
+        const pt = (lx, ly) => ({ x: z.cx + lx * c - ly * s, y: z.cy + lx * s + ly * c });
+        const p = [pt(-hw, -hh), pt(hw, -hh), pt(hw, hh), pt(-hw, hh)];
+        g.poly([p[0].x, p[0].y, p[1].x, p[1].y, p[2].x, p[2].y, p[3].x, p[3].y]).fill({ color, alpha: alpha === undefined ? 1 : alpha });
+        return p;
+    }
+    function drawBase() {
+        const g = pen(baseG);
+        g.clear();
+        g.roundRect(0, 0, CLARINET_BOARD.w, CLARINET_BOARD.h, 0.4).fill(COLORS.board);
+        // 上節（左半邊，頂端朝中間）、吹嘴和小節、下節（右半邊）、喇叭口
+        g.roundRect(0.45, 6.05, 8.75, 1.6, 0.3).fill(COLORS.tube).stroke({ color: COLORS.tubeEdge, width: 0.05 });
+        g.roundRect(9.2, 6.35, 0.85, 1.0, 0.15).fill(COLORS.barrel);
+        g.rect(9.15, 6.25, 0.1, 1.2).fill(COLORS.ring);
+        g.rect(10.0, 6.25, 0.1, 1.2).fill(COLORS.ring);
+        g.roundRect(10.1, 6.05, 7.9, 1.6, 0.3).fill(COLORS.tube).stroke({ color: COLORS.tubeEdge, width: 0.05 });
+        g.poly([17.8, 6.05, 18.95, 5.6, 18.95, 8.1, 17.8, 7.65]).fill(COLORS.tube);
+        g.rect(18.85, 5.6, 0.12, 2.5).fill(COLORS.ring);
+        g.rect(0.45, 6.0, 0.12, 1.7).fill(COLORS.ring);
+    }
+    function drawZones() {
+        const g = pen(zonesG), segs = fingerSegments();
+        g.clear();
+        for (const z of CLARINET_ZONES) {
+            const hand = HAND[z.id] === 'R' ? COLORS.right : COLORS.left;
+            if (z.kind === 'hole') {
+                const down = isDown(z.id);
+                g.circle(z.cx, z.cy, z.drawR + 0.09).fill(hand);
+                g.circle(z.cx, z.cy, z.drawR).fill(down ? COLORS.down : COLORS.hole);
+                if (!down) g.circle(z.cx, z.cy, z.drawR * 0.45).fill({ color: 0x000000, alpha: 0.6 });
+            } else if (z.kind === 'thumb') {
+                rotRect(g, z, hand);
+                const n = z.segments.length, segLen = z.h / n, inset = 0.08;
+                for (let i = 0; i < n; i++) {
+                    const c = segmentCenter(z, i);
+                    rotRect(g, { cx: c.x, cy: c.y, w: z.w - inset * 2, h: segLen - inset * 2, angle: z.angle }, segs[i] ? COLORS.down : COLORS.key);
+                }
+            } else if (z.kind === 'blow') {
+                const down = blowCount > 0;
+                g.circle(z.cx, z.cy, z.r).fill(down ? COLORS.blowDown : COLORS.blow);
+                g.circle(z.cx, z.cy, z.r).stroke({ color: down ? 0xFFFFFF : hand, width: down ? 0.12 : 0.08 });
+            } else {
+                const down = isDown(z.id), x = z.cx - z.w / 2, y = z.cy - z.h / 2;
+                g.roundRect(x, y, z.w, z.h, Math.min(z.w, z.h) * 0.25).fill(hand);
+                g.roundRect(x + 0.07, y + 0.07, z.w - 0.14, z.h - 0.14, Math.min(z.w, z.h) * 0.2).fill(down ? COLORS.down : z.kind === 'sliver' ? COLORS.keyDark : COLORS.key);
+            }
+        }
+        blowWord.text = blowCount > 0 ? '吹著' : '出聲';
+    }
+    function drawStaff(r) {
+        const g = pen(staffG), S = CLARINET_STAFF;
+        g.clear();
+        const half = (S.h - 0.7) / (STAFF_HIGH - STAFF_LOW);
+        const yOf = step => S.y + 0.35 + (STAFF_HIGH - step) * half;
+        const x0 = S.x + 0.2, x1 = S.x + S.w - 0.2, lw = 0.035;
+        for (let s = STAFF_BOTTOM; s <= STAFF_BOTTOM + 8; s += 2) g.rect(x0, yOf(s) - lw / 2, x1 - x0, lw).fill(COLORS.staff);
+        clef.visible = true;
+        acc.visible = false;
+        if (!r.known) return;
+        const step = stepOf(r.midi), cx = S.x + S.w * 0.62, y = yOf(step), color = settle.state.blowing ? T.yellow : COLORS.note;
+        for (let s = STAFF_BOTTOM - 2; s >= step; s -= 2) g.rect(cx - 0.42, yOf(s) - lw / 2, 0.84, lw).fill(COLORS.staff);
+        for (let s = STAFF_BOTTOM + 10; s <= step; s += 2) g.rect(cx - 0.42, yOf(s) - lw / 2, 0.84, lw).fill(COLORS.staff);
+        g.ellipse(cx, y, half * 1.3, half * 0.95).fill(color);
+        const a = ACCIDENTAL[pitchClass(r.midi)];
+        if (a) {
+            acc.visible = true;
+            acc.text = a;
+            acc.style.fill = color;
+            acc.style.fontSize = Math.max(8, Math.round(half * 3.2 * fit.scale));
+            acc.position.set(fit.x + (cx - half * 1.7) * fit.scale, fit.y + y * fit.scale);
+        }
+    }
+    /** 一段字放進寬 w、高 h（設計單位）裡：先用 size，太寬或太高就縮。 */
+    function fitText(t, text, size, w, h, wrap) {
+        t.text = text;
+        t.style.wordWrap = !!wrap;
+        if (wrap) { t.style.wordWrapWidth = Math.max(10, w); t.style.breakWords = true; }
+        t.style.fontSize = Math.max(8, Math.round(size));
+        for (let i = 0; i < 12 && (t.width > w + 0.5 || t.height > h + 0.5) && t.style.fontSize > 8; i++) {
+            const k = Math.min(w / Math.max(1, t.width), h / Math.max(1, t.height), 0.92);
+            t.style.fontSize = Math.max(8, Math.floor(t.style.fontSize * k));
+        }
+    }
+    function drawReadout(r) {
+        const L = CLARINET_LABEL, s = fit.scale, x = fit.x + L.x * s;
+        fitText(big, r.name, 1.55 * s, L.w * s, 1.7 * s, false);
+        big.position.set(x, fit.y + L.y * s);
+        big.style.fill = r.known ? (settle.state.blowing ? T.yellow : T.ink) : T.dim;
+        fitText(real, r.real, 0.4 * s, L.w * s, 0.55 * s, false);
+        real.position.set(x, fit.y + (L.y + 1.75) * s);
+        fitText(hintT, r.hint, 0.34 * s, L.w * s, (L.h - 2.35) * s, true);
+        hintT.position.set(x, fit.y + (L.y + 2.35) * s);
+        hintT.visible = !!r.hint;
+    }
+    function relabel() {
+        const s = fit.scale;
+        for (const c of captions) {
+            c.t.style.fontSize = Math.max(8, Math.round(c.size * s));
+            c.t.position.set(fit.x + c.x * s, fit.y + c.y * s);
+            c.t.rotation = c.rot;
+        }
+        for (const id in keyLabels) {
+            const z = ZONE[id], t = keyLabels[id], text = keyWord(id);
+            fitText(t, text, 0.3 * s, (z.w - 0.12) * s, (z.h - 0.12) * s, false);
+            t.position.set(fit.x + z.cx * s, fit.y + z.cy * s);
+            t.visible = !!text;
+        }
+        const S = CLARINET_STAFF, half = (S.h - 0.7) / (STAFF_HIGH - STAFF_LOW);
+        clef.style.fontSize = Math.max(8, Math.round(half * 9.5 * s));
+        clef.position.set(fit.x + (S.x + 0.75) * s, fit.y + (S.y + 0.35 + (STAFF_HIGH - (STAFF_BOTTOM + 3)) * half) * s);
+        dirty = true;
+    }
+    function redraw() {
+        const r = readout();
+        drawZones();
+        drawReadout(r);
+        drawStaff(r);
+    }
+    drawBase();
+    screen.onUpdate(() => {
+        if (waiting) pollSettle('frame');       // 每一幀也看一次（只在有東西在等的時候）
+        if (!dirty) return;
+        dirty = false;
+        redraw();
+    });
+
+    // ----- 開、關 -----
+    screen.onEnable(() => {
+        bus = openBus();
+        voice = bus.ctx ? createVoice('clarinet', bus.ctx, bus.input) : null;
+        if (voice) lastVoice = voice;
+        for (const k in holders) holders[k] = 0;
+        blowCount = 0; mask = 0; tone = false; soundingMidi = null;
+        settle = createSettle({ quiet: SETTLE_QUIET, max: SETTLE_MAX, initial: 0 });
+        pad.start();
+        relabel();
+        dirty = true;
+    });
+    screen.onDisable(() => {
+        pad.stop();
+        stopWaiting();
+        settle.reset(0);
+        for (const k in holders) holders[k] = 0;
+        blowCount = 0; mask = 0; tone = false; soundingMidi = null;
+        if (voice) { voice.allOff(true); voice.dispose(); }
+        voice = null;
+        if (bus) bus.close();
+        bus = null;
+        if (bar.helpSheet.open) bar.helpSheet.hide();
+    });
+    screen.open = () => { dirty = true; };
+
+    // ----- 版面檢查 -----
+    function worldBox(node) {
+        const r = node.rect, a = node.toWorld(r.xMin, r.yMin), b = node.toWorld(r.xMax, r.yMax);
+        return { x0: Math.min(a.x, b.x), y0: Math.min(a.y, b.y), x1: Math.max(a.x, b.x), y1: Math.max(a.y, b.y) };
+    }
+    function boardBox(b) {
+        ui.flushLayout();
+        const p = art.toGlobal({ x: b.x0, y: b.y0 }), q = art.toGlobal({ x: b.x1, y: b.y1 });
+        return { x0: Math.min(p.x, q.x), y0: Math.min(p.y, q.y), x1: Math.max(p.x, q.x), y1: Math.max(p.y, q.y) };
+    }
+    const overlap = (a, b) => a.x0 < b.x1 - 1 && b.x0 < a.x1 - 1 && a.y0 < b.y1 - 1 && b.y0 < a.y1 - 1;
+    const rectOf = R => ({ x0: R.x, y0: R.y, x1: R.x + R.w, y1: R.y + R.h });
+    const boxOverlap = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+    /** 兩區真的疊在一起嗎（板子公分；在兩個外框重疊的那一塊撒點，兩邊都含到才算）。 */
+    function zonesTouch(a, b) {
+        const A = zoneBounds(a), B = zoneBounds(b);
+        const x0 = Math.max(A.x0, B.x0), y0 = Math.max(A.y0, B.y0), x1 = Math.min(A.x1, B.x1), y1 = Math.min(A.y1, B.y1);
+        if (x0 >= x1 || y0 >= y1) return false;
+        const n = 24;
+        for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) {
+            const x = x0 + (x1 - x0) * i / n, y = y0 + (y1 - y0) * j / n;
+            if (zoneDistance0(a, x, y) && zoneDistance0(b, x, y)) return true;
+        }
+        return false;
+    }
+    const zoneDistance0 = (z, x, y) => zoneContains(z, x, y);
+    function minCm(z) {
+        if (z.shape === 'circle') return z.r * 2;
+        return Math.min(z.w, z.h);
+    }
+    function layout() {
+        const problems = [], boxes = {};
+        const s = worldBox(screen);
+        const inside = b => b.x0 >= s.x0 - 1 && b.y0 >= s.y0 - 1 && b.x1 <= s.x1 + 1 && b.y1 <= s.y1 + 1;
+        const deadTop = s.y1 - (s.y1 - s.y0) * BOTTOM_DEAD;
+        for (const name of Object.keys(buttons)) {
+            const b = worldBox(buttons[name]);
+            boxes[name] = b;
+            if (!inside(b)) problems.push(name + ' 超出畫面');
+            if (b.x1 - b.x0 < 20 || b.y1 - b.y0 < 20) problems.push(name + ' 太小');
+        }
+        const names = Object.keys(boxes);
+        for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) {
+            if (overlap(boxes[names[i]], boxes[names[j]])) problems.push(names[i] + ' 和 ' + names[j] + ' 疊在一起');
+        }
+        if (mute.visible) {
+            const m = worldBox(mute);
+            for (const name of names) if (overlap(m, boxes[name])) problems.push('靜音小字壓到 ' + name);
+        }
+        const whole = boardBox({ x0: 0, y0: 0, x1: CLARINET_BOARD.w, y1: CLARINET_BOARD.h });
+        boxes.Board = whole;
+        if (!inside(whole)) problems.push('板子超出畫面');
+        for (const name of names) if (overlap(whole, boxes[name])) problems.push('板子壓到 ' + name);
+        if (fit.scale < MIN_SCALE) problems.push('板子 1 公分只有 ' + fit.scale.toFixed(1) + ' 設計單位（要 ≥ ' + MIN_SCALE + '）');
+        const label = rectOf(CLARINET_LABEL), staff = rectOf(CLARINET_STAFF);
+        for (const z of CLARINET_ZONES) {
+            const zb = zoneBounds(z), g = boardBox(zb);
+            boxes['Zone_' + z.id] = g;
+            if (zb.x0 < 0 || zb.y0 < 0 || zb.x1 > CLARINET_BOARD.w || zb.y1 > CLARINET_BOARD.h) problems.push(z.id + ' 超出板子');
+            if (zb.y1 > CLARINET_BOARD.h * (1 - BOTTOM_DEAD)) problems.push(z.id + ' 伸進板子最下面 4%');
+            if (!inside(g)) problems.push(z.id + ' 超出畫面');
+            if (g.y1 > deadTop + 0.5) problems.push(z.id + ' 伸進畫面最下面 4%');
+            if (boxOverlap(zb, label)) problems.push(z.id + ' 壓到音名那一格');
+            if (boxOverlap(zb, staff)) problems.push(z.id + ' 壓到五線譜');
+            const min = z.kind === 'hole' ? MIN_CM.hole : z.kind === 'pinky' ? MIN_CM.pinky : z.kind === 'side' ? MIN_CM.side : 0;
+            if (min && minCm(z) < min - 1e-9) problems.push(z.id + ' 只有 ' + minCm(z).toFixed(2) + ' 公分（要 ≥ ' + min + '）');
+            if (z.kind === 'thumb' && z.h / z.segments.length < 1.0) problems.push('拇指長條每段太短');
+        }
+        for (let i = 0; i < CLARINET_ZONES.length; i++) for (let j = i + 1; j < CLARINET_ZONES.length; j++) {
+            if (zonesTouch(CLARINET_ZONES[i], CLARINET_ZONES[j])) problems.push(CLARINET_ZONES[i].id + ' 和 ' + CLARINET_ZONES[j].id + ' 疊在一起');
+        }
+        if (boxOverlap(label, staff)) problems.push('音名那一格和五線譜疊在一起');
+        // 字有沒有被切掉（量的是 Pixi 實際排出來的寬高）
+        const L = CLARINET_LABEL, sc = fit.scale;
+        if (big.width > L.w * sc + 1 || real.width > L.w * sc + 1 || (hintT.visible && (hintT.width > L.w * sc + 1 || hintT.height > (L.h - 2.35) * sc + 1))) problems.push('音名那一格的字放不下');
+        for (const id in keyLabels) {
+            const z = ZONE[id], t = keyLabels[id];
+            if (t.visible && (t.width > z.w * sc + 1 || t.height > z.h * sc + 1)) problems.push(id + ' 上的字放不下');
+        }
+        if (bar.helpSheet.open && !inside(worldBox(bar.helpSheet.panel))) problems.push('說明面板超出畫面');
+        return { problems, boxes, scale: fit.scale };
+    }
+
+    // ----- 除錯介面 -----
+    const center = node => node.toWorld(0, 0);
+    function toScreen(p) { ui.flushLayout(); const g = art.toGlobal(p); return { x: g.x, y: g.y }; }
+    /** 名字 → 觸控層的區名：P_E 這種換成左小指（right 給 true 換成右小指）。 */
+    function zoneOfKey(id, right) {
+        if (PINKY_LEFT[id]) return right ? PINKY_RIGHT[id] : PINKY_LEFT[id];
+        return id;
+    }
+    /** 看不見的手指一次擺好一組按法（ids：['T','L1','REG'…]，P_E 這種也收；o.right：小指 E/F/F♯ 用右手）。blow：true 按出聲、false 放開、不給就不動。 */
+    function finger(ids, blow, o) {
+        const opts = o || {}, list = typeof ids === 'string' ? ids.split(/\s+/).filter(Boolean) : (ids || []).slice();
+        const hasT = list.indexOf('T') >= 0, hasR = list.indexOf('REG') >= 0;
+        const seg = hasT && hasR ? 1 : hasT ? 0 : hasR ? 2 : -1;
+        const want = {};
+        list.forEach(id => { if (id !== 'T' && id !== 'REG') want[zoneOfKey(id, opts.right)] = true; });
+        Object.keys(want).forEach(z => { if (!ZONE[z]) throw new Error('單簧管畫面沒有這個鍵：' + z); });
+        // 先放開不要的
+        const have = [];
+        pad.fingers.forEach(f => { if (f.type === 'virtual' && String(f.id).indexOf('v:k:') === 0) have.push(String(f.id).slice(4)); });
+        for (const z of have) if (z !== 'THUMB' && !want[z]) pad.release('k:' + z);
+        if (seg < 0 && have.indexOf('THUMB') >= 0) pad.release('k:THUMB');
+        // 再按要的
+        for (const z in want) {
+            if (have.indexOf(z) >= 0) continue;
+            const c = toScreen(boardZoneCenter(CLARINET_ZONES, z));
+            pad.press('k:' + z, c.x, c.y);
+        }
+        if (seg >= 0) {
+            const c = toScreen(segmentCenter(THUMB_ZONE, seg));
+            if (have.indexOf('THUMB') >= 0) pad.move('k:THUMB', c.x, c.y); else pad.press('k:THUMB', c.x, c.y);
+        }
+        if (blow === true && !pad.fingers.has('v:blow')) { const c = toScreen({ x: BLOW_ZONE.cx, y: BLOW_ZONE.cy }); pad.press('blow', c.x, c.y); }
+        if (blow === false && pad.fingers.has('v:blow')) pad.release('blow');
+        return screen.game.state;
+    }
+    screen.game = {
+        get state() {
+            const r = readout(), st = settle.state, fingers = [];
+            pad.fingers.forEach(f => fingers.push({ id: f.id, type: f.type, zone: f.zone, start: f.startZone }));
+            const pressed = pressedIds();
+            return {
+                pressed, mask, masked: idsOf(mask),
+                note: r.known ? { midi: r.midi, name: r.name, label: r.label, verified: r.verified, rules: r.rules } : null,
+                written: r.midi, name: r.name, sounding: r.sounding, real: r.real, known: r.known, hint: r.hint,
+                breath: st.blowing, blowing: st.blowing, tone, soundingMidi, blowFingers: blowCount,
+                thumb: (() => { const s = []; for (const k in fingerSegments()) s.push(SEG_NAMES[+k]); return s; })(),
+                settle: { quiet: settle.quiet, max: settle.max, waiting: st.pending || st.startPending, polling: waiting, via: { frame: via.frame, timer: via.timer }, changes: st.changes, starts: st.starts, log: log.slice(), moves: moves.slice() },
+                attacks: counts.attacks, glides: counts.glides, airs: counts.airs, stops: counts.stops,
+                fingers, names: bar.mode,
+                keyWords: (() => { const o = {}; for (const id in keyLabels) o[id] = keyLabels[id].text; return o; })(),
+                shown: { big: big.text, real: real.text, hint: hintT.visible ? hintT.text : '' },
+                helpOpen: helpOpen(), muted: isMuted(), muteShown: mute.visible,
+                pixiTaps, lastTap, listening: pad.listening, pad: pad.stats
+            };
+        },
+        get voice() {
+            const v = voice || lastVoice;
+            return { info: v ? v.info : { voices: 0, peak: 0, stolen: 0, attacks: 0, lastFreq: 0, tone: false, air: 0 }, live: !!voice };
+        },
+        // 規格 S4 列的名字（跟 state 裡同一份，直接拿）
+        get pressed() { return pressedIds(); },
+        get note() { return screen.game.state.note; },
+        get hint() { return readout().hint; },
+        get breath() { return settle.state.blowing; },
+        get settle() { return log.slice(); },
+        get bus() { return bus; },
+        /** 一區的中心（畫面座標）；長條是中間那一段。 */
+        zoneCenter(id) { const c = boardZoneCenter(CLARINET_ZONES, zoneOfKey(id)); return c ? toScreen(c) : null; },
+        /** 左拇指長條某一段的中心：'T'、'T+REG'（也收 'T+R'）、'REG'（也收 'R'）。 */
+        thumbCenter(name) {
+            const n = name === 'T+R' ? 'T+REG' : name === 'R' ? 'REG' : name;
+            const i = SEG_NAMES.indexOf(n);
+            return i < 0 ? null : toScreen(segmentCenter(THUMB_ZONE, i));
+        },
+        blowCenter() { return toScreen({ x: BLOW_ZONE.cx, y: BLOW_ZONE.cy }); },
+        /** 板子上任一點（板子公分）→ 畫面座標。 */
+        boardPoint(x, y) { return toScreen({ x, y }); },
+        /** 鈕的中心：Back、Names、Help、HelpClose。 */
+        buttonCenter(name) {
+            if (name === 'HelpClose') { const c = bar.helpSheet.panel.nodes.filter(n => n.label === 'Close')[0]; return c ? center(c) : null; }
+            const b = buttons[name];
+            return b ? center(b) : null;
+        },
+        press(id, x, y) { const f = pad.press(id, x, y); return f ? f.zone : null; },
+        move(id, x, y) { const f = pad.move(id, x, y); return f ? f.zone : null; },
+        release(id) { return !!pad.release(id); },
+        cancel() { return pad.cancel(); },
+        releaseAll() { return pad.releaseAll('manual'); },
+        finger,
+        setFingering(ids, blow) { return finger(ids, blow === undefined ? undefined : !!blow); },
+        get settleConfig() { return { quiet: SETTLE_QUIET, max: SETTLE_MAX }; },
+        layout
+    };
+    return screen;
+}

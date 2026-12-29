@@ -16,6 +16,12 @@
 //                       piano＝營地樂器 S3 的鋼琴（2026-12-29）：自己一輪 ?debug&show=piano，不開營地；三指同時（Input.dispatchTouchEvent，收不到就退回假的 PointerEvent）、
 //                        滑過五個白鍵、同一個鍵兩根手指、按著換八度、點縮圖、pointercancel／失焦／hidden 全停、最下面 4%、切音名並重新整理、說明面板、靜音小字、
 //                        兩種大小的版面（白鍵寬 ≥ 80）、開關 20 次、返回。--only piano 只走這一輪；只點別的段名時不走
+//                       clarinet＝營地樂器 S4 的單簧管（2026-12-29）：自己一輪 ?debug&show=clarinet，不開營地；33 個基本指法逐一出聲（譜上的音、實際頻率低兩個半音）、
+//                        左右小指、喉音 B♭4→中音 B4 九根手指 60 毫秒內落下只換一次（真的觸控和看不見的手指各一次）、點一下出聲、沒吹不出聲但顯示音名、
+//                        換音等多久（真的觸控一根手指、九根手指各 20 次，印最小／中位／最大）、只有一根手指 pointercancel 也全停、提示寫多按還是少按、
+//                        容錯才認得的寫「指法未核對」、最下面 4% 不收、
+//                        認不得只有氣聲＋提示、長條三段、出聲黏住、兩指同一孔、touchCancel／失焦／hidden 全停、說明面板、音名、靜音小字、兩種大小的版面、
+//                        開關 20 次、返回。--only clarinet 只走這一輪；只點別的段名時不走
 //       --shots 資料夾  每一步存一張截圖
 //       --verbose       每一步多印幾行細節
 //       --inject 名字   自我測試：故意搞壞一處，看這支會不會紅（renderer＝假裝退回 2D、errors＝塞一筆錯、panel＝告示板面板不開、
@@ -4575,7 +4581,7 @@ async function main() {
     }
 
     // 有點名輪（3d,2d,nogl）就只走那幾輪；只點段名（fingers…）就每一輪都進去、只跑那一段
-    const runs = n => !ONLY || !ONLY.some(g => ['3d', '2d', 'nogl', 'gl1', 'noambient', 'nomodel', 'nohut', 'noflower', 'toon0', 'gl1all', 'toonbad', 'music', 'piano'].includes(g)) || ONLY.includes(n);
+    const runs = n => !ONLY || !ONLY.some(g => ['3d', '2d', 'nogl', 'gl1', 'noambient', 'nomodel', 'nohut', 'noflower', 'toon0', 'gl1all', 'toonbad', 'music', 'piano', 'clarinet'].includes(g)) || ONLY.includes(n);
     // ---------- 會動的小東西（S4）：3d 和 gl1 兩輪各走一次；?noambient 另外一輪 ----------
     async function ambientStep() {
         await step('ambient', '小東西：6 個 draw call、蝴蝶會動、連跑 60 秒不壞、三角形和每幀毫秒在預算裡', async () => {
@@ -5239,6 +5245,7 @@ async function main() {
     await toonRounds();
     if (!ONLY || ONLY.includes('music')) await musicRound();       // 營地樂器 S1：試聽頁（只點別的段名的時候不走）
     if (!ONLY || ONLY.includes('piano')) await pianoRound();       // 營地樂器 S3：鋼琴（只點別的段名的時候不走）
+    if (!ONLY || ONLY.includes('clarinet')) await clarinetRound(); // 營地樂器 S4：單簧管（只點別的段名的時候不走）
 
     // ---------- 隊員精緻化（S1a 卡通明暗、S1b 臉、S1c 動作）：3d、gl1 兩輪；?toon=0、?webgl1&toon=all 各一小輪 ----------
     // 網頁裡的共用開頭：g、w（world）、a（hero3d）、d（a.debug）、F(幾幀, 畫不畫) 用 world.frame 自己推時間
@@ -7234,6 +7241,543 @@ async function main() {
             const ok = await until(() => run('__g34.nav.current === "camp"'), 3000, 100);
             if (!ok) return '點返回之後 nav.current 是 ' + (await run('__g34.nav.current'));
             const s = await P('({ v: g.voice.info.voices, l: g.state.listening })');
+            if (s.v || s.l) return '回營地之後 ' + JSON.stringify(s);
+        }, { layout: false });
+    }
+
+    // ---------- 營地樂器 S4：單簧管（?show=clarinet；規格 docs/specs/2026-12-29-營地樂器.md 第 4 節 S4） ----------
+    async function clarinetRound() {
+        if (!(await openRound('clarinet', '?debug&show=clarinet', '營地樂器的單簧管（?show=clarinet）'))) return;
+        const C = expr => run('(() => { const g = __g34.screens.clarinet.game; return ' + expr + '; })()');
+        const lay = async () => { const p = await C('g.layout().problems'); return p.length ? '版面：' + p.join('；') : undefined; };
+        // 真的多點觸控（Chrome 除錯協定）：pts 記著現在按著的每一根（touchStart／touchMove 要帶全部的點；放開某一根對那個點送 touchEnd）
+        const pts = new Map();
+        const tp = (id, p) => ({ x: Math.round(p.x), y: Math.round(p.y), id, radiusX: 6, radiusY: 6, force: 1 });
+        const all = () => Array.from(pts.entries()).map(([id, p]) => tp(id, p));
+        const tDown = async (id, p) => { pts.set(id, p); await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: all() }); };
+        const tMove = async (id, p) => { pts.set(id, p); await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: all() }); };
+        const tUp = async id => { const p = pts.get(id); pts.delete(id); await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: p ? [tp(id, p)] : [] }); };
+        const tAllUp = async () => { pts.clear(); await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); };
+        const tCancel = async () => { pts.clear(); await send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] }); };
+        const quietAll = async () => { await C('g.releaseAll()'); await until(() => C('g.voice.info.voices === 0 && g.state.fingers.length === 0'), 2000, 50); };
+
+        await step('clarinet', '單簧管開得了：nav.current 是 clarinet、在聽手指、總線一條、沒按任何鍵＝G4（實際 F4）、版面沒問題', async () => {
+            const s = await run('({ cur: __g34.nav.current, st: __g34.screens.clarinet.game.state, bus: !!__g34.screens.clarinet.game.bus, cfg: __g34.screens.clarinet.game.settleConfig })');
+            const l = await C('g.layout()');
+            await rafTwice(); await sleep(100);
+            const shown = await C('g.state.shown');
+            say('      板子 1 公分＝' + l.scale.toFixed(1) + ' 設計單位｜等手指 ' + s.cfg.quiet + '／' + s.cfg.max + ' 毫秒｜顯示 ' + JSON.stringify(shown));
+            if (s.cur !== 'clarinet') return 'nav.current 是 ' + s.cur;
+            if (!s.st.listening) return '沒有在聽 pointer 事件';
+            if (!s.bus) return '沒有總線';
+            if (s.st.name !== 'G4' || s.st.real !== '實際音高 F4' || shown.big !== 'G4') return '沒按任何鍵時顯示 ' + JSON.stringify([s.st.name, s.st.real, shown]);
+            if (s.st.breath || s.st.tone) return '還沒吹就在出聲';
+            return lay();
+        });
+        await step('clarinet', '33 個基本指法（E3～C6）逐一擺好再按出聲：譜上的音對、畫面寫的對、實際頻率是譜上低兩個半音（±0.5%）', async () => {
+            const r = await run(`(async () => {
+                const { BASIC } = await import('/src/modules/grade34/music/clarinetdata.js');
+                const { noteName, midiToFreq } = await import('/src/modules/grade34/music/notes.js');
+                const g = __g34.screens.clarinet.game, wait = ms => new Promise(r => setTimeout(r, ms)), bad = [], seen = [];
+                for (const e of BASIC) {
+                    g.finger(e.ids, false); await wait(60);
+                    g.finger(e.ids, true); await wait(110);
+                    const s = g.state, v = g.voice.info, want = midiToFreq(e.midi - 2);
+                    seen.push(s.name);
+                    if (!s.note || s.note.midi !== e.midi) bad.push(e.note + '：查到 ' + (s.note ? s.note.midi : null));
+                    else if (s.name !== noteName(e.midi, 'abc', true)) bad.push(e.note + '：畫面寫 ' + s.name);
+                    else if (s.real !== '實際音高 ' + noteName(e.midi - 2, 'abc', true)) bad.push(e.note + '：實際音高寫 ' + s.real);
+                    else if (!s.breath || !v.tone || Math.abs(v.lastFreq / want - 1) > 0.005) bad.push(e.note + '：頻率 ' + v.lastFreq.toFixed(2) + '（要 ' + want.toFixed(2) + '）、tone ' + v.tone);
+                    g.finger(e.ids, false); await wait(20);
+                }
+                g.releaseAll();
+                return { n: BASIC.length, bad, seen };
+            })()`);
+            say('      ' + r.n + ' 個：' + r.seen.join(' '));
+            if (r.n !== 33) return '基本指法有 ' + r.n + ' 個（要 33）';
+            if (r.bad.length) return r.bad.join('；');
+        });
+        await step('clarinet', '左右小指：E3／F3／F♯3 用左、右、兩邊都按都是同一個音；C♯4 只認左小指 C♯、G♯3 只認右小指 G♯', async () => {
+            const r = await run(`(() => {
+                const g = __g34.screens.clarinet.game, n = ids => { g.finger(ids, false); const s = g.state; return s.note ? s.note.name : null; }, out = {};
+                const low = 'T L1 L2 L3 R1 R2 R3 ';
+                out.E = [n(low + 'LP_E'), n(low + 'RP_E'), n(low + 'LP_E RP_E')];
+                out.F = [n(low + 'LP_F'), n(low + 'RP_F'), n(low + 'LP_F RP_F')];
+                out.Fs = [n(low + 'LP_FS'), n(low + 'RP_FS'), n(low + 'LP_FS RP_FS')];
+                out.Cs = [n('T L1 L2 L3 LP_CS'), n('T L1 L2 L3 RP_GS')];
+                out.Gs = [n(low + 'RP_GS'), n(low + 'LP_CS')];
+                g.releaseAll();
+                return out; })()`);
+            say('      ' + JSON.stringify(r));
+            const why = [];
+            if (r.E.join() !== 'E3,E3,E3') why.push('E3：' + r.E.join('／'));
+            if (r.F.join() !== 'F3,F3,F3') why.push('F3：' + r.F.join('／'));
+            if (r.Fs.join() !== 'F♯3,F♯3,F♯3') why.push('F♯3：' + r.Fs.join('／'));
+            if (r.Cs[0] !== 'C♯4' || r.Cs[1] === 'C♯4') why.push('C♯4：' + r.Cs.join('／'));
+            if (r.Gs[0] !== 'G♯3' || r.Gs[1] === 'G♯3') why.push('G♯3：' + r.Gs.join('／'));
+            if (why.length) return why.join('；');
+        });
+        await step('clarinet', '真的觸控點一下出聲（手指擺好 D4）→ 起音加一、放開就停；點控制不會觸發任何 Pixi 的點擊（每一區的中心 hitTest 是空的）', async () => {
+            await quietAll();
+            await C('g.finger("T L1 L2", false)');
+            await sleep(80);
+            const b = await C('g.blowCenter()');
+            const before = await C('({ a: g.state.attacks, va: g.voice.info.attacks, taps: g.state.pixiTaps })');
+            await tDown(9, b);
+            await sleep(60);
+            const mid = await C('({ a: g.state.attacks, va: g.voice.info.attacks, breath: g.state.breath, tone: g.voice.info.tone, f: g.voice.info.lastFreq, downs: g.state.pad.downs })');
+            await tUp(9);
+            await sleep(80);
+            const after = await C('({ breath: g.state.breath, v: g.voice.info.voices, taps: g.state.pixiTaps, stops: g.state.stops })');
+            const hits = await run(`(() => { const g = __g34.screens.clarinet.game, b = __g34.pixi.renderer.events.rootBoundary, out = [];
+                const ids = ['T', 'L1', 'L2', 'L3', 'R1', 'R2', 'R3', 'A', 'GS', 'LP_E', 'LP_F', 'LP_FS', 'LP_CS', 'RP_E', 'RP_F', 'RP_FS', 'RP_GS', 'L_EBS', 'R_BFS', 'SK1', 'SK2', 'SK3', 'SK4'];
+                const at = ids.map(id => [id, id === 'T' ? g.thumbCenter('T') : g.zoneCenter(id)]).concat([['REG', g.thumbCenter('REG')], ['BLOW', g.blowCenter()]]);
+                for (const [id, c] of at) { const t = b.hitTest(c.x, c.y); if (t) out.push(id + '：' + (t.label || (t.parent && t.parent.label) || '?')); }
+                return out; })()`);
+            await C('g.releaseAll()');
+            say('      點一下：起音 ' + before.a + '→' + mid.a + '（合成器 ' + before.va + '→' + mid.va + '）、吹著 ' + mid.breath + '、頻率 ' + mid.f.toFixed(2) + '｜放開後吹著 ' + after.breath + '、voices ' + after.v + '｜Pixi 點擊 ' + before.taps + '→' + after.taps);
+            const why = [];
+            if (mid.downs === 0) why.push('無頭瀏覽器沒收到 Input.dispatchTouchEvent');
+            if (mid.a !== before.a + 1 || mid.va !== before.va + 1) why.push('起音沒有加一：' + JSON.stringify([before, mid]));
+            if (!mid.breath || !mid.tone || Math.abs(mid.f - 261.63) > 1.5) why.push('點下去沒有吹出 D4（實際 C4）：' + JSON.stringify(mid));
+            if (after.breath || after.v) why.push('放開之後還在吹：' + JSON.stringify(after));
+            if (after.taps !== before.taps) why.push('按出聲觸發了 ' + (after.taps - before.taps) + ' 次 Pixi 的點擊');
+            if (hits.length) why.push('控制上 Pixi 點得到東西：' + hits.join('、'));
+            if (why.length) return why.join('；');
+        });
+        await step('clarinet', '沒按出聲：擺好按法也不出聲，但畫面照樣寫是什麼音（先擺好手再吹）', async () => {
+            await quietAll();
+            const r = await run(`(async () => { const g = __g34.screens.clarinet.game, a0 = g.voice.info.attacks;
+                g.finger('T L1 L2 L3 R1 R2 R3 REG', false); await new Promise(r => setTimeout(r, 120));
+                const s = g.state; return { name: s.name, real: s.real, breath: s.breath, v: g.voice.info.voices, tone: g.voice.info.tone, attacks: g.voice.info.attacks - a0 }; })()`);
+            await rafTwice(); await sleep(80);
+            const shown = await C('g.state.shown');
+            await C('g.releaseAll()');
+            say('      ' + JSON.stringify(r) + '｜畫面 ' + JSON.stringify(shown));
+            if (r.name !== 'D5' || shown.big !== 'D5' || r.real !== '實際音高 C5') return '畫面沒寫 D5：' + JSON.stringify([r, shown]);
+            if (r.breath || r.v || r.tone || r.attacks) return '沒吹卻出聲了：' + JSON.stringify(r);
+        });
+        await step('clarinet', '喉音 B♭4 → 中音 B4（真的觸控）：九根手指 60 毫秒內亂序落下 → 只換一次、換到 B4、沒有重新起音', async () => {
+            await quietAll();
+            const at = {};
+            for (const id of ['A', 'L1', 'L2', 'L3', 'R1', 'R2', 'R3', 'RP_E']) at[id] = await C('g.zoneCenter(' + JSON.stringify(id) + ')');
+            at.thumbR = await C('g.thumbCenter("REG")'); at.thumbTR = await C('g.thumbCenter("T+REG")'); at.blow = await C('g.blowCenter()');
+            await tDown(1, at.thumbR); await tDown(2, at.A); await sleep(80); await tDown(3, at.blow);
+            await sleep(250);
+            const before = await C('({ name: g.state.name, tone: g.voice.info.tone, a: g.state.attacks, va: g.voice.info.attacks, changes: g.state.settle.changes, fingers: g.state.fingers.length, t: performance.now() })');
+            const acts = ['upA', 'thumb', 'L1', 'L2', 'L3', 'R1', 'R2', 'R3', 'RP_E'];
+            for (let i = acts.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const x = acts[i]; acts[i] = acts[j]; acts[j] = x; }
+            // 九個事件一次送出、不一個一個等回覆（一個一個等，光是來回就要 30 毫秒以上一個）
+            let id = 10;
+            const t0 = Date.now(), sends = [];
+            for (const a of acts) {
+                if (a === 'upA') sends.push(tUp(2));
+                else if (a === 'thumb') sends.push(tMove(1, at.thumbTR));
+                else sends.push(tDown(id++, at[a]));
+            }
+            await Promise.all(sends);
+            const sent = Date.now() - t0;
+            await sleep(250);
+            const after = await C(`(() => { const s = g.state, t0 = ${before.t}; return { name: s.name, pressed: s.pressed.slice().sort(), a: s.attacks, va: g.voice.info.attacks, f: g.voice.info.lastFreq, tone: g.voice.info.tone,
+                changes: s.settle.changes, log: s.settle.log.slice(-2), moves: s.settle.moves.filter(m => m.t > t0).map(m => m.t), fingers: s.fingers.length }; })()`);
+            await tAllUp();
+            await sleep(60);
+            const span = after.moves.length ? after.moves[after.moves.length - 1] - after.moves[0] : -1;
+            say('      順序 ' + acts.join(' ') + '｜送出花 ' + sent + ' 毫秒、網頁裡第一次到最後一次變化 ' + span.toFixed(1) + ' 毫秒（' + after.moves.length + ' 次）｜' + before.name + ' → ' + after.name + '｜換音 ' + (after.changes - before.changes) + ' 次｜起音 ' + before.a + '→' + after.a + '｜最後 ' + JSON.stringify(after.log));
+            const why = [];
+            if (before.name !== 'B♭4' || !before.tone) why.push('一開始不是在吹 B♭4：' + JSON.stringify(before));
+            if (span < 0 || span > 60) why.push('九根手指落下花了 ' + span.toFixed(1) + ' 毫秒（要 ≤ 60）');
+            if (after.name !== 'B4' || Math.abs(after.f - 440) > 2.2 || !after.tone) why.push('換完不是 B4（實際 A4）：' + JSON.stringify(after));
+            if (after.changes - before.changes !== 1) why.push('換了 ' + (after.changes - before.changes) + ' 次音（要 1）：' + JSON.stringify(after.log));
+            if (after.a !== before.a || after.va !== before.va) why.push('重新起音了：' + before.a + '→' + after.a + '、合成器 ' + before.va + '→' + after.va);
+            const last = after.log[after.log.length - 1];
+            if (!last || last.from !== 'B♭4' || last.to !== 'B4') why.push('最後一次換音是 ' + JSON.stringify(last));
+            if (why.length) return why.join('；');
+        });
+        // 看不見的手指隨機亂序的次數（平常 10 次；要多試幾次時改這裡）
+        const VIRTUAL_TRIALS = 10;
+        await step('clarinet', '喉音 B♭4 → 中音 B4（看不見的手指，照時間表 60 毫秒內亂序，' + VIRTUAL_TRIALS + ' 次）→ 每次只換一次、中間不冒別的音、不早於 40 毫秒、沒有重新起音', async () => {
+            await quietAll();
+            const r = await run(`(async () => {
+                const g = __g34.screens.clarinet.game, wait = ms => new Promise(r => setTimeout(r, ms)), bad = [], waited = [];
+                for (let n = 0; n < ${VIRTUAL_TRIALS}; n++) {
+                    g.releaseAll(); await wait(30);
+                    g.finger('REG A', true); await wait(150);
+                    const b = { name: g.state.name, a: g.voice.info.attacks, c: g.state.settle.changes, logN: g.state.settle.log.length };
+                    const tr = g.thumbCenter('T+REG'), acts = [() => g.release('k:A'), () => g.move('k:THUMB', tr.x, tr.y)];
+                    for (const id of ['L1', 'L2', 'L3', 'R1', 'R2', 'R3', 'LP_E']) acts.push(() => { const c = g.zoneCenter(id); g.press('k:' + id, c.x, c.y); });
+                    const at = acts.map(() => Math.random() * 60).sort((x, y) => x - y);
+                    const order = acts.map((f, i) => i).sort(() => Math.random() - 0.5);
+                    order.forEach((k, i) => setTimeout(acts[k], at[i]));
+                    await wait(260);
+                    const s = g.state, log = s.settle.log, changes = s.settle.changes - b.c, last = log[log.length - 1];
+                    const fresh = log.slice(-Math.max(1, changes));
+                    if (b.name !== 'B♭4') bad.push(n + '：一開始是 ' + b.name);
+                    else if (s.name !== 'B4' || Math.abs(g.voice.info.lastFreq - 440) > 2.2) bad.push(n + '：換完是 ' + s.name);
+                    else if (changes !== 1) bad.push(n + '：換了 ' + changes + ' 次 ' + JSON.stringify(fresh));
+                    else if (!last || last.from !== 'B♭4' || last.to !== 'B4') bad.push(n + '：最後一次是 ' + JSON.stringify(last));
+                    else if (g.voice.info.attacks !== b.a) bad.push(n + '：重新起音了');
+                    else if (last.waited < s.settle.quiet - 1) bad.push(n + '：只等了 ' + last.waited + ' 毫秒就換（早於 ' + s.settle.quiet + '）');
+                    if (last) waited.push(last.waited);
+                }
+                g.releaseAll();
+                return { bad, waited }; })()`);
+            const w = r.waited.slice().sort((a, b) => a - b);
+            say('      ' + VIRTUAL_TRIALS + ' 次｜等了 最小 ' + w[0] + '、中位 ' + w[w.length >> 1] + '、最大 ' + w[w.length - 1] + ' 毫秒');
+            if (r.bad.length) return r.bad.slice(0, 5).join('；') + (r.bad.length > 5 ? '…（共 ' + r.bad.length + ' 次）' : '');
+        });
+        // 換音等多久（真的觸控）：設計是安靜 40 毫秒就換、最多 90；只靠 setTimeout 的話，無頭 Chrome 在除錯協定的觸控之後 setTimeout 要約 100 毫秒才跑
+        const LATENCY_TRIALS = 20;
+        const stats = list => { const w = list.slice().sort((a, b) => a - b); return { min: w[0], med: w[w.length >> 1], max: w[w.length - 1], n: w.length }; };
+        const statText = s => '最小 ' + s.min + '、中位 ' + s.med + '、最大 ' + s.max + ' 毫秒（' + s.n + ' 次）';
+        await step('clarinet', '換音等多久（真的觸控）：一根手指（D4 ↔ C4）中位 ≤ 80 毫秒、不早於 40；九根手指（B♭4 ↔ B4）中位 ≤ 120 毫秒；每次只換一次、中間不冒別的音', async () => {
+            await quietAll();
+            const why = [];
+            const at = {};
+            for (const id of ['A', 'L1', 'L2', 'L3', 'R1', 'R2', 'R3', 'RP_E']) at[id] = await C('g.zoneCenter(' + JSON.stringify(id) + ')');
+            at.thumbT = await C('g.thumbCenter("T")'); at.thumbR = await C('g.thumbCenter("REG")'); at.thumbTR = await C('g.thumbCenter("T+REG")'); at.blow = await C('g.blowCenter()');
+            const quiet = await C('g.settleConfig.quiet');
+            const readLog = () => C('({ c: g.state.settle.changes, log: g.state.settle.log.slice(), a: g.voice.info.attacks })');
+            /** 做一次手指變化，回這一次的換音紀錄（只能剛好一筆、從 from 到 to）。 */
+            async function measure(act, from, to, label) {
+                const b = await readLog();
+                await act();
+                await sleep(220);
+                const s = await readLog();
+                const fresh = s.log.slice(s.log.length - Math.min(s.log.length, s.c - b.c));
+                if (s.c - b.c !== 1) { why.push(label + '：換了 ' + (s.c - b.c) + ' 次 ' + JSON.stringify(fresh)); return null; }
+                const e = s.log[s.log.length - 1];
+                if (e.from !== from || e.to !== to) { why.push(label + '：換音是 ' + JSON.stringify(e)); return null; }
+                if (s.a !== b.a) { why.push(label + '：重新起音了'); return null; }
+                if (e.waited < quiet - 1) why.push(label + '：只等了 ' + e.waited + ' 毫秒（早於 ' + quiet + '）');
+                return e.waited;
+            }
+            // 一根手指：拇指 T、L1、L2 按著吹（D4），L3 按下＝C4、放開＝D4
+            await tDown(1, at.thumbT); await tDown(2, at.L1); await tDown(3, at.L2); await sleep(60); await tDown(4, at.blow); await sleep(200);
+            const one = [];
+            const start1 = await C('({ name: g.state.name, tone: g.voice.info.tone })');
+            if (start1.name !== 'D4' || !start1.tone) why.push('一根手指一開始不是在吹 D4：' + JSON.stringify(start1));
+            else for (let n = 0; n < LATENCY_TRIALS && why.length < 5; n++) {
+                const a = await measure(() => tDown(5, at.L3), 'D4', 'C4', '按 L3 第 ' + (n + 1) + ' 次');
+                if (a !== null) one.push(a);
+                const b = await measure(() => tUp(5), 'C4', 'D4', '放 L3 第 ' + (n + 1) + ' 次');
+                if (b !== null) one.push(b);
+            }
+            await tAllUp(); await sleep(80); await quietAll();
+            // 九根手指：B♭4（拇指在 R、A 按著）→ B4（A 放開、拇指滑到 T+R、七根落下），一次送出；再一次送出變回來
+            await tDown(1, at.thumbR); await tDown(2, at.A); await sleep(80); await tDown(3, at.blow); await sleep(220);
+            const nine = [];
+            const start9 = await C('({ name: g.state.name, tone: g.voice.info.tone })');
+            const DOWN = ['L1', 'L2', 'L3', 'R1', 'R2', 'R3', 'RP_E'];
+            const shuffle = list => { for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const x = list[i]; list[i] = list[j]; list[j] = x; } return list; };
+            if (start9.name !== 'B♭4' || !start9.tone) why.push('九根手指一開始不是在吹 B♭4：' + JSON.stringify(start9));
+            else for (let n = 0; n < LATENCY_TRIALS && why.length < 5; n++) {
+                const go = () => Promise.all(shuffle(['upA', 'thumb'].concat(DOWN)).map((a, k) =>
+                    a === 'upA' ? tUp(2) : a === 'thumb' ? tMove(1, at.thumbTR) : tDown(10 + DOWN.indexOf(a), at[a])));
+                const back = () => Promise.all(shuffle(['downA', 'thumb'].concat(DOWN)).map(a =>
+                    a === 'downA' ? tDown(2, at.A) : a === 'thumb' ? tMove(1, at.thumbR) : tUp(10 + DOWN.indexOf(a))));
+                const a = await measure(go, 'B♭4', 'B4', '九根落下第 ' + (n + 1) + ' 次');
+                if (a !== null) nine.push(a);
+                const b = await measure(back, 'B4', 'B♭4', '九根放開第 ' + (n + 1) + ' 次');
+                if (b !== null) nine.push(b);
+            }
+            await tAllUp(); await sleep(80); await quietAll();
+            const s1 = one.length ? stats(one) : null, s9 = nine.length ? stats(nine) : null;
+            say('      一根手指：' + (s1 ? statText(s1) : '沒量到') + '｜九根手指：' + (s9 ? statText(s9) : '沒量到'));
+            if (!s1 || s1.med > 80) why.push('一根手指換音中位等了 ' + (s1 ? s1.med : '?') + ' 毫秒（要 ≤ 80；只靠 setTimeout 時約 100）');
+            if (!s9 || s9.med > 120) why.push('九根手指換音中位等了 ' + (s9 ? s9.med : '?') + ' 毫秒（要 ≤ 120）');
+            if (why.length) return why.slice(0, 6).join('；');
+        });
+        await step('clarinet', '認不得的指法（T＋L2）：只有氣聲（tone false、air > 0）、畫面寫「？」和「最接近：…」；連奏中變認不得再變回來＝淡成氣聲再滑回來、不重新起音', async () => {
+            await quietAll();
+            const r = await run(`(async () => {
+                const g = __g34.screens.clarinet.game, wait = ms => new Promise(r => setTimeout(r, ms)), out = {};
+                g.finger('T L2', true); await wait(150);
+                out.alone = { tone: g.voice.info.tone, air: g.voice.info.air, hint: g.state.hint, name: g.state.name, note: g.state.note, breath: g.state.breath };
+                g.finger('T L1 L2', undefined); await wait(150);
+                const a0 = g.voice.info.attacks;
+                out.known = { name: g.state.name, tone: g.voice.info.tone };
+                g.finger('T L2', undefined); await wait(150);
+                out.mid = { tone: g.voice.info.tone, air: g.voice.info.air, hint: g.state.hint };
+                g.finger('T L1 L2', undefined); await wait(150);
+                out.back = { name: g.state.name, tone: g.voice.info.tone, attacks: g.voice.info.attacks - a0 };
+                g.finger('T L2', false);
+                return out; })()`);
+            await rafTwice(); await sleep(80);
+            const shown = await C('g.state.shown');
+            say('      ' + JSON.stringify(r.alone) + '｜畫面 ' + JSON.stringify(shown) + '｜連奏 ' + JSON.stringify([r.known, r.mid, r.back]));
+            const why = [];
+            if (r.alone.tone !== false || !(r.alone.air > 0) || !r.alone.breath) why.push('認不得時：' + JSON.stringify(r.alone));
+            if (!r.alone.hint || r.alone.hint.indexOf('最接近') !== 0 || r.alone.note !== null || r.alone.name !== '？') why.push('提示：' + JSON.stringify(r.alone));
+            if (shown.big !== '？' || !shown.hint) why.push('畫面：' + JSON.stringify(shown));
+            if (r.known.name !== 'D4' || !r.known.tone) why.push('換成 D4 沒有音：' + JSON.stringify(r.known));
+            if (r.mid.tone !== false || !(r.mid.air > 0) || !r.mid.hint) why.push('連奏中變認不得：' + JSON.stringify(r.mid));
+            if (!r.back.tone || r.back.attacks !== 0) why.push('變回來：' + JSON.stringify(r.back));
+            if (why.length) return why.join('；');
+        });
+        await step('clarinet', '認不得的指法帶提示（截圖用：T＋L2 按著出聲）', async () => {
+            await C('g.finger("T L2", true)');
+            await sleep(150); await rafTwice(); await sleep(100);
+            const s = await C('g.state');
+            if (s.known || !s.breath) return '狀態：' + JSON.stringify({ known: s.known, breath: s.breath });
+            return lay();
+        });
+        await step('clarinet', '左拇指在長條上往上滑（真的觸控）→ 按著的依序是 {T}、{T,REG}、{REG}', async () => {
+            await quietAll();
+            const a = await C('g.thumbCenter("T")'), b = await C('g.thumbCenter("T+REG")'), c = await C('g.thumbCenter("REG")');
+            const seq = [];
+            await tDown(1, a); await sleep(30);
+            seq.push(await C('g.state.pressed.slice().sort().join("+")'));
+            for (let k = 1; k <= 4; k++) await tMove(1, { x: a.x + (b.x - a.x) * k / 4, y: a.y + (b.y - a.y) * k / 4 });
+            await sleep(30);
+            seq.push(await C('g.state.pressed.slice().sort().join("+")'));
+            for (let k = 1; k <= 4; k++) await tMove(1, { x: b.x + (c.x - b.x) * k / 4, y: b.y + (c.y - b.y) * k / 4 });
+            await sleep(30);
+            seq.push(await C('g.state.pressed.slice().sort().join("+")'));
+            const thumb = await C('g.state.thumb');
+            await tAllUp(); await sleep(40);
+            const left = await C('g.state.pressed.length');
+            say('      ' + seq.join(' → ') + '｜長條 ' + JSON.stringify(thumb) + '｜放開後 ' + left);
+            if (seq.join(' → ') !== 'T → REG+T → REG') return '按著的依序是 ' + seq.join(' → ');
+            if (left) return '放開後還按著 ' + left;
+        });
+        await step('clarinet', '出聲黏住（真的觸控）：從出聲開始的手指滑出圓圈、滑到左上角還在吹；別的手指滑不進出聲', async () => {
+            await quietAll();
+            await C('g.finger("T L1", false)');
+            const b = await C('g.blowCenter()'), far = await C('g.boardPoint(3, 2)'), l3 = await C('g.zoneCenter("R3")');
+            await tDown(5, b); await sleep(60);
+            const on = await C('g.state.breath');
+            for (let k = 1; k <= 6; k++) await tMove(5, { x: b.x + (far.x - b.x) * k / 6, y: b.y + (far.y - b.y) * k / 6 });
+            await sleep(60);
+            const still = await C('({ breath: g.state.breath, tone: g.voice.info.tone, fingers: g.state.fingers.map(f => f.zone) })');
+            await tUp(5); await sleep(60);
+            const off = await C('({ breath: g.state.breath, v: g.voice.info.voices })');
+            // 從 R3 滑進出聲的手指不算在吹
+            await tDown(6, l3); await sleep(30);
+            for (let k = 1; k <= 6; k++) await tMove(6, { x: l3.x + (b.x - l3.x) * k / 6, y: l3.y + (b.y - l3.y) * k / 6 });
+            await sleep(60);
+            const slid = await C('({ breath: g.state.breath, zone: g.state.fingers.filter(f => f.type === "touch").map(f => f.zone) })');
+            await tAllUp(); await sleep(40);
+            await C('g.releaseAll()');
+            say('      按下 ' + on + '｜滑出去 ' + JSON.stringify(still) + '｜放開 ' + JSON.stringify(off) + '｜從 R3 滑進來 ' + JSON.stringify(slid));
+            const why = [];
+            if (!on || !still.breath || !still.tone) why.push('滑出圓圈就不吹了：' + JSON.stringify(still));
+            if (off.breath || off.v) why.push('放開還在吹：' + JSON.stringify(off));
+            if (slid.breath) why.push('從 R3 滑進出聲也算在吹了');
+            if (why.length) return why.join('；');
+        });
+        await step('clarinet', '兩根手指壓同一個孔（L1）：只算按著一次，兩根都放開才算放開', async () => {
+            await quietAll();
+            const r = await run(`(() => { const g = __g34.screens.clarinet.game, c = g.zoneCenter('L1'), out = {}, t0 = performance.now();
+                g.press('a', c.x, c.y); out.one = g.state.pressed.slice();
+                g.press('b', c.x + 5, c.y + 5); out.two = g.state.pressed.slice(); out.moves = g.state.settle.moves.filter(m => m.t >= t0).length;
+                g.release('a'); out.left = g.state.pressed.slice();
+                g.release('b'); out.none = g.state.pressed.slice();
+                return out; })()`);
+            say('      ' + JSON.stringify(r));
+            if (r.one.join() !== 'L1' || r.two.join() !== 'L1' || r.moves !== 1) return '兩根手指：' + JSON.stringify(r);
+            if (r.left.join() !== 'L1') return '放開一根就不算按著了：' + JSON.stringify(r.left);
+            if (r.none.length) return '兩根都放開還按著：' + JSON.stringify(r.none);
+        });
+        await step('clarinet', 'touchCancel → 0.2 秒內全部放開、沒聲音；window 失焦一樣；visibilitychange 變 hidden 一樣', async () => {
+            await quietAll();
+            const why = [];
+            const b = await C('g.blowCenter()'), l1 = await C('g.zoneCenter("L1")'), t = await C('g.thumbCenter("T")');
+            await tDown(1, t); await tDown(2, l1); await sleep(60); await tDown(3, b); await sleep(150);
+            const held = await C('({ f: g.state.fingers.length, breath: g.state.breath, tone: g.voice.info.tone })');
+            await tCancel(); await sleep(200);
+            const c = await C('({ v: g.voice.info.voices, f: g.state.fingers.length, p: g.state.pressed.length, breath: g.state.breath, cancels: g.state.pad.cancels })');
+            if (held.f !== 3 || !held.breath || !held.tone) why.push('取消之前：' + JSON.stringify(held));
+            if (c.v || c.f || c.p || c.breath) why.push('touchCancel 之後 ' + JSON.stringify(c));
+            const r = await run(`(async () => { const g = __g34.screens.clarinet.game, out = {}, wait = ms => new Promise(r => setTimeout(r, ms));
+                g.finger('T L1 L2', true); await wait(120);
+                out.beforeBlur = { breath: g.state.breath, f: g.state.fingers.length };
+                window.dispatchEvent(new Event('blur')); await wait(200);
+                out.blur = { v: g.voice.info.voices, f: g.state.fingers.length, breath: g.state.breath };
+                g.finger('T L1 L2', true); await wait(120);
+                out.beforeHidden = { breath: g.state.breath, f: g.state.fingers.length };
+                Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+                Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+                document.dispatchEvent(new Event('visibilitychange'));
+                delete document.visibilityState; delete document.hidden;
+                await wait(200);
+                out.hidden = { v: g.voice.info.voices, f: g.state.fingers.length, breath: g.state.breath, why: g.state.pad.lastAllOff, still: document.hidden };
+                return out; })()`);
+            say('      cancel ' + JSON.stringify(c) + '｜' + JSON.stringify(r));
+            if (!r.beforeBlur.breath || r.blur.v || r.blur.f || r.blur.breath) why.push('失焦：' + JSON.stringify(r));
+            if (!r.beforeHidden.breath || r.hidden.v || r.hidden.f || r.hidden.breath || r.hidden.why !== 'hidden') why.push('變 hidden：' + JSON.stringify(r.hidden));
+            if (r.hidden.still) why.push('假的 hidden 沒有收回來');
+            if (why.length) return why.join('；');
+        });
+        await step('clarinet', '只有一根手指收到 pointercancel（真的觸控按著四根）→ 全部放開、聲音停（不是只放開那一根）', async () => {
+            await quietAll();
+            const b = await C('g.blowCenter()'), l1 = await C('g.zoneCenter("L1")'), l2 = await C('g.zoneCenter("L2")'), t = await C('g.thumbCenter("T")');
+            await tDown(1, t); await tDown(2, l1); await tDown(3, l2); await sleep(60); await tDown(4, b); await sleep(150);
+            const held = await C('({ f: g.state.fingers.filter(f => f.type === "touch").map(f => ({ id: f.id, zone: f.zone })), breath: g.state.breath, tone: g.voice.info.tone, cancels: g.state.pad.cancels })');
+            const victim = held.f.filter(f => f.zone === 'L1')[0];
+            let after = null;
+            if (victim) {
+                after = await run(`(async () => { const g = __g34.screens.clarinet.game;
+                    window.dispatchEvent(new PointerEvent('pointercancel', { pointerId: ${victim.id}, pointerType: 'touch', isPrimary: false, bubbles: true }));
+                    await new Promise(r => setTimeout(r, 200));
+                    return { f: g.state.fingers.length, p: g.state.pressed.length, breath: g.state.breath, v: g.voice.info.voices, tone: g.voice.info.tone, why: g.state.pad.lastAllOff, cancels: g.state.pad.cancels }; })()`);
+            }
+            await tAllUp(); await sleep(60); await quietAll();
+            say('      按著 ' + JSON.stringify(held) + '｜對 L1 那一根發 pointercancel 之後 ' + JSON.stringify(after));
+            if (held.f.length !== 4 || !held.breath || !held.tone) return '取消之前：' + JSON.stringify(held);
+            if (!victim) return '找不到按在 L1 的那一根';
+            if (after.f || after.p || after.breath || after.v || after.tone) return '只取消一根之後還有 ' + JSON.stringify(after);
+            if (after.why !== 'cancel' || after.cancels !== held.cancels + 1) return '不是 pointercancel 放開的：' + JSON.stringify(after);
+        });
+        await step('clarinet', '認不得時提示的方向：多按一個鍵寫「多按了 ○○」、少按一個鍵寫「少按了 ○○」，鍵名對', async () => {
+            await quietAll();
+            const r = await run(`(async () => {
+                const { keyName } = await import('/src/modules/grade34/music/clarinetdata.js');
+                const g = __g34.screens.clarinet.game, out = {};
+                g.finger('T L1 L2 L3 SK1', false); out.extra = { hint: g.state.hint, known: g.state.known };
+                g.finger('T L1 L3', false); out.missing = { hint: g.state.hint, known: g.state.known };
+                out.wantExtra = 'C4（多按了 ' + keyName('SK1') + '）';
+                out.wantMissing = 'C4（少按了 ' + keyName('L2') + '）';
+                await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+                out.shown = g.state.shown.hint;
+                g.releaseAll();
+                return out; })()`);
+            say('      多按：' + r.extra.hint + '｜少按：' + r.missing.hint);
+            const why = [];
+            if (r.extra.known || r.extra.hint.indexOf('最接近：' + r.wantExtra) !== 0) why.push('多按一個鍵（T L1 L2 L3 ＋側鍵 1）提示是「' + r.extra.hint + '」（要以「最接近：' + r.wantExtra + '」開頭）');
+            if (r.missing.known || r.missing.hint.indexOf('最接近：' + r.wantMissing) !== 0) why.push('少按一個鍵（T L1 L3）提示是「' + r.missing.hint + '」（要以「最接近：' + r.wantMissing + '」開頭）');
+            if (r.shown !== r.missing.hint) why.push('畫面上的提示是「' + r.shown + '」');
+            if (why.length) return why.join('；');
+        });
+        await step('clarinet', '靠容錯才認得的按法（T L1 L2 L3 ＋右小指 G♯、A ＋R1 R2 R3）寫「指法未核對」；基本指法（D4、C4）不寫', async () => {
+            await quietAll();
+            const r = await run(`(async () => {
+                const g = __g34.screens.clarinet.game, raf = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))), out = [];
+                for (const ids of ['T L1 L2 L3 RP_GS', 'A R1 R2 R3', 'T L1 L2', 'T L1 L2 L3']) {
+                    g.finger(ids, false); await raf();
+                    const s = g.state; out.push({ ids, name: s.name, rules: s.note ? s.note.rules : null, hint: s.hint, shown: s.shown.hint });
+                }
+                g.releaseAll();
+                return out; })()`);
+            say('      ' + r.map(x => x.ids + '＝' + x.name + '（' + (x.rules || []).join(',') + '）「' + x.hint + '」').join('｜'));
+            const why = [];
+            for (const x of r.slice(0, 2)) if (!x.rules || !x.rules.length || x.hint !== '指法未核對' || x.shown !== '指法未核對') why.push(x.ids + '：' + JSON.stringify(x));
+            for (const x of r.slice(2)) if (x.hint || x.shown) why.push(x.ids + ' 是基本指法卻寫「' + (x.hint || x.shown) + '」');
+            if (why.length) return why.join('；');
+        });
+        await step('clarinet', '最下面 4% 按下去（真的觸控，出聲的正下方）：不收（ignored 加一）、沒有手指、沒有聲音', async () => {
+            await quietAll();
+            const p = await run(`(() => { const g = __g34.screens.clarinet.game, s = __g34.screens.clarinet, r = s.rect, c = g.blowCenter(), w = s.toWorld(0, r.yMin + r.height * 0.02);
+                return { x: c.x, y: w.y, ignored: g.state.pad.ignored, a: g.voice.info.attacks }; })()`);
+            await tDown(7, p); await sleep(80);
+            const mid = await C('({ f: g.state.fingers.length, breath: g.state.breath, v: g.voice.info.voices, a: g.voice.info.attacks, ignored: g.state.pad.ignored })');
+            await tUp(7); await sleep(40);
+            say('      點在 ' + Math.round(p.x) + ',' + Math.round(p.y) + '｜' + JSON.stringify(mid) + '（之前 ignored ' + p.ignored + '）');
+            if (mid.ignored !== p.ignored + 1) return 'ignored ' + p.ignored + '→' + mid.ignored + '（要加一）';
+            if (mid.f || mid.breath || mid.v || mid.a !== p.a) return '最下面 4% 的手指被收了：' + JSON.stringify(mid);
+        });
+        await step('clarinet', '最下面 4% 不接手指、區外和上方列的手指不做任何事', async () => {
+            const r = await run(`(() => { const g = __g34.screens.clarinet.game, s = __g34.screens.clarinet, r = s.rect;
+                const c = g.blowCenter(), bottom = s.toWorld(0, r.yMin + r.height * 0.02);
+                g.press('p', c.x, bottom.y); const low = g.state.fingers.length; g.release('p');
+                const out = g.boardPoint(3.5, 4.5); g.press('q', out.x, out.y); const blank = g.state.fingers.length; g.release('q');
+                const n = g.buttonCenter('Names'); g.press('r', n.x, n.y); const btn = g.state.fingers.length; g.release('r');
+                return { low, blank, btn, breath: g.state.breath, pressed: g.state.pressed.length }; })()`);
+            if (r.low || r.blank || r.btn || r.breath || r.pressed) return JSON.stringify(r);
+        });
+        await step('clarinet', '按著 C5 出聲（截圖用：孔填色、大字 C5、實際音高 B♭4、五線譜上有音）', async () => {
+            await quietAll();
+            const r = await run(`(async () => { const g = __g34.screens.clarinet.game; g.finger('T L1 L2 L3 R1 R2 R3 LP_F REG', true); await new Promise(r => setTimeout(r, 150)); const s = g.state; return { name: s.name, real: s.real, breath: s.breath, tone: g.voice.info.tone }; })()`);
+            await rafTwice(); await sleep(100);
+            const shown = await C('g.state.shown');
+            say('      ' + JSON.stringify(r) + '｜畫面 ' + JSON.stringify(shown));
+            if (r.name !== 'C5' || shown.big !== 'C5' || r.real !== '實際音高 B♭4' || !r.breath || !r.tone) return JSON.stringify([r, shown]);
+            return lay();
+        });
+        await step('clarinet', '切音名 → 大字和小指鍵的字換成 Do Re Mi、prefs 裡是 solfege；切回 C D E', async () => {
+            await finger.tap(await C('g.buttonCenter("Names")'));
+            await sleep(120); await rafTwice(); await sleep(60);
+            const s = await run('({ st: __g34.screens.clarinet.game.state, stored: localStorage.getItem("babyapp.g34.noteNames") })');
+            await finger.tap(await C('g.buttonCenter("Names")'));
+            await sleep(120); await rafTwice(); await sleep(60);
+            const back = await C('({ names: g.state.names, big: g.state.shown.big, e: g.state.keyWords.LP_E })');
+            await quietAll();
+            say('      ' + s.st.names + '：' + s.st.shown.big + '、' + s.st.real + '、左小指 E/B 寫 ' + s.st.keyWords.LP_E + '、A 鍵寫 ' + s.st.keyWords.A + '｜切回 ' + JSON.stringify(back));
+            const why = [];
+            if (s.st.names !== 'solfege' || s.stored !== 'solfege') why.push('切了之後 ' + s.st.names + '／存的 ' + s.stored);
+            if (s.st.shown.big !== 'Do5' || s.st.real !== '實際音高 Si♭4' || s.st.keyWords.LP_E !== 'Mi/Si' || s.st.keyWords.A !== 'La') why.push('字是 ' + JSON.stringify([s.st.shown.big, s.st.real, s.st.keyWords]));
+            if (back.names !== 'abc' || back.big !== 'C5' || back.e !== 'E/B') why.push('切回去：' + JSON.stringify(back));
+            if (why.length) return why.join('；');
+            return lay();
+        });
+        await step('clarinet', '說明面板打開（點「？」）：有單簧管那一條、按著的先放開、版面沒問題、面板開著時不收手指', async () => {
+            await C('g.finger("T L1 L2", true)');
+            await sleep(100);
+            await finger.tap(await C('g.buttonCenter("Help")'));
+            await sleep(200);
+            const text = await run('(async () => { const m = await import("/src/modules/grade34/screens/instrumentui.js"); return m.helpLines("clarinet"); })()');
+            const r = await run(`(() => { const g = __g34.screens.clarinet.game, c = g.zoneCenter('L1'); const before = g.state;
+                g.press('h', c.x, c.y); const after = g.state.fingers.length; g.release('h');
+                return { open: before.helpOpen, fingers: before.fingers.length, breath: before.breath, v: g.voice.info.voices, accepted: after }; })()`);
+            await rafTwice(); await sleep(80);
+            say('      ' + JSON.stringify(r) + '｜說明 ' + text.length + ' 條');
+            if (!r.open) return '「？」點了面板沒開';
+            if (r.fingers || r.breath || r.v) return '開面板之後還按著：' + JSON.stringify(r);
+            if (r.accepted) return '面板開著時還收手指';
+            if (!text.some(t => t.indexOf('貝姆式') >= 0) || !text.some(t => t.indexOf('拇指') >= 0 && t.indexOf('三段') >= 0)) return '說明裡沒有單簧管那幾條';
+            return lay();
+        });
+        await step('clarinet', '說明面板關掉（點 ✕）', async () => {
+            await finger.tap(await C('g.buttonCenter("HelpClose")'));
+            await sleep(150);
+            if (await C('g.state.helpOpen')) return '點 ✕ 面板沒關';
+        });
+        await step('clarinet', '語音和音效兩個都關才靜音、上方列出現那一行小字；開一個就沒事', async () => {
+            const r = await run(`(async () => { const { AppSettings } = await import('/src/core/settings.js'); const g = __g34.screens.clarinet.game;
+                const v0 = AppSettings.voiceEnabled, s0 = AppSettings.sfxEnabled, set = (k, val) => { if (AppSettings[k] !== val) AppSettings[k] = val; };
+                set('voiceEnabled', false); set('sfxEnabled', true); const one = { muted: g.state.muted, shown: g.state.muteShown };
+                set('sfxEnabled', false); const both = { muted: g.state.muted, shown: g.state.muteShown, bus: g.bus && g.bus.muted, problems: g.layout().problems };
+                set('voiceEnabled', v0); set('sfxEnabled', s0); const back = { muted: g.state.muted, shown: g.state.muteShown };
+                return { one, both, back }; })()`);
+            say('      ' + JSON.stringify(r));
+            if (r.one.muted || r.one.shown) return '只關語音就靜音了：' + JSON.stringify(r.one);
+            if (!r.both.muted || !r.both.shown || r.both.bus !== true) return '兩個都關：' + JSON.stringify(r.both);
+            if (r.both.problems.length) return '靜音小字出現時版面：' + r.both.problems.join('；');
+            if (r.back.shown) return '設定回來之後小字還在';
+        });
+        await step('clarinet', '兩種大小（1600×900、1024×768）layout().problems 都是空的：每一區在板子和畫面裡、不疊、不進最下面 4%、最小尺寸、不壓到上方列和字', async () => {
+            const why = [];
+            for (const [w, h] of [[1600, 900], [1024, 768]]) {
+                await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+                await sleep(300);
+                await run('(__g34.pixi.renderer.resize(innerWidth, innerHeight), true)');
+                await rafTwice();
+                const l = await C('g.layout()');
+                const hole = l.boxes.Zone_L1, side = l.boxes.Zone_SK1;
+                say('      ' + w + '×' + h + '：板子 1 公分＝' + l.scale.toFixed(1) + ' 設計單位｜L1 觸控 ' + Math.round(hole.x1 - hole.x0) + ' 像素寬、SK1 ' + Math.round(side.x1 - side.x0) + '×' + Math.round(side.y1 - side.y0));
+                if (l.problems.length) why.push(w + '×' + h + '：' + l.problems.join('；'));
+            }
+            await send('Emulation.setDeviceMetricsOverride', { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
+            await sleep(300);
+            await run('(__g34.pixi.renderer.resize(innerWidth, innerHeight), true)');
+            if (why.length) return why.join('；');
+        });
+        await step('clarinet', '開關單簧管 20 次（每次都吹一下）：聲部歸零、總線斷乾淨、不再聽手指', async () => {
+            await run(`(() => { for (let i = 0; i < 20; i++) { __g34.nav.show('clarinet'); const g = __g34.screens.clarinet.game;
+                g.finger('T L1', true); __g34.nav.show('hub'); } return true; })()`);
+            const v = await C('({ v: g.voice.info.voices, l: g.state.listening, f: g.state.fingers.length, breath: g.state.breath })');
+            const gone = await until(() => run('(async () => { const m = await import("/src/modules/grade34/screens/instrumentui.js"); return m.busCount() === 0; })()'), 3000, 100);
+            await run('__g34.nav.show("clarinet")');
+            const back = await C('({ name: g.state.name, f: g.state.fingers.length, breath: g.state.breath, l: g.state.listening })');
+            if (v.v || v.l || v.f || v.breath) return '關掉之後 ' + JSON.stringify(v);
+            if (!gone) return '總線沒斷乾淨';
+            if (back.name !== 'G4' || back.f || back.breath || !back.l) return '再打開 ' + JSON.stringify(back);
+        });
+        await step('clarinet', '「‹ 返回」回營地；離開後聲部歸零、不再聽手指', async () => {
+            await finger.tap(await C('g.buttonCenter("Back")'));
+            const ok = await until(() => run('__g34.nav.current === "camp"'), 3000, 100);
+            if (!ok) return '點返回之後 nav.current 是 ' + (await run('__g34.nav.current'));
+            const s = await C('({ v: g.voice.info.voices, l: g.state.listening })');
             if (s.v || s.l) return '回營地之後 ' + JSON.stringify(s);
         }, { layout: false });
     }
