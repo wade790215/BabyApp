@@ -3368,5 +3368,67 @@ console.log('小屋花色：合併（營地小屋與種花 S6：world.hut）');
     check(/'camp'/.test(src) && /nav\.show\('camp'\)/.test(src), '單簧管的返回回營地');
 }
 
+{
+    console.log('營地樂器：電腦鍵盤的對照（music/keyboard.js）與單簧管孔下面的手指字');
+    const Kb = await import('../music/keyboard.js');
+    const CD = await import('../music/clarinetdata.js');
+    const strip = name => fs.readFileSync(new URL('../' + name, import.meta.url), 'utf8').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+    const src = strip('music/keyboard.js');
+    check(!/^\s*import\b/m.test(src), 'keyboard.js 不 import 任何東西');
+    check(!/\?\.|\?\?|\.at\(|structuredClone|replaceAll|Object\.hasOwn|randomUUID|#[a-zA-Z_]\w*\s*[=(;]/.test(src) && !/^await\b/m.test(src), 'keyboard.js 沒有舊 iPad 不能用的寫法');
+    check(/e\.code\b/.test(src) && !/e\.key\b/.test(src), 'keyboard.js 用 event.code、不用 event.key');
+    check(/e\.repeat/.test(src) && /ctrlKey/.test(src) && /altKey/.test(src) && /metaKey/.test(src), 'keyboard.js 看 repeat 和 Ctrl／Alt／Meta');
+    for (const name of ['screens/piano.js', 'screens/clarinet.js']) {
+        const s2 = strip(name);
+        check(/from '\.\.\/music\/keyboard\.js'/.test(s2) && /createKeyboard\(/.test(s2) && /kb\.start\(\)/.test(s2) && /kb\.stop\(\)/.test(s2), name + ' 接了鍵盤層，畫面開著才聽、離開就停');
+        check(!/addEventListener\(\s*'key/.test(s2), name + ' 沒有自己接 keydown／keyup（都走 keyboard.js）');
+    }
+    // 單簧管：每個控制恰好一個鍵、沒有一個鍵對到兩個控制
+    const KM = Kb.CLARINET_KEYMAP, want = CD.KEYS.map(k => k.id).concat(['BLOW']);
+    const per = {};
+    for (const code in KM) per[KM[code]] = (per[KM[code]] || 0) + 1;
+    const missing = want.filter(id => per[id] !== 1), extra = Object.keys(per).filter(id => want.indexOf(id) < 0);
+    check(missing.length === 0 && extra.length === 0 && Object.keys(KM).length === want.length, '單簧管：24 個控制＋出聲每個恰好一個鍵（' + (missing.concat(extra).join('、') || '都對') + '）');
+    const zoneIds = Lay.CLARINET_ZONES.map(z => z.id);
+    check(Object.keys(KM).every(c => { const id = KM[c]; return id === 'T' || id === 'REG' || zoneIds.indexOf(id) >= 0; }), '單簧管：鍵盤對到的控制都在畫面上（T、REG 在拇指長條）');
+    check(KM.Space === 'BLOW' && KM.KeyF === 'L1' && KM.KeyD === 'L2' && KM.KeyS === 'L3' && KM.KeyJ === 'R1' && KM.KeyK === 'R2' && KM.KeyL === 'R3' && KM.KeyC === 'T' && KM.KeyV === 'REG' && KM.KeyR === 'A' && KM.KeyE === 'GS', '單簧管：照手指對（F D S／J K L／C V／R E／空白鍵）');
+    const Z = {}; Lay.CLARINET_ZONES.forEach(z => { Z[z.id] = z; });
+    const lOuterTop = KM.KeyQ, lInnerTop = KM.KeyW, lOuterBot = KM.KeyA, lInnerBot = KM.KeyZ;
+    const rOuterTop = KM.KeyP, rInnerTop = KM.KeyO, rOuterBot = KM.Slash, rInnerBot = KM.Semicolon;
+    check(Z[lOuterTop].cx < Z[lInnerTop].cx && Z[lOuterBot].cx < Z[lInnerBot].cx && Z[lOuterTop].cy < Z[lOuterBot].cy && Z[lInnerTop].cy < Z[lInnerBot].cy
+        && Z[rOuterTop].cx > Z[rInnerTop].cx && Z[rOuterBot].cx > Z[rInnerBot].cx && Z[rOuterTop].cy < Z[rOuterBot].cy && Z[rInnerTop].cy < Z[rInnerBot].cy, '單簧管小指 2×2：上排對上排、外側對外側（左 Q W／A Z、右 P O／; /）');
+    check(['Digit7', 'Digit8', 'Digit9', 'Digit0'].map(c => KM[c]).join() === 'SK1,SK2,SK3,SK4' && KM.KeyX === 'L_EBS' && KM.KeyM === 'R_BFS', '單簧管：7 8 9 0＝SK1～SK4、X／M＝左右細長鍵');
+    // 單簧管：用鍵盤按法查得到音（C＋F＋D＋S＝C4、R＋V＝B♭4、什麼都不按＝G4）
+    const ids = codes => codes.map(c => KM[c]);
+    const note = codes => { const f = CD.fingeringOf(CD.toMask(ids(codes))); return f ? f.midi : null; };
+    check(note(['KeyC', 'KeyF', 'KeyD', 'KeyS']) === 60 && note(['KeyC', 'KeyF', 'KeyD']) === 62 && note([]) === 67 && note(['KeyR', 'KeyV']) === 70, '單簧管：C F D S＝C4、C F D＝D4、不按＝G4、R V＝B♭4');
+    // 鋼琴：C 起點與 A0 起點
+    const c3 = Kb.pianoKeymap(Lay.windowOf(48).whites);
+    const exp = { KeyZ: 48, KeyS: 49, KeyX: 50, KeyD: 51, KeyC: 52, KeyV: 53, KeyG: 54, KeyB: 55, KeyH: 56, KeyN: 57, KeyJ: 58, KeyM: 59, KeyQ: 60, Digit2: 61, KeyW: 62, Digit3: 63, KeyE: 64, KeyR: 65, Digit5: 66, KeyT: 67, Digit6: 68, KeyY: 69, Digit7: 70, KeyU: 71, KeyI: 72 };
+    check(JSON.stringify(c3, Object.keys(c3).sort()) === JSON.stringify(exp, Object.keys(exp).sort()), '鋼琴 C3 起點：Z～M＋I、S D G H J、2 3 5 6 7 對得上，F K 4 8 不出聲（' + Object.keys(c3).length + ' 個鍵）');
+    const a0 = Kb.pianoKeymap(Lay.windowOf(21).whites);
+    const w0 = Lay.windowOf(21).whites;
+    const whitesOk = Kb.PIANO_WHITE_CODES.every((c, i) => a0[c] === w0[i]);
+    check(whitesOk && a0.KeyS === 22 && a0.KeyD === undefined && a0.KeyF === 25 && a0.KeyG === 27 && a0.KeyH === undefined && a0.KeyJ === 30 && a0.KeyK === 32, '鋼琴 A0 起點：白鍵照順序（A0 B0 C1…），黑鍵照實際位置（S＝A♯0、D 不出聲、F＝C♯1、K＝G♯1）');
+    let allGood = true;
+    for (const st of [21, 24, 36, 48, 60, 72, 84]) {
+        const m = Kb.pianoKeymap(Lay.windowOf(st).whites), vals = Object.keys(m).map(k => m[k]);
+        if (new Set(vals).size !== vals.length) allGood = false;                       // 一個音只有一個鍵
+        const keysIn = Lay.windowOf(st).keys;
+        if (vals.length !== keysIn.length || !keysIn.every(k => vals.indexOf(k) >= 0)) allGood = false;   // 露出的每一個鍵都有鍵盤
+    }
+    check(allGood, '鋼琴每個起點（A0、C1～C6）：露出的每個鍵恰好一個鍵盤鍵');
+    check(Kb.PIANO_OCTAVE_CODES.ArrowLeft === -1 && Kb.PIANO_OCTAVE_CODES.ArrowRight === 1 && Object.keys(Kb.PIANO_OCTAVE_CODES).every(c => Kb.PIANO_WHITE_CODES.concat(Kb.PIANO_GAP_CODES).indexOf(c) < 0), '鋼琴：← → 換八度，不跟琴鍵的鍵重疊');
+    check(Kb.keyLabel('KeyZ') === 'Z' && Kb.keyLabel('Digit2') === '2' && Kb.keyLabel('Semicolon') === ';' && Kb.keyLabel('Slash') === '/' && Kb.keyLabel('Space') === '空白鍵', 'keyLabel：Z、2、;、/、空白鍵');
+    // 單簧管孔下面的手指字
+    const F = Lay.CLARINET_FINGERS, txt = {};
+    F.forEach(f => { txt[f.id] = f.text; });
+    check(F.length === 6 && txt.L1 === '食' && txt.L2 === '中' && txt.L3 === '無名' && txt.R1 === '食' && txt.R2 === '中' && txt.R3 === '無名', '六個孔的手指字：食、中、無名（左右各一組）');
+    const box = f => { const w = 0.3 * f.text.length * 1.05, h = 0.4; return { x0: f.x - w / 2, y0: f.y - h / 2, x1: f.x + w / 2, y1: f.y + h / 2 }; };
+    const hitAny = b => Lay.CLARINET_ZONES.filter(z => { for (let i = 0; i <= 8; i++) for (let j = 0; j <= 8; j++) if (Lay.zoneContains(z, b.x0 + (b.x1 - b.x0) * i / 8, b.y0 + (b.y1 - b.y0) * j / 8)) return true; return false; }).map(z => z.id);
+    const bad = F.filter(f => hitAny(box(f)).length);
+    check(bad.length === 0, '手指字（估 0.3 公分字高）不碰任何控制的觸控區（' + (bad.map(f => f.id + '→' + hitAny(box(f)).join('/')).join('、') || '都沒碰') + '）');
+}
+
 console.log(failed === 0 ? '全部通過（' + checks + ' 項）' : failed + ' 項沒過（共 ' + checks + ' 項）');
 process.exit(failed === 0 ? 0 : 1);

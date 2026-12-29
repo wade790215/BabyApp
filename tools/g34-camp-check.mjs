@@ -1351,6 +1351,13 @@ async function main() {
 
     // 手指：一次完整的點或拖。座標是 Pixi 的 global（CSS 像素）。
     const rafTwice = () => run('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))').catch(() => null);
+    // ---------- 營地樂器：電腦鍵盤（Chrome 除錯協定的 Input.dispatchKeyEvent，跟真的鍵盤一樣進 window 的 keydown／keyup） ----------
+    const VK = { Space: [32, ' '], Semicolon: [186, ';'], Slash: [191, '/'], ArrowLeft: [37, 'ArrowLeft'], ArrowRight: [39, 'ArrowRight'] };
+    const vkOf = code => VK[code] || (/^Key[A-Z]$/.test(code) ? [code.charCodeAt(3), code.slice(3).toLowerCase()] : /^Digit\d$/.test(code) ? [48 + +code.slice(5), code.slice(5)] : [0, code]);
+    /** 一個實體鍵按下去（o.repeat＝按著不放的重複、o.mod＝修飾鍵的位元：2＝Ctrl）或放開。 */
+    const keyEv = (down, code, o = {}) => { const [vk, key] = vkOf(code); return send('Input.dispatchKeyEvent', { type: down ? 'rawKeyDown' : 'keyUp', code, key, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, autoRepeat: !!o.repeat, modifiers: o.mod || 0 }); };
+    const keysDown = async codes => { for (const c of codes) await keyEv(true, c); };
+    const keysUp = async codes => { for (const c of codes) await keyEv(false, c); };
     const mouse = (type, p, extra = {}) => send('Input.dispatchMouseEvent', { type, x: Math.round(p.x), y: Math.round(p.y), button: 'left', ...extra });
     const finger = {
         async tap(p, holdMs = 50) {
@@ -7211,6 +7218,115 @@ async function main() {
             if (!r.both.muted || !r.both.shown || r.both.bus !== true) return '兩個都關：' + JSON.stringify(r.both);
             if (r.back.shown) return '設定回來之後小字還在';
         });
+        // ----- 電腦鍵盤（測試用）：真的鍵盤事件 -----
+        await step('piano', '鍵盤：沒按過鍵盤時畫面上沒有字母提示、鍵盤層在聽', async () => {
+            const s = await P('({ hints: g.state.keyHints, kb: g.state.keyboard, keys: g.state.keys })');
+            say('      ' + JSON.stringify(s));
+            if (!s.kb.listening) return '鍵盤層沒在聽';
+            if (s.kb.seen || s.hints.length) return '還沒按過鍵盤就有字母：' + JSON.stringify(s.hints);
+        });
+        await step('piano', '鍵盤：Z＝視窗第一個白鍵（C3）、按過之後琴鍵上有字母；放開就停', async () => {
+            await until(() => P('g.voice.info.voices === 0'), 3000, 100);
+            const a0 = await P('g.voice.info.attacks');
+            await keyEv(true, 'KeyZ'); await sleep(60);
+            const mid = await P('({ held: g.state.held, keys: g.state.keys, a: g.voice.info.attacks, f: g.voice.info.lastFreq, hints: g.state.keyHints, start: g.state.window.start })');
+            await keyEv(false, 'KeyZ'); await sleep(60);
+            const end = await P('({ held: g.state.held, keys: g.state.keys })');
+            await rafTwice();
+            say('      按著 ' + JSON.stringify(mid.held) + '、' + mid.keys + '、頻率 ' + mid.f.toFixed(2) + '｜字母 ' + mid.hints.join(' ') + '｜放開 ' + JSON.stringify(end));
+            const why = [];
+            if (mid.held.join() !== String(mid.start) || mid.keys.join() !== 'KeyZ') why.push('Z 按到 ' + JSON.stringify(mid.held) + '（要 ' + mid.start + '）');
+            if (mid.a !== a0 + 1 || Math.abs(mid.f - 130.81) > 0.7) why.push('起音 ' + (mid.a - a0) + '、頻率 ' + mid.f);
+            if (mid.hints.join(' ') !== 'Z S X D C V G B H N J M Q 2 W 3 E R 5 T 6 Y 7 U I') why.push('字母是 ' + mid.hints.join(' '));
+            if (end.held.length || end.keys.length) why.push('放開之後 ' + JSON.stringify(end));
+            if (why.length) return why.join('；');
+            return lay();
+        });
+        await step('piano', '鍵盤：Z＋C＋B 三個音同時響；按住的 repeat 不會重新起音；Ctrl＋Z 不出聲', async () => {
+            await until(() => P('g.voice.info.voices === 0'), 3000, 100);
+            const a0 = await P('g.voice.info.attacks');
+            await keysDown(['KeyZ', 'KeyC', 'KeyB']); await sleep(60);
+            const three = await P('({ held: g.state.held, v: g.voice.info.voices, a: g.voice.info.attacks })');
+            for (let i = 0; i < 5; i++) { await keyEv(true, 'KeyZ', { repeat: true }); await keyEv(true, 'KeyC', { repeat: true }); }
+            await sleep(60);
+            const rep = await P('({ held: g.state.held, a: g.voice.info.attacks, repeats: g.state.keyboard.stats.repeats })');
+            await keysUp(['KeyZ', 'KeyC', 'KeyB']); await sleep(60);
+            const up = await P('({ held: g.state.held, keys: g.state.keys })');
+            await keyEv(true, 'KeyZ', { mod: 2 }); await sleep(40);
+            const ctrl = await P('({ held: g.state.held, keys: g.state.keys })');
+            await keyEv(false, 'KeyZ', { mod: 2 });
+            say('      三個 ' + JSON.stringify(three) + '｜repeat 之後 ' + JSON.stringify(rep) + '｜放開 ' + JSON.stringify(up) + '｜Ctrl＋Z ' + JSON.stringify(ctrl));
+            const why = [];
+            if (three.held.join() !== '48,52,55' || three.v !== 3 || three.a !== a0 + 3) why.push('三個同時：' + JSON.stringify(three));
+            if (rep.a !== three.a || rep.held.join() !== '48,52,55' || rep.repeats < 10) why.push('repeat：' + JSON.stringify(rep));
+            if (up.held.length || up.keys.length) why.push('放開之後 ' + JSON.stringify(up));
+            if (ctrl.held.length || ctrl.keys.length) why.push('Ctrl＋Z 出聲了');
+            if (why.length) return why.join('；');
+        });
+        await step('piano', '鍵盤：Q 高一個八度（C4）；→ 換八度之後 Z 變成 C4、← 換回來', async () => {
+            const r = {};
+            await keyEv(true, 'KeyQ'); await sleep(40); r.q = await P('g.state.held.slice()'); await keyEv(false, 'KeyQ');
+            await keyEv(true, 'ArrowRight'); await keyEv(false, 'ArrowRight'); await sleep(40);
+            r.start = await P('g.state.window.start');
+            await keyEv(true, 'KeyZ'); await sleep(40); r.z = await P('g.state.held.slice()'); await keyEv(false, 'KeyZ');
+            r.hints = (await P('g.state.keyHints')).length;
+            await keyEv(true, 'ArrowLeft'); await keyEv(false, 'ArrowLeft'); await sleep(40);
+            r.back = await P('g.state.window.start');
+            say('      ' + JSON.stringify(r));
+            if (r.q.join() !== '60') return 'Q 按到 ' + JSON.stringify(r.q);
+            if (r.start !== 60 || r.z.join() !== '60') return '換八度之後：' + JSON.stringify(r);
+            if (r.back !== 48) return '← 之後起點 ' + r.back;
+        });
+        await step('piano', '鍵盤：A0 起點白鍵照順序（Z＝A0、X＝B0、C＝C1）、S＝A♯0、D 不出聲', async () => {
+            await P('g.setStart(21)');
+            const r = {};
+            for (const c of ['KeyZ', 'KeyX', 'KeyC', 'KeyS', 'KeyD']) { await keyEv(true, c); await sleep(30); r[c] = await P('g.state.held.slice()'); await keyEv(false, c); await sleep(30); }
+            await P('g.setStart(48)');
+            say('      ' + JSON.stringify(r));
+            if (r.KeyZ.join() !== '21' || r.KeyX.join() !== '23' || r.KeyC.join() !== '24' || r.KeyS.join() !== '22' || r.KeyD.length) return JSON.stringify(r);
+        });
+        await step('piano', '鍵盤和手指壓同一個鍵（C4）：只起音一次、一個聲部；放開其中一個還響、兩個都放開才停', async () => {
+            await until(() => P('g.voice.info.voices === 0'), 3000, 100);
+            const c = await keyAt(60);
+            const a0 = await P('g.voice.info.attacks');
+            await P(`g.press('kb1', ${c.x}, ${c.y})`);
+            await keyEv(true, 'KeyQ'); await sleep(40);
+            const two = await P('({ held: g.state.held, v: g.voice.info.voices, a: g.voice.info.attacks })');
+            await P(`g.release('kb1')`);
+            const one = await P('g.state.held.slice()');
+            await keyEv(false, 'KeyQ'); await sleep(40);
+            const none = await P('g.state.held.length');
+            say('      ' + JSON.stringify({ two, one, none }));
+            if (two.a !== a0 + 1 || two.v !== 1 || two.held.join() !== '60') return '一起壓：' + JSON.stringify(two);
+            if (one.join() !== '60') return '放開手指就不響了';
+            if (none) return '兩個都放開還按著';
+        });
+        await step('piano', '鍵盤：按著兩個鍵時 window 失焦 → 全部放開、0.2 秒內 voices 0', async () => {
+            await keysDown(['KeyZ', 'KeyX']); await sleep(40);
+            const before = await P('g.state.keys.length');
+            await run('(window.dispatchEvent(new Event("blur")), true)');
+            await sleep(200);
+            const after = await P('({ keys: g.state.keys, held: g.state.held, v: g.voice.info.voices, why: g.state.keyboard.stats.lastAllOff })');
+            await keysUp(['KeyZ', 'KeyX']);
+            const late = await P('({ held: g.state.held, keys: g.state.keys })');
+            say('      之前 ' + before + ' 個｜失焦 ' + JSON.stringify(after) + '｜晚到的放開 ' + JSON.stringify(late));
+            if (before !== 2 || after.keys.length || after.held.length || after.v || after.why !== 'blur') return JSON.stringify(after);
+            if (late.held.length || late.keys.length) return '晚到的放開：' + JSON.stringify(late);
+        });
+        await step('piano', '鍵盤：說明面板開著時按 Z 不出聲（空白鍵、字母照樣不捲頁）', async () => {
+            await finger.tap(await P('g.buttonCenter("Help")'));
+            await sleep(200);
+            const a0 = await P('g.voice.info.attacks');
+            await keyEv(true, 'KeyZ'); await sleep(40);
+            const r = await P('({ open: g.state.helpOpen, held: g.state.held, keys: g.state.keys, a: g.voice.info.attacks })');
+            await keyEv(false, 'KeyZ');
+            await finger.tap(await P('g.buttonCenter("HelpClose")'));
+            await sleep(150);
+            say('      ' + JSON.stringify(r));
+            if (!r.open) return '面板沒開';
+            if (r.held.length || r.keys.length || r.a !== a0) return '面板開著還出聲：' + JSON.stringify(r);
+            if (await P('g.state.helpOpen')) return '面板沒關';
+        });
         await step('piano', '兩種大小（1600×900、1024×768）layout().problems 都是空的：鍵在畫面裡、不壓到上方列和按鈕、白鍵寬 ≥ 80 設計單位', async () => {
             const why = [];
             for (const [w, h] of [[1600, 900], [1024, 768]]) {
@@ -7226,6 +7342,19 @@ async function main() {
             await sleep(300);
             await run('(__g34.pixi.renderer.resize(innerWidth, innerHeight), true)');
             if (why.length) return why.join('；');
+        });
+        await step('piano', '鍵盤：按著 Z、C、B、S 四個鍵（截圖用：字母提示、黃的鍵、正在按那一行）', async () => {
+            await keysDown(['KeyZ', 'KeyC', 'KeyB', 'KeyS']); await sleep(60);
+            await rafTwice(); await sleep(150);
+            const r = await P('({ held: g.state.held, text: g.state.pressedText, p: g.layout().problems })');
+            say('      ' + r.text);
+            if (r.held.join() !== '48,49,52,55') return '按著 ' + JSON.stringify(r.held);
+            if (r.p.length) return '版面：' + r.p.join('；');
+        });
+        await step('piano', '鍵盤：放開截圖用的四個鍵', async () => {
+            await keysUp(['KeyZ', 'KeyC', 'KeyB', 'KeyS']); await sleep(60);
+            const h = await P('g.state.held.length');
+            if (h) return '還按著 ' + h;
         });
         await step('piano', '開關鋼琴 20 次（每次都按一個鍵）：聲部歸零、總線斷乾淨、不再聽手指', async () => {
             await run(`(() => { for (let i = 0; i < 20; i++) { __g34.nav.show('piano'); const g = __g34.screens.piano.game, c = g.keyCenter(60 + (i % 12));
@@ -7744,6 +7873,115 @@ async function main() {
             if (!r.both.muted || !r.both.shown || r.both.bus !== true) return '兩個都關：' + JSON.stringify(r.both);
             if (r.both.problems.length) return '靜音小字出現時版面：' + r.both.problems.join('；');
             if (r.back.shown) return '設定回來之後小字還在';
+        });
+        // ----- 孔下面的手指字、電腦鍵盤（測試用：真的鍵盤事件） -----
+        await step('clarinet', '手指字：六個孔下面寫食／中／無名、小指兩組有「左小指」「右小指」、拇指和出聲有「左拇指」「右拇指」、兩半邊有「左手」「右手」；沒按過鍵盤沒有字母', async () => {
+            await quietAll();
+            await rafTwice();
+            const s = await C('({ f: g.state.fingerLabels, cap: g.state.captions, hints: g.state.keyHints, kb: g.state.keyboard })');
+            say('      ' + JSON.stringify(s.f) + '｜' + s.cap.join(' '));
+            const why = [];
+            const want = { L1: '食', L2: '中', L3: '無名', R1: '食', R2: '中', R3: '無名' };
+            for (const id in want) if (s.f[id] !== want[id]) why.push(id + ' 寫「' + s.f[id] + '」（要「' + want[id] + '」）');
+            for (const w of ['左手', '右手', '左小指', '右小指', '左拇指', '右拇指']) if (s.cap.filter(c => c === w).length !== 1) why.push('「' + w + '」有 ' + s.cap.filter(c => c === w).length + ' 個');
+            if (!s.kb.listening) why.push('鍵盤層沒在聽');
+            if (s.kb.seen || Object.keys(s.hints).length) why.push('還沒按過鍵盤就有字母：' + JSON.stringify(s.hints));
+            if (why.length) return why.join('；');
+            return lay();
+        });
+        const freqOf = midi => 440 * Math.pow(2, (midi - 69) / 12);
+        await step('clarinet', '鍵盤：C＋F＋D＋S＋空白鍵＝譜上 C4（實際 B♭3）；放開 S 變 D4 是滑過去、不重新起音；放開空白鍵就停', async () => {
+            await quietAll();
+            const a0 = await C('({ a: g.state.attacks, gl: g.state.glides })');
+            await keysDown(['KeyC', 'KeyF', 'KeyD', 'KeyS']); await sleep(120);
+            await keyEv(true, 'Space'); await sleep(150);
+            const c4 = await C('({ name: g.state.name, sm: g.state.soundingMidi, f: g.voice.info.lastFreq, tone: g.voice.info.tone, a: g.state.attacks, keys: g.state.keys, pressed: g.state.pressed, hints: g.state.keyHints })');
+            await keyEv(false, 'KeyS'); await sleep(150);
+            const d4 = await C('({ name: g.state.name, sm: g.state.soundingMidi, f: g.voice.info.lastFreq, a: g.state.attacks, gl: g.state.glides })');
+            await keyEv(false, 'Space'); await sleep(120);
+            const off = await C('({ breath: g.state.breath, tone: g.voice.info.tone })');
+            await keysUp(['KeyC', 'KeyF', 'KeyD']); await sleep(60);
+            await rafTwice();
+            say('      C4 ' + JSON.stringify({ name: c4.name, f: c4.f.toFixed(2), keys: c4.keys }) + '｜D4 ' + JSON.stringify({ name: d4.name, f: d4.f.toFixed(2), glides: d4.gl - a0.gl }) + '｜字母 ' + JSON.stringify(c4.hints));
+            const why = [];
+            if (c4.sm !== 60 || !c4.tone || Math.abs(c4.f / freqOf(58) - 1) > 0.005 || c4.a !== a0.a + 1) why.push('C4：' + JSON.stringify(c4));
+            if (c4.pressed.slice().sort().join() !== 'L1,L2,L3,T') why.push('按著的是 ' + c4.pressed.join(','));
+            if (d4.sm !== 62 || Math.abs(d4.f / freqOf(60) - 1) > 0.005 || d4.a !== c4.a || d4.gl < a0.gl + 1) why.push('D4：' + JSON.stringify(d4));
+            if (off.breath || off.tone) why.push('放開空白鍵還在吹');
+            if (c4.hints.BLOW !== '空白鍵' || c4.hints.L1 !== 'F' || c4.hints['THUMB:1'] !== 'C+V' || c4.hints.RP_E !== '/' || Object.keys(c4.hints).length !== 26) why.push('字母：' + JSON.stringify(c4.hints));
+            if (why.length) return why.join('；');
+            return lay();
+        });
+        await step('clarinet', '鍵盤：只按空白鍵＝G4；R＋V＋空白鍵＝B♭4；放開全停', async () => {
+            await quietAll();
+            await keyEv(true, 'Space'); await sleep(150);
+            const g4 = await C('({ sm: g.state.soundingMidi, f: g.voice.info.lastFreq })');
+            await keyEv(false, 'Space'); await sleep(100);
+            await keysDown(['KeyR', 'KeyV']); await sleep(120);
+            await keyEv(true, 'Space'); await sleep(150);
+            const bb = await C('({ sm: g.state.soundingMidi, f: g.voice.info.lastFreq, thumb: g.state.thumb })');
+            await keyEv(false, 'Space'); await keysUp(['KeyR', 'KeyV']); await sleep(120);
+            const end = await C('({ breath: g.state.breath, keys: g.state.keys, pressed: g.state.pressed })');
+            say('      G4 ' + JSON.stringify(g4) + '｜B♭4 ' + JSON.stringify(bb) + '｜放開 ' + JSON.stringify(end));
+            const why = [];
+            if (g4.sm !== 67 || Math.abs(g4.f / freqOf(65) - 1) > 0.005) why.push('只按空白鍵：' + JSON.stringify(g4));
+            if (bb.sm !== 70 || Math.abs(bb.f / freqOf(68) - 1) > 0.005) why.push('R＋V：' + JSON.stringify(bb));
+            if (end.breath || end.keys.length || end.pressed.length) why.push('放開之後 ' + JSON.stringify(end));
+            if (why.length) return why.join('；');
+        });
+        await step('clarinet', '鍵盤和手指混用：手指按 L1、鍵盤按 C D S＋空白鍵 → 一樣是 C4', async () => {
+            await quietAll();
+            const l1 = await C('g.zoneCenter("L1")');
+            await C(`g.press('mix', ${l1.x}, ${l1.y})`);
+            await keysDown(['KeyC', 'KeyD', 'KeyS']); await sleep(120);
+            await keyEv(true, 'Space'); await sleep(150);
+            const r = await C('({ sm: g.state.soundingMidi, f: g.voice.info.lastFreq, pressed: g.state.pressed, fingers: g.state.fingers.length, keys: g.state.keys })');
+            await keyEv(false, 'Space'); await keysUp(['KeyC', 'KeyD', 'KeyS']);
+            await C(`g.release('mix')`); await sleep(100);
+            const end = await C('({ breath: g.state.breath, pressed: g.state.pressed })');
+            say('      ' + JSON.stringify(r));
+            if (r.sm !== 60 || Math.abs(r.f / freqOf(58) - 1) > 0.005 || r.fingers !== 1) return '混用：' + JSON.stringify(r);
+            if (end.breath || end.pressed.length) return '放開之後 ' + JSON.stringify(end);
+        });
+        await step('clarinet', '鍵盤：吹著的時候 window 失焦 → 全部放開、沒聲音；說明面板開著時按空白鍵不出聲', async () => {
+            await quietAll();
+            await keysDown(['KeyC', 'KeyF']); await keyEv(true, 'Space'); await sleep(150);
+            const before = await C('({ breath: g.state.breath, keys: g.state.keys.length })');
+            await run('(window.dispatchEvent(new Event("blur")), true)');
+            await sleep(200);
+            const after = await C('({ breath: g.state.breath, keys: g.state.keys, pressed: g.state.pressed, v: g.voice.info.voices, why: g.state.keyboard.stats.lastAllOff })');
+            await keyEv(false, 'Space'); await keysUp(['KeyC', 'KeyF']);
+            const late = await C('({ pressed: g.state.pressed, keys: g.state.keys, breath: g.state.breath })');
+            await finger.tap(await C('g.buttonCenter("Help")'));
+            await sleep(200);
+            const a0 = await C('g.state.attacks');
+            await keyEv(true, 'Space'); await sleep(150);
+            const help = await C('({ open: g.state.helpOpen, breath: g.state.breath, a: g.state.attacks, keys: g.state.keys })');
+            await keyEv(false, 'Space');
+            await finger.tap(await C('g.buttonCenter("HelpClose")'));
+            await sleep(150);
+            say('      之前 ' + JSON.stringify(before) + '｜失焦 ' + JSON.stringify(after) + '｜晚到的放開 ' + JSON.stringify(late) + '｜面板開著 ' + JSON.stringify(help));
+            const why = [];
+            if (!before.breath || before.keys !== 3) why.push('失焦之前：' + JSON.stringify(before));
+            if (after.breath || after.keys.length || after.pressed.length || after.v || after.why !== 'blur') why.push('失焦之後：' + JSON.stringify(after));
+            if (late.pressed.length || late.keys.length || late.breath) why.push('晚到的放開：' + JSON.stringify(late));
+            if (!help.open || help.breath || help.a !== a0 || help.keys.length) why.push('面板開著：' + JSON.stringify(help));
+            if (await C('g.state.helpOpen')) why.push('面板沒關');
+            if (why.length) return why.join('；');
+        });
+        await step('clarinet', '鍵盤：按著 C F D S＋空白鍵（截圖用：字母提示、孔填色、C4）', async () => {
+            await quietAll();
+            await keysDown(['KeyC', 'KeyF', 'KeyD', 'KeyS']); await sleep(100);
+            await keyEv(true, 'Space'); await sleep(150);
+            await rafTwice(); await sleep(150);
+            const r = await C('({ name: g.state.name, p: g.layout().problems })');
+            if (r.name !== 'C4') return '寫的是 ' + r.name;
+            if (r.p.length) return '版面：' + r.p.join('；');
+        });
+        await step('clarinet', '鍵盤：放開截圖用的鍵', async () => {
+            await keyEv(false, 'Space'); await keysUp(['KeyC', 'KeyF', 'KeyD', 'KeyS']); await sleep(100);
+            const r = await C('({ keys: g.state.keys, breath: g.state.breath })');
+            if (r.keys.length || r.breath) return JSON.stringify(r);
         });
         await step('clarinet', '兩種大小（1600×900、1024×768）layout().problems 都是空的：每一區在板子和畫面裡、不疊、不進最下面 4%、最小尺寸、不壓到上方列和字', async () => {
             const why = [];

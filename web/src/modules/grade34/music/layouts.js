@@ -59,6 +59,18 @@ export const CLARINET_ZONES = [
     { id: 'BLOW', shape: 'circle', cx: 10.9, cy: 10.4, r: 1.1, keys: [], kind: 'blow', sticky: true }
 ];
 
+/**
+ * 六個孔用哪根手指（2026-12-29，畫在孔的正下方、觸控圓外面；不是觸控區）。x、y 是字的中心（板子公分），
+ * 位置照那個孔算：孔的中心往下「觸控半徑＋FINGER_GAP」。字在這裡改。
+ */
+const FINGER_GAP = 0.27;
+export const CLARINET_FINGERS = [
+    ['L1', '食'], ['L2', '中'], ['L3', '無名'], ['R1', '食'], ['R2', '中'], ['R3', '無名']
+].map(([id, text]) => {
+    const z = CLARINET_ZONES.filter(h => h.id === id)[0];
+    return { id, text, x: z.cx, y: z.cy + z.r + FINGER_GAP };
+});
+
 /** 點在這一區的區域座標：lx 沿寬、ly 沿長（往下是正）。angle 正＝上端往右傾（螢幕上順時針）。 */
 function local(z, x, y) {
     const dx = x - z.cx, dy = y - z.cy;

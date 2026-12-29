@@ -6,6 +6,9 @@
 // 手指走 music/touchpad.js（DOM pointer 事件），板子上的東西只負責畫、不接 Pixi 的點擊；上面那幾顆鈕照舊是 Pixi 的點擊。
 // 流程：手指一變 → music/settle.js（等手指到齊；時間到了沒是每一幀和 setTimeout 兩條路一起看）→ clarinetdata 的 fingeringOf → 認得：起音 noteOn／同一口氣內換音 glide；
 //       認不得：只有很小聲的氣聲（air），畫面寫「最接近：○○（多按了 …）」；沒按出聲＝沒聲音，但畫面照樣寫現在這個按法是什麼音。先出聲再改畫面。
+// 電腦鍵盤（給大人測試，music/keyboard.js）：照手指對（F D S＝左手三孔、J K L＝右手三孔、C／V＝左拇指孔／高音鍵、空白鍵＝出聲…，表在 keyboard.js 的 CLARINET_KEYMAP），
+//       按下去跟手指加進同一份 holders → settle → 查表，鍵盤和手指可以混用。第一次按了有對應的鍵，孔和鍵上才出現鍵盤字母。
+// 六個孔下面永遠寫著用哪根手指（食／中／無名；字和位置在 layouts.js 的 CLARINET_FINGERS）。
 // 除錯：__g34.screens.clarinet.game（寫在最下面）。
 import * as ui from '../../../core/ui.js';
 import { Container, Graphics, Text, TextStyle } from '../../../../vendor/pixi.min.mjs';
@@ -13,11 +16,12 @@ import { T, background } from '../theme.js';
 import { openBus, instrumentBar, muteLine, isMuted } from './instrumentui.js';
 import { createVoice } from '../music/synth.js';
 import { createTouchpad } from '../music/touchpad.js';
+import { createKeyboard, CLARINET_KEYMAP, keyLabel, codeOf } from '../music/keyboard.js';
 import { createSettle, QUIET_MS, MAX_MS } from '../music/settle.js';
 import { noteName, writtenToSounding, pitchClass, octaveOf } from '../music/notes.js';
 import { KEYS, toMask, idsOf, fingeringOf, nearest, diffText } from '../music/clarinetdata.js';
 import {
-    CLARINET_BOARD, CLARINET_LABEL, CLARINET_STAFF, CLARINET_ZONES, BOTTOM_DEAD, fitBoard, zoneAt, zoneBounds,
+    CLARINET_BOARD, CLARINET_LABEL, CLARINET_STAFF, CLARINET_ZONES, CLARINET_FINGERS, BOTTOM_DEAD, fitBoard, zoneAt, zoneBounds,
     zoneContains, segmentCenter, zoneCenter as boardZoneCenter
 } from '../music/layouts.js';
 
@@ -40,8 +44,13 @@ const COLORS = {
     board: 0x223055, tube: 0x2B211E, tubeEdge: 0x4A3A33, barrel: 0x5A463D, ring: 0xC9CED6,
     hole: 0x120D0B, key: 0xC9CED6, keyDark: 0x8D95A3, down: T.yellow,
     left: T.sky, right: T.coral, blow: T.mint, blowDown: T.yellow,
-    staff: 0xA9B4D6, note: 0xFFFFFF
+    staff: 0xA9B4D6, note: 0xFFFFFF,
+    hint: 0xFFE9A8, hintDown: 0x2A3760          // 鍵盤字母（孔是黑的：淡黃；按下去變黃：深藍）
 };
+/** 鍵盤字母的大小（板子公分）：孔的字在孔正中間、鍵的字在左上角、長條的字在每一段靠下、出聲的字在「出聲」上面。 */
+const KEY_HINT = { hole: 0.4, key: 0.2, inset: 0.06, thumb: 0.18, thumbOffset: 0.37, blow: 0.24, blowOffset: 0.7 };
+/** 孔下面「哪根手指」的字（板子公分）。 */
+const FINGER_SIZE = 0.3;
 const HAND = {};
 KEYS.forEach(k => { HAND[k.id] = k.hand; });
 HAND.THUMB = 'L'; HAND.BLOW = 'R';
@@ -181,6 +190,16 @@ export function create(parent, nav) {
         t.anchor.set(0.5, 0.5);
         keyLabels[z.id] = t;
     });
+    /** 六個孔用哪根手指（永遠顯示，不跟音名設定走）。 */
+    const fingerLabels = {};
+    CLARINET_FINGERS.forEach(f => {
+        const t = makeText(HAND[f.id] === 'R' ? COLORS.right : COLORS.left, '700');
+        t.anchor.set(0.5, 0.5);
+        t.text = f.text;
+        fingerLabels[f.id] = { t, x: f.x, y: f.y };
+    });
+    /** 鍵盤字母：控制名 → { t, code }（第一次用鍵盤才建）。 */
+    const keyHints = {};
 
     // ----- 出聲（先出聲，畫面下一幀才改） -----
     const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
@@ -275,6 +294,18 @@ export function create(parent, nav) {
         if (!h) return null;
         return h.segment >= 0 ? h.id + ':' + h.segment : h.id;
     }
+    /** 手指和鍵盤都放開之後要歸零的那些（pad.onAllOff 和鍵盤失焦共用）。 */
+    function allOff() {
+        const was = settle.state.blowing;
+        for (const k in holders) holders[k] = 0;
+        blowCount = 0; mask = 0;
+        stopWaiting();
+        settle.reset(0);
+        if (voice) voice.allOff(true);
+        if (was) { counts.stops++; log.push({ t: Math.round(now()), type: 'allOff', from: soundingMidi === null ? '氣聲' : noteText(soundingMidi), to: null, waited: 0 }); if (log.length > SETTLE_LOG) log.shift(); }
+        tone = false; soundingMidi = null;
+        dirty = true;
+    }
     const pad = createTouchpad({
         toLocal: toBoard,
         accept(g, info, b) {
@@ -303,17 +334,32 @@ export function create(parent, nav) {
             dirty = true;
         },
         onAllOff() {
-            const was = settle.state.blowing;
-            for (const k in holders) holders[k] = 0;
-            blowCount = 0; mask = 0;
-            stopWaiting();
-            settle.reset(0);
-            if (voice) voice.allOff(true);
-            if (was) { counts.stops++; log.push({ t: Math.round(now()), type: 'allOff', from: soundingMidi === null ? '氣聲' : noteText(soundingMidi), to: null, waited: 0 }); if (log.length > SETTLE_LOG) log.shift(); }
-            tone = false; soundingMidi = null;
-            dirty = true;
+            if (kb) kb.clear();          // 鍵盤按著的也一起算放開了（holders 整個歸零）
+            allOff();
         }
     });
+
+    // ----- 電腦鍵盤（測試用；跟手指加進同一份 holders、同一個出聲計數） -----
+    const kb = createKeyboard({
+        resolve: code => CLARINET_KEYMAP[code] || null,
+        enabled: () => !helpOpen() && screen.activeInHierarchy,
+        onDown(code, id) {
+            if (id === 'BLOW') { blowCount++; if (blowCount === 1) blowChanged(true); dirty = true; return id; }
+            holders[id] = (holders[id] || 0) + 1;
+            if (holders[id] === 1) fingersChanged();
+            dirty = true;
+            return id;
+        },
+        onUp(code, id) {
+            if (id === 'BLOW') { blowCount = Math.max(0, blowCount - 1); if (blowCount === 0) blowChanged(false); dirty = true; return; }
+            holders[id] = Math.max(0, (holders[id] || 0) - 1);
+            if (holders[id] === 0) fingersChanged();
+            dirty = true;
+        },
+        onAllOff() { allOff(); },
+        onFirst() { relabel(); dirty = true; }
+    });
+    const kbHas = id => { let on = false; kb.keys.forEach(v => { if (v === id) on = true; }); return on; };
 
     // ----- 現在要顯示什麼 -----
     /** 畫面上的音：吹著的時候照正在響的那一組（等手指到齊之後的），沒吹的時候照現在手指的樣子。 */
@@ -342,6 +388,8 @@ export function create(parent, nav) {
     function fingerSegments() {
         const set = {};
         pad.fingers.forEach(f => { if (f.zone && String(f.zone).indexOf('THUMB:') === 0) set[+String(f.zone).slice(6)] = true; });
+        const t = kbHas('T'), r = kbHas('REG');          // 鍵盤的 C／V：兩個一起＝中段
+        if (t && r) set[1] = true; else if (t) set[0] = true; else if (r) set[2] = true;
         return set;
     }
     function rotRect(g, z, color, alpha) {
@@ -393,6 +441,10 @@ export function create(parent, nav) {
             }
         }
         blowWord.text = blowCount > 0 ? '吹著' : '出聲';
+        for (const id in keyHints) {
+            const z = ZONE[id];
+            if (z && z.kind === 'hole') keyHints[id].t.style.fill = isDown(id) ? COLORS.hintDown : COLORS.hint;
+        }
     }
     function drawStaff(r) {
         const g = pen(staffG), S = CLARINET_STAFF;
@@ -452,10 +504,67 @@ export function create(parent, nav) {
             t.position.set(fit.x + z.cx * s, fit.y + z.cy * s);
             t.visible = !!text;
         }
+        for (const id in fingerLabels) {
+            const f = fingerLabels[id];
+            f.t.style.fontSize = Math.max(8, Math.round(FINGER_SIZE * s));
+            f.t.position.set(fit.x + f.x * s, fit.y + f.y * s);
+        }
+        relabelKeys();
         const S = CLARINET_STAFF, half = (S.h - 0.7) / (STAFF_HIGH - STAFF_LOW);
         clef.style.fontSize = Math.max(8, Math.round(half * 9.5 * s));
         clef.position.set(fit.x + (S.x + 0.75) * s, fit.y + (S.y + 0.35 + (STAFF_HIGH - (STAFF_BOTTOM + 3)) * half) * s);
         dirty = true;
+    }
+    /** 鍵盤字母（沒用過鍵盤就一個都不建）。長條的 T、REG 兩個鍵各寫在自己那一段，中段寫兩個一起。 */
+    function hintText(id, text, color, anchorX, anchorY) {
+        let h = keyHints[id];
+        if (!h) { const t = makeText(color, '800'); h = keyHints[id] = { t, code: '' }; }
+        h.t.text = text;
+        h.t.anchor.set(anchorX, anchorY);
+        h.t.style.fill = color;
+        h.t.visible = true;
+        return h;
+    }
+    function relabelKeys() {
+        if (!kb.seen) return;
+        const s = fit.scale, at = (t, x, y) => t.position.set(fit.x + x * s, fit.y + y * s);
+        for (const z of CLARINET_ZONES) {
+            if (z.kind === 'thumb') {
+                const a = z.angle * Math.PI / 180, cT = codeOf(CLARINET_KEYMAP, 'T'), cR = codeOf(CLARINET_KEYMAP, 'REG');
+                ['T', 'T+REG', 'REG'].forEach((name, i) => {
+                    const text = i === 0 ? keyLabel(cT) : i === 2 ? keyLabel(cR) : keyLabel(cT) + '+' + keyLabel(cR);
+                    const h = hintText('THUMB:' + i, text, T.dark, 0.5, 0.5);
+                    h.code = i === 0 ? cT : i === 2 ? cR : cT + '+' + cR;
+                    h.t.style.fontSize = Math.max(8, Math.round(KEY_HINT.thumb * s));
+                    h.t.rotation = a;
+                    const c = segmentCenter(z, i), ly = KEY_HINT.thumbOffset;        // 往這一段的下端挪（區域座標往下是正）
+                    at(h.t, c.x - ly * Math.sin(a), c.y + ly * Math.cos(a));
+                    h.local = { x: c.x, y: c.y, ly };
+                });
+                continue;
+            }
+            const code = codeOf(CLARINET_KEYMAP, z.id);
+            if (!code) continue;
+            let h;
+            if (z.kind === 'hole') {
+                h = hintText(z.id, keyLabel(code), isDown(z.id) ? COLORS.hintDown : COLORS.hint, 0.5, 0.5);
+                h.t.style.fontSize = Math.max(8, Math.round(KEY_HINT.hole * s));
+                at(h.t, z.cx, z.cy);
+            } else if (z.kind === 'blow') {
+                h = hintText(z.id, keyLabel(code), T.dark, 0.5, 0.5);
+                h.t.style.fontSize = Math.max(8, Math.round(KEY_HINT.blow * s));
+                at(h.t, z.cx, z.cy - KEY_HINT.blowOffset);
+            } else if (z.kind === 'sliver') {
+                h = hintText(z.id, keyLabel(code), T.dark, 0.5, 0.5);
+                h.t.style.fontSize = Math.max(8, Math.round(KEY_HINT.key * 1.3 * s));
+                at(h.t, z.cx, z.cy);
+            } else {
+                h = hintText(z.id, keyLabel(code), T.dark, 0, 0);
+                h.t.style.fontSize = Math.max(8, Math.round(KEY_HINT.key * s));
+                at(h.t, z.cx - z.w / 2 + KEY_HINT.inset + 0.04, z.cy - z.h / 2 + KEY_HINT.inset);
+            }
+            h.code = code;
+        }
     }
     function redraw() {
         const r = readout();
@@ -480,11 +589,13 @@ export function create(parent, nav) {
         blowCount = 0; mask = 0; tone = false; soundingMidi = null;
         settle = createSettle({ quiet: SETTLE_QUIET, max: SETTLE_MAX, initial: 0 });
         pad.start();
+        kb.start();
         relabel();
         dirty = true;
     });
     screen.onDisable(() => {
         pad.stop();
+        kb.stop();
         stopWaiting();
         settle.reset(0);
         for (const k in holders) holders[k] = 0;
@@ -577,6 +688,50 @@ export function create(parent, nav) {
             if (t.visible && (t.width > z.w * sc + 1 || t.height > z.h * sc + 1)) problems.push(id + ' 上的字放不下');
         }
         if (bar.helpSheet.open && !inside(worldBox(bar.helpSheet.panel))) problems.push('說明面板超出畫面');
+        // 孔下面的手指字、鍵盤字母：在畫面裡、不碰別的字；手指字不碰任何控制的觸控區，鍵盤字母在自己那一區裡
+        const textBox = t => { const b = t.getBounds(); return { x0: b.minX, y0: b.minY, x1: b.maxX, y1: b.maxY }; };
+        const flat = [big, real, clef].concat(captions.filter(c => !c.rot).map(c => c.t));
+        if (hintT.visible) flat.push(hintT);
+        for (const id in keyLabels) if (keyLabels[id].visible) flat.push(keyLabels[id]);
+        const toBoardPt = (x, y) => { const p = art.toLocal({ x, y }); return p; };
+        const touchesZone = b => {
+            const n = 8, hitZones = [];
+            for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) {
+                const p = toBoardPt(b.x0 + (b.x1 - b.x0) * i / n, b.y0 + (b.y1 - b.y0) * j / n);
+                for (const z of CLARINET_ZONES) if (zoneContains(z, p.x, p.y) && hitZones.indexOf(z.id) < 0) hitZones.push(z.id);
+            }
+            return hitZones;
+        };
+        const fingerBoxes = [];
+        for (const id in fingerLabels) {
+            const t = fingerLabels[id].t, b = textBox(t);
+            fingerBoxes.push(b);
+            if (!t.visible || !t.text) problems.push(id + ' 的手指字不見了');
+            if (!inside(b)) problems.push(id + ' 的手指字超出畫面');
+            if (b.y1 > deadTop + 0.5) problems.push(id + ' 的手指字伸進最下面 4%');
+            const hz = touchesZone(b);
+            if (hz.length) problems.push(id + ' 的手指字壓到 ' + hz.join('、') + ' 的觸控區');
+            for (const o of flat) if (o.visible && overlap(textBox(o), b)) problems.push(id + ' 的手指字壓到「' + o.text + '」');
+            if (boxOverlap(b, boardBox(rectOf(CLARINET_LABEL))) || boxOverlap(b, boardBox(rectOf(CLARINET_STAFF)))) problems.push(id + ' 的手指字壓到音名那一格或五線譜');
+        }
+        for (const id in keyHints) {
+            const h = keyHints[id];
+            if (!h.t.visible) continue;
+            const b = textBox(h.t);
+            if (!inside(b)) problems.push('鍵盤字母 ' + h.t.text + ' 超出畫面');
+            if (fingerBoxes.some(fb => overlap(fb, b))) problems.push('鍵盤字母 ' + h.t.text + ' 壓到手指字');
+            if (id.indexOf('THUMB:') === 0) {
+                // 斜的：在那一段自己的座標裡比（寬 × 長），不跟「T」「T+R」「R」那個字疊、不出那一段
+                const z = THUMB_ZONE, i = +id.slice(6), segLen = z.h / z.segments.length, cap = captions.filter(c => c.rot && Math.abs(c.x - segmentCenter(z, i).x) < 1e-6)[0];
+                const hw = h.t.width / 2 / sc, hh = h.t.height / 2 / sc;
+                if (hw > z.w / 2 - 0.08 || h.local.ly + hh > segLen / 2 - 0.04) problems.push('鍵盤字母 ' + h.t.text + ' 超出長條那一段');
+                if (cap && h.local.ly - hh < cap.t.height / 2 / sc) problems.push('鍵盤字母 ' + h.t.text + ' 壓到長條上的字');       // 兩個字都在那一段的中線上，只看沿長的距離
+                continue;
+            }
+            const z = ZONE[id], g = boardBox(zoneBounds(z));
+            if (b.x0 < g.x0 - 1 || b.x1 > g.x1 + 1 || b.y0 < g.y0 - 1 || b.y1 > g.y1 + 1) problems.push('鍵盤字母 ' + h.t.text + ' 超出 ' + id);
+            for (const o of flat) if (o.visible && overlap(textBox(o), b)) problems.push('鍵盤字母 ' + h.t.text + ' 壓到「' + o.text + '」');
+        }
         return { problems, boxes, scale: fit.scale };
     }
 
@@ -632,7 +787,11 @@ export function create(parent, nav) {
                 keyWords: (() => { const o = {}; for (const id in keyLabels) o[id] = keyLabels[id].text; return o; })(),
                 shown: { big: big.text, real: real.text, hint: hintT.visible ? hintT.text : '' },
                 helpOpen: helpOpen(), muted: isMuted(), muteShown: mute.visible,
-                pixiTaps, lastTap, listening: pad.listening, pad: pad.stats
+                pixiTaps, lastTap, listening: pad.listening, pad: pad.stats,
+                keys: kb.held, keyboard: { listening: kb.listening, seen: kb.seen, stats: kb.stats },
+                keyHints: (() => { const o = {}; for (const id in keyHints) if (keyHints[id].t.visible) o[id] = keyHints[id].t.text; return o; })(),
+                fingerLabels: (() => { const o = {}; for (const id in fingerLabels) o[id] = fingerLabels[id].t.visible ? fingerLabels[id].t.text : ''; return o; })(),
+                captions: captions.map(c => c.t.text)
             };
         },
         get voice() {
@@ -671,6 +830,10 @@ export function create(parent, nav) {
         finger,
         setFingering(ids, blow) { return finger(ids, blow === undefined ? undefined : !!blow); },
         get settleConfig() { return { quiet: SETTLE_QUIET, max: SETTLE_MAX }; },
+        /** 鍵盤對照：{ code: 控制名 }（T、REG 是拇指長條的兩個鍵；BLOW＝出聲）。 */
+        get keymap() { return Object.assign({}, CLARINET_KEYMAP); },
+        /** 模擬一個鍵（event.code），走跟真鍵盤同一條路。 */
+        key(code, down) { return kb.key(code, !!down); },
         layout
     };
     return screen;

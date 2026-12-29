@@ -9,6 +9,8 @@
 //       同一個鍵同時只有一個聲部（兩根手指壓同一個鍵只起音一次，最後一根放開才放開）；
 //       按著的時候換八度，原本的音不斷、不重起（手指的「鍵」記的是位置，音高是按下去那一刻記的）；
 //       最下面 4% 不接手指；先出聲再改畫面。
+// 電腦鍵盤（給大人測試，music/keyboard.js）：Z～M／Q～U、I 是露出的 15 個白鍵，S D G H J／2 3 5 6 7 是黑鍵，←→ 換八度；按下去走跟手指同一個計數。
+//       第一次按了有對應的鍵，琴鍵上才出現鍵盤字母（iPad 上沒用過鍵盤就完全不畫）。
 // 除錯：__g34.screens.piano.game（寫在最下面）。
 import * as ui from '../../../core/ui.js';
 import { Container, Graphics, Text, TextStyle } from '../../../../vendor/pixi.min.mjs';
@@ -16,6 +18,7 @@ import { T, background, button } from '../theme.js';
 import { openBus, instrumentBar, muteLine, isMuted } from './instrumentui.js';
 import { createVoice } from '../music/synth.js';
 import { createTouchpad } from '../music/touchpad.js';
+import { createKeyboard, pianoKeymap, keyLabel, PIANO_WHITE_CODES, PIANO_GAP_CODES, PIANO_OCTAVE_CODES } from '../music/keyboard.js';
 import { noteName } from '../music/notes.js';
 import {
     PIANO, PIANO_BOARD, WHITES, BOTTOM_DEAD, fitBoard, pianoKeys, keyAt, keyCenter as boardKeyCenter,
@@ -29,14 +32,17 @@ const COLORS = {
     frame: 0x7A5233, felt: 0x8E2F3C,
     white: 0xFFF8EC, whiteDown: 0xFFD166, whiteEdge: 0xC9BFAE,
     black: 0x23273A, blackDown: 0xE0A82E,
-    label: 0x6B7390, labelC: 0x2A3760
+    label: 0x6B7390, labelC: 0x2A3760,
+    hint: 0xA7A29A, hintBlack: 0xB9BFCC            // 鍵盤字母（淡，不跟音名搶）
 };
+/** 鍵盤字母的大小（板子公分）和位置：白鍵的字在黑鍵下端下面 whiteGap、黑鍵的字在黑鍵下端上面 blackGap。 */
+const KEY_HINT = { white: 0.34, black: 0.3, whiteGap: 0.5, blackGap: 0.45 };
 
 export function create(parent, nav) {
     const screen = ui.screen('G34Piano', parent);
     background(screen);
     // ----- 狀態（放最前面：建版面時 layoutFn 就會用到） -----
-    let start = PIANO.defaultStart, keys = pianoKeys(start), slotMidi = {}, midiSlot = {};
+    let start = PIANO.defaultStart, keys = pianoKeys(start), slotMidi = {}, midiSlot = {}, kbMap = {};
     let voice = null, lastVoice = null, bus = null, dirty = true;
     const helpOpen = () => bar.helpSheet.open;      // 說明面板開著的時候不收琴鍵（手指在暗底上）
     const holders = new Map();      // midi → 幾根手指按著（同一個鍵只起音一次）
@@ -112,6 +118,7 @@ export function create(parent, nav) {
             slotMidi[slot] = k.midi;
             midiSlot[k.midi] = slot;
         }
+        kbMap = pianoKeymap(whites);
     }
     rebuildSlots();
 
@@ -173,15 +180,42 @@ export function create(parent, nav) {
         },
         onAllOff() {
             holders.clear();
+            if (kb) kb.clear();          // 鍵盤按著的也一起算放開了（聲音上面這兩行已經收掉）
             if (voice) voice.allOff(true);
             dirty = true;
         }
+    });
+
+    // ----- 電腦鍵盤（測試用；走跟手指同一個 holders 計數） -----
+    const kb = createKeyboard({
+        resolve(code) {
+            if (PIANO_OCTAVE_CODES[code]) return { octave: PIANO_OCTAVE_CODES[code] };
+            const midi = kbMap[code];
+            return midi === undefined ? null : { midi, slot: midiSlot[midi] };
+        },
+        enabled: () => !helpOpen() && screen.activeInHierarchy,
+        onDown(code, t) {
+            if (t.octave) { setStart(shiftWindow(start, t.octave)); return null; }
+            holdNote(t.midi, PRESS_VEL);         // 記的是按下去那一刻的音和位置：按著換八度不斷、不重起
+            dirty = true;
+            return t;
+        },
+        onUp(code, t) {
+            if (t && t.midi !== undefined) dropNote(t.midi);
+            dirty = true;
+        },
+        onAllOff(reason, list) {
+            for (const it of list) if (it.data && it.data.midi !== undefined) dropNote(it.data.midi);
+            dirty = true;
+        },
+        onFirst() { relabel(); dirty = true; }
     });
 
     // ----- 畫 -----
     function heldSlots() {
         const set = {};
         pad.fingers.forEach(f => { if (f.zone !== null && f.zone !== undefined) set[f.zone] = true; });
+        kb.keys.forEach(t => { if (t && t.slot) set[t.slot] = true; });
         return set;
     }
     function heldMidis() {
@@ -224,6 +258,37 @@ export function create(parent, nav) {
             t.visible = true;
         });
         for (let i = whites.length; i < labels.length; i++) labels[i].visible = false;
+        relabelKeys(whites, ww);
+    }
+    /** 鍵盤字母（白鍵在黑鍵下緣下面一點、黑鍵在黑鍵下端）：沒用過鍵盤就一個都不建。 */
+    const keyHints = [];        // { t, code }
+    function relabelKeys(whites, ww) {
+        for (const h of keyHints) h.t.visible = false;
+        if (!kb.seen) return;
+        let n = 0;
+        const put = (code, x, y, size, color) => {
+            let h = keyHints[n];
+            if (!h) {
+                const t = new Text({ text: '', style: new TextStyle({ fontFamily: ui.FONT, fontWeight: '700', fontSize: size, fill: color }) });
+                t.anchor.set(0.5, 0.5);
+                labelLayer.addChild(t);
+                h = { t, code: '' };
+                keyHints.push(h);
+            }
+            n++;
+            h.code = code;
+            h.t.text = keyLabel(code);
+            h.t.style.fontSize = size;
+            h.t.style.fill = color;
+            h.t.position.set(fit.x + x * fit.scale, fit.y + y * fit.scale);
+            h.t.visible = true;
+        };
+        const kh = PIANO_BOARD.keysH, blackH = kh * PIANO.blackLen;
+        const wSize = Math.max(9, Math.round(KEY_HINT.white * fit.scale)), bSize = Math.max(9, Math.round(KEY_HINT.black * fit.scale));
+        whites.forEach((m, i) => {
+            if (i < PIANO_WHITE_CODES.length) put(PIANO_WHITE_CODES[i], (i + 0.5) * ww, blackH + KEY_HINT.whiteGap, wSize, COLORS.hint);
+            if (i + 1 < whites.length && whites[i + 1] - whites[i] === 2 && i < PIANO_GAP_CODES.length) put(PIANO_GAP_CODES[i], (i + 1) * ww, blackH - KEY_HINT.blackGap, bSize, COLORS.hintBlack);
+        });
     }
     function drawStrip() {
         const g = stripG, w = strip._w, h = strip._h;
@@ -259,12 +324,14 @@ export function create(parent, nav) {
         if (voice) lastVoice = voice;
         holders.clear();
         pad.start();
+        kb.start();
         relabel();
         drawStrip();
         dirty = true;
     });
     screen.onDisable(() => {
         pad.stop();
+        kb.stop();
         holders.clear();
         if (voice) { voice.allOff(true); voice.dispose(); }
         voice = null;
@@ -311,6 +378,25 @@ export function create(parent, nav) {
         const deadTop = s.y1 - (s.y1 - s.y0) * BOTTOM_DEAD;
         if (k.y1 > deadTop + 0.5) problems.push('琴鍵伸進最下面 4%');
         if (bar.helpSheet.open && !inside(worldBox(bar.helpSheet.panel))) problems.push('說明面板超出畫面');
+        // 鍵盤字母：在自己那個鍵裡、不碰白鍵下緣的音名、不出畫面
+        const textBox = t => { const b = t.getBounds(); return { x0: b.minX, y0: b.minY, x1: b.maxX, y1: b.maxY }; };
+        const nameBoxes = labels.filter(t => t.visible).map(textBox);
+        for (const h of keyHints) {
+            if (!h.t.visible) continue;
+            const b = textBox(h.t);
+            if (!inside(b)) problems.push('鍵盤字母 ' + h.t.text + ' 超出畫面');
+            if (b.x1 > k.x1 + 1 || b.x0 < k.x0 - 1 || b.y1 > k.y1 + 1) problems.push('鍵盤字母 ' + h.t.text + ' 超出琴鍵');
+            if (nameBoxes.some(nb => overlap(nb, b))) problems.push('鍵盤字母 ' + h.t.text + ' 壓到音名');
+            const midi = kbMap[h.code], kk = keys.filter(x => x.midi === midi)[0];
+            if (kk) {
+                const a = keysLayer.toGlobal({ x: kk.x, y: 0 }), c = keysLayer.toGlobal({ x: kk.x + kk.w, y: kk.h });
+                if (b.x0 < a.x - 1 || b.x1 > c.x + 1 || b.y1 > c.y + 1) problems.push('鍵盤字母 ' + h.t.text + ' 超出自己的鍵');
+                if (!kk.black) {
+                    const blackBottom = keysLayer.toGlobal({ x: 0, y: PIANO_BOARD.keysH * PIANO.blackLen }).y;
+                    if (b.y0 < blackBottom - 0.5) problems.push('鍵盤字母 ' + h.t.text + ' 被黑鍵蓋到');
+                }
+            }
+        }
         return { problems, boxes, whiteWidth: whiteDesign, scale: fit.scale };
     }
 
@@ -333,7 +419,9 @@ export function create(parent, nav) {
                 attacks: counts.attacks, releases: counts.releases,
                 helpOpen: helpOpen(), muted: isMuted(), muteShown: mute.visible,
                 pixiTaps, lastTap,
-                listening: pad.listening, pad: pad.stats
+                listening: pad.listening, pad: pad.stats,
+                keys: kb.held, keyboard: { listening: kb.listening, seen: kb.seen, stats: kb.stats },
+                keyHints: keyHints.filter(h => h.t.visible).map(h => h.t.text)
             };
         },
         get voice() {
@@ -369,6 +457,14 @@ export function create(parent, nav) {
         release(id) { return !!pad.release(id); },
         cancel() { return pad.cancel(); },
         releaseAll() { return pad.releaseAll('manual'); },
+        /** 鍵盤對照（現在這個範圍）：notes＝{ code: { midi, name } }、octave＝方向鍵。 */
+        get keymap() {
+            const notes = {};
+            for (const code in kbMap) notes[code] = { midi: kbMap[code], name: noteName(kbMap[code], bar.mode, true), label: keyLabel(code) };
+            return { notes, octave: Object.assign({}, PIANO_OCTAVE_CODES) };
+        },
+        /** 模擬一個鍵（event.code），走跟真鍵盤同一條路。 */
+        key(code, down) { return kb.key(code, !!down); },
         layout
     };
     return screen;
