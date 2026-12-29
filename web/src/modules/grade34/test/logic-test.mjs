@@ -38,6 +38,8 @@ import * as Garden from '../garden.js';
 import { ambientSpots, pickTarget, nearSolid, solidDist, segmentClear, segmentOut, fleeTarget, blockersOf, hiddenAt, waterClearance, createAmbient3d, COUNTS as AMBIENT_COUNTS } from '../camp3d/ambient3d.js';
 import { addTris, solidField, fieldTop, liftField, liftAt, leafAt, leafPathClear, birdLane, LEAF_FALL, BIRD_LANES } from '../camp3d/ambient3d.js';     // S9
 import { colorDelta, colorGap, PERCH_GAP } from '../camp3d/ambient3d.js';     // S9 補：停著的蝴蝶看得出來
+import * as Notes from '../music/notes.js';       // 營地樂器 S1
+import { createVoice, VOICES, pianoDecay2, clarinetRegion } from '../music/synth.js';
 import { createHut } from '../camp3d/hut3d.js';                     // S9：小鳥、落葉不穿過小屋（Node 裡建真的小屋量）
 import { createProps, createPlaces } from '../camp3d/props3d.js';   // S9
 import { createFlowers } from '../camp3d/flowers3d.js';             // S9：蝴蝶停花（Node 裡建真的花）
@@ -2959,6 +2961,34 @@ console.log('小屋花色：合併（營地小屋與種花 S6：world.hut）');
         check(!/\?\.|\?\?|\.at\(|structuredClone|replaceAll|Object\.hasOwn|#[a-zA-Z_]\w*\s*[=(;]/.test(src) && !/^await\b/m.test(src), name + ' 沒有舊 iPad 不能用的寫法（S6）');
     }
     check(!/^\s*import\b/m.test(strip('garden.js')) && !/^\s*import\b/m.test(strip('savemerge.js')), 'garden.js、savemerge.js 不 import 任何東西（S6）');
+}
+
+{
+    console.log('營地樂器 S1：音名、移調、合成的純函式（music/notes.js、music/synth.js）');
+    const strip = name => fs.readFileSync(new URL('../' + name, import.meta.url), 'utf8').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+    check(!/^\s*import\b/m.test(strip('music/notes.js')) && !/^\s*import\b/m.test(strip('music/synth.js')), 'notes.js、synth.js 不 import 任何東西');
+    for (const name of ['music/notes.js', 'music/synth.js', 'screens/instrumentui.js', 'screens/soundlab.js']) {
+        const src = strip(name);
+        check(!/\?\.|\?\?|\.at\(|structuredClone|replaceAll|Object\.hasOwn|randomUUID|cancelAndHoldAtTime|#[a-zA-Z_]\w*\s*[=(;]/.test(src) && !/^await\b/m.test(src), name + ' 沒有舊 iPad 不能用的寫法、沒有 cancelAndHoldAtTime');
+    }
+    check(!/new\s+(Oscillator|Gain|BiquadFilter|AudioBufferSource|PeriodicWave|DynamicsCompressor)Node\b/.test(strip('music/synth.js') + strip('screens/instrumentui.js')), 'synth.js、instrumentui.js 只用工廠方法建節點（沒有 new XxxNode）');
+    const ABC = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'B♭', 'B'];
+    const SOL = ['Do', 'Do♯', 'Re', 'Mi♭', 'Mi', 'Fa', 'Fa♯', 'Sol', 'Sol♯', 'La', 'Si♭', 'Si'];
+    check(ABC.every((n, i) => Notes.noteName(60 + i, 'abc') === n && Notes.noteName(60 + i) === n), '12 個音的 C D E 寫法（拼法固定，預設是這一種）');
+    check(SOL.every((n, i) => Notes.noteName(48 + i, 'solfege') === n), '12 個音的固定唱名（C＝Do，Do♯、Mi♭…）');
+    check(JSON.stringify(Notes.namesOf('abc')) === JSON.stringify(ABC) && JSON.stringify(Notes.namesOf('solfege')) === JSON.stringify(SOL), 'namesOf 兩種模式');
+    check(Notes.normalizeMode('solfege') === 'solfege' && Notes.normalizeMode('abc') === 'abc' && Notes.normalizeMode('xyz') === 'abc' && Notes.normalizeMode(null) === 'abc', '認不得的音名模式當預設 abc');
+    check(Notes.noteName(60, 'abc', true) === 'C4' && Notes.noteName(59, 'abc', true) === 'B3' && Notes.noteName(70, 'solfege', true) === 'Si♭4' && Notes.noteName(21, 'abc', true) === 'A0' && Notes.noteName(108, 'abc', true) === 'C8', '帶八度：C4、B3、Si♭4、A0、C8');
+    check(Notes.writtenToSounding(69) === 67 && Notes.writtenToSounding(71) === 69 && Notes.soundingToWritten(67) === 69 && Notes.CLARINET_SHIFT === -2, '單簧管 written→sounding 是 −2（譜上 A4 → G4、B4 → A4）');
+    check(Math.abs(Notes.midiToFreq(69) - 440) < 1e-9 && Math.abs(Notes.midiToFreq(60) - 261.6256) < 1e-3 && Math.abs(Notes.midiToFreq(67) - 391.9954) < 1e-3 && Math.abs(Notes.freqToMidi(440) - 69) < 1e-9, 'MIDI↔頻率：A4＝440、C4≈261.63、G4≈392.00');
+    check(Notes.parseNote('C4') === 60 && Notes.parseNote('Bb4') === 70 && Notes.parseNote('B♭4') === 70 && Notes.parseNote('F#3') === 54 && Notes.parseNote('C♯6') === 85 && Notes.parseNote('E3') === 52 && Notes.parseNote('H2') === null && Notes.parseNote('C') === null, 'parseNote：C4、Bb4、B♭4、F#3、C♯6、E3；寫錯回 null');
+    check(Notes.pitchClass(-1) === 11 && Notes.octaveOf(0) === -1, 'pitchClass、octaveOf 負數也對');
+    check(Object.keys(VOICES).join() === 'piano,clarinet', 'VOICES 有鋼琴和單簧管');
+    let threw = false;
+    try { createVoice('flute', {}, null); } catch (e) { threw = true; }
+    check(threw, 'createVoice 給不認得的種類會丟錯');
+    check(pianoDecay2(48) === 3 && pianoDecay2(21) === 4 && Math.abs(pianoDecay2(108) - 0.5303) < 1e-3 && pianoDecay2(130) === 0.4 && pianoDecay2(72) === 1.5, '鋼琴第二段衰減：C3 3 秒、C5 1.5、C8 約 0.53；夾在 0.4～4');
+    check(clarinetRegion(Notes.writtenToSounding(Notes.parseNote('F#4'))) === 'low' && clarinetRegion(Notes.writtenToSounding(Notes.parseNote('G4'))) === 'throat' && clarinetRegion(Notes.writtenToSounding(Notes.parseNote('Bb4'))) === 'throat' && clarinetRegion(Notes.writtenToSounding(Notes.parseNote('B4'))) === 'clarion', '單簧管音區（譜上）：F♯4 低音區、G4～B♭4 喉音、B4 起中音區');
 }
 
 console.log(failed === 0 ? '全部通過（' + checks + ' 項）' : failed + ' 項沒過（共 ' + checks + ' 項）');

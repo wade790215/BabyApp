@@ -201,6 +201,17 @@ core 還沒有「選年齡 → 載入那一組」，所以這裡先自己帶一�
 - 2D 營地從背包一直拿東西出來會把路堵死（3D 不會，見上面「從背包拿出來」）。
 - 拖擺設到畫面上半部時，浮起來的那一件是畫在 3D 那一層的最上面，但 HUD 在它上面，所以可能躲在右上那幾顆鈕後面。
 
+## 營地樂器（2026-12-29，做到 S1）
+
+鋼琴和單簧管兩件可以彈的擺設，規格 `docs/specs/2026-12-29-營地樂器.md`（分 S1～S6，最後兩節是使用者的決定和實作紀錄），研究 `docs/research/2026-12-29-單簧管指法與觸控樂器.md`。**現在只做了 S1：合成的聲音和一頁試聽頁**，營地裡還沒有入口、還沒有鋼琴和單簧管的演奏畫面。
+
+- **試聽頁只有網址進得去**：本機 `python tools/web-serve.py` 之後開 `http://localhost:8137/src/modules/grade34/?show=soundlab`（加 `&debug` 錯誤顯示在畫面下面）；同一個 Wi-Fi 的 iPad 把 `localhost` 換成這台電腦的區網 IP（http 下 Web Audio 和多點觸控都能用）。線上那一份是 `https://<專案>.pages.dev/src/modules/grade34/?show=soundlab`（要先上傳，上傳是對外的動作，先問使用者）。左上「‹ 返回」回營地。
+- 頁上有：鋼琴 C2～C7 每個 C 一顆、C 大三和弦、琶音；單簧管低音區 E3、G3、C4，喉音 G4、B♭4，中音區 B4、C5、G5（鈕上是譜上的音；按了之後左下那一行寫實際聽到的，低一個全音）、連奏和斷奏示範；中間觸控探針（整個畫面的手指都算，每根畫一個圈和編號；右邊寫現在幾根、最多同時幾根、`pointercancel` 幾次、`navigator.maxTouchPoints`，「歸零」重算）；右邊下半是聲音的 `state`、取樣率、`baseLatency`、`outputLatency`（沒有就寫「沒有」）。鈕是按下去那一刻就出聲。
+- **檔**：`music/notes.js`（MIDI↔頻率、音名兩種寫法、單簧管 −2；不 import 任何東西）、`music/synth.js`（鋼琴和單簧管的合成，介面 `createVoice(kind, ctx, out)` → `noteOn／noteOff／glide／air／allOff／info／ready／dispose`，之後換取樣只要寫一個一樣介面的；不 import 任何東西，ctx 外面給）、`screens/instrumentui.js`（總線：總音量 0.7 → 壓縮器 → 喇叭，用 core 共用的 `VoiceService.context`；上方列的「‹ 返回」）、`screens/soundlab.js`。
+- **靜音**：照兒歌那一軌，語音和音效「兩個都關」才把總線關成 0，畫面右下那一行小字會說明；iPad 的靜音開關、控制中心的靜音也會讓 Web Audio 沒聲音，網頁擋不掉。
+- **除錯** `__g34.screens.soundlab.game`：`play(kind, midi)`（鋼琴給實際音高、單簧管給譜上的音，回 `{ kind, midi, sounding, freq }`）、`touches`、`maxTouches`、`cancels`、`stale`（新的 isPrimary 手指清掉的、之前漏掉沒放開的觸控）、`resetProbe()`、`voices`（兩個聲音還在響的聲部加起來，關掉畫面要是 0）、`voiceInfo`、`buses`（還接著喇叭的總線，關掉 0.5 秒後要是 0）、`sound`、`muted`、`center(鈕名)`／`padCenter()`、`layout().problems`、**`selfTest()`**（OfflineAudioContext 算，不出聲：鋼琴 A4 和單簧管譜上 A4／B4 的基頻、鋼琴十個音一起按的峰值、鋼琴放開和單簧管 allOff 之後的收尾 dB）。
+- **檢查**：`node tools/g34-camp-check.mjs --only music`（自己一輪，十幾秒；selfTest、真的點鈕、假的多根 pointer 事件、開關 20 次、兩種大小的版面、返回）；`logic-test` 有音名、移調和「不 import」的檢查。**只有人能驗**：iPad 上兩種音色像不像、會不會爆音、十根手指「最多同時」是幾、按下去到出聲慢不慢。
+
 ## 這個模組自己的規矩
 
 - **試錯不扣東西**：復原、重來、再出發都不扣星；撞牆、拼錯沒有紅叉和錯誤音，只講一句為什麼。

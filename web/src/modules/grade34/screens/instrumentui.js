@@ -1,0 +1,97 @@
+// 營地樂器幾個畫面共用的東西（2026-12-29，規格 docs/specs/2026-12-29-營地樂器.md 2.2、2.5）。
+// S1 這一步只有：聲音的總線（總音量 → 壓縮器 → 喇叭）和上方列的「‹ 返回」。音名切換、說明面板是 S3 再加。
+import * as ui from '../../../core/ui.js';
+import { VoiceService } from '../../../core/audio.js';
+import { AppSettings } from '../../../core/settings.js';
+import { T, button } from '../theme.js';
+
+/**
+ * 壓縮器的起始值（規格 2.5）；knee 規格沒寫，用瀏覽器的預設。
+ * 總音量規格沒給數字：壓縮器會自己補增益（makeup），總音量 1 時鋼琴十個音一起按峰值剛好超過 1.0，所以先壓到 0.7（S1 的 selfTest 量的）。
+ */
+export const BUS = { volume: 0.7, threshold: -12, ratio: 4, attack: 0.003, release: 0.1, closeDelay: 0.5 };
+
+/** 照兒歌那一軌的規則：語音和音效「兩個都關」才靜音。 */
+export function isMuted() {
+    return !AppSettings.voiceEnabled && !AppSettings.sfxEnabled;
+}
+export const MUTE_NOTE = '設定裡的語音和音效都關著，所以樂器沒有聲音；打開其中一個就有。';
+
+let liveBuses = 0;
+/** 除錯：現在還接著喇叭的總線有幾條（畫面關掉 0.5 秒後該回到 0）。 */
+export function busCount() { return liveBuses; }
+
+/**
+ * 在某個 context 上建一條總線：input（GainNode，總音量）→ DynamicsCompressor → ctx.destination。
+ * 不看設定、不聽事件（自我測試用 OfflineAudioContext 也走這一條，數字才跟真的一樣）。
+ * 回 { ctx, input, compressor, setMuted(bool), close() }。
+ */
+export function createBus(ctx) {
+    const input = ctx.createGain();
+    input.gain.value = BUS.volume;
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = BUS.threshold;
+    comp.ratio.value = BUS.ratio;
+    comp.attack.value = BUS.attack;
+    comp.release.value = BUS.release;
+    input.connect(comp);
+    comp.connect(ctx.destination);
+    let closed = false;
+    return {
+        ctx, input, compressor: comp,
+        setMuted(off) {
+            const now = ctx.currentTime;
+            input.gain.cancelScheduledValues(now);
+            input.gain.setTargetAtTime(off ? 0 : BUS.volume, now, 0.02);
+        },
+        close() {
+            if (closed) return;
+            closed = true;
+            try { input.disconnect(); comp.disconnect(); } catch (e) { /* 已經斷了 */ }
+        }
+    };
+}
+
+/**
+ * 畫面打開時叫：在 core 共用的 AudioContext（VoiceService.context）上建總線，
+ * 跟著設定靜音、從背景回來時多叫醒一次。回 { ctx, input, muted, close() }；ctx 是 null 的話這台沒有 Web Audio。
+ * close()：畫面關掉時叫（先自己把聲音 allOff），0.5 秒後才真的斷開，收尾的聲音不會被切掉。
+ */
+export function openBus() {
+    const ctx = VoiceService.context;
+    if (!ctx) return { ctx: null, input: null, muted: isMuted(), close() {} };
+    const bus = createBus(ctx);
+    liveBuses++;
+    const api = { ctx, input: bus.input, compressor: bus.compressor, muted: false, close: null };
+    const apply = () => { api.muted = isMuted(); bus.setMuted(api.muted); };
+    apply();
+    const stopListening = AppSettings.onChanged(apply);
+    // 主畫面的網頁 App 從背景回來，context 有時說自己在跑、其實沒聲音（研究 D4）：只在樂器畫面開著時，暫停再繼續一次
+    const wake = () => {
+        if (document.hidden || !ctx.suspend) return;
+        ctx.suspend().then(() => ctx.resume()).catch(() => {});
+    };
+    document.addEventListener('visibilitychange', wake);
+    let closing = false;
+    api.close = () => {
+        if (closing) return;
+        closing = true;
+        stopListening();
+        document.removeEventListener('visibilitychange', wake);
+        setTimeout(() => { bus.close(); liveBuses--; }, BUS.closeDelay * 1000);
+    };
+    return api;
+}
+
+/**
+ * 上方列：左邊「‹ 返回」（一點就回），中間一行標題。高度約 1 公分（4:3 下 y 0.925～0.99），不用 theme.header 那條 11% 高的。
+ * 回 { back, title }；右邊要放東西的畫面自己放在 y 同一段。
+ */
+export function topBar(screen, onBack, caption) {
+    const back = button('Back', screen, '‹ 返回', T.panelLight, { fontSize: 34, textColor: T.ink, radius: 20 });
+    ui.anchor(back, [0.01, 0.925], [0.13, 0.99]);
+    back.onPress(onBack);
+    const title = ui.text('Title', screen, caption || '', 36, T.ink, { bestFit: [16, 36] });
+    ui.anchor(title, [0.2, 0.925], [0.8, 0.99]);
+    return { back, title };
+}

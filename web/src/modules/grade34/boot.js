@@ -93,7 +93,7 @@ async function boot() {
 
     ui.goLive();
     const jump = query.get('show');
-    const plain = ['camp', 'hub', 'book', 'build', 'dressup', 'sync', 'words'];      // 這幾頁不吃「第幾關」
+    const plain = ['camp', 'hub', 'book', 'build', 'dressup', 'sync', 'words', 'soundlab'];      // 這幾頁不吃「第幾關」
     if (jump && screens[jump]) nav.show(jump, plain.indexOf(jump) >= 0 ? undefined : jump === 'map' ? query.get('game') || 'make' : Math.max(0, (parseInt(query.get('level'), 10) || 1) - 1));
     else nav.show(MODULE.start);
 

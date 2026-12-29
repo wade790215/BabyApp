@@ -11,6 +11,8 @@
 //                       （models＝S3b 五件立體擺設，在 3d、gl1 兩輪走；nomodel 那一輪是 ?nomodel 五件照舊用看板）
 //                       （carry＝S2 舉在頭上搬，只在 3d、gl1 兩輪走）
 //                       （開機和放進存檔那兩步一定會走）
+//                       music＝營地樂器 S1 的試聽頁（2026-12-29）：自己一輪 ?debug&show=soundlab，不開營地；selfTest 用 OfflineAudioContext 算基頻、峰值、收尾，
+//                        假的多根 pointer 事件驗觸控探針，開關 20 次聲部和總線歸零，兩種大小的版面。--only music 只走這一輪；只點別的段名時不走
 //       --shots 資料夾  每一步存一張截圖
 //       --verbose       每一步多印幾行細節
 //       --inject 名字   自我測試：故意搞壞一處，看這支會不會紅（renderer＝假裝退回 2D、errors＝塞一筆錯、panel＝告示板面板不開、
@@ -4570,7 +4572,7 @@ async function main() {
     }
 
     // 有點名輪（3d,2d,nogl）就只走那幾輪；只點段名（fingers…）就每一輪都進去、只跑那一段
-    const runs = n => !ONLY || !ONLY.some(g => ['3d', '2d', 'nogl', 'gl1', 'noambient', 'nomodel', 'nohut', 'noflower', 'toon0', 'gl1all', 'toonbad'].includes(g)) || ONLY.includes(n);
+    const runs = n => !ONLY || !ONLY.some(g => ['3d', '2d', 'nogl', 'gl1', 'noambient', 'nomodel', 'nohut', 'noflower', 'toon0', 'gl1all', 'toonbad', 'music'].includes(g)) || ONLY.includes(n);
     // ---------- 會動的小東西（S4）：3d 和 gl1 兩輪各走一次；?noambient 另外一輪 ----------
     async function ambientStep() {
         await step('ambient', '小東西：6 個 draw call、蝴蝶會動、連跑 60 秒不壞、三角形和每幀毫秒在預算裡', async () => {
@@ -5232,6 +5234,7 @@ async function main() {
     if (runs('nohut')) await noHutRound();
     if (runs('noflower')) await noFlowerRound();
     await toonRounds();
+    if (!ONLY || ONLY.includes('music')) await musicRound();       // 營地樂器 S1：試聽頁（只點別的段名的時候不走）
 
     // ---------- 隊員精緻化（S1a 卡通明暗、S1b 臉、S1c 動作）：3d、gl1 兩輪；?toon=0、?webgl1&toon=all 各一小輪 ----------
     // 網頁裡的共用開頭：g、w（world）、a（hero3d）、d（a.debug）、F(幾幀, 畫不畫) 用 world.frame 自己推時間
@@ -6831,6 +6834,133 @@ async function main() {
             if (mi && mi.count !== want.length) return '立體擺設只有 ' + mi.count + ' 件';
             if (m.calls > 120) return 'draw call ' + m.calls + ' 超過 120';
         });
+    }
+
+    // ---------- 營地樂器 S1：試聽頁（?show=soundlab；規格 docs/specs/2026-12-29-營地樂器.md 第 4 節 S1） ----------
+    async function musicRound() {
+        if (!(await openRound('music', '?debug&show=soundlab', '營地樂器的試聽頁（?show=soundlab）'))) return;
+        const S = expr => run('(() => { const g = __g34.screens.soundlab.game; return ' + expr + '; })()');
+        const lay = async () => { const p = await S('g.layout().problems'); return p.length ? '版面：' + p.join('；') : undefined; };
+        await step('music', '試聽頁開得了：nav.current 是 soundlab、探針在聽、總線一條、版面沒問題', async () => {
+            const s = await run('({ cur: __g34.nav.current, listening: __g34.screens.soundlab.game.listening, buses: __g34.screens.soundlab.game.buses, sound: __g34.screens.soundlab.game.sound })');
+            say('      聲音：' + s.sound.state + '、' + s.sound.sampleRate + ' Hz、baseLatency ' + s.sound.text.base + '、outputLatency ' + s.sound.text.output);
+            if (s.cur !== 'soundlab') return 'nav.current 是 ' + s.cur;
+            if (!s.listening) return '探針沒有在聽 pointer 事件';
+            if (s.buses !== 1) return '總線有 ' + s.buses + ' 條（要 1）';
+            return lay();
+        });
+        await step('music', 'selfTest（OfflineAudioContext）：鋼琴 A4 440、單簧管譜上 A4 392／B4 440（±1%）、十個音峰值 < 1、鋼琴放開 1.5 秒 < −60 dB、單簧管 allOff 0.2 秒 < −60 dB', async () => {
+            const r = await S('g.selfTest()');
+            const f = (v, n) => typeof v === 'number' ? v.toFixed(n) : String(v);
+            say('      鋼琴 A4 ' + f(r.pianoA4, 2) + ' Hz｜單簧管譜上 A4 ' + f(r.clarinetWrittenA4, 2) + ' Hz、譜上 B4 ' + f(r.clarinetWrittenB4, 2) + ' Hz｜十個音峰值 ' + f(r.tenNotePeak, 3)
+                + '｜鋼琴按著 ' + f(r.pianoHeldPeakDb, 1) + ' dB、放開 1.5 秒後 ' + f(r.pianoTailDb, 1) + ' dB｜單簧管吹著 ' + f(r.clarinetHeldPeakDb, 1) + ' dB、allOff 0.2 秒後 ' + f(r.clarinetTailDb, 1) + ' dB');
+            if (!r.ok) return r.problems.join('；');
+        });
+        await step('music', '試聽的鈕和 play()：用手指點鋼琴、和弦、琶音、單簧管、連奏、斷奏，起音次數會加、音高對、放開後聲部回到 0', async () => {
+            const names = await S('Object.keys(g.layout().boxes)');
+            const why = [];
+            for (const name of ['Piano_C4', 'Chord', 'Arpeggio', 'Clarinet_Bb4', 'Legato', 'Staccato']) {
+                if (names.indexOf(name) < 0) { why.push('沒有 ' + name + ' 這顆鈕'); continue; }
+                await finger.tap(await S('g.center(' + JSON.stringify(name) + ')'), 40);
+                await sleep(120);
+            }
+            const during = await S('g.voices');
+            const p1 = await S('g.play("piano", 69)'), p2 = await S('g.play("clarinet", 71)');
+            if (Math.abs(p1.freq - 440) > 0.01 || p2.sounding !== 69 || Math.abs(p2.freq - 440) > 0.01) why.push('play() 回的音高不對：' + JSON.stringify([p1, p2]));
+            const zero = await until(() => S('g.voices === 0'), 8000, 200);       // 琶音是一顆一顆排的：等全部響完再數
+            const left = await S('g.voices');
+            const info = await S('({ a: g.voiceInfo.piano.attacks, b: g.voiceInfo.clarinet.attacks, f: g.voiceInfo.clarinet.lastFreq })');
+            if (!(info.a >= 15)) why.push('鋼琴起音只有 ' + info.a + ' 次（C4 1＋和弦 3＋琶音 10＋play 1＝15）');
+            if (!(info.b >= 3)) why.push('單簧管起音只有 ' + info.b + ' 次');
+            if (Math.abs(info.f - 440) > 0.5) why.push('單簧管最後的頻率 ' + info.f + '（譜上 B4 該是 440）');
+            say('      按鈕途中聲部 ' + during + '｜起音：鋼琴 ' + info.a + ' 次、單簧管 ' + info.b + ' 次｜之後聲部 ' + left + '｜context ' + (await S('g.sound.state')));
+            if (!(during >= 1)) why.push('按了鈕聲部還是 ' + during);
+            if (!zero) why.push('等了 8 秒聲部還有 ' + left);
+            if (why.length) return why.join('；');
+        });
+        await step('music', '觸控探針：假的多根 pointer 事件（現在幾根、最多幾根、pointercancel、isPrimary 清掉卡住的、歸零、畫面關掉不再聽）', async () => {
+            const r = await run(`(async () => {
+                const g = __g34.screens.soundlab.game, c = __g34.pixi.canvas, box = c.getBoundingClientRect();
+                const at = g.padCenter();
+                const fire = (type, id, i, primary) => c.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', isPrimary: !!primary, bubbles: true, cancelable: true,
+                    clientX: box.left + at.x - 150 + i * 60, clientY: box.top + at.y + (i % 2) * 50 }));
+                const out = {};
+                g.resetProbe();
+                for (let i = 0; i < 5; i++) fire('pointerdown', 101 + i, i, i === 0);
+                fire('pointermove', 103, 2, false);
+                out.five = [g.touches, g.maxTouches];
+                fire('pointerup', 105, 4, false);
+                fire('pointercancel', 104, 3, false);
+                out.afterUpCancel = [g.touches, g.maxTouches, g.cancels];
+                fire('pointerdown', 120, 0, true);
+                out.primary = [g.touches, g.stale];
+                fire('pointerup', 120, 0, true);
+                out.zero = g.touches;
+                g.resetProbe();
+                out.reset = [g.touches, g.maxTouches, g.cancels];
+                __g34.nav.show('hub');
+                fire('pointerdown', 130, 0, true);
+                out.closed = [g.touches, g.listening];
+                fire('pointerup', 130, 0, true);
+                __g34.nav.show('soundlab');
+                out.reopened = g.listening;
+                return out;
+            })()`);
+            say('      ' + JSON.stringify(r));
+            const why = [];
+            if (r.five.join() !== '5,5') why.push('五根按下去：現在／最多 ' + r.five.join('／'));
+            if (r.afterUpCancel.join() !== '3,5,1') why.push('放開一根、取消一根：現在／最多／取消 ' + r.afterUpCancel.join('／') + '（要 3／5／1）');
+            if (r.primary.join() !== '1,3') why.push('新的 isPrimary 手指：現在／清掉 ' + r.primary.join('／') + '（要 1／3）');
+            if (r.zero !== 0) why.push('全部放開還有 ' + r.zero);
+            if (r.reset.join() !== '0,0,0') why.push('歸零之後 ' + r.reset.join('／'));
+            if (r.closed.join() !== '0,false') why.push('畫面關掉還在聽：' + r.closed.join('／'));
+            if (!r.reopened) why.push('再打開沒有重新聽');
+            if (why.length) return why.join('；');
+            return lay();
+        });
+        await step('music', '開關試聽頁 20 次（每次都出聲）：聲部歸零、總線斷乾淨、errors 空', async () => {
+            await run(`(() => {
+                for (let i = 0; i < 20; i++) {
+                    __g34.nav.show('soundlab');
+                    const g = __g34.screens.soundlab.game;
+                    g.play('piano', 60 + (i % 12)); g.play('clarinet', 67);
+                    __g34.nav.show('hub');
+                }
+                return true;
+            })()`);
+            const voices = await S('g.voices');
+            const gone = await until(() => S('g.buses === 0'), 3000, 100);
+            const buses = await S('g.buses');
+            await run('__g34.nav.show("soundlab")');
+            const back = await S('({ buses: g.buses, voices: g.voices })');
+            say('      關掉之後聲部 ' + voices + '、總線 ' + buses + '｜再打開：總線 ' + back.buses + '、聲部 ' + back.voices);
+            if (voices !== 0) return '關掉之後聲部還有 ' + voices;
+            if (!gone) return '總線還有 ' + buses + ' 條沒斷';
+            if (back.buses !== 1 || back.voices !== 0) return '再打開之後 ' + JSON.stringify(back);
+        });
+        await step('music', '兩種大小（1600×900、1024×768）版面都沒問題：鈕在畫面裡、不疊、不壓到探針', async () => {
+            const why = [];
+            for (const [w, h] of [[1600, 900], [1024, 768]]) {
+                await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+                await sleep(300);
+                await run('(__g34.pixi.renderer.resize(innerWidth, innerHeight), true)');
+                await rafTwice();
+                const p = await S('g.layout().problems');
+                if (p.length) why.push(w + '×' + h + '：' + p.join('；'));
+            }
+            await send('Emulation.setDeviceMetricsOverride', { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
+            await sleep(300);
+            await run('(__g34.pixi.renderer.resize(innerWidth, innerHeight), true)');
+            if (why.length) return why.join('；');
+        });
+        await step('music', '「‹ 返回」回營地、離開後聲部和總線歸零、探針不再聽', async () => {
+            await finger.tap(await S('g.center("Back")'));
+            const ok = await until(() => run('__g34.nav.current === "camp"'), 3000, 100);
+            if (!ok) return '點返回之後 nav.current 是 ' + (await run('__g34.nav.current'));
+            await until(() => S('g.buses === 0'), 3000, 100);
+            const s = await S('({ v: g.voices, b: g.buses, l: g.listening })');
+            if (s.v || s.b || s.l) return '回營地之後 ' + JSON.stringify(s);
+        }, { layout: false });
     }
 
     // ---------- 收尾 ----------
