@@ -19,6 +19,7 @@ import { create as sync } from './screens/sync.js';
 import { create as words } from './screens/words.js';
 import { create as dressup } from './screens/dressup.js';
 import { create as soundlab } from './screens/soundlab.js';     // 營地樂器 S1 的試聽頁：只有 ?show=soundlab 進得去
+import { create as piano } from './screens/piano.js';           // 營地樂器 S3 的鋼琴：營地的入口是 S5，現在只有 ?show=piano 進得去
 import { GAMES } from './games.js';
 import { Daily } from './daily.js';
 import { prefs } from '../../core/settings.js';
@@ -30,5 +31,5 @@ export const MODULE = {
     id: 'grade34',
     title: '三、四年級',
     start: 'camp',
-    screens: { camp, hub, map, book, build, make, measure, glyph, route, speak, sudoku, scale, cubes, words, dressup, sync, soundlab }
+    screens: { camp, hub, map, book, build, make, measure, glyph, route, speak, sudoku, scale, cubes, words, dressup, sync, soundlab, piano }
 };

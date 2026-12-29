@@ -1,9 +1,44 @@
 // 營地樂器幾個畫面共用的東西（2026-12-29，規格 docs/specs/2026-12-29-營地樂器.md 2.2、2.5）。
-// S1 這一步只有：聲音的總線（總音量 → 壓縮器 → 喇叭）和上方列的「‹ 返回」。音名切換、說明面板是 S3 再加。
+// S1：聲音的總線（總音量 → 壓縮器 → 喇叭）和上方列的「‹ 返回」。
+// S3：音名切換鈕（C D E／Do Re Mi，記在這台裝置）、「？」說明面板（給大人看；文字在下面的 HELP，鋼琴和單簧管共用）、
+//     「兩個設定都關才靜音」的那一行小字。整條上方列用 instrumentBar 一次建好。
 import * as ui from '../../../core/ui.js';
 import { VoiceService } from '../../../core/audio.js';
-import { AppSettings } from '../../../core/settings.js';
-import { T, button } from '../theme.js';
+import { AppSettings, prefs } from '../../../core/settings.js';
+import { T, button, sheet } from '../theme.js';
+import { loadNameMode, saveNameMode, otherMode } from '../music/notes.js';
+
+/**
+ * 「？」說明面板的字（規格 2.8 的草稿，等使用者看過再定）。common 兩個樂器都有；piano、clarinet 只在那個樂器的面板上。
+ * 要改說明只改這裡。中文夾英文的地方照專案習慣用不斷行空白（ ）。
+ */
+export const HELP = {
+    title: '給大人看的說明',
+    common: [
+        '這是自由彈奏，沒有分數，也不用照著彈。',
+        '四指或五指在螢幕上滑，會被 iPad 當成切換 App，網頁擋不掉。請到「設定」關掉多工處理的手勢：iPadOS 14 在「設定 › 主畫面與 Dock › 多工處理」；較新的版本位置不同（依版本不同，可能在「設定 › 主畫面與多工處理」或「設定 › 一般 › 手勢」）。',
+        '沒聲音的話，先看 iPad 有沒有開靜音（側邊開關或控制中心）。幼兒那邊設定裡的語音和音效兩個都關，樂器也會沒聲音。',
+        '只適合平板，手機放不下。'
+    ],
+    piano: [
+        '鋼琴：可以同時按好幾個鍵（和弦），手指在琴鍵上滑過去就是滑奏。換音域用上面的「八度」鈕，或點一下 88 鍵的小圖，跳到最近的 C。'
+    ],
+    clarinet: [
+        '單簧管照真的貝姆式指法，右手拇指按住「出聲」就是吹氣；按住換指法是圓滑奏、點一下是斷奏。畫面上寫的是譜上的音，實際聲音比寫的低一個全音（降 B 調）。指法表還沒有請會吹單簧管的人核對過；C♯6 以上不保證。'
+    ]
+};
+
+/** 說明面板上實際列出來的幾條（kind：'piano'／'clarinet'）。 */
+export function helpLines(kind) {
+    const own = HELP[kind] || [];
+    return [HELP.common[0]].concat(own, HELP.common.slice(1));
+}
+
+/** 現在的音名寫法（'abc'／'solfege'；core 的 prefs，不同步；認不得的值當預設、不寫回）。 */
+export function readNameMode() { return loadNameMode(prefs); }
+/** 存音名寫法，回存進去的值。 */
+export function writeNameMode(mode) { return saveNameMode(prefs, mode); }
+const MODE_CAPTION = { abc: 'C D E', solfege: 'Do Re Mi' };
 
 /**
  * 壓縮器的起始值（規格 2.5）；knee 規格沒寫，用瀏覽器的預設。
@@ -94,4 +129,61 @@ export function topBar(screen, onBack, caption) {
     const title = ui.text('Title', screen, caption || '', 36, T.ink, { bestFit: [16, 36] });
     ui.anchor(title, [0.2, 0.925], [0.8, 0.99]);
     return { back, title };
+}
+
+/**
+ * 「兩個設定都關才靜音」的那一行小字：只在真的靜音時出現，設定一改馬上跟著變（畫面開著時才聽）。
+ */
+export function muteLine(screen, min, max) {
+    const t = ui.text('MuteNote', screen, MUTE_NOTE, 26, T.yellow, { bestFit: [12, 26], align: 'right', wrap: true });
+    ui.anchor(t, min, max);
+    ui.bindSettings(t, () => { t.visible = isMuted(); });
+    return t;
+}
+
+/**
+ * 演奏畫面的上方列（規格 2.2）：左「‹ 返回」、標題、右邊音名切換鈕和「？」。
+ * o：{ onBack, caption, kind（'piano'／'clarinet'，說明面板多列哪幾條）, onNames(mode)（切了音名之後叫）, onHelp(open)（說明面板開／關）, onTap(名字)（每顆鈕按了都叫，除錯數 Pixi 的點擊用） }
+ * 回 { back, title, names, help, helpSheet, mode（getter）, setMode(mode), buttons（名字 → Node）, helpText }。
+ * 音名切換鈕上寫的是「現在的」寫法（C D E 或 Do Re Mi），點了換成另一種、存起來。
+ */
+export function instrumentBar(screen, o) {
+    const bar = topBar(screen, () => { if (o.onTap) o.onTap('Back'); o.onBack(); }, o.caption);
+    ui.anchor(bar.title, [0.15, 0.925], [0.62, 0.99]);
+    let mode = readNameMode();
+    const names = button('Names', screen, MODE_CAPTION[mode], T.mint, { fontSize: 32, radius: 20 });
+    ui.anchor(names, [0.65, 0.925], [0.86, 0.99]);
+    const help = button('Help', screen, '？', T.panelLight, { fontSize: 36, textColor: T.ink, radius: 20 });
+    ui.anchor(help, [0.88, 0.925], [0.99, 0.99]);
+
+    const panel = sheet(screen, 'HelpSheet', [0.07, 0.05], [0.93, 0.95]);
+    const heading = ui.text('HelpTitle', panel.panel, HELP.title, 44, T.yellow, { bestFit: [18, 44] });
+    ui.anchor(heading, [0.05, 0.88], [0.85, 0.97]);
+    const lines = helpLines(o.kind);
+    const body = ui.text('HelpBody', panel.panel, lines.map((s, i) => (i + 1) + '.\u00a0' + s).join('\n\n'), 32, T.ink,
+        { bestFit: [12, 32], wrap: true, align: 'left', valign: 'top' });
+    ui.anchor(body, [0.05, 0.04], [0.95, 0.86]);
+    panel.onHide(() => { if (o.onHelp) o.onHelp(false); });
+
+    const setMode = m => {
+        mode = writeNameMode(m);
+        names.setCaption(MODE_CAPTION[mode]);
+        if (o.onNames) o.onNames(mode);
+        return mode;
+    };
+    names.onPress(() => { if (o.onTap) o.onTap('Names'); setMode(otherMode(mode)); });
+    help.onPress(() => {
+        if (o.onTap) o.onTap('Help');
+        panel.show();
+        if (o.onHelp) o.onHelp(true);
+    });
+    // 每次打開畫面重讀一次（別的畫面改過、或重新整理過）
+    screen.onEnable(() => { mode = readNameMode(); names.setCaption(MODE_CAPTION[mode]); });
+
+    return {
+        back: bar.back, title: bar.title, names, help, helpSheet: panel, helpText: lines,
+        get mode() { return mode; },
+        setMode,
+        buttons: { Back: bar.back, Names: names, Help: help }
+    };
 }

@@ -13,6 +13,9 @@
 //                       （開機和放進存檔那兩步一定會走）
 //                       music＝營地樂器 S1 的試聽頁（2026-12-29）：自己一輪 ?debug&show=soundlab，不開營地；selfTest 用 OfflineAudioContext 算基頻、峰值、收尾，
 //                        假的多根 pointer 事件驗觸控探針，開關 20 次聲部和總線歸零，兩種大小的版面。--only music 只走這一輪；只點別的段名時不走
+//                       piano＝營地樂器 S3 的鋼琴（2026-12-29）：自己一輪 ?debug&show=piano，不開營地；三指同時（Input.dispatchTouchEvent，收不到就退回假的 PointerEvent）、
+//                        滑過五個白鍵、同一個鍵兩根手指、按著換八度、點縮圖、pointercancel／失焦／hidden 全停、最下面 4%、切音名並重新整理、說明面板、靜音小字、
+//                        兩種大小的版面（白鍵寬 ≥ 80）、開關 20 次、返回。--only piano 只走這一輪；只點別的段名時不走
 //       --shots 資料夾  每一步存一張截圖
 //       --verbose       每一步多印幾行細節
 //       --inject 名字   自我測試：故意搞壞一處，看這支會不會紅（renderer＝假裝退回 2D、errors＝塞一筆錯、panel＝告示板面板不開、
@@ -4572,7 +4575,7 @@ async function main() {
     }
 
     // 有點名輪（3d,2d,nogl）就只走那幾輪；只點段名（fingers…）就每一輪都進去、只跑那一段
-    const runs = n => !ONLY || !ONLY.some(g => ['3d', '2d', 'nogl', 'gl1', 'noambient', 'nomodel', 'nohut', 'noflower', 'toon0', 'gl1all', 'toonbad', 'music'].includes(g)) || ONLY.includes(n);
+    const runs = n => !ONLY || !ONLY.some(g => ['3d', '2d', 'nogl', 'gl1', 'noambient', 'nomodel', 'nohut', 'noflower', 'toon0', 'gl1all', 'toonbad', 'music', 'piano'].includes(g)) || ONLY.includes(n);
     // ---------- 會動的小東西（S4）：3d 和 gl1 兩輪各走一次；?noambient 另外一輪 ----------
     async function ambientStep() {
         await step('ambient', '小東西：6 個 draw call、蝴蝶會動、連跑 60 秒不壞、三角形和每幀毫秒在預算裡', async () => {
@@ -5235,6 +5238,7 @@ async function main() {
     if (runs('noflower')) await noFlowerRound();
     await toonRounds();
     if (!ONLY || ONLY.includes('music')) await musicRound();       // 營地樂器 S1：試聽頁（只點別的段名的時候不走）
+    if (!ONLY || ONLY.includes('piano')) await pianoRound();       // 營地樂器 S3：鋼琴（只點別的段名的時候不走）
 
     // ---------- 隊員精緻化（S1a 卡通明暗、S1b 臉、S1c 動作）：3d、gl1 兩輪；?toon=0、?webgl1&toon=all 各一小輪 ----------
     // 網頁裡的共用開頭：g、w（world）、a（hero3d）、d（a.debug）、F(幾幀, 畫不畫) 用 world.frame 自己推時間
@@ -6960,6 +6964,277 @@ async function main() {
             await until(() => S('g.buses === 0'), 3000, 100);
             const s = await S('({ v: g.voices, b: g.buses, l: g.listening })');
             if (s.v || s.b || s.l) return '回營地之後 ' + JSON.stringify(s);
+        }, { layout: false });
+    }
+
+    // ---------- 營地樂器 S3：鋼琴（?show=piano；規格 docs/specs/2026-12-29-營地樂器.md 第 4 節 S3） ----------
+    async function pianoRound() {
+        if (!(await openRound('piano', '?debug&show=piano', '營地樂器的鋼琴（?show=piano）'))) return;
+        const P = expr => run('(() => { const g = __g34.screens.piano.game; return ' + expr + '; })()');
+        const lay = async () => { const p = await P('g.layout().problems'); return p.length ? '版面：' + p.join('；') : undefined; };
+        const touch = (type, points) => send('Input.dispatchTouchEvent', { type, touchPoints: points.map((p, i) => ({ x: Math.round(p.x), y: Math.round(p.y), id: p.id === undefined ? i + 1 : p.id, radiusX: 6, radiusY: 6, force: 1 })) });
+        const keyAt = midi => P('g.keyCenter(' + midi + ')');
+        let realTouch = true;       // 無頭瀏覽器收不收得到 Input.dispatchTouchEvent（收不到就退回自己對畫布發 PointerEvent）
+        const fire = (type, id, p, primary) => run(`(() => { const c = __g34.pixi.canvas, b = c.getBoundingClientRect();
+            c.dispatchEvent(new PointerEvent(${JSON.stringify(type)}, { pointerId: ${id}, pointerType: 'touch', isPrimary: ${!!primary}, bubbles: true, cancelable: true, clientX: b.left + ${p.x}, clientY: b.top + ${p.y} })); return true; })()`);
+        /** 多根手指同時按下去（points：[{ x, y }]）：真的觸控，或退回假的 PointerEvent。 */
+        const fingersDown = async points => {
+            if (realTouch) { await touch('touchStart', points); await sleep(60); return; }
+            for (let i = 0; i < points.length; i++) await fire('pointerdown', 501 + i, points[i], i === 0);
+        };
+        const fingersMove = async points => {
+            if (realTouch) { await touch('touchMove', points); await sleep(30); return; }
+            for (let i = 0; i < points.length; i++) await fire('pointermove', 501 + i, points[i], i === 0);
+        };
+        const fingersUp = async n => {
+            if (realTouch) { await touch('touchEnd', []); await sleep(60); return; }
+            for (let i = 0; i < n; i++) await fire('pointerup', 501 + i, { x: 0, y: 0 }, i === 0);
+        };
+        const fingersCancel = async () => {
+            if (realTouch) { await touch('touchCancel', []); await sleep(30); return; }
+            await fire('pointercancel', 501, { x: 0, y: 0 }, true);
+        };
+        await step('piano', '鋼琴開得了：nav.current 是 piano、在聽手指、總線一條、15 個白鍵 C3～C5、白鍵下面的字、版面沒問題', async () => {
+            const s = await run('({ cur: __g34.nav.current, st: __g34.screens.piano.game.state, bus: !!__g34.screens.piano.game.bus })');
+            const l = await P('g.layout()');
+            say('      範圍 ' + s.st.window.from + '～' + s.st.window.to + '｜白鍵寬 ' + l.whiteWidth.toFixed(1) + ' 設計單位｜字：' + s.st.labels.join(' '));
+            if (s.cur !== 'piano') return 'nav.current 是 ' + s.cur;
+            if (!s.st.listening) return '沒有在聽 pointer 事件';
+            if (s.st.window.start !== 48 || s.st.window.end !== 72 || s.st.window.whites !== 15) return '範圍是 ' + JSON.stringify(s.st.window) + '（要 C3～C5、15 個白鍵）';
+            if (s.st.labels.length !== 15 || s.st.labels[0] !== 'C3' || s.st.labels[1] !== 'D' || s.st.labels[7] !== 'C4' || s.st.labels[14] !== 'C5') return '白鍵的字：' + s.st.labels.join(' ');
+            return lay();
+        });
+        await step('piano', '三根手指同時按（Input.dispatchTouchEvent）→ down 三個鍵、voice.info.voices＝3；點琴鍵不會觸發任何 Pixi 的點擊（琴鍵上 hitTest 是空的）', async () => {
+            const pts = [await keyAt(60), await keyAt(64), await keyAt(67)];
+            const taps0 = await P('g.state.pixiTaps');
+            await fingersDown(pts);
+            let s = await P('({ down: g.state.down.map(d => d.midi), v: g.voice.info.voices, downs: g.state.pad.downs })');
+            if (s.downs === 0) {       // 收不到真的觸控：退回假的 PointerEvent 再試一次
+                realTouch = false;
+                say('      （無頭瀏覽器沒收到 Input.dispatchTouchEvent，改用自己發的 PointerEvent）');
+                await fingersDown(pts);
+                s = await P('({ down: g.state.down.map(d => d.midi), v: g.voice.info.voices, downs: g.state.pad.downs })');
+            }
+            await fingersUp(3);
+            const after = await P('({ down: g.state.down.length, held: g.state.held.length, taps: g.state.pixiTaps })');
+            const hits = await run(`(() => { const g = __g34.screens.piano.game, b = __g34.pixi.renderer.events.rootBoundary, out = [];
+                for (const m of [48, 49, 60, 61, 66, 72]) { const c = g.keyCenter(m), t = b.hitTest(c.x, c.y); if (t) out.push(m + '：' + (t.label || (t.parent && t.parent.label) || '?')); }
+                return out; })()`);
+            say('      ' + (realTouch ? '真的觸控' : '假的 PointerEvent') + '：down ' + JSON.stringify(s.down) + '、voices ' + s.v + '｜放開後 down ' + after.down + '｜Pixi 點擊 ' + taps0 + '→' + after.taps);
+            const why = [];
+            if (s.down.slice().sort((a, b) => a - b).join() !== '60,64,67') why.push('down 是 ' + JSON.stringify(s.down) + '（要 60、64、67）');
+            if (s.v !== 3) why.push('voices 是 ' + s.v + '（要 3）');
+            if (after.down || after.held) why.push('放開之後還有 ' + JSON.stringify(after));
+            if (after.taps !== taps0) why.push('按琴鍵觸發了 ' + (after.taps - taps0) + ' 次 Pixi 的點擊');
+            if (hits.length) why.push('琴鍵上 Pixi 點得到東西：' + hits.join('、'));
+            if (why.length) return why.join('；');
+        });
+        await step('piano', '一根手指滑過五個白鍵（C4→G4）→ 起音 5 次、放開 4 次；放開手指再放開一次', async () => {
+            const pts = [];
+            for (const m of [60, 62, 64, 65, 67]) pts.push(await keyAt(m));
+            const c0 = await P('({ a: g.state.attacks, r: g.state.releases, va: g.voice.info.attacks })');
+            await fingersDown([pts[0]]);
+            for (let i = 1; i < pts.length; i++) {
+                for (let k = 1; k <= 4; k++) await fingersMove([{ x: pts[i - 1].x + (pts[i].x - pts[i - 1].x) * k / 4, y: pts[i].y }]);
+            }
+            const mid = await P('({ a: g.state.attacks, r: g.state.releases, va: g.voice.info.attacks, held: g.state.held, v: g.voice.info.voices })');
+            await fingersUp(1);
+            const end = await P('({ r: g.state.releases, held: g.state.held.length })');
+            say('      起音 ' + (mid.a - c0.a) + '（合成器 ' + (mid.va - c0.va) + '）、放開 ' + (mid.r - c0.r) + '｜滑到最後按著 ' + JSON.stringify(mid.held) + '｜放開手指後放開 ' + (end.r - c0.r));
+            const why = [];
+            if (mid.a - c0.a !== 5 || mid.va - c0.va !== 5) why.push('起音 ' + (mid.a - c0.a) + '／合成器 ' + (mid.va - c0.va) + ' 次（要 5）');
+            if (mid.r - c0.r !== 4) why.push('放開 ' + (mid.r - c0.r) + ' 次（要 4）');
+            if (mid.held.join() !== '67') why.push('最後按著 ' + JSON.stringify(mid.held) + '（要 G4）');
+            if (end.r - c0.r !== 5 || end.held) why.push('手指放開之後 ' + JSON.stringify(end));
+            if (why.length) return why.join('；');
+        });
+        await step('piano', '兩根手指壓同一個鍵：只起音一次、只有一個聲部，最後一根放開才放開', async () => {
+            const c = await keyAt(60);
+            await until(() => P('g.voice.info.voices === 0'), 3000, 100);      // 前面幾步放開的音還在收尾（voices 連收尾的也算）
+            const r = await run(`(() => { const g = __g34.screens.piano.game, a0 = g.voice.info.attacks, out = {};
+                g.press('a', ${c.x}, ${c.y}); g.press('b', ${c.x + 4}, ${c.y + 4});
+                out.two = { attacks: g.voice.info.attacks - a0, voices: g.voice.info.voices, held: g.state.held };
+                g.release('a'); out.one = g.state.held.slice();
+                g.release('b'); out.none = g.state.held.length;
+                return out; })()`);
+            say('      ' + JSON.stringify(r));
+            if (r.two.attacks !== 1 || r.two.voices !== 1) return '兩根手指壓 C4：起音 ' + r.two.attacks + ' 次、聲部 ' + r.two.voices + '（都要 1）';
+            if (r.one.join() !== '60') return '放開一根就不響了：' + JSON.stringify(r.one);
+            if (r.none !== 0) return '兩根都放開還按著';
+        });
+        await step('piano', '按著 C4 按「八度 ▶」→ 那個音不變、沒有重新起音；之後新按的（原本 D4 的位置）高 12 個半音', async () => {
+            const c4 = await keyAt(60), d4 = await keyAt(62);
+            await fingersDown([c4]);
+            const before = await P('({ held: g.state.held, a: g.voice.info.attacks, start: g.state.window.start })');
+            await finger.tap(await P('g.buttonCenter("OctUp")'));
+            await sleep(120);
+            const mid = await P('({ held: g.state.held, a: g.voice.info.attacks, start: g.state.window.start, down: g.state.down.map(d => d.midi) })');
+            let added = null;
+            if (realTouch) { await touch('touchMove', [c4]); await touch('touchMove', [{ x: c4.x, y: c4.y, id: 1 }, { x: d4.x, y: d4.y, id: 2 }]); await sleep(60); }
+            else await fire('pointerdown', 502, d4, false);
+            added = await P('({ held: g.state.held, a: g.voice.info.attacks })');
+            await fingersUp(2);
+            if (!realTouch) await fire('pointerup', 502, d4, false);
+            await run('__g34.screens.piano.game.releaseAll()');
+            say('      之前 ' + JSON.stringify(before) + '｜按了八度 ▶ ' + JSON.stringify(mid) + '｜新按一根 ' + JSON.stringify(added));
+            const why = [];
+            if (mid.start !== 60) why.push('範圍起點是 ' + mid.start + '（要 C4）');
+            if (mid.held.join() !== '60' || mid.down.join() !== '60') why.push('按著的音變了：' + JSON.stringify(mid));
+            if (mid.a !== before.a) why.push('換八度時重新起音了（' + before.a + '→' + mid.a + '）');
+            if (added.held.join() !== '60,74') why.push('新按的是 ' + JSON.stringify(added.held) + '（要 C4 還在、加上 D5＝74）');
+            if (added.a !== before.a + 1) why.push('新按一根起音 ' + (added.a - before.a) + ' 次（要 1）');
+            await run('__g34.screens.piano.game.setStart(48)');
+            if (why.length) return why.join('；');
+        });
+        await step('piano', '點 88 鍵縮圖 → 範圍跳到最近的 C（G5→C6、E2→C2）；最高 C6～C8、最低 A0～A2', async () => {
+            await finger.tap(await P('g.stripCenter(79)'));
+            await sleep(120);
+            const a = await P('g.state.window.start');
+            await finger.tap(await P('g.stripCenter(40)'));
+            await sleep(120);
+            const b = await P('g.state.window.start');
+            const ends = await run(`(() => { const g = __g34.screens.piano.game; g.setStart(84); const hi = g.state.window; g.setStart(21); const lo = g.state.window; g.setStart(48); return { hi: hi.from + '～' + hi.to, lo: lo.from + '～' + lo.to }; })()`);
+            say('      點 G5 → ' + a + '、點 E2 → ' + b + '｜最高 ' + ends.hi + '、最低 ' + ends.lo);
+            if (a !== 84) return '點縮圖上的 G5，起點是 ' + a + '（要 C6＝84）';
+            if (b !== 36) return '點縮圖上的 E2，起點是 ' + b + '（要 C2＝36）';
+            if (ends.hi !== 'C6～C8' || ends.lo !== 'A0～A2') return '兩頭的範圍 ' + JSON.stringify(ends);
+            return lay();
+        });
+        await step('piano', 'pointercancel（touchCancel）→ 0.2 秒內 voices 0、down 空；window 失焦一樣；visibilitychange 變 hidden 一樣', async () => {
+            const why = [];
+            const pts = [await keyAt(60), await keyAt(64)];
+            await fingersDown(pts);
+            const held = await P('g.state.down.length');
+            await fingersCancel();
+            await sleep(200);
+            const c = await P('({ v: g.voice.info.voices, d: g.state.down.length, h: g.state.held.length, cancels: g.state.pad.cancels })');
+            if (held !== 2) why.push('取消之前按著 ' + held + ' 個（要 2）');
+            if (c.v || c.d || c.h) why.push('pointercancel 之後 ' + JSON.stringify(c));
+            const r = await run(`(async () => { const g = __g34.screens.piano.game, out = {};
+                const at = m => g.keyCenter(m);
+                g.press('x', at(60).x, at(60).y); g.press('y', at(67).x, at(67).y);
+                out.beforeBlur = g.state.down.length;
+                window.dispatchEvent(new Event('blur'));
+                await new Promise(r => setTimeout(r, 200));
+                out.blur = { v: g.voice.info.voices, d: g.state.down.length };
+                g.press('x', at(62).x, at(62).y); g.press('y', at(65).x, at(65).y);
+                out.beforeHidden = g.state.down.length;
+                Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+                Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+                document.dispatchEvent(new Event('visibilitychange'));
+                delete document.visibilityState; delete document.hidden;
+                await new Promise(r => setTimeout(r, 200));
+                out.hidden = { v: g.voice.info.voices, d: g.state.down.length, why: g.state.pad.lastAllOff, still: document.hidden };
+                return out; })()`);
+            say('      cancel ' + JSON.stringify(c) + '｜' + JSON.stringify(r));
+            if (r.beforeBlur !== 2 || r.blur.v || r.blur.d) why.push('失焦：' + JSON.stringify(r.blur));
+            if (r.beforeHidden !== 2 || r.hidden.v || r.hidden.d || r.hidden.why !== 'hidden') why.push('變 hidden：' + JSON.stringify(r.hidden));
+            if (r.hidden.still) why.push('假的 hidden 沒有收回來');
+            if (why.length) return why.join('；');
+        });
+        await step('piano', '最下面 4% 不接手指、琴鍵外面（八度那一列）的手指不出聲', async () => {
+            const r = await run(`(() => { const g = __g34.screens.piano.game, s = __g34.screens.piano, a0 = g.state.attacks;
+                const c = g.keyCenter(60), r = s.rect, bottom = s.toWorld(0, r.yMin + r.height * 0.02);
+                g.press('p', c.x, bottom.y); const low = g.state.fingers.length; g.release('p');
+                const up = g.buttonCenter('OctUp'); g.press('q', up.x, up.y); const btn = g.state.fingers.length; g.release('q');
+                return { low, btn, attacks: g.state.attacks - a0 }; })()`);
+            if (r.low || r.btn || r.attacks) return JSON.stringify(r);
+        });
+        await step('piano', '切音名 → 白鍵的字換成 Do Re Mi、prefs 裡是 solfege；重新整理之後還是那一種；認不得的值當預設、不寫回', async () => {
+            await finger.tap(await P('g.buttonCenter("Names")'));
+            await sleep(120);
+            const s = await run('({ names: __g34.screens.piano.game.state.names, labels: __g34.screens.piano.game.state.labels, stored: localStorage.getItem("babyapp.g34.noteNames") })');
+            await send('Page.navigate', { url: site + PATH + '?debug&show=piano' });
+            await sleep(500);
+            if (!(await until(() => run('!!(window.__c && __c.ready() && __g34.nav.current === "piano")').catch(() => false), 60000, 200))) return '重新整理之後一直沒好';
+            if (!(await run('__c.rafRuns()'))) await run('__c.drive()');
+            round.seen = 0;
+            const r = await run('({ names: __g34.screens.piano.game.state.names, labels: __g34.screens.piano.game.state.labels, caption: __g34.screens.piano.game.state.names })');
+            const bad = await run(`(() => { localStorage.setItem('babyapp.g34.noteNames', 'xyz'); __g34.nav.show('hub'); __g34.nav.show('piano');
+                const g = __g34.screens.piano.game, out = { names: g.state.names, first: g.state.labels[0], stored: localStorage.getItem('babyapp.g34.noteNames') };
+                localStorage.setItem('babyapp.g34.noteNames', 'solfege'); __g34.nav.show('hub'); __g34.nav.show('piano'); return out; })()`);
+            say('      切了：' + s.names + '、' + s.labels.slice(0, 8).join(' ') + '、存的 ' + s.stored + '｜重新整理：' + r.names + '、' + r.labels[0] + '｜存 xyz：' + JSON.stringify(bad));
+            const why = [];
+            if (s.names !== 'solfege' || s.stored !== 'solfege') why.push('切了之後 ' + s.names + '／存的 ' + s.stored);
+            if (s.labels[0] !== 'Do3' || s.labels[1] !== 'Re' || s.labels[7] !== 'Do4') why.push('字是 ' + s.labels.join(' '));
+            if (r.names !== 'solfege' || r.labels[0] !== 'Do3') why.push('重新整理之後 ' + r.names + '、' + r.labels[0]);
+            if (bad.names !== 'abc' || bad.first !== 'C3' || bad.stored !== 'xyz') why.push('認不得的值：' + JSON.stringify(bad));
+            if (why.length) return why.join('；');
+            return lay();
+        });
+        await step('piano', '三個鍵按著（Do Re Mi 的字、正在按那一行；截圖用）', async () => {
+            const r = await run(`(() => { const g = __g34.screens.piano.game, at = m => g.keyCenter(m);
+                g.press('s1', at(60).x, at(60).y); g.press('s2', at(64).x, at(64).y); g.press('s3', at(67).x, at(67).y); g.press('s4', at(70).x, at(70).y);
+                return { held: g.state.held, text: g.state.pressedText }; })()`);
+            await rafTwice(); await sleep(150);
+            say('      ' + r.text);
+            if (r.held.join() !== '60,64,67,70') return '按著 ' + JSON.stringify(r.held);
+            if (r.text.indexOf('Do4') < 0 || r.text.indexOf('Si♭4') < 0) return '正在按那一行：' + r.text;
+        });
+        await step('piano', '說明面板打開（點「？」）：按著的先放開、版面沒問題、面板開著時琴鍵不收手指', async () => {
+            await finger.tap(await P('g.buttonCenter("Help")'));
+            await sleep(200);
+            const r = await run(`(() => { const g = __g34.screens.piano.game, c = g.keyCenter(62); const before = g.state;
+                g.press('h', c.x, c.y); const after = g.state.fingers.length; g.release('h');
+                return { open: before.helpOpen, held: before.held.length, accepted: after }; })()`);
+            await rafTwice();
+            if (!r.open) return '「？」點了面板沒開';
+            if (r.held) return '開面板之後還按著 ' + r.held + ' 個';
+            if (r.accepted) return '面板開著時琴鍵還收手指';
+            return lay();
+        });
+        await step('piano', '說明面板關掉（點 ✕）；切回 C D E', async () => {
+            await finger.tap(await P('g.buttonCenter("HelpClose")'));
+            await sleep(150);
+            if (await P('g.state.helpOpen')) return '點 ✕ 面板沒關';
+            await finger.tap(await P('g.buttonCenter("Names")'));
+            await sleep(100);
+            const n = await P('g.state.names');
+            if (n !== 'abc') return '切回去是 ' + n;
+        });
+        await step('piano', '語音和音效兩個都關才靜音、畫面上出現那一行小字；開一個就沒事', async () => {
+            const r = await run(`(async () => { const { AppSettings } = await import('/src/core/settings.js'); const g = __g34.screens.piano.game;
+                const v0 = AppSettings.voiceEnabled, s0 = AppSettings.sfxEnabled, set = (k, val) => { if (AppSettings[k] !== val) AppSettings[k] = val; };
+                set('voiceEnabled', false); set('sfxEnabled', true); const one = { muted: g.state.muted, shown: g.state.muteShown };
+                set('sfxEnabled', false); const both = { muted: g.state.muted, shown: g.state.muteShown, bus: g.bus && g.bus.muted };
+                set('voiceEnabled', v0); set('sfxEnabled', s0); const back = { muted: g.state.muted, shown: g.state.muteShown };
+                return { one, both, back }; })()`);
+            say('      ' + JSON.stringify(r));
+            if (r.one.muted || r.one.shown) return '只關語音就靜音了：' + JSON.stringify(r.one);
+            if (!r.both.muted || !r.both.shown || r.both.bus !== true) return '兩個都關：' + JSON.stringify(r.both);
+            if (r.back.shown) return '設定回來之後小字還在';
+        });
+        await step('piano', '兩種大小（1600×900、1024×768）layout().problems 都是空的：鍵在畫面裡、不壓到上方列和按鈕、白鍵寬 ≥ 80 設計單位', async () => {
+            const why = [];
+            for (const [w, h] of [[1600, 900], [1024, 768]]) {
+                await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+                await sleep(300);
+                await run('(__g34.pixi.renderer.resize(innerWidth, innerHeight), true)');
+                await rafTwice();
+                const l = await P('g.layout()');
+                say('      ' + w + '×' + h + '：白鍵寬 ' + l.whiteWidth.toFixed(1) + ' 設計單位（板子 1 公分＝' + l.scale.toFixed(1) + '）');
+                if (l.problems.length) why.push(w + '×' + h + '：' + l.problems.join('；'));
+            }
+            await send('Emulation.setDeviceMetricsOverride', { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
+            await sleep(300);
+            await run('(__g34.pixi.renderer.resize(innerWidth, innerHeight), true)');
+            if (why.length) return why.join('；');
+        });
+        await step('piano', '開關鋼琴 20 次（每次都按一個鍵）：聲部歸零、總線斷乾淨、不再聽手指', async () => {
+            await run(`(() => { for (let i = 0; i < 20; i++) { __g34.nav.show('piano'); const g = __g34.screens.piano.game, c = g.keyCenter(60 + (i % 12));
+                g.press('o', c.x, c.y); __g34.nav.show('hub'); } return true; })()`);
+            const v = await P('({ v: g.voice.info.voices, l: g.state.listening, f: g.state.fingers.length })');
+            const gone = await until(() => run('(async () => { const m = await import("/src/modules/grade34/screens/instrumentui.js"); return m.busCount() === 0; })()'), 3000, 100);
+            await run('__g34.nav.show("piano")');
+            if (v.v || v.l || v.f) return '關掉之後 ' + JSON.stringify(v);
+            if (!gone) return '總線沒斷乾淨';
+        });
+        await step('piano', '「‹ 返回」回營地；離開後聲部歸零、不再聽手指', async () => {
+            await finger.tap(await P('g.buttonCenter("Back")'));
+            const ok = await until(() => run('__g34.nav.current === "camp"'), 3000, 100);
+            if (!ok) return '點返回之後 nav.current 是 ' + (await run('__g34.nav.current'));
+            const s = await P('({ v: g.voice.info.voices, l: g.state.listening })');
+            if (s.v || s.l) return '回營地之後 ' + JSON.stringify(s);
         }, { layout: false });
     }
 

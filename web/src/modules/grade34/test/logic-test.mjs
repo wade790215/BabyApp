@@ -40,6 +40,9 @@ import { addTris, solidField, fieldTop, liftField, liftAt, leafAt, leafPathClear
 import { colorDelta, colorGap, PERCH_GAP } from '../camp3d/ambient3d.js';     // S9 補：停著的蝴蝶看得出來
 import * as Notes from '../music/notes.js';       // 營地樂器 S1
 import { createVoice, VOICES, pianoDecay2, clarinetRegion } from '../music/synth.js';
+import * as Clar from '../music/clarinetdata.js';    // 營地樂器 S2
+import { createSettle, QUIET_MS, MAX_MS } from '../music/settle.js';
+import * as Lay from '../music/layouts.js';
 import { createHut } from '../camp3d/hut3d.js';                     // S9：小鳥、落葉不穿過小屋（Node 裡建真的小屋量）
 import { createProps, createPlaces } from '../camp3d/props3d.js';   // S9
 import { createFlowers } from '../camp3d/flowers3d.js';             // S9：蝴蝶停花（Node 裡建真的花）
@@ -2989,6 +2992,350 @@ console.log('小屋花色：合併（營地小屋與種花 S6：world.hut）');
     check(threw, 'createVoice 給不認得的種類會丟錯');
     check(pianoDecay2(48) === 3 && pianoDecay2(21) === 4 && Math.abs(pianoDecay2(108) - 0.5303) < 1e-3 && pianoDecay2(130) === 0.4 && pianoDecay2(72) === 1.5, '鋼琴第二段衰減：C3 3 秒、C5 1.5、C8 約 0.53；夾在 0.4～4');
     check(clarinetRegion(Notes.writtenToSounding(Notes.parseNote('F#4'))) === 'low' && clarinetRegion(Notes.writtenToSounding(Notes.parseNote('G4'))) === 'throat' && clarinetRegion(Notes.writtenToSounding(Notes.parseNote('Bb4'))) === 'throat' && clarinetRegion(Notes.writtenToSounding(Notes.parseNote('B4'))) === 'clarion', '單簧管音區（譜上）：F♯4 低音區、G4～B♭4 喉音、B4 起中音區');
+}
+
+{
+    console.log('營地樂器 S2：指法、容錯、等手指到齊、版面幾何（music/clarinetdata.js、settle.js、layouts.js）');
+    const strip = name => fs.readFileSync(new URL('../' + name, import.meta.url), 'utf8').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+    const NEW = ['music/clarinetdata.js', 'music/settle.js', 'music/layouts.js'];
+    check(NEW.every(n => !/^\s*import\b/m.test(strip(n))), 'clarinetdata.js、settle.js、layouts.js 不 import 任何東西');
+    for (const name of NEW) {
+        const src = strip(name);
+        check(!/\?\.|\?\?|\.at\(|structuredClone|replaceAll|Object\.hasOwn|randomUUID|#[a-zA-Z_]\w*\s*[=(;]/.test(src) && !/^await\b/m.test(src), name + ' 沒有舊 iPad 不能用的寫法');
+    }
+    const P = Notes.parseNote, M = Clar.toMask, REG = Clar.bitOf('REG');
+    const by = label => Clar.ENTRIES.filter(e => e.label === label);
+
+    // ── 指法表 ──
+    check(Clar.KEYS.length === 24 && Clar.KEYS.filter(k => k.type === 'hole').length === 7 && new Set(Clar.KEYS.map(k => k.id)).size === 24, '24 個控制：7 孔＋17 鍵、名字不重複');
+    check(Clar.ENTRIES.every(e => P(e.note) === e.midi), 'clarinetdata 自己帶的音名換算跟 notes.js 的 parseNote 一樣');
+    const basic = Clar.BASIC, semis = [];
+    for (let m = P('E3'); m <= P('C6'); m++) semis.push(m);
+    check(basic.length === 33 && semis.every(m => basic.filter(e => e.midi === m).length === 1) && basic.every(e => e.midi >= P('E3') && e.midi <= P('C6')), '基本指法剛好涵蓋 E3～C6 每個半音（33 個），每個只有一筆');
+    const low = by('basic'), cla = by('clarion');
+    check(low.length === 14 && cla.length === 14 && low.every((e, i) => cla[i].midi === e.midi + 19 && cla[i].mask === (e.mask | REG)) && cla[0].note === 'B4' && cla[13].note === 'C6', '中音區逐列＝低音區那一列加 REG、音高加 19（B4…C6）');
+    check('B4=E3 C5=F3 C#5=F#3 D5=G3 Eb5=G#3 E5=A3 F5=Bb3 F#5=B3 G5=C4 G#5=C#4 A5=D4 Bb5=Eb4 B5=E4 C6=F4'.split(' ').every(p => {
+        const hi = basic.filter(e => e.midi === P(p.split('=')[0]))[0], lo = basic.filter(e => e.midi === P(p.split('=')[1]))[0];
+        return hi && lo && hi.mask === (lo.mask | REG);
+    }), '跟研究 3.3 的對照（B4＝E3＋R … C6＝F4＋R）一樣');
+    check(low.length === 14 && cla.length === 14 && by('throat').length === 5 && by('alt').length === 9 && by('altissimo').length === 7 && Clar.ENTRIES.length === 49, '展開後：低音區 14、中音區 14、喉音 5、替代 9（5 筆，其中 4 筆也展開中音區）、高音域 7，共 49');
+    check(new Set(Clar.ENTRIES.map(e => e.mask)).size === Clar.ENTRIES.length, '同一組按法不會對到兩個音（載入時也會檢查，重複就丟錯）');
+    check(Clar.ENTRIES.every(e => e.verified === e.base) && Clar.CHECKED === null && Clar.TOLERANCE.every(r => r.verified === false), '只有 33 個基本指法 verified；替代、高音域、容錯都 verified:false；CHECKED 還是 null');
+    check(Clar.ENTRIES.every(e => { const r = Clar.fingeringOf(e.mask), s = Clar.fingeringOf(e.ids); return r && s && r.midi === e.midi && r.label === e.label && s.midi === e.midi && r.dropped.length === 0 && r.rules.length === 0; }), '每一筆基本、喉音、中音區、替代、高音域，用自己的按法查回來就是自己');
+    check(Clar.fingeringOf('') && Clar.fingeringOf('').note === 'G4' && Clar.fingeringOf('T').note === 'F4' && Clar.fingeringOf('T REG').note === 'C6' && Clar.fingeringOf('REG A').note === 'Bb4', '什麼都不按＝G4、只按拇指孔＝F4、拇指孔＋高音鍵＝C6、A 鍵＋高音鍵＝B♭4（研究第 4 節）');
+
+    // ── 字面值：獨立寫在這裡的 49 筆（照研究 3.3、3.4 逐筆打，不從 clarinetdata.js 生出來）──
+    // 每筆 [音名, 種類, 按下的鍵]。E／F／F♯ 兩邊小指都行的寫 P_E／P_F／P_FS。多一個鍵、少一個鍵都會紅。
+    const LITERAL = [
+        // 低音區 14
+        ['E3', 'basic', 'T L1 L2 L3 R1 R2 R3 P_E'], ['F3', 'basic', 'T L1 L2 L3 R1 R2 R3 P_F'], ['F#3', 'basic', 'T L1 L2 L3 R1 R2 R3 P_FS'],
+        ['G3', 'basic', 'T L1 L2 L3 R1 R2 R3'], ['G#3', 'basic', 'T L1 L2 L3 R1 R2 R3 RP_GS'], ['A3', 'basic', 'T L1 L2 L3 R1 R2'],
+        ['Bb3', 'basic', 'T L1 L2 L3 R1'], ['B3', 'basic', 'T L1 L2 L3 R2'], ['C4', 'basic', 'T L1 L2 L3'], ['C#4', 'basic', 'T L1 L2 L3 LP_CS'],
+        ['D4', 'basic', 'T L1 L2'], ['Eb4', 'basic', 'T L1 L2 SK4'], ['E4', 'basic', 'T L1'], ['F4', 'basic', 'T'],
+        // 喉音 5
+        ['F#4', 'throat', 'L1'], ['G4', 'throat', ''], ['G#4', 'throat', 'GS'], ['A4', 'throat', 'A'], ['Bb4', 'throat', 'REG A'],
+        // 中音區 14（低音區那一列加 REG）
+        ['B4', 'clarion', 'REG T L1 L2 L3 R1 R2 R3 P_E'], ['C5', 'clarion', 'REG T L1 L2 L3 R1 R2 R3 P_F'], ['C#5', 'clarion', 'REG T L1 L2 L3 R1 R2 R3 P_FS'],
+        ['D5', 'clarion', 'REG T L1 L2 L3 R1 R2 R3'], ['Eb5', 'clarion', 'REG T L1 L2 L3 R1 R2 R3 RP_GS'], ['E5', 'clarion', 'REG T L1 L2 L3 R1 R2'],
+        ['F5', 'clarion', 'REG T L1 L2 L3 R1'], ['F#5', 'clarion', 'REG T L1 L2 L3 R2'], ['G5', 'clarion', 'REG T L1 L2 L3'], ['G#5', 'clarion', 'REG T L1 L2 L3 LP_CS'],
+        ['A5', 'clarion', 'REG T L1 L2'], ['Bb5', 'clarion', 'REG T L1 L2 SK4'], ['B5', 'clarion', 'REG T L1'], ['C6', 'clarion', 'REG T'],
+        // 替代 9
+        ['Eb4', 'alt', 'T L1 L2 L_EBS'], ['Bb5', 'alt', 'REG T L1 L2 L_EBS'],
+        ['Eb4', 'alt', 'T L1 R1'], ['Bb5', 'alt', 'REG T L1 R1'],
+        ['Eb4', 'alt', 'T L1 R2'], ['Bb5', 'alt', 'REG T L1 R2'],
+        ['Bb4', 'alt', 'REG A L3 R1 R3 P_F'],
+        ['B3', 'alt', 'T L1 L2 L3 R1 R_BFS'], ['F#5', 'alt', 'REG T L1 L2 L3 R1 R_BFS'],
+        // 高音域 7
+        ['C#6', 'altissimo', 'REG T L2 L3 R1 R2'], ['D6', 'altissimo', 'REG T L2 L3 R1 RP_GS'], ['Eb6', 'altissimo', 'REG T L2 L3 R1 R_BFS RP_GS'],
+        ['E6', 'altissimo', 'REG T L2 L3 RP_GS'], ['F6', 'altissimo', 'REG T L2 L3 LP_CS RP_GS'], ['F#6', 'altissimo', 'REG T L2 RP_GS'], ['G6', 'altissimo', 'REG T L2 R1 R2 RP_GS']
+    ];
+    const setText = text => text.split(/\s+/).filter(Boolean).sort().join(' ');
+    check(LITERAL.length === 49 && LITERAL.filter(r => r[1] === 'basic').length === 14 && LITERAL.filter(r => r[1] === 'throat').length === 5 && LITERAL.filter(r => r[1] === 'clarion').length === 14 && LITERAL.filter(r => r[1] === 'alt').length === 9 && LITERAL.filter(r => r[1] === 'altissimo').length === 7, '字面值表：49 筆（低音區 14、喉音 5、中音區 14、替代 9、高音域 7）');
+    check(Clar.ENTRIES.length === LITERAL.length, '字面值：ENTRIES 的筆數＝' + LITERAL.length + '（實際 ' + Clar.ENTRIES.length + '）');
+    {
+        const bad = [];
+        LITERAL.forEach(([note, label, keys]) => {
+            const r = Clar.fingeringOf(keys);
+            if (!r || r.note !== note || r.label !== label || r.midi !== P(note) || r.rules.length || r.dropped.length) bad.push(note + '（' + keys + '）查到 ' + (r ? r.note + '/' + r.label : 'null'));
+            const mine = Clar.ENTRIES.filter(e => e.note === note && e.label === label && setText(e.ids.join(' ')) === setText(keys));
+            if (mine.length !== 1) bad.push(note + '（' + keys + '）ENTRIES 裡的按法集合對不上（' + mine.length + ' 筆）');
+        });
+        check(bad.length === 0, '字面值：49 筆逐筆用 fingeringOf 查回來音高和種類都對，ENTRIES 的按法集合完全等於這張表' + (bad.length ? '：' + bad.join('；') : ''));
+        // 反過來：ENTRIES 裡每一筆都在字面值表裡
+        check(Clar.ENTRIES.every(e => LITERAL.some(([note, label, keys]) => e.note === note && e.label === label && setText(e.ids.join(' ')) === setText(keys))), '字面值：ENTRIES 沒有表外的筆（多一個鍵、少一個鍵都會對不上）');
+    }
+    // C6（只按 T＋REG）多按小指鍵仍然是 C6：高音域的例外只管 REG＋T＋L2 的形狀
+    check(['T REG RP_E', 'T REG LP_CS', 'T REG RP_GS'].every(k => { const r = Clar.fingeringOf(k); return r && r.note === 'C6'; }), 'C6＋小指鍵（RP_E、LP_CS、RP_GS）→ 仍然認得成 C6');
+
+    // ── 小指 ──
+    const ALL7 = 'T L1 L2 L3 R1 R2 R3 ';
+    check([['E3', 'E'], ['F3', 'F'], ['F#3', 'FS']].every(([n, k]) => [ALL7 + 'LP_' + k, ALL7 + 'RP_' + k, ALL7 + 'LP_' + k + ' RP_' + k].every(s => Clar.midiOf(s) === P(n))), 'E3、F3、F♯3：左小指、右小指、兩邊都按都回同一個音');
+    check(Clar.midiOf('T L1 L2 L3 LP_CS') === P('C#4') && Clar.midiOf('T L1 L2 L3 RP_GS') !== P('C#4') && Clar.midiOf(ALL7 + 'RP_GS') === P('G#3') && Clar.midiOf(ALL7 + 'LP_CS') !== P('G#3'), 'C♯4 只認 LP_CS、G♯3 只認 RP_GS（換到另一邊不是同一個音）');
+
+    // ── 容錯 ──
+    const tol = (s, n) => { const r = Clar.fingeringOf(s); return !!r && r.midi === P(n); };
+    check(tol('R1 R2 R3', 'G4') && Clar.fingeringOf('R1 R2 R3').rules.join() === 'T1', 'G4＋右手三指 → G4（T1）');
+    check(tol('REG A R1 R2 R3 RP_F', 'Bb4') && tol('REG A R1 R2 R3 LP_F', 'Bb4'), 'B♭4＋右手三指＋小指 F → B♭4');
+    check(tol('T L1 L2 L3 RP_E', 'C4') && Clar.fingeringOf('T L1 L2 L3 RP_E').rules.join() === 'T2', 'C4＋RP_E → C4（T2）');
+    check(tol('T L1 L2 LP_CS', 'D4') && Clar.fingeringOf('T L1 L2 LP_CS').rules.join() === 'T3', 'D4＋LP_CS → D4（T3）');
+    const fork = Clar.fingeringOf('T L1 R1');
+    check(fork && fork.note === 'Eb4' && fork.label === 'alt' && fork.rules.length === 0, 'T＋L1＋R1 → E♭4（叉指法，完全比對，贏過容錯）');
+    check(Clar.fingeringOf('L1 R1 R2 R3 RP_E RP_GS').note === 'F#4' && Clar.fingeringOf('L1 R1 R2 R3 RP_E RP_GS').rules.join() === 'T1', '幾條一起：F♯4＋右手全部＋小指 → F♯4');
+    check(tol('REG T L2 L3 R1 RP_GS', 'D6') && Clar.midiOf('REG T L2 L3 R1') === -1 && Clar.midiOf('REG T L2 L3 R1 RP_GS LP_E') === -1, '高音域 D6 完全比對認得；高音域的形狀（REG＋T、L1 開）不套容錯，拿掉／多按小指鍵就認不得');
+    check(Clar.fingeringOf('T L2') === null && Clar.fingeringOf('T L1 L2 L3 R1 R2 R3 SK1') === null, '認不得的回 null（T＋L2、低 G 多按側鍵 1）');
+
+    // ── 窮舉 2^24 組 ──
+    // 規格說跑超過約 60 秒就改成隨機抽 50 萬組。整個 2^24 在這台電腦上大約十秒，所以平常就跑全部；
+    // 加 `--sample`（或環境變數 G34_SAMPLE=1）改成抽 50 萬組（固定種子）＋每一筆指法和它差一個鍵的樣子，給慢的機器用。
+    {
+        const FULL = !(process.argv.indexOf('--sample') >= 0 || process.env.G34_SAMPLE === '1');
+        const t0 = Date.now(), N = 1 << 24, T = Clar.TOLERANCE;
+        const SW = [['LP_E', 'RP_E'], ['LP_F', 'RP_F'], ['LP_FS', 'RP_FS']].map(p => [Clar.bitOf(p[0]), Clar.bitOf(p[1])]);
+        const swap = m => { for (let i = 0; i < SW.length; i++) { const l = m & SW[i][0], r = m & SW[i][1]; m = (m & ~(SW[i][0] | SW[i][1])) | (l ? SW[i][1] : 0) | (r ? SW[i][0] : 0); } return m; };
+        let list = null;
+        if (!FULL) {
+            const rndAll = seeded(5150);
+            list = [];
+            Clar.ENTRIES.forEach(e => { list.push(e.mask); for (let i = 0; i < 24; i++) list.push(e.mask ^ (1 << i)); });
+            for (let i = 0; i < 500000; i++) list.push(Math.floor(rndAll() * N));
+        }
+        const total = FULL ? N : list.length;
+        let known = 0, range = 0, nondet = 0, swapBad = 0, tolBad = 0, tolChecked = 0, threw = null;
+        try {
+            for (let n = 0; n < total; n++) {
+                const m = FULL ? n : list[n];
+                const a = Clar.midiOf(m);
+                if (a !== -1) { known++; if (a < Clar.LOWEST || a > Clar.HIGHEST) range++; }
+                if (Clar.midiOf(m) !== a) nondet++;
+                if (Clar.midiOf(swap(m)) !== a) swapBad++;
+                const c = Clar.canonical(m);
+                for (let i = 0; i < T.length; i++) {
+                    if (!T[i].when(c)) continue;
+                    tolChecked++;
+                    if (Clar.midiOf(c & ~T[i].drop) !== a || Clar.midiOf(c | T[i].drop) !== a) tolBad++;
+                }
+            }
+        } catch (e) { threw = e; }
+        // fingeringOf 跟 midiOf 是同一條路：抽 20 萬組加上每一筆指法比一次（fingeringOf 會配置物件，整個跑太慢）
+        const rnd = seeded(2412), sample = Clar.ENTRIES.map(e => e.mask);
+        for (let i = 0; i < 200000; i++) sample.push(Math.floor(rnd() * N));
+        const agree = sample.every(m => { const r = Clar.fingeringOf(m), a = Clar.midiOf(m); return r ? r.midi === a : a === -1; });
+        const sec = ((Date.now() - t0) / 1000).toFixed(1);
+        const what = FULL ? '窮舉 2^24＝' + N + ' 組' : '抽樣 ' + total + ' 組（--sample：50 萬組隨機＋每筆指法和差一個鍵的）';
+        console.log('    ' + what + '：認得 ' + known + ' 組，查容錯不變 ' + tolChecked + ' 次，' + sec + ' 秒');
+        if (FULL) check(known === 15392, '窮舉：認得的組數是 15392（2026-12-29 的表；改了表要跟著改這個數）');
+        const tag = FULL ? '窮舉' : '抽樣';
+        check(threw === null, tag + '：每一組都不丟錯' + (threw ? '（' + threw.message + '）' : ''));
+        check(range === 0, tag + '：結果是 null 或 E3～G6 之間的音');
+        check(nondet === 0, tag + '：同一組按法查兩次結果一樣');
+        check(swapBad === 0, tag + '：E、F、F♯ 左右換邊結果不變');
+        check(tolBad === 0 && tolChecked > 0, tag + '：每條容錯規則的條件成立時，加上或拿掉它列的鍵，結果不變（' + tolBad + ' 組不一樣）');
+        check(agree, 'fingeringOf 跟 midiOf 的結果一樣（抽樣）');
+    }
+
+    // ── nearest ──
+    {
+        let tested = 0, missed = 0, tied = [];
+        for (const e of Clar.BASIC) for (let i = 0; i < 24; i++) {
+            const m = e.mask ^ (1 << i);
+            if (Clar.fingeringOf(m)) continue;          // 變成別的合法指法（或被容錯認得）就不會出提示
+            tested++;
+            const n = Clar.nearest(m);
+            if (n.some(x => x.midi === e.midi)) continue;
+            // 同樣近的超過兩個時清單只放兩個：原本那個音要在「同樣近」的那一群裡
+            const all = Clar.nearest(m, 2, 99), mine = all.filter(x => x.midi === e.midi)[0];
+            if (mine && n.length === 2 && n.every(x => x.distance === mine.distance)) tied.push(e.note + '：' + Clar.canonicalIds(m).join(' '));
+            else missed++;
+        }
+        if (tied.length) console.log('    nearest 同樣近的超過兩個（清單只列兩個）：' + tied.join('；'));
+        check(tested > 400 && missed === 0, 'nearest：每個基本指法多按一個或少按一個鍵（而且查不到的 ' + tested + ' 組），清單裡有原本那個音（同樣近的超過兩個時在同樣近的那一群裡）');
+        const n1 = Clar.nearest('L1 L2 L3 R1 R2 R3 LP_E REG');      // B4 少按了拇指孔
+        check(n1.length >= 1 && n1[0].note === 'B4' && n1[0].missing.join() === 'T' && n1[0].extra.length === 0 && Clar.diffText(n1[0]) === '少按了 拇指孔', 'nearest：B4 少按了拇指孔 → 「少按了 拇指孔」');
+        const n2 = Clar.nearest('T L1 L2 L3 R1 R2 R3 RP_E SK1');
+        check(n2[0].note === 'E3' && n2[0].extra.join() === 'SK1' && /多按了 右側鍵 1/.test(Clar.diffText(n2[0])), 'nearest：E3 多按了側鍵 1（右小指 E 合併成 P_E，不算差別）');
+        check(Clar.nearest('T L1 L2 L3 R1 R2 R3 REG SK1 SK2 SK3 L_EBS GS').length === 0 && Clar.nearest(M('T')).length <= 2, 'nearest：差超過兩個鍵就不列、最多兩個');
+    }
+
+    // ── 等手指到齊（模擬時間）──
+    {
+        const from = M('REG A'), to = M('REG T L1 L2 L3 R1 R2 R3 LP_E');
+        const moves = ['A', 'T', 'L1', 'L2', 'L3', 'R1', 'R2', 'R3', 'LP_E'];
+        // 一次模擬：times[i] 時按下／放開 order[i]，每 1 毫秒 poll 一次；回事件清單
+        function run(order, times, opts) {
+            const st = createSettle(opts), ev = [];
+            let cur = from;
+            st.push(from, -1000);
+            const e0 = st.blow(true, -500); if (e0) ev.push(e0);
+            const steps = order.map((k, i) => ({ t: times[i], k }));
+            let j = 0;
+            for (let t = -1; t <= 400; t++) {
+                while (j < steps.length && steps[j].t <= t) {
+                    cur ^= M(steps[j].k);
+                    const e = st.push(cur, steps[j].t); if (e) ev.push(e);
+                    j++;
+                }
+                const e = st.poll(t); if (e) ev.push(e);
+            }
+            return { ev: ev.filter(e => e.type === 'change'), st };
+        }
+        const rnd = seeded(77);
+        let ok60 = 0, tries = 0, intermediateIsNote = 0;
+        for (let s = 0; s < 300; s++) {
+            const order = moves.slice().sort(() => rnd() - 0.5);
+            let times, guard = 0;
+            do { times = [0, 60]; for (let i = 0; i < 7; i++) times.push(rnd() * 60); times.sort((a, b) => a - b); guard++; }
+            while (guard < 1000 && times.some((t, i) => i > 0 && t - times[i - 1] >= QUIET_MS));    // 上限：QUIET_MS 被設成 0 時不會卡死，而是下面的檢查變紅
+            tries++;
+            const r = run(order, times);
+            if (r.ev.length === 1 && r.ev[0].set === to && r.ev[0].from === from && r.ev[0].t === MAX_MS) ok60++;
+            // 這個測試有意義：中間的樣子常常是合法的音（例如 T＋L1＝E4）
+            let x = from;
+            for (let i = 0; i < 8; i++) { x ^= M(order[i]); if (Clar.midiOf(x) !== -1 && x !== to) { intermediateIsNote++; break; } }
+        }
+        check(ok60 === tries && Clar.midiOf(to) === P('B4') && Clar.midiOf(from) === P('Bb4'), 'B♭4→B4：九個鍵在 60 毫秒內亂序落下，' + tries + ' 次都剛好換一次、換到 B4、中間沒有別的音（中間的樣子有 ' + intermediateIsNote + ' 次是合法的音）');
+        const even150 = moves.map((k, i) => i * 150 / 8);
+        const r150 = run(moves, even150);
+        check(r150.ev.length >= 2 && r150.ev[0].t === MAX_MS && r150.ev[0].set !== to && r150.ev[r150.ev.length - 1].set === to, '同樣九個鍵拉長到 150 毫秒：會換出中間的音（' + r150.ev.length + ' 次；這是預期的：最多等 90 毫秒）');
+        // 只動一根手指：40 毫秒後換
+        const st1 = createSettle();
+        st1.push(M('T L1 L2 L3'), -1000); st1.blow(true, -500);
+        st1.push(M('T L1 L2 L3 R1'), 0);
+        let e1 = null, at = -1;
+        for (let t = 0; t <= 100 && !e1; t++) { e1 = st1.poll(t); if (e1) at = t; }
+        check(e1 && e1.type === 'change' && at === QUIET_MS && e1.waited === QUIET_MS && QUIET_MS === 40 && MAX_MS === 90, '只動一根手指：40 毫秒後換');
+        check(createSettle().wait(0) === -1 && (() => { const s = createSettle(); s.push(1, -100); s.blow(true, 0); s.push(3, 10); return s.wait(20) === 30; })(), 'wait：沒在等回 −1；等著時回還要幾毫秒');
+        // 剛按出聲、手指沒在動：0 毫秒起音
+        const st2 = createSettle();
+        st2.push(M('T L1 L2'), -1000);
+        const e2 = st2.blow(true, 0);
+        check(e2 && e2.type === 'start' && e2.waited === 0 && e2.set === M('T L1 L2'), '剛按出聲時手指沒在動：0 毫秒就起音');
+        // 剛按出聲、手指還在動：等到齊（最多 90 毫秒，從按下出聲算）
+        const st3 = createSettle();
+        st3.push(M('T'), 0);
+        check(st3.blow(true, 10) === null, '剛按出聲時 40 毫秒內有手指在動：先不起音');
+        st3.push(M('T L1'), 20);
+        let e3 = null, at3 = -1;
+        for (let t = 10; t <= 200 && !e3; t++) { e3 = st3.poll(t); if (e3) at3 = t; }
+        check(e3 && e3.type === 'start' && at3 === 60 && e3.set === M('T L1'), '手指到齊（最後一次動之後 40 毫秒）才起音，起的是到齊的指法');
+        const st4 = createSettle();
+        st4.push(1, 0); st4.blow(true, 5);
+        let e4 = null, at4 = -1;
+        for (let t = 5; t <= 300 && !e4; t++) { if (t % 10 === 0) st4.push(t % 20 ? 1 : 3, t); e4 = st4.poll(t); if (e4) at4 = t; }
+        check(e4 && e4.type === 'start' && at4 === 95, '手指一直在動：按下出聲後最多 90 毫秒一定起音');
+        // 放開出聲不等；放開之後手指怎麼動都不出事件
+        const st5 = createSettle();
+        st5.push(1, -1000); st5.blow(true, 0); st5.push(3, 10);
+        const e5 = st5.blow(false, 15);
+        check(e5 && e5.type === 'stop' && e5.t === 15 && st5.poll(100) === null && st5.push(7, 120) === null, '放開出聲沒有等待；沒吹的時候換指法不出事件');
+        // 手指回到原本的指法：不換
+        const st6 = createSettle();
+        st6.push(1, -1000); st6.blow(true, 0); st6.push(3, 10); st6.push(1, 20);
+        let e6 = null;
+        for (let t = 20; t <= 200; t++) e6 = e6 || st6.poll(t);
+        check(e6 === null && st6.state.changes === 0, '手指動了又回到原本的指法：不換音');
+        // 數字可以換
+        const st7 = createSettle({ quiet: 25 });
+        st7.push(1, -1000); st7.blow(true, 0); st7.push(3, 0);
+        check(st7.quiet === 25 && st7.max === 90 && st7.poll(24) === null && st7.poll(25) && st7.poll(25) === null, 'createSettle({ quiet: 25 })：25 毫秒就換（給 ?settle=25 用）');
+    }
+
+    // ── 版面幾何：單簧管 ──
+    {
+        const Z = Lay.CLARINET_ZONES, B = Lay.CLARINET_BOARD;
+        check(Z.every(z => { const h = Lay.zoneAt(Z, z.cx, z.cy, null); return h && h.id === z.id; }), '單簧管每一區的中心點回自己');
+        const bar = Z.filter(z => z.id === 'THUMB')[0];
+        const segs = [0, 1, 2].map(i => { const c = Lay.segmentCenter(bar, i); return { c, h: Lay.zoneAt(Z, c.x, c.y, null) }; });
+        check(segs.every(s => s.h && s.h.id === 'THUMB') && segs.map(s => s.h.keys.join('+')).join(',') === 'T,T+REG,REG' && segs[0].c.y > segs[1].c.y && segs[1].c.y > segs[2].c.y && segs[2].c.x > segs[0].c.x, '左拇指長條由下往上是 T、T＋REG、REG（往右傾）');
+        const covered = new Set();
+        Z.forEach(z => (z.segments ? z.segments.reduce((a, s) => a.concat(s.keys), []) : z.keys).forEach(k => covered.add(k)));
+        check(Clar.KEYS.every(k => covered.has(k.id)) && covered.size === 24 && Z.some(z => z.id === 'BLOW' && z.sticky), '24 個鍵每一個都有觸控區（T、REG 在長條上），還有出聲（sticky）');
+        let overlap = 0;
+        for (let x = 0; x <= B.w; x += 0.02) for (let y = 0; y <= B.h; y += 0.02) {
+            let n = 0;
+            for (let i = 0; i < Z.length; i++) if (Lay.zoneContains(Z[i], x, y)) n++;
+            if (n > 1) overlap++;
+        }
+        check(overlap === 0, '單簧管觸控區彼此不重疊（每 0.02 公分取一點，' + overlap + ' 點重疊；吸附範圍不算）');
+        check(Z.every(z => { const b = Lay.zoneBounds(z); return b.x0 >= 0 && b.y0 >= 0 && b.x1 <= B.w && b.y1 <= B.h * (1 - Lay.BOTTOM_DEAD); }), '單簧管每一區都在板子裡、不碰最下面 4%');
+        const minSide = z => z.shape === 'circle' ? z.r * 2 : Math.min(z.w, z.h);
+        check(Z.filter(z => z.kind === 'hole').every(z => minSide(z) >= 1.6) && Z.filter(z => z.kind === 'pinky').every(z => minSide(z) >= 1.0) && Z.filter(z => z.kind === 'side' || z.kind === 'sliver').every(z => minSide(z) >= 0.75) && Z.every(z => minSide(z) >= 0.75) && bar.h / 3 >= 1.0 && bar.w >= 1.4, '最小尺寸：孔 ≥1.6、小指鍵 ≥1.0、側鍵和 sliver ≥0.75、長條每段 ≥1.1×1.4（板子公分）');
+        const L3 = Z.filter(z => z.id === 'L3')[0];
+        check(Lay.zoneAt(Z, L3.cx - L3.r - 0.2, L3.cy, null).id === 'L3' && Lay.zoneAt(Z, L3.cx - L3.r - 0.3, L3.cy, null) === null, '吸附：區外 0.25 公分以內往那一區吸，再遠就不算');
+        check(Lay.zoneAt(Z, L3.cx - L3.r - 0.3, L3.cy, 'L3').id === 'L3' && Lay.zoneAt(Z, L3.cx - L3.r - 0.4, L3.cy, 'L3') === null && Lay.zoneAt(Z, 5.8, 6.5, 'L3').id === 'L2', '遲滯：按著的手指移出邊緣 0.35 以內還算原本那一區；滑進別區就換');
+        check(Lay.zoneAt(Z, 0.4, 0.4, 'BLOW').id === 'BLOW' && Lay.zoneAt(Z, 0.4, 0.4, null) === null && Lay.zoneAt(Z, 0.4, 0.4, 'L1') === null, '出聲黏住：從出聲開始的手指滑到哪都還是出聲；區外的手指什麼都不是');
+        // 長條換段不加遲滯：剛過分界就換；在長條外的吸附範圍裡一樣照沿長的位置換
+        const a = (bar.angle * Math.PI) / 180, upX = Math.sin(a), upY = -Math.cos(a), sideX = Math.cos(a), sideY = Math.sin(a);
+        const at = (along, side) => ({ x: bar.cx + upX * along + sideX * side, y: bar.cy + upY * along + sideY * side });
+        const p1 = at(0.55 - 0.01, 0), p2 = at(0.55 + 0.01, 0), p3 = at(-0.55 - 0.01, bar.w / 2 + 0.1);
+        check(Lay.zoneAt(Z, p1.x, p1.y, 'THUMB').segment === 1 && Lay.zoneAt(Z, p2.x, p2.y, 'THUMB').segment === 2 && Lay.zoneAt(Z, p3.x, p3.y, 'THUMB').segment === 0, '長條換段沒有遲滯（分界兩邊 0.01 公分就不同段；長條旁邊的吸附範圍也照沿長位置換）');
+        const fit = Lay.fitBoard(B, { x: 0, y: 70, w: 1386, h: 969 });
+        check(Math.abs(fit.w / fit.h - B.w / B.h) < 1e-9 && fit.w <= 1386 + 1e-9 && fit.h <= 969 + 1e-9 && (Math.abs(fit.w - 1386) < 1e-9 || Math.abs(fit.h - 969) < 1e-9), 'fitBoard：等比、放得進、貼滿一邊');
+    }
+
+    // ── 版面幾何：鋼琴 ──
+    {
+        const W = Lay.windowOf(Lay.PIANO.defaultStart);
+        check(W.start === P('C3') && W.end === P('C5') && W.whites.length === 15 && W.keys.length === 25, '鋼琴預設 C3～C5：15 個白鍵、25 個鍵');
+        check(Lay.WHITES.length === 52 && Lay.WHITES[0] === P('A0') && Lay.WHITES[51] === P('C8'), '整個音域 A0～C8，52 個白鍵');
+        check(Lay.shiftWindow(P('C3'), 1) === P('C4') && Lay.shiftWindow(P('C3'), -1) === P('C2') && Lay.shiftWindow(P('C6'), 1) === P('C6') && Lay.shiftWindow(P('C1'), -1) === P('A0') && Lay.shiftWindow(P('A0'), -1) === P('A0') && Lay.shiftWindow(P('A0'), 1) === P('C1'), '八度鈕：上下一個 C；最高 C6～C8、C1 再往下是 A0');
+        check(Lay.windowOf(P('C6')).end === P('C8') && Lay.windowOf(P('A0')).start === P('A0') && Lay.clampStart(200) === P('C6') && Lay.clampStart(0) === P('A0') && Lay.clampStart(P('C#4')) === P('C4'), '範圍夾在 A0～C8 裡');
+        check(Lay.jumpWindow(P('C#4')) === P('C4') && Lay.jumpWindow(P('F#4')) === P('C4') && Lay.jumpWindow(P('G4')) === P('C5') && Lay.jumpWindow(P('A7')) === P('C6') && Lay.jumpWindow(P('A0')) === P('C1') && Lay.stripMidiAt(0) === P('A0') && Lay.stripMidiAt(0.99999) === P('C8') && Lay.jumpWindow(Lay.stripMidiAt(0.5)) % 12 === 0, '點縮圖跳到最近的 C（一樣近取低的；夾在 C1～C6）');
+        const R = Lay.stripRange(P('C3'));
+        check(Math.abs(R.from - 16 / 52) < 1e-9 && Math.abs(R.to - 31 / 52) < 1e-9, '縮圖上現在的範圍');
+        let allOk = true, blackFirst = true, inBoard = true, whiteW = 0, blackTW = 0;
+        for (const start of [P('A0'), P('C1'), P('C3'), P('C4'), P('C6')]) {
+            const K = Lay.pianoKeys(start), win = Lay.windowOf(start);
+            if (K.length !== win.keys.length || K.some((k, i) => k.midi !== win.keys[i] || k.black !== Lay.isBlack(k.midi))) allOk = false;
+            for (const k of K) {
+                const c = Lay.keyCenter(K, k.midi), g = Lay.keyAt(K, k.tx + k.tw / 2, k.h / 2);
+                if (!Lay.keyAt(K, c.x, c.y) || Lay.keyAt(K, c.x, c.y).midi !== k.midi || !g || g.midi !== k.midi) allOk = false;
+                if (k.black) {
+                    blackTW = k.tw;
+                    const edge = Lay.keyAt(K, k.tx + 0.02, 0.1), below = Lay.keyAt(K, k.tx + 0.02, k.h + 0.1);
+                    if (!edge || edge.midi !== k.midi || !below || below.black) blackFirst = false;
+                } else whiteW = k.w;
+                if (k.tx < -1e-9 || k.tx + k.tw > Lay.PIANO_BOARD.w + 1e-9 || k.h > Lay.PIANO_BOARD.keysH + 1e-9) inBoard = false;
+            }
+        }
+        check(allOk, '鋼琴每個鍵的中心點回自己（A0、C1、C3、C4、C6 起點）');
+        check(blackFirst, '黑鍵比白鍵先判定（黑鍵觸控範圍跟白鍵重疊的地方算黑鍵，黑鍵下面算白鍵）');
+        check(inBoard && Lay.PIANO_BOARD.keysH <= Lay.PIANO_BOARD.h * (1 - Lay.BOTTOM_DEAD) && Math.abs(whiteW - 1.28) < 1e-9 && Math.abs(blackTW - 1.28 * 0.66) < 1e-9, '琴鍵都在板子裡、不碰最下面的木框；白鍵 1.28 公分、黑鍵觸控寬 66%');
+        check(Lay.keyAt(Lay.pianoKeys(48), 5, Lay.PIANO_BOARD.keysH + 0.2) === null && Lay.keyAt(Lay.pianoKeys(48), -0.1, 1) === null, '琴鍵外面回 null');
+    }
+}
+
+{
+    console.log('營地樂器 S3：鋼琴畫面、觸控層、音名設定（music/touchpad.js、screens/piano.js、screens/instrumentui.js）');
+    const strip = name => fs.readFileSync(new URL('../' + name, import.meta.url), 'utf8').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const name of ['music/touchpad.js', 'screens/piano.js', 'screens/instrumentui.js', 'music/notes.js']) {
+        const src = strip(name);
+        check(!/\?\.|\?\?|\.at\(|structuredClone|replaceAll|Object\.hasOwn|randomUUID|cancelAndHoldAtTime|#[a-zA-Z_]\w*\s*[=(;]/.test(src) && !/^await\b/m.test(src), name + ' 沒有舊 iPad 不能用的寫法（S3）');
+    }
+    const importsOf = name => (strip(name).match(/^\s*import\b[^;]*?from\s+['"]([^'"]+)['"]/gm) || []).map(l => /from\s+['"]([^'"]+)['"]/.exec(l)[1]);
+    const padImports = importsOf('music/touchpad.js');
+    check(padImports.length === 1 && padImports[0] === '../../../core/ui.js', 'touchpad.js 只 import core 的 ui.js（' + padImports.join('、') + '）');
+    check(!/\bclientX\b/.test(strip('music/touchpad.js').replace(/ui\.clientToGlobal\(e\)/g, '')) && /ui\.clientToGlobal\(/.test(strip('music/touchpad.js')), 'touchpad.js 的座標只用 ui.clientToGlobal 換');
+    const okImport = spec => /^\.\.\/\.\.\/\.\.\/core\//.test(spec) || /^\.\.\/\.\.\/\.\.\/\.\.\/vendor\//.test(spec) || /^\.\.?\/(?!\.\.)/.test(spec) || /^\.\.\/(music|theme|avatar)/.test(spec);
+    for (const name of ['screens/piano.js', 'screens/instrumentui.js']) {
+        const bad = importsOf(name).filter(x => !okImport(x) || /age2-4|shell\//.test(x));
+        check(bad.length === 0, name + ' 只 import core、vendor 和本模組（' + (bad.join('、') || '沒有別的') + '）');
+    }
+    const pianoSrc = strip('screens/piano.js');
+    check(/createTouchpad\(/.test(pianoSrc) && !/keysLayer[^;]*\.on\(|keysG[^;]*\.on\(|board\.onTap|board\.onDown|board\.listen/.test(pianoSrc), 'piano.js 的琴鍵走 touchpad，琴鍵的節點不接 Pixi 的點擊');
+    check(/'k' \+ midi/.test(pianoSrc) && /holders/.test(pianoSrc), 'piano.js 同一個鍵用同一個 tag（k＋midi），兩根手指壓同一個鍵只起音一次');
+    // 音名設定的讀寫規則：假的 store（跟 core 的 prefs 一樣有 getString、set）
+    const store = data => ({ data, getString(k, f) { return Object.prototype.hasOwnProperty.call(data, k) ? data[k] : f; }, set(k, v) { data[k] = String(v); } });
+    const empty = store({});
+    check(Notes.NAME_MODE_KEY === 'babyapp.g34.noteNames' && Notes.loadNameMode(empty) === 'abc' && Object.keys(empty.data).length === 0, '音名設定：鑰匙 babyapp.g34.noteNames，沒寫過＝abc，讀的時候不寫回');
+    const weird = store({ 'babyapp.g34.noteNames': 'xyz' });
+    check(Notes.loadNameMode(weird) === 'abc' && weird.data['babyapp.g34.noteNames'] === 'xyz', '音名設定：認不得的值當預設（abc）、不寫回');
+    const sol = store({});
+    check(Notes.saveNameMode(sol, 'solfege') === 'solfege' && sol.data['babyapp.g34.noteNames'] === 'solfege' && Notes.loadNameMode(sol) === 'solfege', '音名設定：存 solfege 讀回 solfege');
+    check(Notes.saveNameMode(sol, 'nonsense') === 'abc' && sol.data['babyapp.g34.noteNames'] === 'abc', '音名設定：存認不得的值只會存成 abc');
+    check(Notes.otherMode('abc') === 'solfege' && Notes.otherMode('solfege') === 'abc' && Notes.otherMode('xyz') === 'solfege', '音名切換：abc ↔ solfege（認不得的當 abc）');
+    check(Notes.loadNameMode(null) === 'abc', '音名設定：沒有 store 也回預設');
+    const helpSrc = fs.readFileSync(new URL('../screens/instrumentui.js', import.meta.url), 'utf8');
+    check(/export const HELP\s*=/.test(helpSrc) && /common:/.test(helpSrc) && /piano:/.test(helpSrc) && /clarinet:/.test(helpSrc), '說明面板的字集中在 instrumentui.js 的 HELP（common、piano、clarinet）');
 }
 
 console.log(failed === 0 ? '全部通過（' + checks + ' 項）' : failed + ' 項沒過（共 ' + checks + ' 項）');

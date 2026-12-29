@@ -40,6 +40,27 @@ export function normalizeMode(mode) {
     return mode === 'solfege' ? 'solfege' : DEFAULT_MODE;
 }
 
+/** 音名設定存在這台裝置（core 的 prefs、不同步）的鑰匙（規格 2.7）。 */
+export const NAME_MODE_KEY = 'babyapp.g34.noteNames';
+
+/** 從 store（有 getString(key, fallback) 的東西，例如 core 的 prefs）讀音名設定；認不得的值當預設、不寫回。 */
+export function loadNameMode(store) {
+    const raw = store && store.getString ? store.getString(NAME_MODE_KEY, DEFAULT_MODE) : DEFAULT_MODE;
+    return normalizeMode(raw);
+}
+
+/** 寫音名設定（只寫兩種認得的值），回寫進去的值。 */
+export function saveNameMode(store, mode) {
+    const m = normalizeMode(mode);
+    if (store && store.set) store.set(NAME_MODE_KEY, m);
+    return m;
+}
+
+/** 另一種寫法（切換鈕用）。 */
+export function otherMode(mode) {
+    return normalizeMode(mode) === 'solfege' ? 'abc' : 'solfege';
+}
+
 /** 音名。withOctave 的話後面接八度數字：'C4'、'Do4'、'B♭3'。 */
 export function noteName(midi, mode, withOctave) {
     const list = normalizeMode(mode) === 'solfege' ? SOLFEGE : ABC;
