@@ -12,7 +12,7 @@
 //       認不得：只有很小聲的氣聲（air），畫面寫「最接近：○○（多按了 …）」；沒按出聲＝沒聲音，但畫面照樣寫現在這個按法是什麼音。先出聲再改畫面。
 // 電腦鍵盤（給大人測試，music/keyboard.js）：照手指對（F D S＝左手三孔、J K L＝右手三孔、C／V＝左拇指孔／高音鍵、空白鍵＝出聲…，表在 keyboard.js 的 CLARINET_KEYMAP），
 //       按下去跟手指加進同一份 holders → settle → 查表，鍵盤和手指可以混用。第一次按了有對應的鍵，孔和鍵上才出現鍵盤字母。
-// 六個孔下面永遠寫著用哪根手指（食／中／無名；字和位置在 layouts.js 的 CLARINET_FINGERS）。
+// 六個孔旁邊（孔的外側）永遠寫著用哪根手指（食／中／無名；字和位置在 layouts.js 的 CLARINET_FINGERS）。
 // 除錯：__g34.screens.clarinet.game（寫在最下面）。
 import * as ui from '../../../core/ui.js';
 import { Container, Graphics, Text, TextStyle } from '../../../../vendor/pixi.min.mjs';
@@ -64,7 +64,7 @@ const ZONE = {};
 CLARINET_ZONES.forEach(z => { ZONE[z.id] = z; });
 const THUMB_ZONE = ZONE.THUMB, BLOW_ZONE = ZONE.BLOW;
 const ZONES_NO_BLOW = CLARINET_ZONES.filter(z => z.id !== 'BLOW');
-const SEG_NAMES = THUMB_ZONE.segments.map(s => s.name);          // 由下往上 T、T+REG、REG
+const SEG_NAMES = THUMB_ZONE.segments.map(s => s.name);          // 長條自己座標由下往上 T、T+REG、REG（直式畫面上是由上往下）
 const PINKY_LEFT = { P_E: 'LP_E', P_F: 'LP_F', P_FS: 'LP_FS' };
 const PINKY_RIGHT = { P_E: 'RP_E', P_F: 'RP_F', P_FS: 'RP_FS' };
 // 五線譜：固定拼法（跟 notes.js 一樣）每個音在第幾個字母、要不要寫升降
@@ -766,7 +766,7 @@ export function create(parent, nav) {
             if (t.visible && (t.width > z.w * sc + 1 || t.height > z.h * sc + 1)) problems.push(id + ' 上的字放不下');
         }
         if (bar.helpSheet.open && !inside(worldBox(bar.helpSheet.panel))) problems.push('說明面板超出畫面');
-        // 孔下面的手指字、鍵盤字母：在畫面裡、不碰別的字；手指字不碰任何控制的觸控區，鍵盤字母在自己那一區裡
+        // 孔旁邊的手指字、鍵盤字母：在畫面裡、不碰別的字；手指字不碰任何控制的觸控區，鍵盤字母在自己那一區裡
         const textBox = t => { const b = t.getBounds(); return { x0: b.minX, y0: b.minY, x1: b.maxX, y1: b.maxY }; };
         const flat = [big, real, clef].concat(captions.filter(c => !c.rot).map(c => c.t));
         if (hintT.visible) flat.push(hintT);

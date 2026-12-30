@@ -7728,7 +7728,7 @@ async function main() {
             if (s.known || !s.breath) return '狀態：' + JSON.stringify({ known: s.known, breath: s.breath });
             return lay();
         });
-        await step('clarinet', '左拇指在長條上往上滑（真的觸控）→ 按著的依序是 {T}、{T,REG}、{REG}', async () => {
+        await step('clarinet', '左拇指在長條上由 T 那一頭滑到 R 那一頭（直式是往下滑；真的觸控）→ 按著的依序是 {T}、{T,REG}、{REG}', async () => {
             await quietAll();
             const a = await C('g.thumbCenter("T")'), b = await C('g.thumbCenter("T+REG")'), c = await C('g.thumbCenter("REG")');
             const seq = [];
@@ -7958,8 +7958,8 @@ async function main() {
             if (r.both.problems.length) return '靜音小字出現時版面：' + r.both.problems.join('；');
             if (r.back.shown) return '設定回來之後小字還在';
         });
-        // ----- 孔下面的手指字、電腦鍵盤（測試用：真的鍵盤事件） -----
-        await step('clarinet', '手指字：六個孔下面寫食／中／無名、小指兩組有「左小指」「右小指」、拇指和出聲有「左拇指」「右拇指」、兩半邊有「左手」「右手」；沒按過鍵盤沒有字母', async () => {
+        // ----- 孔旁邊的手指字、電腦鍵盤（測試用：真的鍵盤事件） -----
+        await step('clarinet', '手指字：六個孔旁邊寫食／中／無名、小指兩組有「左小指」「右小指」、拇指和出聲有「左拇指」「右拇指」、兩半邊有「左手」「右手」；沒按過鍵盤沒有字母', async () => {
             await quietAll();
             await rafTwice();
             const s = await C('({ f: g.state.fingerLabels, cap: g.state.captions, hints: g.state.keyHints, kb: g.state.keyboard })');

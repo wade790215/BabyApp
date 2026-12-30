@@ -51,7 +51,7 @@ const HOLE_DRAW_R = 0.55, HOLE_TOUCH_R = 0.82;
 const PK = 1.05;                 // 小指鍵邊長
 const SIDE_W = 0.95, SIDE_H = 0.78;
 const SLIVER_W = 0.75, SLIVER_H = 1.0;   // 細長鍵：窄邊橫著、長邊順著管子
-/** 左拇指長條：angle 160＝上端往左下（螢幕上順時針 160°），所以「長條座標的下端」（第 0 段 T）在左上、靠 L1。 */
+/** 左拇指長條：angle 160＝螢幕上順時針轉 160°：長條自己座標的上端（第 2 段 REG）轉到右下，「長條座標的下端」（第 0 段 T）在左上、靠 L1。所以直式畫面上由上往下是 T、T+REG、REG。 */
 const BAR = { cx: 2.3, cy: 14.7, w: 1.4, h: 3.3, angle: 160, seg: 1.1 };
 
 function hole(id, cx, cy) { return { id, shape: 'circle', cx, cy, r: HOLE_TOUCH_R, drawR: HOLE_DRAW_R, keys: [id], kind: 'hole' }; }
@@ -69,7 +69,7 @@ export const CLARINET_ZONES = [
     // 右小指 2×2（管子右邊、喇叭口旁）：靠管那一欄 G♯、F♯，外欄 E、F
     rect('RP_GS', 9.65, 1.55, PK, PK, 'pinky'), rect('RP_E', 10.82, 1.55, PK, PK, 'pinky'),
     rect('RP_FS', 9.65, 2.72, PK, PK, 'pinky'), rect('RP_F', 10.82, 2.72, PK, PK, 'pinky'),
-    // 左小指 2×2（管子左邊、上節的上端＝左手那一節靠喇叭口的那頭）：靠管那一欄 C♯、F♯，外欄 E、F
+    // 左小指 2×2（管子左邊、兩節接環的旁邊：從左手那一節靠喇叭口的那頭跨到下節一點）：靠管那一欄 C♯、F♯，外欄 E、F
     rect('LP_CS', 5.385, 7.115, PK, PK, 'pinky'), rect('LP_E', 4.215, 7.115, PK, PK, 'pinky'),
     rect('LP_FS', 5.385, 8.285, PK, PK, 'pinky'), rect('LP_F', 4.215, 8.285, PK, PK, 'pinky'),
     // 兩個細長鍵（哪根手指按沒核對；這裡只是鍵）：左的在 L3、L2 之間的左邊，右的在 R2、R1 之間的右邊
@@ -140,7 +140,7 @@ export function zoneBounds(z) {
     return { x0: z.cx - hx, y0: z.cy - hy, x1: z.cx + hx, y1: z.cy + hy };
 }
 
-/** 長條的第幾段（0＝最下面）。點在長條外面也照沿長的位置算（夾在兩端），所以吸附、遲滯的範圍裡一樣換段、不加遲滯。 */
+/** 長條的第幾段（0＝長條自己座標最下面那一段＝T；轉了 160° 之後它在畫面上是最上面那一段）。點在長條外面也照沿長的位置算（夾在兩端），所以吸附、遲滯的範圍裡一樣換段、不加遲滯。 */
 export function segmentAt(z, x, y) {
     const n = z.segments.length;
     const fromBottom = z.h / 2 - local(z, x, y).ly;           // 0＝下端、h＝上端

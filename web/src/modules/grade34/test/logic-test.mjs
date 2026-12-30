@@ -3395,7 +3395,7 @@ console.log('小屋花色：合併（營地小屋與種花 S6：world.hut）');
 }
 
 {
-    console.log('營地樂器：電腦鍵盤的對照（music/keyboard.js）與單簧管孔下面的手指字');
+    console.log('營地樂器：電腦鍵盤的對照（music/keyboard.js）與單簧管孔旁邊的手指字');
     const Kb = await import('../music/keyboard.js');
     const CD = await import('../music/clarinetdata.js');
     const strip = name => fs.readFileSync(new URL('../' + name, import.meta.url), 'utf8').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
@@ -3452,7 +3452,7 @@ console.log('小屋花色：合併（營地小屋與種花 S6：world.hut）');
     check(allGood, '鋼琴每個起點（A0、C1～C6）：露出的每個鍵恰好一個鍵盤鍵');
     check(Kb.PIANO_OCTAVE_CODES.ArrowLeft === -1 && Kb.PIANO_OCTAVE_CODES.ArrowRight === 1 && Object.keys(Kb.PIANO_OCTAVE_CODES).every(c => Kb.PIANO_WHITE_CODES.concat(Kb.PIANO_GAP_CODES).indexOf(c) < 0), '鋼琴：← → 換八度，不跟琴鍵的鍵重疊');
     check(Kb.keyLabel('KeyZ') === 'Z' && Kb.keyLabel('Digit2') === '2' && Kb.keyLabel('Semicolon') === ';' && Kb.keyLabel('Slash') === '/' && Kb.keyLabel('Space') === '空白鍵', 'keyLabel：Z、2、;、/、空白鍵');
-    // 單簧管孔下面的手指字
+    // 單簧管孔旁邊的手指字
     const F = Lay.CLARINET_FINGERS, txt = {};
     F.forEach(f => { txt[f.id] = f.text; });
     check(F.length === 6 && txt.L1 === '食' && txt.L2 === '中' && txt.L3 === '無名' && txt.R1 === '食' && txt.R2 === '中' && txt.R3 === '無名', '六個孔的手指字：食、中、無名（左右各一組）');
