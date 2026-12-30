@@ -2,6 +2,8 @@
 // 純函式＋純資料，不 import 任何東西、不畫任何東西（Node 測得到）。
 // 單位是「板子公分」：9.7 吋 iPad、1024×768 時板子的 1 單位≈1 公分≈70 設計單位。畫面用 fitBoard 把板子等比放進可用的區域。
 // x 往右、y 往下；座標都是起始值，等實機試過再調。
+// 單簧管 2026-12-30 改成直式（板子 14.4×18、吹嘴在下、喇叭口在上；規格「直式版面」一節），管身、字、手指字、五線譜的位置也都在這裡，
+// screens/clarinet.js 沒有自己的座標。鋼琴還是橫的。
 
 /** 吸附：手指落在區外這麼近，往最近的區吸。 */
 export const SNAP = 0.25;
@@ -18,57 +20,95 @@ export function fitBoard(board, area) {
 }
 
 // ───────────────────────── 單簧管 ─────────────────────────
+// 直式（2026-12-30，使用者決定；取代 S2 的橫式攤平）：平板直立、平放在桌上，樂器直直畫在中間，
+// 吹嘴在下（靠自己）、喇叭口在上＝演奏者低頭看自己樂器的樣子。左手在下半、從左邊伸進來；右手在上半、從右邊伸進來
+// （手心朝下時食指最靠自己，所以 L1 最靠吹嘴、R3 最靠喇叭口）。左拇指的三段長條在左邊、右拇指的「出聲」在右邊。
+// 管子的中心線 x＝7.2；誰在管子左邊＝左手、右邊＝右手。指法、鍵盤對照都沒變，只換位置。
 
-/** 4:3 的板子 19.2 × 12.6 公分（規格 2.2 的草圖）。 */
-export const CLARINET_BOARD = { w: 19.2, h: 12.6 };
-/** 音名顯示的那一格（不是觸控區）。 */
-export const CLARINET_LABEL = { x: 0.3, y: 0.2, w: 6.5, h: 3.2 };
-/** 五線譜那一格（S4 加的，不是觸控區）：草圖把它畫在音名那一格裡，但 E3～G6 加上下加線放不下，挪到右上角的空地（右側鍵 SK1 的右邊、R2 的上面）。 */
-export const CLARINET_STAFF = { x: 11.9, y: 0.3, w: 6.9, h: 4.9 };
+/** 直的板子 14.4 × 18.0 公分（直拿的 4:3 iPad：寬 14.4 剛好、上方列以下的高約 18）。 */
+export const CLARINET_BOARD = { w: 14.4, h: 18.0 };
+/** 管子的中心線（板子公分）。 */
+export const CLARINET_AXIS = 7.2;
+/** 音名顯示的那一格（不是觸控區）：左上角、管子左邊。 */
+export const CLARINET_LABEL = { x: 0.3, y: 0.3, w: 2.85, h: 6.1 };
+/**
+ * 五線譜那一格（不是觸控區）：音名那一格的右邊。clefX、noteX 是譜號和音符的中心在這一格寬的幾成（橫向位置）。
+ */
+export const CLARINET_STAFF = { x: 3.3, y: 0.3, w: 2.6, h: 6.1, clefX: 0.27, noteX: 0.72 };
+/**
+ * 管身（只是畫，不是觸控區）：喇叭口（梯形四個點，上寬下窄）→ 下節 → 接環 → 上節 → 小節 → 吹嘴（往下收窄）。
+ * 「上節／下節」照真樂器的叫法：上節是左手那一節（靠吹嘴，在畫面下半），下節是右手那一節（靠喇叭口，在畫面上半）。
+ */
+export const CLARINET_BODY = {
+    bell: [6.4, 1.3, 5.95, 0.25, 8.45, 0.25, 8.0, 1.3],
+    lower: { x: 6.4, w: 1.6, y0: 1.3, y1: 8.1 },
+    ring: { y0: 8.1, y1: 8.3 },
+    upper: { x: 6.4, w: 1.6, y0: 8.3, y1: 15.3 },
+    barrel: { x: 6.6, w: 1.2, y0: 15.4, y1: 16.25 },
+    mouthpiece: { y0: 16.25, y1: 17.15, w0: 1.1, w1: 0.5 }
+};
 const HOLE_DRAW_R = 0.55, HOLE_TOUCH_R = 0.82;
 const PK = 1.05;                 // 小指鍵邊長
 const SIDE_W = 0.95, SIDE_H = 0.78;
-const SLIVER_W = 0.75, SLIVER_H = 1.0, SLIVER_Y = 8.2;   // 規格寫 8.15：會跟 L3／R1 的觸控圓重疊 0.015 公分，往下挪 0.05
-const BAR = { cx: 8.85, cy: 9.9, w: 1.4, h: 3.3, angle: 30, seg: 1.1 };
+const SLIVER_W = 0.75, SLIVER_H = 1.0;   // 細長鍵：窄邊橫著、長邊順著管子
+/** 左拇指長條：angle 160＝上端往左下（螢幕上順時針 160°），所以「長條座標的下端」（第 0 段 T）在左上、靠 L1。 */
+const BAR = { cx: 2.3, cy: 14.7, w: 1.4, h: 3.3, angle: 160, seg: 1.1 };
 
 function hole(id, cx, cy) { return { id, shape: 'circle', cx, cy, r: HOLE_TOUCH_R, drawR: HOLE_DRAW_R, keys: [id], kind: 'hole' }; }
 function rect(id, cx, cy, w, h, kind) { return { id, shape: 'rect', cx, cy, w, h, angle: 0, keys: [id], kind }; }
 
 /**
  * 單簧管的觸控區（板子公分）。keys 是按著這一區等於按了哪些鍵（clarinetdata 的名字）。
- * THUMB 是左拇指的斜長條，keys 看 segments（由下往上 T、T＋REG、REG）；BLOW 是出聲（sticky：從它開始的手指滑出去也照算）。
+ * THUMB 是左拇指的斜長條，keys 看 segments（長條自己座標的由下往上 T、T＋REG、REG；轉了 160° 之後在畫面上是由上往下）；
+ * BLOW 是出聲（sticky：從它開始的手指滑出去也照算）。
  */
 export const CLARINET_ZONES = [
-    hole('L3', 4.1, 7.0), hole('L2', 5.8, 6.5), hole('L1', 7.5, 7.0),
-    hole('R1', 11.7, 7.0), hole('R2', 13.4, 6.5), hole('R3', 15.1, 7.0),
-    // 左小指 2×2：外＝左邊那一欄
-    rect('LP_CS', 1.10, 8.30, PK, PK, 'pinky'), rect('LP_E', 1.10, 9.47, PK, PK, 'pinky'),
-    rect('LP_FS', 2.27, 8.30, PK, PK, 'pinky'), rect('LP_F', 2.27, 9.47, PK, PK, 'pinky'),
-    // 右小指 2×2：外＝右邊那一欄（跟左邊鏡像）
-    rect('RP_GS', 18.10, 8.30, PK, PK, 'pinky'), rect('RP_E', 18.10, 9.47, PK, PK, 'pinky'),
-    rect('RP_FS', 16.93, 8.30, PK, PK, 'pinky'), rect('RP_F', 16.93, 9.47, PK, PK, 'pinky'),
-    // 兩個 sliver（哪根手指按沒核對；這裡只是鍵）
-    rect('L_EBS', 4.95, SLIVER_Y, SLIVER_W, SLIVER_H, 'sliver'), rect('R_BFS', 12.55, SLIVER_Y, SLIVER_W, SLIVER_H, 'sliver'),
-    // 左食指的兩個鍵
-    rect('GS', 7.25, 5.5, 1.0, 1.0, 'key'), rect('A', 8.45, 5.15, 1.05, 1.0, 'key'),
-    // 右側鍵：從 R1 往左上排，SK4 最靠近 R1
-    rect('SK4', 10.85, 5.5, SIDE_W, SIDE_H, 'side'), rect('SK3', 10.55, 4.65, SIDE_W, SIDE_H, 'side'),
-    rect('SK2', 10.25, 3.8, SIDE_W, SIDE_H, 'side'), rect('SK1', 9.95, 2.95, SIDE_W, SIDE_H, 'side'),
+    // 六個孔都在管子中心線上：右手 R3 R2 R1 在上半（R3 最靠喇叭口），左手 L3 L2 L1 在下半（L1 最靠吹嘴）
+    hole('R3', 7.2, 3.2), hole('R2', 7.2, 5.1), hole('R1', 7.2, 7.0),
+    hole('L3', 7.2, 9.4), hole('L2', 7.2, 11.3), hole('L1', 7.2, 13.2),
+    // 右小指 2×2（管子右邊、喇叭口旁）：靠管那一欄 G♯、F♯，外欄 E、F
+    rect('RP_GS', 9.65, 1.55, PK, PK, 'pinky'), rect('RP_E', 10.82, 1.55, PK, PK, 'pinky'),
+    rect('RP_FS', 9.65, 2.72, PK, PK, 'pinky'), rect('RP_F', 10.82, 2.72, PK, PK, 'pinky'),
+    // 左小指 2×2（管子左邊、上節的上端＝左手那一節靠喇叭口的那頭）：靠管那一欄 C♯、F♯，外欄 E、F
+    rect('LP_CS', 5.385, 7.115, PK, PK, 'pinky'), rect('LP_E', 4.215, 7.115, PK, PK, 'pinky'),
+    rect('LP_FS', 5.385, 8.285, PK, PK, 'pinky'), rect('LP_F', 4.215, 8.285, PK, PK, 'pinky'),
+    // 兩個細長鍵（哪根手指按沒核對；這裡只是鍵）：左的在 L3、L2 之間的左邊，右的在 R2、R1 之間的右邊
+    rect('L_EBS', 5.85, 10.35, SLIVER_W, SLIVER_H, 'sliver'), rect('R_BFS', 8.55, 6.05, SLIVER_W, SLIVER_H, 'sliver'),
+    // 左食指的兩個鍵（喉音）：比 L1 更靠吹嘴
+    rect('GS', 5.95, 14.35, 1.0, 1.0, 'key'), rect('A', 7.2, 14.85, 1.05, 1.0, 'key'),
+    // 右側鍵：管子右邊、R1 和 L2 之間由上往下 SK4 SK3 SK2 SK1（SK4 最靠近 R1）
+    rect('SK4', 9.0, 8.75, SIDE_W, SIDE_H, 'side'), rect('SK3', 9.0, 9.6, SIDE_W, SIDE_H, 'side'),
+    rect('SK2', 9.0, 10.45, SIDE_W, SIDE_H, 'side'), rect('SK1', 9.0, 11.3, SIDE_W, SIDE_H, 'side'),
     { id: 'THUMB', shape: 'rect', cx: BAR.cx, cy: BAR.cy, w: BAR.w, h: BAR.h, angle: BAR.angle, kind: 'thumb', keys: null,
         segments: [{ name: 'T', keys: ['T'] }, { name: 'T+REG', keys: ['T', 'REG'] }, { name: 'REG', keys: ['REG'] }] },
-    { id: 'BLOW', shape: 'circle', cx: 10.9, cy: 10.4, r: 1.1, keys: [], kind: 'blow', sticky: true }
+    { id: 'BLOW', shape: 'circle', cx: 12.4, cy: 10.4, r: 1.1, keys: [], kind: 'blow', sticky: true }
 ];
 
 /**
- * 六個孔用哪根手指（2026-12-29，畫在孔的正下方、觸控圓外面；不是觸控區）。x、y 是字的中心（板子公分），
- * 位置照那個孔算：孔的中心往下「觸控半徑＋FINGER_GAP」。字在這裡改。
+ * 固定的字（不是觸控區）：x、y 是字的中心（板子公分），size 是字高，hand 是顏色跟哪隻手（'L'／'R'／null＝深色）。
+ * 「出聲」「右拇指」寫在出聲那個圓裡面。
  */
-const FINGER_GAP = 0.27;
+export const CLARINET_CAPTIONS = [
+    { id: 'leftHand', text: '左手', x: 2.3, y: 11.6, size: 0.42, hand: 'L' },
+    { id: 'leftPinky', text: '左小指', x: 2.8, y: 7.7, size: 0.3, hand: 'L' },
+    { id: 'leftThumb', text: '左拇指', x: 1.95, y: 12.45, size: 0.3, hand: 'L' },
+    { id: 'rightHand', text: '右手', x: 12.4, y: 3.0, size: 0.42, hand: 'R' },
+    { id: 'rightPinky', text: '右小指', x: 10.235, y: 0.6, size: 0.3, hand: 'R' },
+    { id: 'blow', text: '出聲', x: 12.4, y: 10.28, size: 0.55, hand: null },
+    { id: 'rightThumb', text: '右拇指', x: 12.4, y: 10.85, size: 0.26, hand: null }
+];
+
+/**
+ * 六個孔用哪根手指（不是觸控區）：畫在孔的外側＝手伸進來的那一邊（左手在孔的左邊、右手在右邊），y 跟孔一樣。
+ * x、y 是字的中心（板子公分）：孔的中心往外「觸控半徑＋FINGER_GAP＋每個字 FINGER_CHAR」。字在這裡改。
+ */
+export const FINGER_SIZE = 0.3;
+const FINGER_GAP = 0.27, FINGER_CHAR = 0.155;
 export const CLARINET_FINGERS = [
     ['L1', '食'], ['L2', '中'], ['L3', '無名'], ['R1', '食'], ['R2', '中'], ['R3', '無名']
 ].map(([id, text]) => {
-    const z = CLARINET_ZONES.filter(h => h.id === id)[0];
-    return { id, text, x: z.cx, y: z.cy + z.r + FINGER_GAP };
+    const z = CLARINET_ZONES.filter(h => h.id === id)[0], side = id.charAt(0) === 'L' ? -1 : 1;
+    return { id, text, x: z.cx + side * (z.r + FINGER_GAP + FINGER_CHAR * text.length), y: z.cy };
 });
 
 /** 點在這一區的區域座標：lx 沿寬、ly 沿長（往下是正）。angle 正＝上端往右傾（螢幕上順時針）。 */

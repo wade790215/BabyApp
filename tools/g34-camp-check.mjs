@@ -7386,9 +7386,44 @@ async function main() {
         }, { layout: false });
     }
 
-    // ---------- 營地樂器 S4：單簧管（?show=clarinet；規格 docs/specs/2026-12-29-營地樂器.md 第 4 節 S4） ----------
+    // ---------- 營地樂器 S4：單簧管（?show=clarinet；規格 docs/specs/2026-12-29-營地樂器.md 第 4 節 S4、「直式版面」） ----------
+    // 2026-12-30 改直式之後，這一輪主要用「觸控裝置直拿」跑：開頁前打開觸控模擬（maxTouchPoints 5）、視窗 768×1024（core 會把根轉 90°，
+    // 單簧管的 Frame 再轉回來）；中間幾步換別的大小、關掉觸控模擬看桌機和橫的。--size 對這一輪沒有作用。
+    // 「桌機」那幾步要 navigator.maxTouchPoints＝0，但這台的無頭 Chrome 關掉觸控模擬之後原生就回 10，所以這一輪開頁前另外注入一小段腳本：
+    // window.__g34TouchPoints 是數字就回它、不是就回原生的值（開觸控＝5、桌機＝0，執行中改這個值就好，core 每次 resize 都重讀）。
+    // 這一輪結束（不管過不過、中途丟例外）一定把觸控模擬關掉、拿掉注入的腳本和那個值、視窗換回 --size，不影響後面的輪（後面的輪會重新開頁）。
     async function clarinetRound() {
-        if (!(await openRound('clarinet', '?debug&show=clarinet', '營地樂器的單簧管（?show=clarinet）'))) return;
+        const CLAR_PORTRAIT = [768, 1024];
+        let clarTouchScript = null;         // 注入的腳本（蓋掉 navigator.maxTouchPoints）的 identifier
+        const clarViewport = async (w, h) => {
+            await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+            await sleep(300);
+            await run('(__g34.pixi.renderer.resize(innerWidth, innerHeight), true)').catch(() => null);
+            await rafTwice(); await sleep(60); await rafTwice();
+        };
+        /** 觸控裝置（true）／桌機（false）。 */
+        const clarTouch = async on => {
+            await send('Emulation.setTouchEmulationEnabled', on ? { enabled: true, maxTouchPoints: 5 } : { enabled: false }).catch(() => null);
+            await run('(window.__g34TouchPoints = ' + (on ? 5 : 0) + ', true)').catch(() => null);
+        };
+        clarTouchScript = (await send('Page.addScriptToEvaluateOnNewDocument', { source: '(() => { const d = Object.getOwnPropertyDescriptor(Navigator.prototype, "maxTouchPoints"); window.__g34TouchPoints = 5; '
+            + 'Object.defineProperty(Navigator.prototype, "maxTouchPoints", { configurable: true, get() { const v = window.__g34TouchPoints; return typeof v === "number" ? v : (d && d.get ? d.get.call(this) : 0); } }); })();' })).identifier;
+        await clarTouch(true);
+        await send('Emulation.setDeviceMetricsOverride', { width: CLAR_PORTRAIT[0], height: CLAR_PORTRAIT[1], deviceScaleFactor: 1, mobile: false });
+        try {
+            await clarinetBody();
+        } finally {
+            await clarTouch(false);
+            if (clarTouchScript) await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: clarTouchScript }).catch(() => null);
+            clarTouchScript = null;
+            await run('(delete window.__g34TouchPoints, true)').catch(() => null);
+            await send('Emulation.setDeviceMetricsOverride', { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
+            await sleep(200);
+            await run('(__g34.pixi.renderer.resize(innerWidth, innerHeight), true)').catch(() => null);
+        }
+    // 這一輪的步驟（包在 clarinetRound 裡，才看得到上面那幾個常數）
+    async function clarinetBody() {
+        if (!(await openRound('clarinet', '?debug&show=clarinet', '營地樂器的單簧管（?show=clarinet，觸控裝置直拿 768×1024）'))) return;
         const C = expr => run('(() => { const g = __g34.screens.clarinet.game; return ' + expr + '; })()');
         const lay = async () => { const p = await C('g.layout().problems'); return p.length ? '版面：' + p.join('；') : undefined; };
         // 真的多點觸控（Chrome 除錯協定）：pts 記著現在按著的每一根（touchStart／touchMove 要帶全部的點；放開某一根對那個點送 touchEnd）
@@ -7414,6 +7449,36 @@ async function main() {
             if (s.st.name !== 'G4' || s.st.real !== '實際音高 F4' || shown.big !== 'G4') return '沒按任何鍵時顯示 ' + JSON.stringify([s.st.name, s.st.real, shown]);
             if (s.st.breath || s.st.tone) return '還沒吹就在出聲';
             return lay();
+        });
+        await step('clarinet', '直拿不被轉成橫的：ui.env.turned 為真、mode 是 portrait、板子在畫布上是正的、返回鈕在畫布上方 10% 內', async () => {
+            const o = await C('({ o: g.orientation, back: g.buttonCenter("Back"), h: innerHeight, w: innerWidth, tp: navigator.maxTouchPoints })');
+            say('      ' + JSON.stringify(o));
+            const why = [];
+            if (o.tp <= 0) why.push('maxTouchPoints 是 ' + o.tp + '（觸控模擬沒生效）');
+            if (!o.o.turned) why.push('ui.env.turned 不是真的');
+            if (o.o.mode !== 'portrait') why.push('mode 是 ' + o.o.mode);
+            if (!o.o.upright) why.push('板子在畫布上不是正的');
+            if (!(o.back.y < o.h * 0.1)) why.push('返回鈕在 y ' + Math.round(o.back.y) + '（要在上方 10%：< ' + Math.round(o.h * 0.1) + '）');
+            if (why.length) return why.join('；');
+        });
+        await step('clarinet', '24 區＋長條三段＋出聲：真的觸控按每個中心，收到的就是自己', async () => {
+            await quietAll();
+            const ids = await C('Object.keys(g.keymap).map(k => g.keymap[k]).filter(id => id !== "T" && id !== "REG" && id !== "BLOW")');
+            const pts = [];
+            for (const id of ids) pts.push([id, await C('g.zoneCenter(' + JSON.stringify(id) + ')')]);
+            for (const [name, seg] of [['T', 0], ['T+REG', 1], ['REG', 2]]) pts.push(['THUMB:' + seg, await C('g.thumbCenter(' + JSON.stringify(name) + ')')]);
+            pts.push(['BLOW', await C('g.blowCenter()')]);
+            const bad = [];
+            for (const [want, p] of pts) {
+                await tDown(40, p); await sleep(20);
+                const got = await C('g.state.fingers.filter(f => f.type === "touch").map(f => f.zone)');
+                await tUp(40); await sleep(20);
+                if (got.length !== 1 || got[0] !== want) bad.push(want + '→' + JSON.stringify(got));
+            }
+            await quietAll();
+            say('      ' + pts.length + ' 個點');
+            if (pts.length !== 22 + 3 + 1) return '點數 ' + pts.length + '（要 22 區＋長條三段＋出聲＝26）';
+            if (bad.length) return bad.join('、');
         });
         await step('clarinet', '33 個基本指法（E3～C6）逐一擺好再按出聲：譜上的音對、畫面寫的對、實際頻率是譜上低兩個半音（±0.5%）', async () => {
             const r = await run(`(async () => {
@@ -7685,7 +7750,7 @@ async function main() {
         await step('clarinet', '出聲黏住（真的觸控）：從出聲開始的手指滑出圓圈、滑到左上角還在吹；別的手指滑不進出聲', async () => {
             await quietAll();
             await C('g.finger("T L1", false)');
-            const b = await C('g.blowCenter()'), far = await C('g.boardPoint(3, 2)'), l3 = await C('g.zoneCenter("R3")');
+            const b = await C('g.blowCenter()'), far = await C('g.blankPoint()'), l3 = await C('g.zoneCenter("R3")');
             await tDown(5, b); await sleep(60);
             const on = await C('g.state.breath');
             for (let k = 1; k <= 6; k++) await tMove(5, { x: b.x + (far.x - b.x) * k / 6, y: b.y + (far.y - b.y) * k / 6 });
@@ -7806,10 +7871,10 @@ async function main() {
             for (const x of r.slice(2)) if (x.hint || x.shown) why.push(x.ids + ' 是基本指法卻寫「' + (x.hint || x.shown) + '」');
             if (why.length) return why.join('；');
         });
-        await step('clarinet', '最下面 4% 按下去（真的觸控，出聲的正下方）：不收（ignored 加一）、沒有手指、沒有聲音', async () => {
+        await step('clarinet', '最下面 4% 按下去（真的觸控，吹嘴的正下方、裝置下緣）：不收（ignored 加一）、沒有手指、沒有聲音', async () => {
             await quietAll();
-            const p = await run(`(() => { const g = __g34.screens.clarinet.game, s = __g34.screens.clarinet, r = s.rect, c = g.blowCenter(), w = s.toWorld(0, r.yMin + r.height * 0.02);
-                return { x: c.x, y: w.y, ignored: g.state.pad.ignored, a: g.voice.info.attacks }; })()`);
+            const p = await run(`(() => { const g = __g34.screens.clarinet.game, w = g.edgePoint(7.2, 0.02);
+                return { x: w.x, y: w.y, ignored: g.state.pad.ignored, a: g.voice.info.attacks }; })()`);
             await tDown(7, p); await sleep(80);
             const mid = await C('({ f: g.state.fingers.length, breath: g.state.breath, v: g.voice.info.voices, a: g.voice.info.attacks, ignored: g.state.pad.ignored })');
             await tUp(7); await sleep(40);
@@ -7818,13 +7883,20 @@ async function main() {
             if (mid.f || mid.breath || mid.v || mid.a !== p.a) return '最下面 4% 的手指被收了：' + JSON.stringify(mid);
         });
         await step('clarinet', '最下面 4% 不接手指、區外和上方列的手指不做任何事', async () => {
-            const r = await run(`(() => { const g = __g34.screens.clarinet.game, s = __g34.screens.clarinet, r = s.rect;
-                const c = g.blowCenter(), bottom = s.toWorld(0, r.yMin + r.height * 0.02);
-                g.press('p', c.x, bottom.y); const low = g.state.fingers.length; g.release('p');
-                const out = g.boardPoint(3.5, 4.5); g.press('q', out.x, out.y); const blank = g.state.fingers.length; g.release('q');
+            const r = await run(`(() => { const g = __g34.screens.clarinet.game;
+                const bottom = g.edgePoint(12.4, 0.02);
+                g.press('p', bottom.x, bottom.y); const low = g.state.fingers.length; g.release('p');
+                const out = g.blankPoint(); g.press('q', out.x, out.y); const blank = g.state.fingers.length; g.release('q');
                 const n = g.buttonCenter('Names'); g.press('r', n.x, n.y); const btn = g.state.fingers.length; g.release('r');
                 return { low, blank, btn, breath: g.state.breath, pressed: g.state.pressed.length }; })()`);
             if (r.low || r.blank || r.btn || r.breath || r.pressed) return JSON.stringify(r);
+        });
+        await step('clarinet', '按著 C4 出聲（截圖用：拇指 T、左手三孔填色、大字 C4）', async () => {
+            await quietAll();
+            const r = await run(`(async () => { const g = __g34.screens.clarinet.game; g.finger('T L1 L2 L3', true); await new Promise(r => setTimeout(r, 150)); const s = g.state; return { name: s.name, real: s.real, breath: s.breath, tone: g.voice.info.tone }; })()`);
+            await rafTwice(); await sleep(100);
+            if (r.name !== 'C4' || !r.breath || !r.tone) return JSON.stringify(r);
+            return lay();
         });
         await step('clarinet', '按著 C5 出聲（截圖用：孔填色、大字 C5、實際音高 B♭4、五線譜上有音）', async () => {
             await quietAll();
@@ -7995,21 +8067,92 @@ async function main() {
             const r = await C('({ keys: g.state.keys, breath: g.state.breath })');
             if (r.keys.length || r.breath) return JSON.stringify(r);
         });
-        await step('clarinet', '兩種大小（1600×900、1024×768）layout().problems 都是空的：每一區在板子和畫面裡、不疊、不進最下面 4%、最小尺寸、不壓到上方列和字', async () => {
+        // ----- 方向與大小（2026-12-30 直式）：每一步結束時畫面停在那個樣子（--shots 的截圖是那個樣子），下一步再換 -----
+        const layText = l => '板子 1 公分＝' + l.scale.toFixed(1) + ' 設計單位、mode ' + l.mode;
+        await step('clarinet', '觸控直拿三種大小（768×1024、810×1080、834×1194）：mode 是 portrait、板子是正的、layout().problems 都是空的', async () => {
             const why = [];
-            for (const [w, h] of [[1600, 900], [1024, 768]]) {
-                await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
-                await sleep(300);
-                await run('(__g34.pixi.renderer.resize(innerWidth, innerHeight), true)');
-                await rafTwice();
-                const l = await C('g.layout()');
+            for (const [w, h] of [[768, 1024], [810, 1080], [834, 1194]]) {
+                await clarViewport(w, h);
+                const l = await C('g.layout()'), o = await C('g.orientation');
                 const hole = l.boxes.Zone_L1, side = l.boxes.Zone_SK1;
-                say('      ' + w + '×' + h + '：板子 1 公分＝' + l.scale.toFixed(1) + ' 設計單位｜L1 觸控 ' + Math.round(hole.x1 - hole.x0) + ' 像素寬、SK1 ' + Math.round(side.x1 - side.x0) + '×' + Math.round(side.y1 - side.y0));
+                say('      ' + w + '×' + h + '：' + layText(l) + '｜L1 觸控 ' + Math.round(hole.x1 - hole.x0) + ' 像素寬、SK1 ' + Math.round(side.x1 - side.x0) + '×' + Math.round(side.y1 - side.y0));
+                if (!o.turned || o.mode !== 'portrait' || !o.upright) why.push(w + '×' + h + '：' + JSON.stringify(o));
                 if (l.problems.length) why.push(w + '×' + h + '：' + l.problems.join('；'));
             }
-            await send('Emulation.setDeviceMetricsOverride', { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
+            await clarViewport(CLAR_PORTRAIT[0], CLAR_PORTRAIT[1]);
+            if (why.length) return why.join('；');
+        });
+        await step('clarinet', '桌機直的視窗（關觸控模擬、768×1024）：不轉根、照樣是直式、板子是正的、沒有「轉成直的」、layout().problems 是空的', async () => {
+            await clarTouch(false);
+            await clarViewport(CLAR_PORTRAIT[0], CLAR_PORTRAIT[1]);
+            const l = await C('g.layout()'), o = await C('g.orientation'), tp = await run('navigator.maxTouchPoints');
+            say('      ' + layText(l) + '｜' + JSON.stringify(o) + '｜maxTouchPoints ' + tp);
+            const why = [];
+            if (o.turned || o.mode !== 'portrait' || !o.upright) why.push(JSON.stringify(o));
+            if (l.boxes.TurnNote) why.push('桌機也出現「轉成直的」');
+            if (l.problems.length) why.push(l.problems.join('；'));
+            if (why.length) return why.join('；');
+        });
+        await step('clarinet', '觸控橫拿 1024×768（截圖用）：mode 是 landscape、板子縮小置中、「轉成直的」那一行看得到、真的觸控按 L1 收到 L1', async () => {
+            await clarTouch(true);
+            await clarViewport(1024, 768);
+            await quietAll();
+            const l = await C('g.layout()'), o = await C('g.orientation'), c = await C('g.zoneCenter("L1")');
+            await tDown(41, c); await sleep(40);
+            const got = await C('g.state.fingers.filter(f => f.type === "touch").map(f => f.zone)');
+            await tUp(41); await sleep(40);
+            say('      ' + layText(l) + '｜' + JSON.stringify(o) + '｜按 L1 收到 ' + JSON.stringify(got));
+            const why = [];
+            if (o.turned || o.mode !== 'landscape' || !o.upright) why.push(JSON.stringify(o));
+            if (!l.boxes.TurnNote) why.push('沒有「轉成直的」那一行');
+            if (got.join() !== 'L1') why.push('按 L1 收到 ' + JSON.stringify(got));
+            if (l.problems.length) why.push(l.problems.join('；'));
+            if (why.length) return why.join('；');
+        });
+        await step('clarinet', '桌機橫的 1600×900（截圖用：按著 C F D S＋空白鍵＝C4、字母提示）：沒有「轉成直的」、layout().problems 是空的', async () => {
+            await clarTouch(false);
+            await clarViewport(1600, 900);
+            await quietAll();
+            await keysDown(['KeyC', 'KeyF', 'KeyD', 'KeyS']); await sleep(100);
+            await keyEv(true, 'Space'); await sleep(150);
+            await rafTwice(); await sleep(150);
+            const l = await C('g.layout()'), o = await C('g.orientation'), r = await C('({ sm: g.state.soundingMidi, name: g.state.name, hints: Object.keys(g.state.keyHints).length })');
+            say('      ' + layText(l) + '｜' + JSON.stringify(o) + '｜' + JSON.stringify(r));
+            const why = [];
+            if (o.turned || o.mode !== 'landscape' || !o.upright) why.push(JSON.stringify(o));
+            if (l.boxes.TurnNote) why.push('桌機出現「轉成直的」');
+            if (r.sm !== 60 || r.name !== 'C4') why.push('鍵盤 C F D S＋空白鍵是 ' + JSON.stringify(r));
+            if (l.problems.length) why.push(l.problems.join('；'));
+            if (why.length) return why.join('；');
+        });
+        await step('clarinet', '桌機橫的：放開截圖用的鍵', async () => {
+            await keyEv(false, 'Space'); await keysUp(['KeyC', 'KeyF', 'KeyD', 'KeyS']); await sleep(100);
+            const r = await C('({ keys: g.state.keys, breath: g.state.breath })');
+            if (r.keys.length || r.breath) return JSON.stringify(r);
+        });
+        await step('clarinet', '觸控直拿按著四根手指（拇指 T、L1、L2、出聲）時把視窗換成橫的 → 全部放開、沒聲音、Frame 換了方向；再換回直的', async () => {
+            await clarTouch(true);
+            await clarViewport(CLAR_PORTRAIT[0], CLAR_PORTRAIT[1]);
+            await quietAll();
+            const t = await C('g.thumbCenter("T")'), l1 = await C('g.zoneCenter("L1")'), l2 = await C('g.zoneCenter("L2")'), b = await C('g.blowCenter()');
+            await tDown(1, t); await tDown(2, l1); await tDown(3, l2); await sleep(60); await tDown(4, b); await sleep(200);
+            const held = await C('({ f: g.state.fingers.length, breath: g.state.breath, tone: g.voice.info.tone, name: g.state.name, o: g.orientation })');
+            await send('Emulation.setDeviceMetricsOverride', { width: 1024, height: 768, deviceScaleFactor: 1, mobile: false });
             await sleep(300);
             await run('(__g34.pixi.renderer.resize(innerWidth, innerHeight), true)');
+            await rafTwice(); await sleep(250);
+            const after = await C('({ f: g.state.fingers.length, p: g.state.pressed.length, breath: g.state.breath, v: g.voice.info.voices, tone: g.voice.info.tone, why: g.state.pad.lastAllOff, o: g.orientation, keys: g.state.keys.length })');
+            await tAllUp(); await sleep(60);
+            await clarViewport(CLAR_PORTRAIT[0], CLAR_PORTRAIT[1]);
+            await quietAll();
+            const back = await C('({ o: g.orientation, p: g.layout().problems })');
+            say('      按著 ' + JSON.stringify(held) + '｜換成橫的之後 ' + JSON.stringify(after) + '｜換回直的 ' + JSON.stringify(back.o));
+            const why = [];
+            if (held.f !== 4 || !held.breath || !held.tone || held.name !== 'D4' || held.o.mode !== 'portrait') why.push('換之前：' + JSON.stringify(held));
+            if (after.f || after.p || after.breath || after.v || after.tone || after.keys) why.push('換成橫的之後還有 ' + JSON.stringify(after));
+            if (after.why !== 'orientation') why.push('不是換方向放開的：' + after.why);
+            if (after.o.turned || after.o.mode !== 'landscape' || after.o.reframes <= held.o.reframes) why.push('Frame 沒換方向：' + JSON.stringify(after.o));
+            if (!back.o.turned || back.o.mode !== 'portrait' || !back.o.upright || back.p.length) why.push('換回直的：' + JSON.stringify(back));
             if (why.length) return why.join('；');
         });
         await step('clarinet', '開關單簧管 20 次（每次都吹一下）：聲部歸零、總線斷乾淨、不再聽手指', async () => {
@@ -8030,6 +8173,7 @@ async function main() {
             const s = await C('({ v: g.voice.info.voices, l: g.state.listening })');
             if (s.v || s.l) return '回營地之後 ' + JSON.stringify(s);
         }, { layout: false });
+    }
     }
 
     // ---------- 擺設測試模式（?sandbox，2026-12-30）：在裡面做的事都不能留下來 ----------

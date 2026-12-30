@@ -3245,7 +3245,7 @@ console.log('小屋花色：合併（營地小屋與種花 S6：world.hut）');
         check(Z.every(z => { const h = Lay.zoneAt(Z, z.cx, z.cy, null); return h && h.id === z.id; }), '單簧管每一區的中心點回自己');
         const bar = Z.filter(z => z.id === 'THUMB')[0];
         const segs = [0, 1, 2].map(i => { const c = Lay.segmentCenter(bar, i); return { c, h: Lay.zoneAt(Z, c.x, c.y, null) }; });
-        check(segs.every(s => s.h && s.h.id === 'THUMB') && segs.map(s => s.h.keys.join('+')).join(',') === 'T,T+REG,REG' && segs[0].c.y > segs[1].c.y && segs[1].c.y > segs[2].c.y && segs[2].c.x > segs[0].c.x, '左拇指長條由下往上是 T、T＋REG、REG（往右傾）');
+        check(segs.every(s => s.h && s.h.id === 'THUMB') && segs.map(s => s.h.keys.join('+')).join(',') === 'T,T+REG,REG' && segs[0].c.y < segs[1].c.y && segs[1].c.y < segs[2].c.y && segs[2].c.x > segs[0].c.x, '左拇指長條（直式）畫面上由上往下是 T、T＋REG、REG（T 的 y 最小、靠 L1；往吹嘴滾＝加高音鍵）');
         const covered = new Set();
         Z.forEach(z => (z.segments ? z.segments.reduce((a, s) => a.concat(s.keys), []) : z.keys).forEach(k => covered.add(k)));
         check(Clar.KEYS.every(k => covered.has(k.id)) && covered.size === 24 && Z.some(z => z.id === 'BLOW' && z.sticky), '24 個鍵每一個都有觸控區（T、REG 在長條上），還有出聲（sticky）');
@@ -3261,13 +3261,39 @@ console.log('小屋花色：合併（營地小屋與種花 S6：world.hut）');
         check(Z.filter(z => z.kind === 'hole').every(z => minSide(z) >= 1.6) && Z.filter(z => z.kind === 'pinky').every(z => minSide(z) >= 1.0) && Z.filter(z => z.kind === 'side' || z.kind === 'sliver').every(z => minSide(z) >= 0.75) && Z.every(z => minSide(z) >= 0.75) && bar.h / 3 >= 1.0 && bar.w >= 1.4, '最小尺寸：孔 ≥1.6、小指鍵 ≥1.0、側鍵和 sliver ≥0.75、長條每段 ≥1.1×1.4（板子公分）');
         const L3 = Z.filter(z => z.id === 'L3')[0];
         check(Lay.zoneAt(Z, L3.cx - L3.r - 0.2, L3.cy, null).id === 'L3' && Lay.zoneAt(Z, L3.cx - L3.r - 0.3, L3.cy, null) === null, '吸附：區外 0.25 公分以內往那一區吸，再遠就不算');
-        check(Lay.zoneAt(Z, L3.cx - L3.r - 0.3, L3.cy, 'L3').id === 'L3' && Lay.zoneAt(Z, L3.cx - L3.r - 0.4, L3.cy, 'L3') === null && Lay.zoneAt(Z, 5.8, 6.5, 'L3').id === 'L2', '遲滯：按著的手指移出邊緣 0.35 以內還算原本那一區；滑進別區就換');
+        check(Lay.zoneAt(Z, L3.cx - L3.r - 0.3, L3.cy, 'L3').id === 'L3' && Lay.zoneAt(Z, L3.cx - L3.r - 0.4, L3.cy, 'L3') === null && Lay.zoneAt(Z, Z.filter(z => z.id === 'L2')[0].cx, Z.filter(z => z.id === 'L2')[0].cy, 'L3').id === 'L2', '遲滯：按著的手指移出邊緣 0.35 以內還算原本那一區；滑進別區就換');
         check(Lay.zoneAt(Z, 0.4, 0.4, 'BLOW').id === 'BLOW' && Lay.zoneAt(Z, 0.4, 0.4, null) === null && Lay.zoneAt(Z, 0.4, 0.4, 'L1') === null, '出聲黏住：從出聲開始的手指滑到哪都還是出聲；區外的手指什麼都不是');
         // 長條換段不加遲滯：剛過分界就換；在長條外的吸附範圍裡一樣照沿長的位置換
         const a = (bar.angle * Math.PI) / 180, upX = Math.sin(a), upY = -Math.cos(a), sideX = Math.cos(a), sideY = Math.sin(a);
         const at = (along, side) => ({ x: bar.cx + upX * along + sideX * side, y: bar.cy + upY * along + sideY * side });
         const p1 = at(0.55 - 0.01, 0), p2 = at(0.55 + 0.01, 0), p3 = at(-0.55 - 0.01, bar.w / 2 + 0.1);
         check(Lay.zoneAt(Z, p1.x, p1.y, 'THUMB').segment === 1 && Lay.zoneAt(Z, p2.x, p2.y, 'THUMB').segment === 2 && Lay.zoneAt(Z, p3.x, p3.y, 'THUMB').segment === 0, '長條換段沒有遲滯（分界兩邊 0.01 公分就不同段；長條旁邊的吸附範圍也照沿長位置換）');
+        // 直式（2026-12-30）：板子是直的；六個孔同一條中心線、由吹嘴往喇叭口 L1 L2 L3 R1 R2 R3；左手的在左邊、右手的在右邊
+        const ZI = {}; Z.forEach(z => { ZI[z.id] = z; });
+        const AX = Lay.CLARINET_AXIS;
+        check(B.h > B.w && AX === B.w / 2, '單簧管的板子是直的（' + B.w + '×' + B.h + '），管子中心線在正中間 x ' + AX);
+        const holes = ['L1', 'L2', 'L3', 'R1', 'R2', 'R3'].map(id => ZI[id]);
+        check(holes.every(h => h.cx === AX) && holes.every((h, i) => i === 0 || holes[i - 1].cy > h.cy), '六個孔同一個 x（管子中心線），y 由大到小 L1 > L2 > L3 > R1 > R2 > R3（L1 最靠吹嘴）');
+        const leftIds = ['LP_CS', 'LP_E', 'LP_FS', 'LP_F', 'L_EBS', 'GS', 'THUMB'], rightIds = ['RP_GS', 'RP_E', 'RP_FS', 'RP_F', 'R_BFS', 'SK1', 'SK2', 'SK3', 'SK4', 'BLOW'];
+        const wrongL = leftIds.filter(id => !(ZI[id].cx < AX)), wrongR = rightIds.filter(id => !(ZI[id].cx > AX));
+        check(wrongL.length === 0 && wrongR.length === 0, '左手的控制（左小指、L_EBS、G♯、拇指長條）在管子左邊，右手的（右小指、R_BFS、側鍵、出聲）在右邊（' + (wrongL.concat(wrongR).join('、') || '都對') + '）');
+        check(ZI.GS.cy > ZI.L1.cy && ZI.A.cy > ZI.L1.cy, '喉音的 G♯、A 鍵比 L1 更靠吹嘴（y 更大）');
+        check(['SK1', 'SK2', 'SK3', 'SK4'].every(id => ZI[id].cy > ZI.R1.cy && ZI[id].cy <= ZI.L2.cy) && ZI.SK4.cy < ZI.SK1.cy, '側鍵的 y 在 R1 和 L2 之間（SK1 跟 L2 同高），SK4 最靠 R1');
+        // 固定的字（左手、左小指…、手指字、音名那一格、五線譜）照字數估外框：不碰任何觸控區、彼此不疊
+        const tb = (x, y, text, size) => { const w = size * text.length * 1.05, h = size * 1.33; return { x0: x - w / 2, y0: y - h / 2, x1: x + w / 2, y1: y + h / 2, t: text }; };
+        const SL = Lay.CLARINET_STAFF, LL = Lay.CLARINET_LABEL;
+        const inBlow = c => Math.hypot(c.x - ZI.BLOW.cx, c.y - ZI.BLOW.cy) < ZI.BLOW.r;       // 「出聲」「右拇指」本來就寫在出聲的圓裡
+        const fixed = Lay.CLARINET_CAPTIONS.filter(c => !inBlow(c)).map(c => tb(c.x, c.y, c.text, c.size))
+            .concat(Lay.CLARINET_FINGERS.map(f => tb(f.x, f.y, f.text, Lay.FINGER_SIZE)))
+            .concat([{ x0: SL.x, y0: SL.y, x1: SL.x + SL.w, y1: SL.y + SL.h, t: '五線譜' }, { x0: LL.x, y0: LL.y, x1: LL.x + LL.w, y1: LL.y + LL.h, t: '音名' }]);
+        const zHits = b => Z.filter(z => { for (let i = 0; i <= 8; i++) for (let j = 0; j <= 8; j++) if (Lay.zoneContains(z, b.x0 + (b.x1 - b.x0) * i / 8, b.y0 + (b.y1 - b.y0) * j / 8)) return true; return false; }).map(z => z.id);
+        const touchBad = fixed.filter(b => zHits(b).length).map(b => b.t + '→' + zHits(b).join('/'));
+        const pairBad = [];
+        for (let i = 0; i < fixed.length; i++) for (let j = i + 1; j < fixed.length; j++) { const a = fixed[i], b = fixed[j]; if (a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1) pairBad.push(a.t + '／' + b.t); }
+        check(touchBad.length === 0 && pairBad.length === 0 && Lay.CLARINET_CAPTIONS.filter(inBlow).length === 2, '固定的字照字數估外框：不碰任何觸控區、彼此不疊（' + (touchBad.concat(pairBad).join('、') || '都沒碰') + '）');
+        check(Lay.CLARINET_FINGERS.every(f => (f.id.charAt(0) === 'L' ? f.x < AX : f.x > AX) && f.y === ZI[f.id].cy), '手指字在孔的外側（左手的在左、右手的在右，y 跟孔一樣）');
+        const BD = Lay.CLARINET_BODY;
+        check(BD.bell[1] > BD.bell[3] && BD.mouthpiece.y1 > BD.barrel.y0 && BD.barrel.y0 > BD.upper.y0 && BD.upper.y0 > BD.lower.y0 && BD.mouthpiece.y1 <= B.h * (1 - Lay.BOTTOM_DEAD) && Math.abs(BD.lower.x + BD.lower.w / 2 - AX) < 1e-9, '管身：喇叭口在上（梯形上寬下窄）、吹嘴在最下面（不進最下面 4%）、管子置中');
         const fit = Lay.fitBoard(B, { x: 0, y: 70, w: 1386, h: 969 });
         check(Math.abs(fit.w / fit.h - B.w / B.h) < 1e-9 && fit.w <= 1386 + 1e-9 && fit.h <= 969 + 1e-9 && (Math.abs(fit.w - 1386) < 1e-9 || Math.abs(fit.h - 969) < 1e-9), 'fitBoard：等比、放得進、貼滿一邊');
     }
@@ -3393,10 +3419,16 @@ console.log('小屋花色：合併（營地小屋與種花 S6：world.hut）');
     check(Object.keys(KM).every(c => { const id = KM[c]; return id === 'T' || id === 'REG' || zoneIds.indexOf(id) >= 0; }), '單簧管：鍵盤對到的控制都在畫面上（T、REG 在拇指長條）');
     check(KM.Space === 'BLOW' && KM.KeyF === 'L1' && KM.KeyD === 'L2' && KM.KeyS === 'L3' && KM.KeyJ === 'R1' && KM.KeyK === 'R2' && KM.KeyL === 'R3' && KM.KeyC === 'T' && KM.KeyV === 'REG' && KM.KeyR === 'A' && KM.KeyE === 'GS', '單簧管：照手指對（F D S／J K L／C V／R E／空白鍵）');
     const Z = {}; Lay.CLARINET_ZONES.forEach(z => { Z[z.id] = z; });
-    const lOuterTop = KM.KeyQ, lInnerTop = KM.KeyW, lOuterBot = KM.KeyA, lInnerBot = KM.KeyZ;
-    const rOuterTop = KM.KeyP, rInnerTop = KM.KeyO, rOuterBot = KM.Slash, rInnerBot = KM.Semicolon;
-    check(Z[lOuterTop].cx < Z[lInnerTop].cx && Z[lOuterBot].cx < Z[lInnerBot].cx && Z[lOuterTop].cy < Z[lOuterBot].cy && Z[lInnerTop].cy < Z[lInnerBot].cy
-        && Z[rOuterTop].cx > Z[rInnerTop].cx && Z[rOuterBot].cx > Z[rInnerBot].cx && Z[rOuterTop].cy < Z[rOuterBot].cy && Z[rInnerTop].cy < Z[rInnerBot].cy, '單簧管小指 2×2：上排對上排、外側對外側（左 Q W／A Z、右 P O／; /）');
+    const kQ = KM.KeyQ, kW = KM.KeyW, kA = KM.KeyA, kZ = KM.KeyZ;
+    const kP = KM.KeyP, kO = KM.KeyO, kSlash = KM.Slash, kSemi = KM.Semicolon;
+    // 2026-12-30 改直式：鍵盤對照一個鍵都沒改（照手指，不照畫面位置），所以整份寫死比對；位置只查「靠管那一欄比外欄更靠近管子」
+    const KM0 = { Space: 'BLOW', KeyF: 'L1', KeyD: 'L2', KeyS: 'L3', KeyJ: 'R1', KeyK: 'R2', KeyL: 'R3', KeyC: 'T', KeyV: 'REG', KeyR: 'A', KeyE: 'GS', KeyX: 'L_EBS', KeyM: 'R_BFS',
+        KeyQ: 'LP_CS', KeyW: 'LP_FS', KeyA: 'LP_E', KeyZ: 'LP_F', KeyP: 'RP_GS', KeyO: 'RP_FS', Slash: 'RP_E', Semicolon: 'RP_F', Digit7: 'SK1', Digit8: 'SK2', Digit9: 'SK3', Digit0: 'SK4' };
+    check(JSON.stringify(KM, Object.keys(KM).sort()) === JSON.stringify(KM0, Object.keys(KM0).sort()), '單簧管的鍵盤對照跟改直式之前一模一樣（' + Object.keys(KM).length + ' 個鍵）');
+    const AXIS = Lay.CLARINET_AXIS, near = id => Math.abs(Z[id].cx - AXIS);
+    check(near('LP_CS') < near('LP_E') && near('LP_FS') < near('LP_F') && near('RP_GS') < near('RP_E') && near('RP_FS') < near('RP_F')
+        && near(kQ) < near(kA) && near(kW) < near(kZ) && near(kP) < near(kSlash) && near(kO) < near(kSemi)
+        && Z[kQ].cy < Z[kW].cy && Z[kP].cy < Z[kO].cy, '單簧管小指 2×2（直式）：靠管那一欄（C♯、F♯／G♯、F♯）比外欄更接近 x ' + AXIS + '；所以 Q W、P O 是靠管那一欄（Q、P 在上），A Z、; / 是外欄');
     check(['Digit7', 'Digit8', 'Digit9', 'Digit0'].map(c => KM[c]).join() === 'SK1,SK2,SK3,SK4' && KM.KeyX === 'L_EBS' && KM.KeyM === 'R_BFS', '單簧管：7 8 9 0＝SK1～SK4、X／M＝左右細長鍵');
     // 單簧管：用鍵盤按法查得到音（C＋F＋D＋S＝C4、R＋V＝B♭4、什麼都不按＝G4）
     const ids = codes => codes.map(c => KM[c]);

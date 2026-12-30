@@ -37,7 +37,8 @@ export function pianoKeymap(whites) {
 
 /**
  * 單簧管：照手指（不是照畫面位置）。值是 clarinetdata 的控制名（T、REG 是左拇指長條的兩個鍵）＋'BLOW'（出聲）。
- * 小指 2×2 照 layouts.js 的排法：上排對上排、外側對外側（左邊外＝左欄、右邊外＝右欄）。
+ * 小指 2×2 是照橫式版面（2026-12-29）的位置排的；2026-12-30 畫面改直式後對照一個鍵都沒改（照手指），
+ * 現在 Q W／P O 是靠管子那一欄（Q、P 在上）、A Z／; / 是外欄，位置見 layouts.js。
  */
 export const CLARINET_KEYMAP = {
     Space: 'BLOW',

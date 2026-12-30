@@ -1,8 +1,12 @@
 // 營地樂器 S4：單簧管（2026-12-29，規格 docs/specs/2026-12-29-營地樂器.md 2.2、2.3、2.4、2.5、2.7、S4）。
 // 現在只有網址 ?show=clarinet 進得去（營地的入口是 S5）；「‹ 返回」回營地。
 //   上方列：‹ 返回、標題、（靜音時的小字）、音名切換（C D E／Do Re Mi）、「？」說明
-//   板子（19.2×12.6 公分、等比縮放置中）：照 music/layouts.js 的 CLARINET_ZONES 畫 7 孔＋17 鍵、左拇指斜長條（T／T＋R／R 三段）、右拇指「出聲」，
-//   左上角是譜上的音（大字）和實際音高（小字，−2 半音）、認不得時的提示，右上角是五線譜。座標全部來自 layouts.js，這裡沒有另一份。
+//   板子（直式 14.4×18 公分、等比縮放置中；2026-12-30 取代橫式攤平）：照 music/layouts.js 畫管身（喇叭口在上、吹嘴在下）、7 孔＋17 鍵、
+//   左拇指斜長條（T／T＋R／R 三段，在管子左邊）、右拇指「出聲」（在右邊），左上角是譜上的音（大字）和實際音高（小字，−2 半音）、
+//   認不得時的提示，旁邊是直的五線譜。座標全部來自 layouts.js（觸控區、管身、字、手指字、五線譜），這裡沒有另一份。
+// 方向：畫面上的東西都掛在 Frame 底下。觸控裝置直拿時 core 會把整個根轉 +90°（畫面座標永遠是橫的），Frame 再轉回來（setRot(90)），
+//   所以在裝置上看是正的、返回鈕在裝置上緣。Frame 高 ≥ 寬＝直式（正常）；橫的（桌機視窗、平板橫拿）＝板子縮小置中，觸控和鍵盤照常，
+//   觸控裝置上板子左邊多一行「轉成直的」。每一幀看方向和大小變了沒（4:3 的 iPad 橫轉直時根的大小一樣、不會觸發版面），變了就重擺並全部放開。
 // 手指走 music/touchpad.js（DOM pointer 事件），板子上的東西只負責畫、不接 Pixi 的點擊；上面那幾顆鈕照舊是 Pixi 的點擊。
 // 流程：手指一變 → music/settle.js（等手指到齊；時間到了沒是每一幀和 setTimeout 兩條路一起看）→ clarinetdata 的 fingeringOf → 認得：起音 noteOn／同一口氣內換音 glide；
 //       認不得：只有很小聲的氣聲（air），畫面寫「最接近：○○（多按了 …）」；沒按出聲＝沒聲音，但畫面照樣寫現在這個按法是什麼音。先出聲再改畫面。
@@ -21,8 +25,8 @@ import { createSettle, QUIET_MS, MAX_MS } from '../music/settle.js';
 import { noteName, writtenToSounding, pitchClass, octaveOf } from '../music/notes.js';
 import { KEYS, toMask, idsOf, fingeringOf, nearest, diffText } from '../music/clarinetdata.js';
 import {
-    CLARINET_BOARD, CLARINET_LABEL, CLARINET_STAFF, CLARINET_ZONES, CLARINET_FINGERS, BOTTOM_DEAD, fitBoard, zoneAt, zoneBounds,
-    zoneContains, segmentCenter, zoneCenter as boardZoneCenter
+    CLARINET_BOARD, CLARINET_LABEL, CLARINET_STAFF, CLARINET_ZONES, CLARINET_FINGERS, CLARINET_BODY, CLARINET_CAPTIONS, FINGER_SIZE,
+    BOTTOM_DEAD, fitBoard, zoneAt, zoneBounds, zoneContains, zoneDistance, segmentCenter, zoneCenter as boardZoneCenter
 } from '../music/layouts.js';
 
 // ───── 多指、等待、發聲的參數（實機沒試過，都是起始值；改這裡就好） ─────
@@ -38,7 +42,11 @@ const AIR_LEVEL = 1;                // 認不得的指法：氣聲的大小（�
 const SLIDE_INTO_BLOW = false;
 const SETTLE_LOG = 30;              // 除錯：記最近幾次換音
 const MIN_SCALE = 60;               // 板子 1 公分最少幾個設計單位（1600×900 約 65、1024×768 約 70）
-const MIN_CM = { hole: 1.6, pinky: 1.0, side: 0.75 };      // 最小尺寸（板子公分，跟 S2 的檢查同一套）
+const MIN_CM = { hole: 1.6, pinky: 1.0, side: 0.75 };      // 最小尺寸（板子公分，跟 S2 的檢查同一套；只在直式查）
+/** 板子在 Frame 裡的區域（錨點；上方列在它上面 0.925～0.99）。 */
+const BOARD_MIN = [0.01, 0], BOARD_MAX = [0.99, 0.915];
+/** 橫的時候板子左邊那一行（只有觸控裝置）。 */
+const TURN_NOTE = '把平板轉成直的、平放在桌上，比較好按';
 
 const COLORS = {
     board: 0x223055, tube: 0x2B211E, tubeEdge: 0x4A3A33, barrel: 0x5A463D, ring: 0xC9CED6,
@@ -49,8 +57,6 @@ const COLORS = {
 };
 /** 鍵盤字母的大小（板子公分）：孔的字在孔正中間、鍵的字在左上角、長條的字在每一段靠下、出聲的字在「出聲」上面。 */
 const KEY_HINT = { hole: 0.4, key: 0.2, inset: 0.06, thumb: 0.18, thumbOffset: 0.37, blow: 0.24, blowOffset: 0.7 };
-/** 孔下面「哪根手指」的字（板子公分）。 */
-const FINGER_SIZE = 0.3;
 const HAND = {};
 KEYS.forEach(k => { HAND[k.id] = k.hand; });
 HAND.THUMB = 'L'; HAND.BLOW = 'R';
@@ -66,6 +72,8 @@ const LETTER_STEP = [0, 0, 1, 2, 2, 3, 3, 4, 4, 5, 6, 6];
 const ACCIDENTAL = ['', '♯', '', '♭', '', '', '♯', '', '♯', '', '♭', ''];
 const STAFF_LOW = 23, STAFF_HIGH = 46, STAFF_BOTTOM = 30;        // E3、G6、第一線 E4（以 C0＝0 的白鍵步數）
 const K = 100;                      // 畫圖的座標是公分的幾倍（見 ink）
+/** 斜的字照長條的角度轉，但超過 90° 就轉 angle − 180（不要倒著寫）。回弧度。 */
+const uprightAngle = deg => { let d = deg; while (d > 90) d -= 180; while (d < -90) d += 180; return d * Math.PI / 180; };
 /** 用公分下筆、實際畫在 K 倍座標的筆（只包這支檔用到的幾個方法）。 */
 function pen(g) {
     const w = {
@@ -93,6 +101,11 @@ const baseZone = name => (name ? (name.indexOf('THUMB:') === 0 ? 'THUMB' : name)
 export function create(parent, nav) {
     const screen = ui.screen('G34Clarinet', parent);
     background(screen);
+    // 畫面上所有的東西都掛在 Frame 底下（背景照舊鋪在 screen）；Frame 的大小和轉角在 reframe() 裡定
+    const frame = ui.child('Frame', screen);
+    ui.size(frame, 1600, 900);
+    let shape = { turned: null, w: -1, h: -1 };        // 上一次擺 Frame 時的方向和 screen 大小
+    let mode = 'portrait';                              // 'portrait'＝直式、'landscape'＝橫的（縮小置中）
 
     // ----- 狀態 -----
     let voice = null, lastVoice = null, bus = null, dirty = true, timer = null;
@@ -108,7 +121,7 @@ export function create(parent, nav) {
     const tapped = name => { pixiTaps++; lastTap = name; };
     const buttons = {};
 
-    const bar = instrumentBar(screen, {
+    const bar = instrumentBar(frame, {
         onBack: () => nav.show('camp'), caption: '單簧管', kind: 'clarinet',
         onNames: () => { dirty = true; relabel(); },
         onHelp: open => { if (open) pad.releaseAll('manual'); },      // 說明面板蓋住板子：按著的先放開
@@ -116,12 +129,16 @@ export function create(parent, nav) {
     });
     Object.assign(buttons, bar.buttons);
     ui.anchor(bar.title, [0.15, 0.925], [0.3, 0.99]);
-    const mute = muteLine(screen, [0.31, 0.925], [0.64, 0.99]);
+    const mute = muteLine(frame, [0.31, 0.925], [0.64, 0.99]);
     const helpOpen = () => bar.helpSheet.open;
 
     // ----- 板子 -----
-    const board = ui.child('Board', screen);
-    ui.anchor(board, [0.01, 0], [0.99, 0.915]);
+    const board = ui.child('Board', frame);
+    ui.anchor(board, BOARD_MIN, BOARD_MAX);
+    // 橫的時候（觸控裝置）板子左邊的空位寫一行；不接點擊
+    const turnNote = ui.text('TurnNote', frame, TURN_NOTE, 30, T.yellow, { bestFit: [12, 30], wrap: true, align: 'center' });
+    ui.anchor(turnNote, [0.01, 0.2], [0.2, 0.7]);
+    turnNote.setActive(false);
     const art = new Container();            // 板子公分（scale＝設計單位／公分）
     const ink = new Container();            // 圖畫在 K 倍的座標裡再縮回來：Pixi 照半徑決定圓要切幾段，直接用公分畫（半徑 0.55）圓會變成八角形
     ink.scale.set(1 / K);
@@ -152,7 +169,6 @@ export function create(parent, nav) {
     clef.text = '𝄞';     // 𝄞（舊 iPad 畫不畫得出來沒試過，規格風險 R12）
     const keyLabels = {};           // 區名 → Text
     const captions = [];            // 「左手」這種固定的字：{ t, x, y, size, rot }
-    const BW = CLARINET_BOARD.w;
     function caption(text, x, y, size, color, rot) {
         const t = makeText(color || T.dim, '700');
         t.anchor.set(0.5, 0.5);
@@ -160,16 +176,14 @@ export function create(parent, nav) {
         captions.push({ t, x, y, size, rot: rot || 0 });
         return t;
     }
-    caption('左手', 1.6, 5.6, 0.42, COLORS.left);
-    caption('右手', BW - 1.6, 5.6, 0.42, COLORS.right);
-    caption('左小指', 1.685, 10.45, 0.3, COLORS.left);
-    caption('右小指', BW - 1.685, 10.45, 0.3, COLORS.right);
-    caption('左拇指', THUMB_ZONE.cx - 1.75, THUMB_ZONE.cy - 0.35, 0.3, COLORS.left);
-    const blowWord = caption('出聲', BLOW_ZONE.cx, BLOW_ZONE.cy - 0.12, 0.55, T.dark);
-    caption('右拇指', BLOW_ZONE.cx, BLOW_ZONE.cy + 0.45, 0.26, T.dark);
+    let blowWord = null;
+    CLARINET_CAPTIONS.forEach(c => {
+        const t = caption(c.text, c.x, c.y, c.size, c.hand === 'L' ? COLORS.left : c.hand === 'R' ? COLORS.right : T.dark);
+        if (c.id === 'blow') blowWord = t;
+    });
     THUMB_ZONE.segments.forEach((s, i) => {
         const c = segmentCenter(THUMB_ZONE, i);
-        captions.push({ t: (() => { const t = makeText(T.dark, '800'); t.anchor.set(0.5, 0.5); t.text = ['T', 'T+R', 'R'][i]; return t; })(), x: c.x, y: c.y, size: 0.34, rot: THUMB_ZONE.angle * Math.PI / 180 });
+        captions.push({ t: (() => { const t = makeText(T.dark, '800'); t.anchor.set(0.5, 0.5); t.text = ['T', 'T+R', 'R'][i]; return t; })(), x: c.x, y: c.y, size: 0.34, rot: uprightAngle(THUMB_ZONE.angle) });
     });
 
     /** 鍵上的小字（小指鍵、A、G♯ 照音名設定；側鍵寫 1～4；孔和兩個 sliver 不寫）。 */
@@ -280,8 +294,9 @@ export function create(parent, nav) {
 
     // ----- 手指 -----
     const toBoard = g => { ui.flushLayout(); const p = art.toLocal(g); return { x: p.x, y: p.y }; };
+    /** 落在裝置最下面 4%（Frame 的下緣；直拿時 Frame 轉過，所以這就是裝置的下緣）。 */
     function inBottom(g) {
-        const p = screen.fromWorld(g), r = screen.rect;
+        const p = frame.fromWorld(g), r = frame.rect;
         return (p.y - r.yMin) / Math.max(1, r.height) < BOTTOM_DEAD;
     }
     /** 一點落在哪一區（觸控層的區名）。從出聲開始的手指一直是出聲；別的手指不會滑進出聲。 */
@@ -400,18 +415,21 @@ export function create(parent, nav) {
         return p;
     }
     function drawBase() {
-        const g = pen(baseG);
+        const g = pen(baseG), Y = CLARINET_BODY;
         g.clear();
         g.roundRect(0, 0, CLARINET_BOARD.w, CLARINET_BOARD.h, 0.4).fill(COLORS.board);
-        // 上節（左半邊，頂端朝中間）、吹嘴和小節、下節（右半邊）、喇叭口
-        g.roundRect(0.45, 6.05, 8.75, 1.6, 0.3).fill(COLORS.tube).stroke({ color: COLORS.tubeEdge, width: 0.05 });
-        g.roundRect(9.2, 6.35, 0.85, 1.0, 0.15).fill(COLORS.barrel);
-        g.rect(9.15, 6.25, 0.1, 1.2).fill(COLORS.ring);
-        g.rect(10.0, 6.25, 0.1, 1.2).fill(COLORS.ring);
-        g.roundRect(10.1, 6.05, 7.9, 1.6, 0.3).fill(COLORS.tube).stroke({ color: COLORS.tubeEdge, width: 0.05 });
-        g.poly([17.8, 6.05, 18.95, 5.6, 18.95, 8.1, 17.8, 7.65]).fill(COLORS.tube);
-        g.rect(18.85, 5.6, 0.12, 2.5).fill(COLORS.ring);
-        g.rect(0.45, 6.0, 0.12, 1.7).fill(COLORS.ring);
+        // 喇叭口（上）→ 下節（右手）→ 接環 → 上節（左手）→ 小節 → 吹嘴（下）
+        g.poly(Y.bell).fill(COLORS.tube).stroke({ color: COLORS.tubeEdge, width: 0.05 });
+        g.rect(Y.bell[2], Y.bell[3], Y.bell[4] - Y.bell[2], 0.12).fill(COLORS.ring);
+        const part = p => g.roundRect(p.x, p.y0, p.w, p.y1 - p.y0, 0.3).fill(COLORS.tube).stroke({ color: COLORS.tubeEdge, width: 0.05 });
+        part(Y.lower);
+        part(Y.upper);
+        g.rect(Y.lower.x - 0.06, Y.ring.y0, Y.lower.w + 0.12, Y.ring.y1 - Y.ring.y0).fill(COLORS.ring);
+        g.roundRect(Y.barrel.x, Y.barrel.y0, Y.barrel.w, Y.barrel.y1 - Y.barrel.y0, 0.15).fill(COLORS.barrel);
+        g.rect(Y.barrel.x - 0.05, Y.upper.y1, Y.barrel.w + 0.1, Y.barrel.y0 - Y.upper.y1).fill(COLORS.ring);
+        const m = Y.mouthpiece, cx = Y.barrel.x + Y.barrel.w / 2;
+        g.poly([cx - m.w0 / 2, m.y0, cx + m.w0 / 2, m.y0, cx + m.w1 / 2, m.y1, cx - m.w1 / 2, m.y1]).fill(COLORS.tube);
+        g.rect(cx - m.w0 / 2, m.y0, m.w0, 0.08).fill(COLORS.ring);
     }
     function drawZones() {
         const g = pen(zonesG), segs = fingerSegments();
@@ -446,19 +464,21 @@ export function create(parent, nav) {
             if (z && z.kind === 'hole') keyHints[id].t.style.fill = isDown(id) ? COLORS.hintDown : COLORS.hint;
         }
     }
+    // 五線譜（直式時是音名那一格右邊的一個窄格；位置和譜號、音符的橫向比例都在 layouts.js 的 CLARINET_STAFF）
+    const staffHalf = () => (CLARINET_STAFF.h - 0.7) / (STAFF_HIGH - STAFF_LOW);
+    const staffY = step => CLARINET_STAFF.y + 0.35 + (STAFF_HIGH - step) * staffHalf();
     function drawStaff(r) {
-        const g = pen(staffG), S = CLARINET_STAFF;
+        const g = pen(staffG), S = CLARINET_STAFF, half = staffHalf(), yOf = staffY;
         g.clear();
-        const half = (S.h - 0.7) / (STAFF_HIGH - STAFF_LOW);
-        const yOf = step => S.y + 0.35 + (STAFF_HIGH - step) * half;
-        const x0 = S.x + 0.2, x1 = S.x + S.w - 0.2, lw = 0.035;
+        const x0 = S.x + 0.1, x1 = S.x + S.w - 0.1, lw = 0.035;
         for (let s = STAFF_BOTTOM; s <= STAFF_BOTTOM + 8; s += 2) g.rect(x0, yOf(s) - lw / 2, x1 - x0, lw).fill(COLORS.staff);
         clef.visible = true;
         acc.visible = false;
         if (!r.known) return;
-        const step = stepOf(r.midi), cx = S.x + S.w * 0.62, y = yOf(step), color = settle.state.blowing ? T.yellow : COLORS.note;
-        for (let s = STAFF_BOTTOM - 2; s >= step; s -= 2) g.rect(cx - 0.42, yOf(s) - lw / 2, 0.84, lw).fill(COLORS.staff);
-        for (let s = STAFF_BOTTOM + 10; s <= step; s += 2) g.rect(cx - 0.42, yOf(s) - lw / 2, 0.84, lw).fill(COLORS.staff);
+        const step = stepOf(r.midi), cx = S.x + S.w * S.noteX, y = yOf(step), color = settle.state.blowing ? T.yellow : COLORS.note;
+        const ledger = Math.min(0.42, (x1 - cx) - 0.02);
+        for (let s = STAFF_BOTTOM - 2; s >= step; s -= 2) g.rect(cx - ledger, yOf(s) - lw / 2, ledger * 2, lw).fill(COLORS.staff);
+        for (let s = STAFF_BOTTOM + 10; s <= step; s += 2) g.rect(cx - ledger, yOf(s) - lw / 2, ledger * 2, lw).fill(COLORS.staff);
         g.ellipse(cx, y, half * 1.3, half * 0.95).fill(color);
         const a = ACCIDENTAL[pitchClass(r.midi)];
         if (a) {
@@ -510,9 +530,9 @@ export function create(parent, nav) {
             f.t.position.set(fit.x + f.x * s, fit.y + f.y * s);
         }
         relabelKeys();
-        const S = CLARINET_STAFF, half = (S.h - 0.7) / (STAFF_HIGH - STAFF_LOW);
+        const S = CLARINET_STAFF, half = staffHalf();
         clef.style.fontSize = Math.max(8, Math.round(half * 9.5 * s));
-        clef.position.set(fit.x + (S.x + 0.75) * s, fit.y + (S.y + 0.35 + (STAFF_HIGH - (STAFF_BOTTOM + 3)) * half) * s);
+        clef.position.set(fit.x + (S.x + S.w * S.clefX) * s, fit.y + staffY(STAFF_BOTTOM + 3) * s);
         dirty = true;
     }
     /** 鍵盤字母（沒用過鍵盤就一個都不建）。長條的 T、REG 兩個鍵各寫在自己那一段，中段寫兩個一起。 */
@@ -536,8 +556,11 @@ export function create(parent, nav) {
                     const h = hintText('THUMB:' + i, text, T.dark, 0.5, 0.5);
                     h.code = i === 0 ? cT : i === 2 ? cR : cT + '+' + cR;
                     h.t.style.fontSize = Math.max(8, Math.round(KEY_HINT.thumb * s));
-                    h.t.rotation = a;
-                    const c = segmentCenter(z, i), ly = KEY_HINT.thumbOffset;        // 往這一段的下端挪（區域座標往下是正）
+                    h.t.rotation = uprightAngle(z.angle);
+                    // 往這一段的下端挪（區域座標往下是正）：至少 thumbOffset；板子縮小時字相對變大（最小 8 像素），再往外挪到不碰那一段中間的「T」「T+R」「R」
+                    const c = segmentCenter(z, i), segLen = z.h / z.segments.length, hh = h.t.height / 2 / s;
+                    const cap = captions.filter(k => k.rot && Math.abs(k.x - c.x) < 1e-6)[0], capHalf = cap ? cap.t.height / 2 / s : 0;
+                    const ly = Math.min(Math.max(KEY_HINT.thumbOffset, capHalf + hh + 0.02), segLen / 2 - 0.045 - hh);
                     at(h.t, c.x - ly * Math.sin(a), c.y + ly * Math.cos(a));
                     h.local = { x: c.x, y: c.y, ly };
                 });
@@ -573,7 +596,43 @@ export function create(parent, nav) {
         drawStaff(r);
     }
     drawBase();
+
+    // ----- 方向 -----
+    const touchDevice = () => (typeof navigator !== 'undefined' && (navigator.maxTouchPoints || 0) > 0);
+    let reframes = 0;
+    /**
+     * 照現在的方向擺 Frame：觸控裝置直拿（ui.env.turned）時根轉了 +90°，Frame 大小是 [screen 的高, screen 的寬]、轉 −90° 抵掉
+     * （setRot(90)：逆時針 90°），在裝置上看是正的；沒轉就鋪滿、不轉。回 true＝真的變了。
+     */
+    function reframe() {
+        const turned = !!ui.env.turned, sw = screen._w, sh = screen._h;
+        if (turned === shape.turned && sw === shape.w && sh === shape.h) return false;
+        shape = { turned, w: sw, h: sh };
+        const fw = turned ? sh : sw, fh = turned ? sw : sh;
+        frame.setSizeDelta(fw, fh);
+        frame.setRot(turned ? 90 : 0);
+        mode = fh >= fw ? 'portrait' : 'landscape';
+        // 橫的：觸控裝置在板子左邊的空位寫「轉成直的」
+        const showNote = mode === 'landscape' && touchDevice();
+        if (showNote) {
+            const ax = { x: BOARD_MIN[0] * fw, y: 0, w: (BOARD_MAX[0] - BOARD_MIN[0]) * fw, h: (BOARD_MAX[1] - BOARD_MIN[1]) * fh };
+            const f = fitBoard(CLARINET_BOARD, ax), right = Math.max(0.06, (f.x - 0.015 * fw) / fw);
+            turnNote.setAnchors(0.015, 0.25, right, 0.7);
+            turnNote.setOffsets(0, 0, 0, 0);
+        }
+        if (turnNote.active !== showNote) turnNote.setActive(showNote);
+        reframes++;
+        ui.flushLayout();
+        relabel();
+        dirty = true;
+        return true;
+    }
     screen.onUpdate(() => {
+        // 方向或大小變了（4:3 的 iPad 橫轉直時根的大小一樣、版面不會重排，所以每一幀自己看）：重擺、按著的全部放開（沒聲音）
+        if (ui.env.turned !== shape.turned || screen._w !== shape.w || screen._h !== shape.h) {
+            const first = shape.turned === null;
+            if (reframe() && !first) { pad.releaseAll('orientation'); kb.clear(); }
+        }
         if (waiting) pollSettle('frame');       // 每一幀也看一次（只在有東西在等的時候）
         if (!dirty) return;
         dirty = false;
@@ -590,6 +649,7 @@ export function create(parent, nav) {
         settle = createSettle({ quiet: SETTLE_QUIET, max: SETTLE_MAX, initial: 0 });
         pad.start();
         kb.start();
+        reframe();
         relabel();
         dirty = true;
     });
@@ -609,6 +669,13 @@ export function create(parent, nav) {
     screen.open = () => { dirty = true; };
 
     // ----- 版面檢查 -----
+    /** 方向：{ turned（core 有沒有把根轉 90°）, mode, upright（板子的左上角在畫布上確實在左上、右下角在右下＝在裝置上看是正的） }。 */
+    function orientation() {
+        ui.flushLayout();
+        const a = art.toGlobal({ x: 0, y: 0 }), b = art.toGlobal({ x: CLARINET_BOARD.w, y: CLARINET_BOARD.h });
+        const c = art.toGlobal({ x: CLARINET_BOARD.w, y: 0 });
+        return { turned: !!ui.env.turned, mode, upright: a.x < b.x - 1 && a.y < b.y - 1 && Math.abs(c.y - a.y) < 1 && c.x > a.x + 1, reframes };
+    }
     function worldBox(node) {
         const r = node.rect, a = node.toWorld(r.xMin, r.yMin), b = node.toWorld(r.xMax, r.yMax);
         return { x0: Math.min(a.x, b.x), y0: Math.min(a.y, b.y), x1: Math.max(a.x, b.x), y1: Math.max(a.y, b.y) };
@@ -640,7 +707,8 @@ export function create(parent, nav) {
     }
     function layout() {
         const problems = [], boxes = {};
-        const s = worldBox(screen);
+        ui.flushLayout();
+        const s = worldBox(frame), portrait = mode === 'portrait';      // Frame 在畫布上永遠是正的（直拿時轉回來了），所以它的框就是裝置看到的畫面
         const inside = b => b.x0 >= s.x0 - 1 && b.y0 >= s.y0 - 1 && b.x1 <= s.x1 + 1 && b.y1 <= s.y1 + 1;
         const deadTop = s.y1 - (s.y1 - s.y0) * BOTTOM_DEAD;
         for (const name of Object.keys(buttons)) {
@@ -661,7 +729,17 @@ export function create(parent, nav) {
         boxes.Board = whole;
         if (!inside(whole)) problems.push('板子超出畫面');
         for (const name of names) if (overlap(whole, boxes[name])) problems.push('板子壓到 ' + name);
-        if (fit.scale < MIN_SCALE) problems.push('板子 1 公分只有 ' + fit.scale.toFixed(1) + ' 設計單位（要 ≥ ' + MIN_SCALE + '）');
+        if (portrait && fit.scale < MIN_SCALE) problems.push('板子 1 公分只有 ' + fit.scale.toFixed(1) + ' 設計單位（要 ≥ ' + MIN_SCALE + '）');
+        if (portrait !== (s.y1 - s.y0 >= s.x1 - s.x0 - 1)) problems.push('模式是 ' + mode + '，畫面卻是 ' + Math.round(s.x1 - s.x0) + '×' + Math.round(s.y1 - s.y0));
+        const up = orientation();
+        if (!up.upright) problems.push('板子在畫布上不是正的（左上角不在左上）');
+        if (turnNote.activeInHierarchy) {
+            const nb = worldBox(turnNote);
+            boxes.TurnNote = nb;
+            if (!inside(nb)) problems.push('「轉成直的」那一行超出畫面');
+            if (boxOverlap(nb, whole)) problems.push('「轉成直的」那一行壓到板子');
+            for (const name of names) if (overlap(nb, boxes[name])) problems.push('「轉成直的」那一行壓到 ' + name);
+        }
         const label = rectOf(CLARINET_LABEL), staff = rectOf(CLARINET_STAFF);
         for (const z of CLARINET_ZONES) {
             const zb = zoneBounds(z), g = boardBox(zb);
@@ -672,7 +750,7 @@ export function create(parent, nav) {
             if (g.y1 > deadTop + 0.5) problems.push(z.id + ' 伸進畫面最下面 4%');
             if (boxOverlap(zb, label)) problems.push(z.id + ' 壓到音名那一格');
             if (boxOverlap(zb, staff)) problems.push(z.id + ' 壓到五線譜');
-            const min = z.kind === 'hole' ? MIN_CM.hole : z.kind === 'pinky' ? MIN_CM.pinky : z.kind === 'side' ? MIN_CM.side : 0;
+            const min = !portrait ? 0 : z.kind === 'hole' ? MIN_CM.hole : z.kind === 'pinky' ? MIN_CM.pinky : z.kind === 'side' ? MIN_CM.side : 0;
             if (min && minCm(z) < min - 1e-9) problems.push(z.id + ' 只有 ' + minCm(z).toFixed(2) + ' 公分（要 ≥ ' + min + '）');
             if (z.kind === 'thumb' && z.h / z.segments.length < 1.0) problems.push('拇指長條每段太短');
         }
@@ -732,7 +810,7 @@ export function create(parent, nav) {
             if (b.x0 < g.x0 - 1 || b.x1 > g.x1 + 1 || b.y0 < g.y0 - 1 || b.y1 > g.y1 + 1) problems.push('鍵盤字母 ' + h.t.text + ' 超出 ' + id);
             for (const o of flat) if (o.visible && overlap(textBox(o), b)) problems.push('鍵盤字母 ' + h.t.text + ' 壓到「' + o.text + '」');
         }
-        return { problems, boxes, scale: fit.scale };
+        return { problems, boxes, scale: fit.scale, mode };
     }
 
     // ----- 除錯介面 -----
@@ -816,6 +894,23 @@ export function create(parent, nav) {
         blowCenter() { return toScreen({ x: BLOW_ZONE.cx, y: BLOW_ZONE.cy }); },
         /** 板子上任一點（板子公分）→ 畫面座標。 */
         boardPoint(x, y) { return toScreen({ x, y }); },
+        get orientation() { return orientation(); },
+        /** 裝置最下面那一條裡的畫面座標：橫向跟板子的 x（公分）對齊，高度是 Frame 由下往上的比例（0.02＝最下面 2%）。 */
+        edgePoint(bx, ratio) {
+            const p = frame.fromWorld(toScreen({ x: bx, y: CLARINET_BOARD.h })), r = frame.rect;
+            const w = frame.toWorld(p.x, r.yMin + r.height * (ratio === undefined ? 0.02 : ratio));
+            return { x: w.x, y: w.y };
+        },
+        /** 板子上一個確定沒有控制的點（離每一區都超過 0.6 公分、不在最下面 10%）→ 畫面座標。 */
+        blankPoint() {
+            let best = null, bestD = -1;
+            for (let x = 0.5; x <= CLARINET_BOARD.w - 0.5; x += 0.25) for (let y = 0.5; y <= CLARINET_BOARD.h * 0.9; y += 0.25) {
+                let d = Infinity;
+                for (const z of CLARINET_ZONES) d = Math.min(d, zoneDistance(z, x, y));
+                if (d > 0.6 && d > bestD) { bestD = d; best = { x, y }; }
+            }
+            return best ? toScreen(best) : null;
+        },
         /** 鈕的中心：Back、Names、Help、HelpClose。 */
         buttonCenter(name) {
             if (name === 'HelpClose') { const c = bar.helpSheet.panel.nodes.filter(n => n.label === 'Close')[0]; return c ? center(c) : null; }
