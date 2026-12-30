@@ -49,10 +49,15 @@ export function starterNote(placed, bagged, where, plays) {
         const who = bagged.length ? names(placed) : '';
         text += who + (where === 'front' ? '放在帳篷前面' : '已經擺在地上') + (inBag ? '，' + inBag : '') + '。想搬去別的地方就按「佈置」。';
     } else text += inBag + '。';
+    return text + playNote(placed, bagged, plays);
+}
+
+/** 補的東西裡有可以彈的樂器時多接的那半句（plays 同 starterNote；沒有樂器、沒給 plays 回空字串）。 */
+function playNote(placed, bagged, plays) {
     const has = list => !!plays && list.some(f => plays(f.id));
-    if (has(placed)) text += '點一下就能彈。';
-    else if (has(bagged)) text += '擺出來以後，點一下就能彈。';       // 在背包裡點一下是拿出來，不是彈
-    return text;
+    if (has(placed)) return '點一下就能彈。';
+    if (has(bagged)) return '擺出來以後，點一下就能彈。';       // 在背包裡點一下是拿出來，不是彈
+    return '';
 }
 
 /** 補送的基本擺設擺好之後：地上的是不是都在約定的格子（帳篷前面）。2D、3D 共用。plan.placed 每筆有 atWant。 */
@@ -60,16 +65,19 @@ export function starterWhere(placedPlan) {
     return placedPlan.every(p => p.atWant) ? 'front' : 'ground';
 }
 
-/** 同一次開機，已經有「帶回來了」那句時，再補一小句講基本擺設（不要兩個泡泡互蓋）。沒補就回空字串。 */
-export function starterAlso(placed, bagged) {
+/** 同一次開機，已經有「帶回來了」那句時，再補一小句講基本擺設（不要兩個泡泡互蓋）。沒補就回空字串。plays 同 starterNote。 */
+export function starterAlso(placed, bagged, plays) {
     if (!placed.length && !bagged.length) return '';
-    return '營地也多了' + names(placed.concat(bagged)) + (bagged.length ? '，其中' + names(bagged) + '在背包裡' : '') + '。';
+    return '營地也多了' + names(placed.concat(bagged)) + (bagged.length ? '，其中' + names(bagged) + '在背包裡' : '') + '。' + playNote(placed, bagged, plays);
 }
 
-/** 全新存檔第一次進營地的歡迎詞後面接的那一小句（沒補基本擺設就空字串）。 */
-export function welcomeExtra(placedCount, baggedCount) {
-    if (placedCount > 0) return '地上先放了幾樣小東西，按「佈置」就能搬著玩。';
-    if (baggedCount > 0) return '背包裡先放了幾樣小東西，按「背包」就能拿出來。';
+/** 一關都沒過的存檔，補了基本擺設那一次，歡迎詞後面接的那一小句（沒補就空字串）。
+ *  placed、bagged：find 物件的清單（只給件數也可以，那就不講樂器）；plays 同 starterNote。這裡沒有列出名字，所以講明是「樂器」。 */
+export function welcomeExtra(placed, bagged, plays) {
+    const list = x => (Array.isArray(x) ? x : []), count = x => (Array.isArray(x) ? x.length : x);
+    const play = playNote(list(placed), list(bagged), plays), tail = play ? '樂器' + play : '';
+    if (count(placed) > 0) return '地上先放了幾樣小東西，按「佈置」就能搬著玩。' + tail;
+    if (count(bagged) > 0) return '背包裡先放了幾樣小東西，按「背包」就能拿出來。' + tail;
     return '';
 }
 

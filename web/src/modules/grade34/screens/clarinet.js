@@ -121,8 +121,9 @@ export function create(parent, nav) {
     const tapped = name => { pixiTaps++; lastTap = name; };
     const buttons = {};
 
+    let from = null;            // 從營地的哪一件樂器進來的：返回時帶回去，營地才知道要站回哪裡
     const bar = instrumentBar(frame, {
-        onBack: () => nav.show('camp'), caption: '單簧管', kind: 'clarinet',
+        onBack: () => (from ? nav.show('camp', { from }) : nav.show('camp')), caption: '單簧管', kind: 'clarinet',
         onNames: () => { dirty = true; relabel(); },
         onHelp: open => { if (open) pad.releaseAll('manual'); },      // 說明面板蓋住板子：按著的先放開
         onTap: tapped
@@ -666,7 +667,7 @@ export function create(parent, nav) {
         bus = null;
         if (bar.helpSheet.open) bar.helpSheet.hide();
     });
-    screen.open = () => { dirty = true; };
+    screen.open = arg => { dirty = true; from = (arg && arg.from) || null; };
 
     // ----- 版面檢查 -----
     /** 方向：{ turned（core 有沒有把根轉 90°）, mode, upright（板子的左上角在畫布上確實在左上、右下角在右下＝在裝置上看是正的） }。 */

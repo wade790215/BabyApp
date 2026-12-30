@@ -6404,6 +6404,14 @@ async function main() {
             await sleep(900);
             const s = await call('state');
             if (s.renderer !== want) why.push('回營地之後 renderer 是 ' + s.renderer + '（要 ' + want + '）');
+            // 2026-12-30 收尾：彈完回來站在那一件旁邊（走過去時停的那個位置），不是家門口；在小屋裡就還在小屋裡（屋頂開著）
+            const h2 = await G(HERO), far2 = Math.hypot(h2.x - (at.c + 0.5), h2.y - (at.r + 0.5)), area2 = await G('g.area');
+            if (Math.hypot(h2.x - h1.x, h2.y - h1.y) > 0.05 || far2 > 1.8) why.push('回來之後隊員在 (' + h2.x.toFixed(2) + ',' + h2.y.toFixed(2) + ')，離它 ' + far2.toFixed(1) + ' 格；開畫面時在 (' + h1.x.toFixed(2) + ',' + h1.y.toFixed(2) + ')');
+            if (area2 !== after.area) why.push('回來之後 area 是 ' + area2 + '（去之前是 ' + after.area + '）');
+            if (after.area === 'hut') {
+                const hut = await G('({ world: g.world.area, shown: !!(g.world.hut && g.world.hut.shown), wasIn: g.hutWalk.wasIn })');
+                if (hut.world !== 'hut' || !hut.shown || !hut.wasIn) why.push('回到小屋裡的狀態不對：' + JSON.stringify(hut));
+            }
             note(id + '：隊員 (' + h0.x.toFixed(1) + ',' + h0.y.toFixed(1) + ') → (' + h1.x.toFixed(1) + ',' + h1.y.toFixed(1) + ')，離它 ' + far.toFixed(2) + ' 格 → ' + screen + ' → 回營地');
             return why.length ? id + '：' + why.join('；') : '';
         };
@@ -6419,11 +6427,55 @@ async function main() {
                 else if (x.at && (x.at.c !== x.want[0] || x.at.r !== x.want[1])) why.push(x.id + ' 在 (' + x.at.c + ',' + x.at.r + ')，約定的是 (' + x.want + ')');
                 if (x.at0 && x.at0.at) why.push(x.id + ' 自動送的時間不是 0：' + JSON.stringify(x.at0));
             }
+            const hello = await G('g.bubble && g.bubble.text');
+            if (!hello || hello.indexOf('樂器點一下就能彈。') < 0) why.push('歡迎詞沒有講到樂器可以彈：' + JSON.stringify(hello));
             if (is3d()) { const m = await G('g.world.models ? g.world.models.ids : []'); for (const x of r) if (x.at && m.indexOf(x.id) < 0) why.push(x.id + ' 不在 world.models.ids'); }
             if (round.name === 'nomodel') for (const x of r) { const st = await call('modelState', x.id); if (st.model || !(st.boardScale > 0.1)) why.push(x.id + ' 不是看板：' + JSON.stringify(st)); }
             if (why.length) return why.join('；');
         });
         for (const [id, screen] of INST) await step('plays', '真的手指點 ' + id + ' → 自己走到旁邊 → 開 ' + screen + ' → 點返回 → 回營地（renderer ' + want + '）', async () => (await tapAndBack(id, screen, 'S5-開了-' + screen)) || undefined);
+        await step('plays', '彈完回來站在鋼琴旁邊，再點一次還開得起來、返回還是站在旁邊', async () => (await tapAndBack('camp-piano', 'piano', '')) || undefined);
+        await step('plays', '彈的時候那一件被收走：返回站在家門口；從別的入口回營地也是家門口', async () => {
+            const why = [], home = await G('({ x: g.map.home.c + 0.5, y: g.map.home.r + 0.5 })');
+            const atHome = async what => { const h = await G(HERO); if (Math.hypot(h.x - home.x, h.y - home.y) > 0.05 || (D3 && (await G('g.area')) !== 'yard')) why.push(what + '：隊員在 ' + JSON.stringify(h) + '，家門口是 ' + JSON.stringify(home)); };
+            const back = async () => { await sleep(300); await finger.tap(await run('__g34.screens.piano.game.buttonCenter("Back")')); return until(() => run('__g34.nav.current === "camp"'), 4000); };
+            const play = async () => { await run('(__g34.nav.show("hub"), __g34.nav.show("camp"), true)'); await atHome('從大廳回營地'); await G('g.tapThing("camp-piano")'); return until(() => run('__g34.nav.current === "piano"'), 12000); };
+            if (!(await play())) return '沒有開鋼琴';
+            await run('(__g34.Save.bagItem("camp-piano"), true)');
+            if (!(await back())) return '返回沒有回營地';
+            await atHome('彈的時候鋼琴被收進背包');
+            if (!(await G('g.takeOut("camp-piano")'))) return '鋼琴從背包拿不出來';
+            await sleep(1200);
+            await G('g.moveItem("camp-piano", 8, 10)');         // 拿出來會放在隊員腳邊，搬回約定的那一格（後面幾步要走一段路才到）
+            // 彈完走別的路：從樂器畫面直接去大廳、再回營地，不能用到舊的位置
+            if (!(await play())) return '第二次沒有開鋼琴';
+            await run('(__g34.nav.show("hub"), __g34.nav.show("camp"), true)');
+            await atHome('從演奏畫面去大廳再回營地');
+            await sleep(500);
+            if (why.length) return why.join('；');
+        });
+        await step('plays', '走去鋼琴、帳篷的路上開背包：走到了也不換畫面，背包還開著', async () => {
+            const why = [];
+            for (const id of ['camp-piano', 'tent']) {
+                await run('(__g34.screens.camp.open(), true)');
+                // 先走遠一點再點，不然背包還沒開就到了
+                await G('g.tapCell(' + (id === 'tent' ? '10, 13' : '14, 12') + ')');
+                await until(() => G('g.hero.walking'), 2000, 20);
+                await until(() => G('!g.hero.walking'), 8000);
+                const h0 = await G(HERO);
+                await run('(() => { const g = __g34.screens.camp.game; g.tapThing(' + Q(id) + '); return true; })()');
+                await until(() => G('g.hero.walking'), 2000, 20);
+                const mid = await G('({ walking: g.hero.walking, bag: (g.openBag(), g.sheets.bag) })');
+                if (!mid.walking || !mid.bag) { why.push(id + '：開背包時沒有在走 ' + JSON.stringify(mid)); continue; }
+                await until(() => G('!g.hero.walking'), 12000);
+                await sleep(400);
+                const cur = await run('__g34.nav.current'), h1 = await G(HERO), bag = await G('g.sheets.bag');
+                if (cur !== 'camp' || !bag) why.push(id + '：走到之後在 ' + cur + '、背包' + (bag ? '開著' : '關了'));
+                if (Math.hypot(h1.x - h0.x, h1.y - h0.y) < 1) why.push(id + '：沒有真的走過去');
+            }
+            await run('(__g34.screens.camp.open(), true)');
+            if (why.length) return why.join('；');
+        });
         await step('plays', '佈置模式點直立鋼琴、單簧管：不開演奏畫面', async () => {
             const why = [];
             for (const [id] of INST) {
@@ -6459,7 +6511,14 @@ async function main() {
                 if (!(await until(() => G('!g.bubble'), 12000))) return '進小屋 12 秒了，泡泡還沒收掉';
                 const w = await tapAndBack(id, screen, '');
                 if (w) why.push('小屋裡 ' + w);
+                await shotOf('S5-小屋彈完回來-' + screen);
+                // 人還在屋裡，不用重新進屋，馬上再點一次就開得起來
+                const w2 = await tapAndBack(id, screen, '');
+                if (w2) why.push('小屋裡再點一次 ' + w2);
             }
+            // 彈完回來之後走得出去（跟自己走進來的狀態一樣）
+            await G('g.tapCell(18, 10)');
+            if (!(await until(() => G('g.area === "yard"'), 8000))) why.push('彈完回來之後走不出小屋：' + JSON.stringify(await G('({ area: g.area, walk: g.hutWalk, hero: ' + HERO + ' })')));
             await G('(g.exitHut(), g.simulate(0.8), true)');
             for (const [id] of INST) await G('(g.stow(' + Q(id) + '), g.takeOut(' + Q(id) + '), true)');
             await G('g.simulate(1)');

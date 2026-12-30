@@ -1079,6 +1079,13 @@ console.log('營地的提示字');
     check(starterNote(real, [], 'front', id => !!ITEM_PLAYS[id]) === '營地多了「直立鋼琴」、「單簧管」。放在帳篷前面。想搬去別的地方就按「佈置」。點一下就能彈。', '舊存檔補樂器兩件時實際念的那一句');
     check(starterAlso([], []) === '' && starterAlso([A1, B1], []).includes('營地也多了「甲」、「乙」') && starterAlso([A1], [B1]).includes('「乙」在背包裡') && starterAlso([A1, B1, C1], []).length <= 24, '帶回新東西時補的那一小句：沒補就空、有補就提到名字、很短');
     check(welcomeExtra(2, 0).includes('佈置') && welcomeExtra(0, 3).includes('按「背包」') && welcomeExtra(0, 0) === '', '歡迎詞後面那一小句：有放在地上叫人佈置、全進背包叫人按背包、都沒有就空');
+    // 2026-12-30 收尾：歡迎詞、「帶回來了」那兩條路也講得到可以彈
+    check(welcomeExtra([A1, P1], [], plays) === '地上先放了幾樣小東西，按「佈置」就能搬著玩。樂器點一下就能彈。', '歡迎詞：地上先放的裡面有樂器，多接「樂器點一下就能彈。」');
+    check(welcomeExtra([], [A1, P1], plays) === '背包裡先放了幾樣小東西，按「背包」就能拿出來。樂器擺出來以後，點一下就能彈。' && welcomeExtra([A1], [P1], plays) === '地上先放了幾樣小東西，按「佈置」就能搬著玩。樂器擺出來以後，點一下就能彈。', '歡迎詞：樂器只在背包裡，說擺出來以後才能彈');
+    check(welcomeExtra([A1, B1], [C1], plays) === welcomeExtra(2, 1) && !welcomeExtra([A1], [], plays).includes('彈') && !welcomeExtra([P1], []).includes('彈') && welcomeExtra([], [], plays) === '', '歡迎詞：沒有樂器（或沒給 plays）不提彈；沒補就空');
+    check(starterAlso([A1, P1], [], plays) === '營地也多了「甲」、「琴」。點一下就能彈。' && starterAlso([A1], [P1], plays) === '營地也多了「甲」、「琴」，其中「琴」在背包裡。擺出來以後，點一下就能彈。', '同時有帶回新東西：補的裡面有樂器也講得到可以彈；在背包裡就說擺出來以後');
+    check(!starterAlso([A1, B1], [C1], plays).includes('彈') && !starterAlso([P1], []).includes('彈') && starterAlso([], [], plays) === '', '同時有帶回新東西：沒有樂器不提彈；沒補就空');
+    check([welcomeExtra([P1], [], plays), welcomeExtra([], [P1], plays), welcomeExtra([A1], [P1], plays)].every(t => t.length <= 42), '歡迎詞多接了樂器那半句還是不長');
     check(FIXED_HINT.includes('不能搬') && FIXED_HINT.length <= 30, '固定物不能搬的那一句');
     const all = [decorateHint(0, 0), bagHint(0, 0), ...greetings(0, 0), FIXED_HINT, welcomeExtra(1, 0), welcomeExtra(0, 1)];
     check(all.every(t => t.length <= 36), '每一句都不長（小孩看得完）');
@@ -1539,6 +1546,7 @@ console.log('可以彈的擺設（營地樂器 S5：ITEM_PLAYS）');
     for (const name of ['campscreen3d.js', 'camp2d.js']) {
         const src = fs.readFileSync(new URL('../screens/' + name, import.meta.url), 'utf8');
         check(/ITEM_PLAYS\[t\.id\]/.test(src) && /nav\.show\(play, \{ from: t\.id \}\)/.test(src), name + ' 點擺設時會看 ITEM_PLAYS');
+        check(/welcomeExtra\([^)]*, canPlay\)/.test(src) && /starterAlso\([^)]*, canPlay\)/.test(src) && /starterNote\([^)]*, canPlay\)/.test(src), name + ' 歡迎詞、帶回來了、補送三句都有給 plays');
     }
 }
 

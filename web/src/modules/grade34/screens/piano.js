@@ -53,8 +53,9 @@ export function create(parent, nav) {
     const tapped = name => { pixiTaps++; lastTap = name; };
     let lastTap = '';
 
+    let from = null;            // 從營地的哪一件樂器進來的：返回時帶回去，營地才知道要站回哪裡
     const bar = instrumentBar(screen, {
-        onBack: () => nav.show('camp'), caption: '鋼琴', kind: 'piano',
+        onBack: () => (from ? nav.show('camp', { from }) : nav.show('camp')), caption: '鋼琴', kind: 'piano',
         onNames: () => { relabel(); dirty = true; },
         onHelp: open => { if (open) pad.releaseAll('manual'); },      // 說明面板蓋住琴鍵：按著的先放開
         onTap: tapped
@@ -339,7 +340,7 @@ export function create(parent, nav) {
         bus = null;
         if (bar.helpSheet.open) bar.helpSheet.hide();
     });
-    screen.open = () => { dirty = true; };
+    screen.open = arg => { dirty = true; from = (arg && arg.from) || null; };
 
     // ----- 版面檢查 -----
     function worldBox(node) {

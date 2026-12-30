@@ -61,6 +61,7 @@ const GREETINGS_N = 6;       // 點隊員輪流念的話有幾句（句子在 ca
 
 const K = (c, r) => c + ',' + r;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const canPlay = id => !!ITEM_PLAYS[id];       // 可以彈的樂器（camphints.js 的 plays）
 
 export function create(parent, nav) {
     const map = parseMap(CAMP_MAP);
@@ -126,15 +127,16 @@ export function create(parent, nav) {
         const curMap = () => (area === 'hut' ? hutMap : map);
         const mapOf = t => (t.area === 'hut' ? hutMap : map);
         const inHutCell = (c, r) => c >= HUT.cells[0] && r >= HUT.cells[1] && c < HUT.cells[0] + HUT.cells[2] && r < HUT.cells[1] + HUT.cells[3];
-        /** 進屋。walkIn＝自己走進門格（點小屋走到門口的那一條）；推搖桿進來的不用（搖桿還推著，她自己會走進去）。 */
-        function enterHut(walkIn) {
+        /** 進屋。walkIn＝自己走進門格（點小屋走到門口的那一條）；推搖桿進來的不用（搖桿還推著，她自己會走進去）。
+         *  snap＝屋頂、鏡頭馬上到位（彈完樂器回來，她本來就在屋裡）。 */
+        function enterHut(walkIn, snap) {
             if (area === 'hut' || !world.hut) return false;
             if (mode === 'decorate') setMode('walk');       // S4：佈置的鏡頭、「牆和地板」鈕屋裡屋外不一樣，換邊時先收起來（平常佈置中不會走進去，只有除錯會）
             area = 'hut';
             walker.stop();          // 換了地圖，舊的路（照另一張地圖算的）不能再走：進門走到一半點出去時，原本那條路會把她帶進戶外地圖的牆裡
             walker.setMap(hutMap);
             settleHero();
-            world.enterHut();
+            world.enterHut(snap ? { snap: true } : undefined);
             hutWalk.wasIn = false; hutWalk.wantOut = false; hutWalk.then = null; hutWalk.push = 0; hutWalk.enters++;
             near = null;
             if (walkIn) walker.goTo({ c: HUT.door[0], r: HUT.door[1] }, () => walker.face('up'));
@@ -523,6 +525,20 @@ export function create(parent, nav) {
         };
 
         // ----- 擺設 -----
+        // 彈完樂器回來要站回原地：走到樂器旁邊、開演奏畫面之前記下 { id, area, c, r（那一件在哪）, x, y, angle（她站哪、面向哪） }。只在記憶體。
+        // 演奏畫面按「‹ 返回」會把 { from: id } 帶回來（open 的參數），對得上才用；從別的入口回營地沒有這個參數，照舊在家門口。
+        let playedAt = null;
+        /** 回營地時（syncItems 之後）站回樂器旁邊；那一件不在原處、站的地方被擋住就回 false（照舊在家門口）。 */
+        function backToInstrument(from) {
+            const p = playedAt, t = p && from === p.id ? itemOf(p.id) : null;
+            playedAt = null;
+            if (!t || t.area !== p.area || t.c !== p.c || t.r !== p.r || (p.area === 'hut' && !world.hut)) return false;
+            if (footBlocked(mapOf(t), occ(), p.x, p.y)) return false;
+            walker.place(p.x, p.y);
+            walker.face(p.angle);
+            world.hero.place(walker.x, walker.y, walker.angle);
+            return true;
+        }
         function tellItem(t) {
             const find = t.find, shown = factVisible(find, Daily.draft);
             const at = standFor(mapOf(t), occ(), { c: t.c, r: t.r }, walker);       // 室內的擺設（S3）用室內的地圖找站位
@@ -533,6 +549,7 @@ export function create(parent, nav) {
                     world.bounce(t.id);
                     VoiceService.playPage();
                     if (!find.starter) { Save.markSeen(find.id); panels.refreshDot(); }       // 過關帶回來的那一件照樣算「看過」，圖鑑的紅點才會消
+                    playedAt = { id: t.id, area: t.area, c: t.c, r: t.r, x: walker.x, y: walker.y, angle: walker.angle };
                     nav.show(play, { from: t.id });
                     return;
                 }
@@ -1181,6 +1198,7 @@ export function create(parent, nav) {
             }
             if (mode === 'walk') {
                 if (steering()) panels.hush();       // #3：推搖桿的每一幀
+                if (walker.then && anyPanel()) walker.then = null;       // 走到一半開了面板（背包、告示板、營火…）：照樣走完，但到了不做那件事（不然演奏畫面、更衣室會把面板蓋掉）
                 const r = walker.step(dt);
                 world.hero.set(walker.x, walker.y, walker.angle, r.moved);
                 checkHutDoor(dt);       // 營地小屋 S3：走到門外那一格就出來、門外推搖桿往上就進去
@@ -1250,10 +1268,10 @@ export function create(parent, nav) {
             return dropped;
         }
         function announce(fresh) {
-            panels.say({ title: '帶回來了！', text: fresh.map(f => '「' + f.name + '」').join('、') + '放在帳篷前面了。想搬去別的地方就按「佈置」。' + (fresh.stowed ? '其他 ' + fresh.stowed + ' 樣先放在背包裡。' : '') + starterAlso(fresh.starters, fresh.starterBagged) + evictNote(fresh.evicted), seconds: 12 });
+            panels.say({ title: '帶回來了！', text: fresh.map(f => '「' + f.name + '」').join('、') + '放在帳篷前面了。想搬去別的地方就按「佈置」。' + (fresh.stowed ? '其他 ' + fresh.stowed + ' 樣先放在背包裡。' : '') + starterAlso(fresh.starters, fresh.starterBagged, canPlay) + evictNote(fresh.evicted), seconds: 12 });
         }
         /** #6：先自己的 setMode('walk')，再 hideAll、refreshBag、refreshDot，最後歡迎詞／announce／hush。 */
-        screen.open = () => {
+        screen.open = arg => {
             world.attach();       // onEnable 已經叫過；直接 open（沒經過 setActive）時保險
             syncMinItemBox();
             world.hero.setLook(myLook());
@@ -1265,19 +1283,21 @@ export function create(parent, nav) {
             walker.place(map.home.c + 0.5, map.home.r + 0.5);
             walker.face('down');
             world.hero.place(walker.x, walker.y, walker.angle);
-            world.hero.play('wave');
             panels.hideAll();
             gardenUi.hideAll();     // S8
             refreshFixed();         // 營地小屋 S3：先決定瓶子、訪客出不出現，再搬家（syncItems 裡的 planEvictions 要看到它們佔的格子）
             const fresh = syncItems();
             panels.refreshBag();
             panels.refreshDot();
+            const back = backToInstrument(arg && arg.from);         // 彈完樂器回來：站回那一件旁邊
+            if (!back) world.hero.play('wave');
             bedFocus = null;        // 修正 5：上次離開時對準花圃的話，不留到這次（下一行的 follow(null) 把鏡頭放回隊員身上）
             world.follow(null, null, { snap: true });
+            if (back && inHutCell(Math.floor(walker.x), Math.floor(walker.y))) enterHut(false, true);       // 樂器在小屋裡：人也在小屋裡（跟自己走進去同一條路，只是不用等屋頂和鏡頭）
             const owned = ownedFinds((g, l) => Save.stars(g, l)).length;
             if (fresh.length) announce(fresh);
-            else if (!owned) panels.say({ title: '這裡是你的營地', text: '按著畫面拖就可以走。按「出發」去島上闖關，每過一關新的，就會帶一樣東西回來擺。' + welcomeExtra(fresh.starters.length, fresh.starterBagged.length), seconds: 12 });
-            else if (fresh.starters.length || fresh.starterBagged.length) panels.say({ title: '營地多了新東西', text: starterNote(fresh.starters, fresh.starterBagged, fresh.starterWhere, id => !!ITEM_PLAYS[id]) + evictNote(fresh.evicted), seconds: 12 });
+            else if (!owned && !back) panels.say({ title: '這裡是你的營地', text: '按著畫面拖就可以走。按「出發」去島上闖關，每過一關新的，就會帶一樣東西回來擺。' + welcomeExtra(fresh.starters, fresh.starterBagged, canPlay), seconds: 12 });
+            else if (fresh.starters.length || fresh.starterBagged.length) panels.say({ title: '營地多了新東西', text: starterNote(fresh.starters, fresh.starterBagged, fresh.starterWhere, canPlay) + evictNote(fresh.evicted), seconds: 12 });
             else if (fresh.evicted.length) panels.say({ text: evictNote(fresh.evicted), seconds: 8 });
             else panels.hush();
         };
