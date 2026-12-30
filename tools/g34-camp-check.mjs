@@ -8,7 +8,7 @@
 //                       （hut、garden＝營地小屋與種花，2026-12-27；S1 的 hut 是地圖、搬家、存檔那幾步，garden 還是空的；
 //                        S2 的 hut 在 3d、gl1 兩輪多看小屋畫出來、+2 draw call、會彎、擋住隊員時淡掉、點了走到門口；nohut 那一輪是 ?nohut 不建小屋；
 //                        S7 的 garden 在 3d、gl1 兩輪看花圃和花（draw call、像素、顏色、彎曲、存檔改了畫面跟著換、點花圃走到站位）；noflower 那一輪是 ?noflower 不建花）
-//                       （models＝S3b 五件立體擺設，在 3d、gl1 兩輪走；nomodel 那一輪是 ?nomodel 五件照舊用看板）
+//                       （models＝S3b 立體擺設（七件），在 3d、gl1 兩輪走；nomodel 那一輪是 ?nomodel 七件照舊用看板；plays＝營地樂器 S5 點直立鋼琴、單簧管、鋼琴開演奏畫面，在 3d、2d、nogl、gl1、nomodel 走）
 //                       （carry＝S2 舉在頭上搬，只在 3d、gl1 兩輪走）
 //                       （開機和放進存檔那兩步一定會走）
 //                       music＝營地樂器 S1 的試聽頁（2026-12-29）：自己一輪 ?debug&show=soundlab，不開營地；selfTest 用 OfflineAudioContext 算基頻、峰值、收尾，
@@ -39,7 +39,7 @@
 //   2d    ?debug&camp2d   舊的 2D 版，跑兩邊都有的那些步驟（同一段程式）
 //   nogl  ?debug&nogl     假裝建不起 WebGL：要退回 2D、fallback 有寫原因、告示板走得到
 //   gl1   ?debug&webgl1   強制 WebGL 1（舊 iPad 的寫法要在這裡編得過）：renderer 要是 3d、view3d.webgl2 要是 false、errors 空，走跟 3d 那一輪一樣的步驟
-//   nomodel ?debug&nomodel  （S3b）五件立體擺設照舊畫看板：world.models 是 null、看板畫著、點得到
+//   nomodel ?debug&nomodel  （S3b）七件立體擺設照舊畫看板：world.models 是 null、看板畫著、點得到
 //   nohut ?debug&nohut      （營地小屋 S2）不建小屋：world.hut 是 null、draw call 跟 3d 那一輪把小屋藏起來時一樣
 // 每一輪最後印「畫了多少」：draw call 最大值、三角形數、frameInfo.avgMs（不含畫圖的 JS 毫秒，headless 桌機）。只印；三角形超過 10 萬、avgMs 超過 4 標警告（不算失敗），draw call 照舊 ≤ 120。
 // 自己開一個本機伺服器（空的埠）和一個用完就丟設定檔的 Chrome／Edge，走完只關自己開的那兩個；不需要 npm，要 Node 22 以上。
@@ -793,7 +793,7 @@ function pageTools() {
             for (const id of Object.keys(ITEM_ACTS)) { const f = Finds.findById(id); if (f && f.game !== 'camp') Save.record(f.game, f.level - 1, 3); }
             return Object.keys(ITEM_ACTS).map(id => Object.assign({ id }, ITEM_ACTS[id]));
         },
-        /** S3b：存檔清掉、把 ITEM_MODELS 那五件（和 ITEM_ACTS 那 15 件）的關卡都給三顆星；回五件的 { id, model }。 */
+        /** S3b：存檔清掉、把 ITEM_MODELS 那七件（和 ITEM_ACTS 那 14 件）的關卡都給三顆星；回七件的 { id, model }。 */
         async modelsSeed() {
             const { ITEM_ACTS, ITEM_MODELS } = await import('/src/modules/grade34/itemacts.js');
             const { Save, Finds } = window.__g34;
@@ -801,7 +801,7 @@ function pageTools() {
             for (const id of Object.keys(ITEM_ACTS).concat(Object.keys(ITEM_MODELS))) { const f = Finds.findById(id); if (f && f.game !== 'camp') Save.record(f.game, f.level - 1, 3); }
             return Object.keys(ITEM_MODELS).map(id => ({ id, model: ITEM_MODELS[id] }));
         },
-        /** S3b：把這幾件排成一排（同一列、隔一格，前面一格空著，從鏡頭看不會互相擋），寫進存檔；回 [{ id, c, r }]（找不到這樣的一排回 null）。
+        /** S3b：把這幾件排成一排（同一列、隔一格；超過五件的另起一排，前面一格空著，從鏡頭看不會互相擋），寫進存檔；回 [{ id, c, r }]（找不到這樣的一排回 null）。
          *  呼叫完要重開營地才會照存檔擺。 */
         async spreadModels(ids) {
             const cg = await import(CG), g = game(), { Save } = window.__g34, W = innerWidth, H = innerHeight;
@@ -814,21 +814,29 @@ function pageTools() {
             // 1024×768 上最左邊那一件在畫面外（x≈−93；原本那一排最左邊也只在 x≈10），後面幾步的手指按不到。
             // 所以照現在的鏡頭量每一排離畫面邊最近的那一件（格子中心、高 0.5）：離邊 ≥ 40 像素的排法裡挑離家最近的，都沒有就挑離邊最遠的
             const edge = (c, r) => { const p = g.world && g.world.screenOfPoint ? g.world.screenOfPoint(c + 0.5, r + 0.5, 0.5) : null; return p ? Math.min(p.x, W - p.x, p.y, H - p.y) : 1e9; };
-            let best = null, bestSeen = null, bestEdge = null;
-            for (let r = 1; r < g.map.rows - 2; r++) for (let c = 0; c + 2 * (ids.length - 1) < g.map.cols; c++) {
-                let ok = true, m = 1e9;
-                for (let i = 0; i < ids.length && ok; i++) { const x = c + 2 * i; ok = free(x, r) && free(x, r + 1) && free(x + 1, r) && free(x + 1, r + 1); m = Math.min(m, edge(x, r)); }
-                if (!ok) continue;
-                const d = Math.hypot(c + ids.length - home.c, r - home.r);
-                if (!best || d < best.d) best = { c, r, d };
-                if (m >= 40 && (!bestSeen || d < bestSeen.d)) bestSeen = { c, r, d };
-                if (!bestEdge || m > bestEdge.m) bestEdge = { c, r, d, m };
-            }
-            if (bestSeen) best = bestSeen;
-            else if (bestEdge) best = bestEdge;
-            if (!best) return null;
             const out = [];
-            ids.forEach((id, i) => { const c = best.c + 2 * i, spot = cg.spotOfCell(g.map, c, best.r); Save.placeItem(id, spot.u, spot.v); out.push({ id, c, r: best.r }); });
+            // 2026-12-30 營地樂器 S5：現在七件，一排排不下（要 14 格寬、兩頭在畫面外）：一排最多五件，剩下的另外找一排（一樣的規則，前一排佔的格子和它前面那一格算佔著）
+            for (let from = 0; from < ids.length; from += 5) {
+                const part = ids.slice(from, from + 5);
+                let best = null, bestSeen = null, bestEdge = null;
+                for (let r = 1; r < g.map.rows - 2; r++) for (let c = 0; c + 2 * (part.length - 1) < g.map.cols; c++) {
+                    let ok = true, m = 1e9;
+                    for (let i = 0; i < part.length && ok; i++) { const x = c + 2 * i; ok = free(x, r) && free(x, r + 1) && free(x + 1, r) && free(x + 1, r + 1); m = Math.min(m, edge(x, r)); }
+                    if (!ok) continue;
+                    const d = Math.hypot(c + part.length - home.c, r - home.r);
+                    if (!best || d < best.d) best = { c, r, d };
+                    if (m >= 40 && (!bestSeen || d < bestSeen.d)) bestSeen = { c, r, d };
+                    if (!bestEdge || m > bestEdge.m) bestEdge = { c, r, d, m };
+                }
+                if (bestSeen) best = bestSeen;
+                else if (bestEdge) best = bestEdge;
+                if (!best) return null;
+                part.forEach((id, i) => {
+                    const c = best.c + 2 * i, spot = cg.spotOfCell(g.map, c, best.r);
+                    Save.placeItem(id, spot.u, spot.v); out.push({ id, c, r: best.r });
+                    for (const q of [[c, best.r], [c + 1, best.r], [c, best.r + 1], [c + 1, best.r + 1]]) occ[q.join()] = id;
+                });
+            }
             return out;
         },
         /** S3b：那一件在 3D 裡的樣子：看板縮成 0 了沒（scale）、hidden、是不是立體的、模型畫在哪（根的位置、看不看得到、在不在最上面）、看板矩陣（matrixOf）的位置。 */
@@ -4474,8 +4482,8 @@ async function main() {
             if (m.calls > 120) return 'draw call ' + m.calls + ' 超過 120';
         });
     }
-    /** 營地小屋與種花 S7：fullStep 之後（地上 80 件、五件立體、三盞燈、小屋）再種滿 30 朵，量整個營地的 draw call 和三角形。 */
-    /** garden 段自己準備「擺滿」：前面的 full 段沒跑（`--only garden`）時，照 fullStep 的做法擺到 80 件、三盞燈、五件立體（full 段跑過就什麼都不做）。 */
+    /** 營地小屋與種花 S7：fullStep 之後（地上 80 件、七件立體、三盞燈、小屋）再種滿 30 朵，量整個營地的 draw call 和三角形。 */
+    /** garden 段自己準備「擺滿」：前面的 full 段沒跑（`--only garden`）時，照 fullStep 的做法擺到 80 件、三盞燈、七件立體（full 段跑過就什麼都不做）。 */
     async function gardenPrepFull() {
         if ((await G('g.items.length')) >= 60) return;
         await call('seed', true);
@@ -4495,10 +4503,13 @@ async function main() {
     }
     async function gardenFullStep() {
         if (!is3d()) return;
-        await step('garden', 'S7 全部：80 件（含 5 件立體）＋小屋＋種滿 30 朵：draw call ≤ 100（超過 120 算不過）', async () => {
+        await step('garden', 'S7 全部：80 件（含 7 件立體，一定有直立鋼琴、單簧管）＋小屋＋種滿 30 朵：draw call ≤ 100（超過 120 算不過）', async () => {
             await gardenPrepFull();
             await call('seedGarden', 'all');
             await sleep(1500);
+            // 營地樂器 S5：這兩件不在地上、或沒畫出來就不算量到最壞的
+            const inst = await G('["camp-piano", "camp-clarinet"].filter(id => { const r = g.world.models && g.world.models.groupOf(id); return !(g.cellOf(id) && r && r.visible); })');
+            if (inst.length) return inst.join('、') + ' 不在地上或沒畫成立體模型';
             const n = await G('g.items.length');
             const m = await sampleNow();
             const fc = await call('flowerCalls');
@@ -4850,6 +4861,7 @@ async function main() {
             await fullStep();
             await gardenFullStep();
             await gardenS8FullStep();
+            await playsSteps();         // 營地樂器 S5
         } else {
             say('  （開機那一步沒過，這一輪後面不走）');
         }
@@ -5226,6 +5238,7 @@ async function main() {
                 await commonSteps()();
                 await hutSteps();
                 await s10Steps();      // 營地小屋與種花 S10：2D 畫小屋、花圃、花
+                await playsSteps();    // 營地樂器 S5
             }
         }
     }
@@ -5250,6 +5263,7 @@ async function main() {
                     await run('__g34.screens.camp.open()');
                 });
                 await s10Steps();      // 營地小屋與種花 S10：退回的 2D 也要畫小屋、花圃、花
+                await playsSteps();    // 營地樂器 S5
             }
         }
     }
@@ -6148,7 +6162,7 @@ async function main() {
         const st = id => G('g.itemState(' + Q(id) + ')');
         const settle = async (id, ms = 3200) => (await call('actSim', id, ms / 1000)) !== null;
         const lampIds = ['make-13', 'route-6', 'glyph-16'];
-        await step('acts', '放進存檔（15 件的關卡都有星）、開營地、15 件全在地上、idle 和燈都開好', async () => {
+        await step('acts', '放進存檔（有互動的關卡都有星）、開營地、那幾件（14 件）全在地上、idle 和燈都開好', async () => {
             list = await call('actsSeed');
             await run('__g34.nav.show("hub"); __g34.nav.show("camp")');
             if (!(await untilG('g.items.length > 0', 5000))) return '開了營地、地上還是沒有擺設';
@@ -6350,7 +6364,133 @@ async function main() {
         });
     }
 
-    // ----- S3b：五件立體擺設（models3d.js；itemacts.js 的 ITEM_MODELS）：3d、gl1 兩輪都走 -----
+    // ----- 營地樂器 S5（段名 plays）：點直立鋼琴、單簧管（和過關帶回來的「鋼琴」）開演奏畫面。3d、gl1、2d、nogl、nomodel 都走 -----
+    async function playsSteps() {
+        const Q = x => JSON.stringify(x), D3 = is3d() || round.name === 'nomodel', want = D3 ? '3d' : '2d';
+        const INST = [['camp-piano', 'piano'], ['camp-clarinet', 'clarinet']];
+        /** 把鏡頭移到那一件附近（3D：隊員站在離它兩三格的空格；2D：鏡頭直接看它），回它在螢幕上的位置。 */
+        const aim = async id => {
+            if (D3) {
+                await G('(async () => { const cg = await import("/src/modules/grade34/campgrid.js"); const t = g.items.find(x => x.id === ' + Q(id) + ') || g.indoor.find(x => x.id === ' + Q(id) + '); if (g.area === "hut") return true; const occ = {};'
+                    + ' for (const x of g.items) occ[x.c + "," + x.r] = x.id;'
+                    + ' for (const [dc, dr] of [[3, 0], [-3, 0], [2, 1], [-2, 1], [2, -1], [-2, -1], [3, -1], [0, -3], [0, 3]]) { const c = t.c + dc, r = t.r + dr; if (!cg.whyNot(g.map, occ, c, r)) { g.placeHero(c + 0.5, r + 0.5); g.world.follow(null, null, { snap: true }); g.simulate(0.5); return true; } } return false; })()');
+            } else { await G('(() => { const t = g.items.find(x => x.id === ' + Q(id) + '); g.lookAt(t.c + 0.5, t.r + 0.5); return true; })()'); }
+            await sleep(250);
+            return G('g.center(' + Q(id) + ')');
+        };
+        /** 真的手指點那一件 → 自己走過去（不叫 arrive）→ 開了那個畫面 → 真的手指點「‹ 返回」→ 回營地。回字串＝哪裡不對。 */
+        const tapAndBack = async (id, screen, shotName) => {
+            const p = await aim(id);
+            if (!p || p.x < 5 || p.y < 5 || p.x > WIDTH - 5 || p.y > HEIGHT - 5) return id + ' 不在畫面裡：' + JSON.stringify(p);
+            const h0 = await G(HERO), b0 = await G('g.bubble && g.bubble.title');
+            const hit = D3 ? await G('g.world.pickInfo(' + Q(p) + ')') : null;
+            await finger.tap(p);
+            await sleep(250);
+            const after = await G('({ area: g.area, mode: g.mode, hero: ' + HERO + ' })');
+            if (!(await until(() => run('__g34.nav.current === ' + Q(screen)), 12000))) return '點 ' + id + ' 之後沒有開 ' + screen + '（現在在 ' + (await run('__g34.nav.current')) + '，泡泡 ' + JSON.stringify(await G('g.bubble')) + '；點在 ' + JSON.stringify(p) + '，那一點 ' + JSON.stringify(hit) + '，0.25 秒後 ' + JSON.stringify(after) + '，現在 ' + JSON.stringify(await G('({ area: g.area, hero: ' + HERO + ' })')) + '）';
+            const h1 = await G(HERO), at = await G('(() => { const t = g.items.find(x => x.id === ' + Q(id) + ') || (g.indoor || []).find(x => x.id === ' + Q(id) + '); return { c: t.c, r: t.r }; })()');     // 2D 的 items 帶著節點，整個拿出來會繞圈
+            const why = [], far = Math.hypot(h1.x - (at.c + 0.5), h1.y - (at.r + 0.5));
+            if (far > 1.8) why.push('開畫面時隊員離 ' + id + ' ' + far.toFixed(1) + ' 格（要走到旁邊）');
+            const b1 = await G('g.bubble && g.bubble.title'), name = await run('__g34.Finds.findById(' + Q(id) + ').name');
+            if (b1 === name && b0 !== name) why.push('冒了「' + name + '」那一句（可以彈的不該冒）');
+            await sleep(500);
+            const lay = await run('__g34.screens[' + Q(screen) + '].game.layout().problems');
+            if (lay.length) why.push(screen + ' 版面：' + lay.join('、'));
+            if (shotName) await shotOf(shotName);
+            const back = await run('__g34.screens[' + Q(screen) + '].game.buttonCenter("Back")');
+            if (!back) return '找不到返回鈕';
+            await finger.tap(back);
+            if (!(await until(() => run('__g34.nav.current === "camp"'), 4000))) return screen + ' 按返回沒有回營地';
+            await sleep(900);
+            const s = await call('state');
+            if (s.renderer !== want) why.push('回營地之後 renderer 是 ' + s.renderer + '（要 ' + want + '）');
+            note(id + '：隊員 (' + h0.x.toFixed(1) + ',' + h0.y.toFixed(1) + ') → (' + h1.x.toFixed(1) + ',' + h1.y.toFixed(1) + ')，離它 ' + far.toFixed(2) + ' 格 → ' + screen + ' → 回營地');
+            return why.length ? id + '：' + why.join('；') : '';
+        };
+        await step('plays', '全新存檔開營地：地上（或背包）有直立鋼琴、單簧管' + (is3d() ? '，在 world.models.ids 裡' : ''), async () => {
+            await run('(__g34.Save.reset(), __g34.nav.show("hub"), __g34.nav.show("camp"), true)');
+            if (!(await untilG('g.items.length > 0', 5000))) return '開了營地、地上還是沒有擺設';
+            await sleep(2000);
+            const r = await run('import("/src/modules/grade34/finds.js").then(F => { const g = __g34.screens.camp.game; return ' + Q(INST.map(x => x[0])) + '.map(id => ({ id, at: g.cellOf(id), want: F.STARTER_CELLS[id], bag: g.bag.indexOf(id) >= 0, at0: __g34.Save.spot(id) })); })');
+            say('      ' + r.map(x => x.id + (x.bag ? ' 在背包' : x.at ? ' 在 (' + x.at.c + ',' + x.at.r + ')' : ' 沒有')).join('、'));
+            const why = [];
+            for (const x of r) {
+                if (!x.at && !x.bag) why.push(x.id + ' 不在地上也不在背包');
+                else if (x.at && (x.at.c !== x.want[0] || x.at.r !== x.want[1])) why.push(x.id + ' 在 (' + x.at.c + ',' + x.at.r + ')，約定的是 (' + x.want + ')');
+                if (x.at0 && x.at0.at) why.push(x.id + ' 自動送的時間不是 0：' + JSON.stringify(x.at0));
+            }
+            if (is3d()) { const m = await G('g.world.models ? g.world.models.ids : []'); for (const x of r) if (x.at && m.indexOf(x.id) < 0) why.push(x.id + ' 不在 world.models.ids'); }
+            if (round.name === 'nomodel') for (const x of r) { const st = await call('modelState', x.id); if (st.model || !(st.boardScale > 0.1)) why.push(x.id + ' 不是看板：' + JSON.stringify(st)); }
+            if (why.length) return why.join('；');
+        });
+        for (const [id, screen] of INST) await step('plays', '真的手指點 ' + id + ' → 自己走到旁邊 → 開 ' + screen + ' → 點返回 → 回營地（renderer ' + want + '）', async () => (await tapAndBack(id, screen, 'S5-開了-' + screen)) || undefined);
+        await step('plays', '佈置模式點直立鋼琴、單簧管：不開演奏畫面', async () => {
+            const why = [];
+            for (const [id] of INST) {
+                await aim(id);
+                await G('(g.decorate(true), true)');
+                await sleep(D3 ? 1600 : 300);
+                const p = await G('g.center(' + Q(id) + ')');
+                await finger.tap(p);
+                await sleep(1500);
+                const s = await run('({ cur: __g34.nav.current, mode: __g34.screens.camp.game.mode })');
+                if (s.cur !== 'camp' || s.mode !== 'decorate') why.push(id + '：' + JSON.stringify(s));
+                await G('(g.decorate(false), true)');
+                await sleep(D3 ? 1000 : 200);
+            }
+            if (why.length) return why.join('；');
+        });
+        if (is3d()) await step('plays', '搬進小屋、進小屋用手指點直立鋼琴、單簧管 → 開得了，返回還是 3d；再搬回外面', async () => {
+            const why = [];
+            await G('(g.exitHut(), g.simulate(0.5), true)');
+            const cells = { 'camp-piano': [17, 4], 'camp-clarinet': [20, 4] };
+            for (const [id] of INST) {
+                await G('(g.decorate(true), true)');
+                const m = await G('g.moveItem(' + Q(id) + ', ' + cells[id] + ')');
+                await G('(g.simulate(0.8), g.decorate(false), true)');
+                if ((await run('__g34.Save.where(' + Q(id) + ')')) !== 'hut') why.push(id + ' 沒有搬進小屋：' + JSON.stringify(m));
+            }
+            if (why.length) return why.join('；');
+            for (const [id, screen] of INST) {
+                await G('(g.area === "hut" || g.enterHut(), g.simulate(1.5), true)');
+                await sleep(600);
+                // 剛搬進小屋的那一句（「…放進小屋了」）浮在屋子上面，第一下會點在泡泡上（點泡泡＝收掉它，本來就這樣）：等它自己收掉再點
+                note('進屋時的泡泡：' + JSON.stringify(await G('g.bubble')));
+                if (!(await until(() => G('!g.bubble'), 12000))) return '進小屋 12 秒了，泡泡還沒收掉';
+                const w = await tapAndBack(id, screen, '');
+                if (w) why.push('小屋裡 ' + w);
+            }
+            await G('(g.exitHut(), g.simulate(0.8), true)');
+            for (const [id] of INST) await G('(g.stow(' + Q(id) + '), g.takeOut(' + Q(id) + '), true)');
+            await G('g.simulate(1)');
+            if (why.length) return why.join('；');
+        });
+        await step('plays', '過關帶回來的「鋼琴」（sudoku-6）點了也開鋼琴、算看過（圖鑑的紅點會消）', async () => {
+            await run('(__g34.Save.record("sudoku", 5, 3), __g34.nav.show("hub"), __g34.nav.show("camp"), true)');
+            await sleep(2000);
+            await G('g.cellOf("sudoku-6") || g.takeOut("sudoku-6")');
+            await sleep(800);
+            if (!(await G('!!g.cellOf("sudoku-6")'))) return 'sudoku-6 不在地上';
+            const seen0 = await run('!!__g34.Save.seen("sudoku-6")');
+            const w = await tapAndBack('sudoku-6', 'piano', '');
+            if (w) return w;
+            if (seen0 || !(await run('!!__g34.Save.seen("sudoku-6")'))) return 'Save.seen：點之前 ' + seen0 + '、點之後 false';
+        });
+        if (SHOTS) await step('plays', '截圖：直立鋼琴、單簧管近看，和背包裡的圖示', async () => {
+            await G('(' + (D3 ? 'g.placeHero(9.5, 12.5), g.world.setCam("near"), g.world.follow(null, null, { snap: true }), g.simulate(1.5)' : 'g.lookAt(9.5, 10.5)') + ', true)');
+            await sleep(700);
+            await shotOf('S5-近看兩件');
+            for (const [id] of INST) await G('g.stow(' + Q(id) + ')');
+            await run('__g34.screens.camp.open()'); await G('g.openBag()'); await sleep(500);
+            await shotOf('S5-背包');
+            await run('__g34.screens.camp.open()');
+            for (const [id] of INST) await G('g.takeOut(' + Q(id) + ')');
+            if (D3) await G('(g.world.setCam("mid"), g.simulate(1.5), true)');
+            await sleep(1500);
+        }, { layout: false });
+    }
+
+    // ----- S3b：七件立體擺設（models3d.js；itemacts.js 的 ITEM_MODELS）：3d、gl1 兩輪都走 -----
     async function modelsSteps() {
         let list = [];
         const ids = () => list.map(a => a.id);
@@ -6386,7 +6526,7 @@ async function main() {
             + ' for (const [dc, dr] of [[1, 0], [-1, 0], [1, 1], [-1, 1], [2, 0], [-2, 0], [0, -2]]) { const c = t.c + dc, r = t.r + dr; if (!cg.whyNot(g.map, occ, c, r)) { g.placeHero(c + 0.5, r + 0.5); g.world.follow(null, null, { snap: true }); g.simulate(0.5); return { c, r }; } }'
             + ' return null; })()');
 
-        await step('models', '放進存檔、開營地、五件立體擺設在地上：world.models.ids 有它、看板縮成 0（hidden 是 false）、站在地上、每件 ≤ 800 個三角形', async () => {
+        await step('models', '放進存檔、開營地、七件立體擺設在地上：world.models.ids 有它、看板縮成 0（hidden 是 false）、站在地上、每件 ≤ 800 個三角形', async () => {
             list = await call('modelsSeed');
             await run('__g34.nav.show("hub"); __g34.nav.show("camp")');
             if (!(await untilG('g.items.length > 0', 5000))) return '開了營地、地上還是沒有擺設';
@@ -6394,7 +6534,7 @@ async function main() {
             const got = await call('takeOutAll', ids());
             if (got.length !== list.length) return '只有 ' + got.length + ' 件在地上，缺：' + ids().filter(i => !got.includes(i)).join(',');
             const row = await call('spreadModels', ids());
-            if (!row) return '找不到可以把五件排成一排的地方';
+            if (!row) return '找不到可以把七件排成兩排的地方';
             await run('__g34.nav.show("hub"); __g34.nav.show("camp")');
             if (!(await untilG('g.items.length > 0', 5000))) return '重開營地、地上沒有擺設';
             await sleep(1500);
@@ -6458,7 +6598,7 @@ async function main() {
             say('      畫出來的框（立體 vs 同一位置的看板）：' + (round.modelBoxes || []).join('、'));
             if (bad.length) return bad.join('；');
         });
-        await step('models', '真的手指點野餐籃、香菇、紙箱、燈籠、氣球：走到 → 泡泡是那一件的名字（燈籠會亮暗、氣球會升起）', async () => {
+        await step('models', '真的手指點野餐籃、香菇、紙箱、燈籠、氣球：走到 → 泡泡是那一件的名字（燈籠會亮暗、氣球會升起）；點直立鋼琴、單簧管：走到 → 開演奏畫面，返回還是 3d', async () => {
             const bad = [];
             for (const a of list) {
                 await run('__g34.screens.camp.open()');
@@ -6467,6 +6607,14 @@ async function main() {
                 const s0 = await ms(a.id);
                 await finger.tap(c);
                 await sleep(120);
+                const play = await run('import("/src/modules/grade34/itemacts.js").then(m => m.ITEM_PLAYS[' + Q(a.id) + '] || "")');
+                if (play) {          // 營地樂器 S5：可以彈的不冒泡泡，直接開演奏畫面
+                    await run('(() => { if (__g34.nav.current === "camp") __g34.screens.camp.game.arrive(); return true; })()');
+                    if (!(await until(() => run('__g34.nav.current === ' + Q(play)), 3000))) { bad.push(a.id + ' 沒有開 ' + play + '（現在在 ' + (await run('__g34.nav.current')) + '）'); continue; }
+                    await run('__g34.nav.show("camp")'); await sleep(900);
+                    if ((await call('state')).renderer !== '3d') bad.push('從 ' + play + ' 回來 renderer 不是 3d');
+                    continue;
+                }
                 await G('g.arrive()');
                 const b = await untilG('g.bubble && g.bubble.title', 3000);
                 const name = await run('__g34.Finds.findById(' + Q(a.id) + ').name');
@@ -6522,7 +6670,7 @@ async function main() {
             if (!(Math.abs(s1.root.y - s0.root.y) < 1e-6 && Math.abs(s1.low) < 0.02)) return '木樁跟著飛起來了（根 y ' + s0.root.y + ' → ' + s1.root.y + '）';
             if (!(Math.abs(s2.swingY - s0.swingY) < 1e-3)) return '做完沒有回原位（' + s2.swingY + '）';
         });
-        await step('models', '佈置模式：五件跟著輕輕搖（繞底邊）、拖著跟手指飄（畫在最上面、不佔拖著的那兩格）、放進別格', async () => {
+        await step('models', '佈置模式：七件跟著輕輕搖（繞底邊）、拖著跟手指飄（畫在最上面、不佔拖著的那兩格）、放進別格', async () => {
             await enterDecorate();
             await G('(g.noReach = true, true)');
             const rz0 = {}, bad = [];
@@ -6599,7 +6747,7 @@ async function main() {
             if (bad.length) return bad.join('；');
         });
         // ----- S3b 修正（2026-12-27）：浮著的真的畫在最上面、點擊的框包住畫出來的每一處、滾筒彎曲、藏著的不畫、拿掉的真的離開場景 -----
-        await step('models', '浮著的立體擺設真的畫在最上面（像素，不只看 top 旗標）：五件各自拖著經過隊員正後面——隊員蓋在它前面的那些像素，它自己的顏色照樣畫出來（被擋住的 ≤ 3%）', async () => {
+        await step('models', '浮著的立體擺設真的畫在最上面（像素，不只看 top 旗標）：七件各自拖著經過隊員正後面——隊員蓋在它前面的那些像素，它自己的顏色照樣畫出來（被擋住的 ≤ 3%）', async () => {
             await enterDecorate();
             await G('(g.noReach = true, true)');
             const bad = [], h0 = await G(HERO);
@@ -6646,7 +6794,7 @@ async function main() {
             await standBy(list[0].id);             // 隊員是直接放的，回到站得住的格子
             if (bad.length) return bad.join('；');
         });
-        await step('models', '同一幀兩件立體的都浮著：隊員站在其中一件正前面，兩件都畫在最上面（五件輪流，每件各跟隔壁那一件一起浮）、沒有東西浮著時 top 都是 false', async () => {
+        await step('models', '同一幀兩件立體的都浮著：隊員站在其中一件正前面，兩件都畫在最上面（七件輪流，每件各跟隔壁那一件一起浮）、沒有東西浮著時 top 都是 false', async () => {
             await run('__g34.screens.camp.open()');
             const bad = [], rows = [];
             for (let n = 0; n < list.length; n++) {
@@ -6714,7 +6862,7 @@ async function main() {
             if (!r.gone || r.has) bad.push('removeItem 之後模型還在場景裡（離開場景 ' + r.gone + '、ids 還有 ' + r.has + '）');
             if (bad.length) return bad.join('；');
         });
-        await step('models', '點擊的框包住模型畫出來的每一處：五件各自只畫模型，每個畫到的像素都在框裡（1 像素以內）——含紙箱打開的蓋子最外緣；最左、最右、最上、最下的點 pick 拿得到它', async () => {
+        await step('models', '點擊的框包住模型畫出來的每一處：七件各自只畫模型，每個畫到的像素都在框裡（1 像素以內）——含紙箱打開的蓋子最外緣；最左、最右、最上、最下的點 pick 拿得到它', async () => {
             await run('__g34.screens.camp.open()');
             await run('(__g34.screens.camp.game.world.idleOn = false, true)');
             const bad = [];
@@ -6765,7 +6913,7 @@ async function main() {
             if (bad.length) return '不是卡通材質：' + bad.join(',');
         });
     }
-    /** ?nomodel：五件照舊是看板（world.models 是 null）、點得到、版面沒問題。 */
+    /** ?nomodel：七件照舊是看板（world.models 是 null）、點得到、版面沒問題。 */
     async function noModelRound() {
         if (!(await openRound('nomodel', '?debug&nomodel', '立體擺設照舊用看板（?nomodel）'))) return;
         await step('boot', '開機：renderer 是 3d、world.models 是 null', async () => {
@@ -6774,7 +6922,7 @@ async function main() {
             if (await G('g.world.models !== null')) return '?nomodel 時 world.models 不是 null';
         }, { always: true });
         if (seenRounds[seenRounds.length - 1].fail !== 0) return;
-        await step('models', '五件在地上、看板畫著（不是 0）、沒有模型；screenOf → pick 拿回同一件', async () => {
+        await step('models', '七件在地上、看板畫著（不是 0）、沒有模型；screenOf → pick 拿回同一件', async () => {
             const list = await call('modelsSeed');
             await run('__g34.nav.show("hub"); __g34.nav.show("camp")');
             if (!(await untilG('g.items.length > 0', 5000))) return '開了營地、地上還是沒有擺設';
@@ -6795,6 +6943,7 @@ async function main() {
             if (bad.length) return bad.join('；');
         });
         await fullStep(true);       // 營地小屋與種花 S0：?nomodel 擺滿 80 件的 draw call、三角形（基準）
+        await playsSteps();         // 營地樂器 S5：兩件是看板、照樣點得到、開得了
     }
 
     /** 全部過關：地上放到 80 件，draw call 還是 ≤ 120、layout 沒問題。 */
@@ -6842,7 +6991,7 @@ async function main() {
             if (!h || !h.visible || h.count !== 3) return '三盞燈亮著，光暈該是 3 個：' + JSON.stringify(h);
             if (m.calls > 120) return 'draw call ' + m.calls + ' 超過 120';
         });
-        await step('full', '擺滿 80 件、五件立體擺設都在地上（三盞燈亮著）：draw call ≤ 120、layout 空', async () => {
+        await step('full', '擺滿 80 件、七件立體擺設都在地上（三盞燈亮著）：draw call ≤ 120、layout 空', async () => {
             const { ITEM_MODELS } = await run('import("/src/modules/grade34/itemacts.js").then(m => ({ ITEM_MODELS: m.ITEM_MODELS }))');
             const want = Object.keys(ITEM_MODELS), keep = want.concat(['make-13', 'route-6', 'glyph-16']);
             for (const id of want) {

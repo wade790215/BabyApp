@@ -24,7 +24,7 @@ import { CAMP_MAP, LEGEND, TILE } from '../campmap.js';
 import * as Grid from '../campgrid.js';
 import { decorateHint, bagHint, greetings, starterNote, starterAlso, starterWhere, welcomeExtra, FIXED_HINT } from '../camphints.js';
 import { planStarters } from '../starterplan.js';
-import { ITEM_ACTS, IDLE_KINDS, TAP_KINDS, SFX_NAMES, ITEM_MODELS } from '../itemacts.js';
+import { ITEM_PLAYS, ITEM_ACTS, IDLE_KINDS, TAP_KINDS, SFX_NAMES, ITEM_MODELS } from '../itemacts.js';
 import { createModels3d, MODEL_KINDS, MODEL_SPECS, MODEL_BASE, modelTriangles, modelBounds } from '../camp3d/models3d.js';
 import * as THREE_ITEMS from '../../../../vendor/three.module.min.js';
 import { basic as itemBasic, lambert as itemLambert, bend as itemBend, bendPoint as itemBendPoint, LOG as itemLOG } from '../camp3d/bend.js';
@@ -894,37 +894,37 @@ console.log('營地 3D 的數學');
     }
 }
 
-console.log('基本擺設（新存檔送的三件）');
+console.log('基本擺設（新存檔送的五件）');
 {
     const map = Grid.parseMap(CAMP_MAP);
-    check(STARTERS.length === 3, '基本擺設三件');
+    check(STARTERS.length === 5 && STARTERS.map(f => f.id).join() === 'camp-basket,camp-flower,camp-boots,camp-piano,camp-clarinet', '基本擺設五件（原本三件，2026-12-30 加直立鋼琴、單簧管）');
     const ids = STARTERS.map(f => f.id), finds = new Set(FINDS.map(f => f.id));
-    check(new Set(ids).size === 3 && ids.every(id => !finds.has(id) && /^[a-z0-9-]{1,32}$/.test(id)), '基本擺設的 id 不重複、不跟任何一關的撞、符合存檔認的格式');
+    check(new Set(ids).size === 5 && ids.every(id => !finds.has(id) && /^[a-z0-9-]{1,32}$/.test(id)), '基本擺設的 id 不重複、不跟任何一關的撞、符合存檔認的格式');
     check(STARTERS.every(f => f.kind === 'deco' && f.starter && f.icon && !f.wear && !f.quiz), '基本擺設都是擺設、有圖、沒有考考你');
     check(STARTERS.every(f => f.name.length <= FIND_LIMITS.name && f.fact.length <= FIND_LIMITS.fact && f.ask.length <= FIND_LIMITS.ask), '基本擺設的名字、事實、問話沒超過字數');
     check(STARTERS.every(f => factVisible(f, false)), '基本擺設的事實直接顯示（不用等大人看過）');
     const icons = new Set(FINDS.map(f => f.icon).filter(Boolean));
-    check(STARTERS.every(f => !icons.has(f.icon)) && new Set(STARTERS.map(f => f.icon)).size === 3, '基本擺設的圖跟現有每一關的擺設都不重複');
+    check(STARTERS.every(f => !icons.has(f.icon)) && new Set(STARTERS.map(f => f.icon)).size === 5, '基本擺設的圖跟現有每一關的擺設都不重複');
     check(FINDS.length === 142 && ownedFinds(() => 0).length === 0, '基本擺設不在 FINDS 裡：關卡的發現還是 142 筆、沒過關是 0 件');
     check(STARTERS.every(f => findById(f.id) === f), 'findById 找得到基本擺設');
-    check(ownedDeco(() => 0).map(f => f.id).join() === ids.join(), '什麼都沒過：營地上只有這三件');
+    check(ownedDeco(() => 0).map(f => f.id).join() === ids.join(), '什麼都沒過：營地上只有這五件');
     const stars = (g, l) => (g === 'make' && l === 0) || (g === 'glyph' && l === 0) ? 3 : 0;
-    check(ownedDeco(stars).length === 5 && ownedDeco(stars).slice(3).map(f => f.id).join() === 'make-1,glyph-1', '過了兩關：三件加上帶回來的兩件，每過一關一定多一件');
+    check(ownedDeco(stars).length === 7 && ownedDeco(stars).slice(5).map(f => f.id).join() === 'make-1,glyph-1', '過了兩關：五件加上帶回來的兩件，每過一關一定多一件');
     // 約定的格子
     const cells = STARTERS.map(f => STARTER_CELLS[f.id]);
-    check(cells.every(c => c && Grid.placeable(map, c[0], c[1])), '三件約定的格子都在院子裡、擺得下');
-    check(new Set(cells.map(c => c.join())).size === 3, '三個格子不重複');
+    check(cells.every(c => c && Grid.placeable(map, c[0], c[1])), '五件約定的格子都在院子裡、擺得下');
+    check(new Set(cells.map(c => c.join())).size === 5, '五個格子不重複');
     const o = {};
     let ok = true;
     for (const f of STARTERS) {
         const c = Grid.starterCell(map, o, STARTER_CELLS[f.id]);
         if (!c || c.c !== STARTER_CELLS[f.id][0] || c.r !== STARTER_CELLS[f.id][1]) ok = false; else o[c.c + ',' + c.r] = f.id;
     }
-    check(ok, '空的營地：三件各自擺在約定的格子');
-    check(!Grid.whyNot(map, {}, cells[0][0], cells[0][1]) && Object.keys(o).length === 3, '三件擺下去之後，家和每個固定物的路還是通的');
+    check(ok, '空的營地：五件各自擺在約定的格子');
+    check(!Grid.whyNot(map, {}, cells[0][0], cells[0][1]) && Object.keys(o).length === 5, '五件擺下去之後，家和每個固定物的路還是通的');
     let reach = true;
     for (const id of Object.keys(map.places)) { const st = map.places[id].stand; if (!Grid.findPath(map, o, { x: map.home.c + 0.5, y: map.home.r + 0.5 }, { c: st[0], r: st[1] })) reach = false; }
-    check(reach, '三件擺下去之後，家走得到每個固定物');
+    check(reach, '五件擺下去之後，家走得到每個固定物');
     check(cells.every(c => !(c[0] === map.home.c && c[1] === map.home.r)), '沒有一件擺在隊員一開始站的那一格');
     // 約定的格子被佔了：找最近的
     const taken = { [cells[0].join()]: 'x' };
@@ -957,35 +957,42 @@ console.log('基本擺設怎麼補（planStarters，3D、2D 共用）');
     const wantOf = f => STARTER_CELLS[f.id].join(',');
     // 全新存檔
     let r = plan();
-    check(r.placed.length === 3 && r.bagged.length === 0 && r.placed.every(p => p.atWant && p.cell.c + ',' + p.cell.r === wantOf(p.find)), '全新存檔：三件各放在約定的格子');
+    check(r.placed.length === 5 && r.bagged.length === 0 && r.placed.every(p => p.atWant && p.cell.c + ',' + p.cell.r === wantOf(p.find)), '全新存檔：五件各放在約定的格子');
     check(r.placed.every(p => { const s = Grid.spotOfCell(map, p.cell.c, p.cell.r); return p.u === s.u && p.v === s.v; }), '回的 (u, v) 就是那一格的中心');
     // 已經有位置的不動、不重複送（含已經在背包裡的）
     r = plan({ hasSpot: id => id === 'camp-basket' || id === 'camp-flower' });
-    check(r.placed.length === 1 && r.placed[0].find.id === 'camp-boots' && r.bagged.length === 0, '已經有其中兩件（一件在地上、一件在背包）：只補另外那一件');
+    check(r.placed.map(p => p.find.id).join() === 'camp-boots,camp-piano,camp-clarinet' && r.bagged.length === 0, '已經有其中兩件（一件在地上、一件在背包）：只補另外那三件');
+    // 營地樂器 S5：舊存檔只有舊的三件（各在約定的格子）→ 只補樂器兩件，放在約定的格子，不擠到舊的
+    const OLD3 = ['camp-basket', 'camp-flower', 'camp-boots'], occOld = {};
+    for (const id of OLD3) occOld[STARTER_CELLS[id].join()] = id;
+    r = plan({ hasSpot: id => OLD3.indexOf(id) >= 0, occ: occOld, count: 3 });
+    check(r.placed.map(p => p.find.id).join() === 'camp-piano,camp-clarinet' && r.bagged.length === 0 && r.placed.every(p => p.atWant && !occOld[p.cell.c + ',' + p.cell.r]), '舊存檔只有舊的三件：只補直立鋼琴和單簧管，各在約定的格子，舊的三件不動');
+    r = plan({ hasSpot: id => OLD3.indexOf(id) >= 0, occ: occOld, count: Grid.GROUND_MAX });
+    check(r.placed.length === 0 && r.bagged.map(f => f.id).join() === 'camp-piano,camp-clarinet', '舊存檔地上滿了：樂器兩件進背包');
     r = plan({ hasSpot: () => true });
-    check(r.placed.length === 0 && r.bagged.length === 0, '三件都有位置：什麼都不補、不重複送');
+    check(r.placed.length === 0 && r.bagged.length === 0, '五件都有位置：什麼都不補、不重複送');
     // 想放的格子被佔了：換最近的；而且那一件算「不在約定的格子」
     const first = STARTER_CELLS['camp-basket'];
     r = plan({ occ: { [first.join()]: 'make-1' } });
     const basket = r.placed.find(p => p.find.id === 'camp-basket');
-    check(basket && !basket.atWant && Math.abs(basket.cell.c - first[0]) <= 1 && Math.abs(basket.cell.r - first[1]) <= 1 && r.placed.filter(p => p.atWant).length === 2, '約定的格子被別的擺設佔了：換到旁邊，atWant＝false，其他兩件照舊');
-    check(new Set(r.placed.map(p => p.cell.c + ',' + p.cell.r)).size === 3 && !r.placed.some(p => p.cell.c + ',' + p.cell.r === first.join()), '三件不會放同一格、也不會放在被佔的那一格');
+    check(basket && !basket.atWant && Math.abs(basket.cell.c - first[0]) <= 1 && Math.abs(basket.cell.r - first[1]) <= 1 && r.placed.filter(p => p.atWant).length === 4, '約定的格子被別的擺設佔了：換到旁邊，atWant＝false，其他四件照舊');
+    check(new Set(r.placed.map(p => p.cell.c + ',' + p.cell.r)).size === 5 && !r.placed.some(p => p.cell.c + ',' + p.cell.r === first.join()), '五件不會放同一格、也不會放在被佔的那一格');
     // 地上已經 80 件：全部進背包
     r = plan({ count: Grid.GROUND_MAX });
-    check(r.placed.length === 0 && r.bagged.length === 3, '地上已經滿了（80 件）：三件都進背包');
+    check(r.placed.length === 0 && r.bagged.length === 5, '地上已經滿了（80 件）：五件都進背包');
     r = plan({ count: Grid.GROUND_MAX - 2 });
-    check(r.placed.length === 2 && r.bagged.length === 1 && r.bagged[0].id === 'camp-boots', '地上只剩兩個位置：前兩件放地上、最後一件進背包');
+    check(r.placed.length === 2 && r.bagged.map(f => f.id).join() === 'camp-boots,camp-piano,camp-clarinet', '地上只剩兩個位置：前兩件放地上、後面三件進背包');
     // 院子全滿：進背包
     const full = {};
     for (let rr = 0; rr < map.rows; rr++) for (let c = 0; c < map.cols; c++) if (Grid.placeable(map, c, rr)) full[c + ',' + rr] = 'x';
     r = plan({ occ: full });
-    check(r.placed.length === 0 && r.bagged.length === 3, '院子都被佔滿：三件都進背包');
+    check(r.placed.length === 0 && r.bagged.length === 5, '院子都被佔滿：五件都進背包');
     // 不改傳進來的 occ；非基本擺設忽略
     const occ0 = { '1,1': 'z' };
     plan({ occ: occ0 });
     check(JSON.stringify(occ0) === '{"1,1":"z"}', '不會改到傳進來的 occ');
     r = plan({ starters: [{ id: 'make-1', name: '不是基本款' }].concat(STARTERS) });
-    check(r.placed.length === 3 && !r.placed.some(p => p.find.id === 'make-1'), '沒有 starter 記號的（一般過關帶回的）擺設不在這裡處理');
+    check(r.placed.length === 5 && !r.placed.some(p => p.find.id === 'make-1'), '沒有 starter 記號的（一般過關帶回的）擺設不在這裡處理');
     check(cellsOf(plan()) === cellsOf(plan()), '同樣的輸入每次同樣的結果');
 }
 
@@ -995,7 +1002,7 @@ console.log('基本擺設跟多台裝置合併（人動過的安排永遠贏）'
     const spot = (c, r, at) => Object.assign(Grid.spotOfCell(map, c, r), { at });
     const bundle = camp => ({ v: 2, progress: {}, look: null, lookAt: 0, world: { camp, seen: [], days: {}, queue: {} } });
     const T = 1700000000000;
-    // 新裝置 B 第一次開營地：照真的流程算出三件放哪、用 spotStamp 記時間（自動送的記 0）
+    // 新裝置 B 第一次開營地：照真的流程算出五件放哪、用 spotStamp 記時間（自動送的記 0）
     const autoCamp = (now, extra) => {
         const r = planStarters(map, { starters: STARTERS, hasSpot: id => !!(extra && extra[id]), occ: {}, count: 0, cells: STARTER_CELLS, fallback: [12, 9] });
         const camp = {};
@@ -1007,7 +1014,7 @@ console.log('基本擺設跟多台裝置合併（人動過的安排永遠贏）'
     // 舊裝置 A：人動過三件（搬走、收進背包、搬走），另外有一件過關擺設 make-1 在 (10,9)
     const A = bundle({ 'camp-basket': spot(3, 3, T), 'camp-flower': { bag: 1, at: T + 5 }, 'camp-boots': spot(20, 12, T + 9), 'make-1': spot(10, 9, T - 1000) });
     const B = bundle(autoCamp(T + 777777));
-    check(Object.keys(B.world.camp).length === 3 && Object.keys(B.world.camp).every(id => B.world.camp[id].at === 0) && B.world.camp['camp-basket'].u === Grid.spotOfCell(map, 10, 9).u, '（前提）B 自動送的三件時間是 0、basket 在 (10,9)');
+    check(Object.keys(B.world.camp).length === 5 && Object.keys(B.world.camp).every(id => B.world.camp[id].at === 0) && B.world.camp['camp-basket'].u === Grid.spotOfCell(map, 10, 9).u, '（前提）B 自動送的五件時間是 0、basket 在 (10,9)');
     const m1 = mergeBundles(A, B), m2 = mergeBundles(B, A);
     check(sameBundle(m1, m2), '兩邊順序對調：合併結果一樣');
     const c = m1.world.camp;
@@ -1036,12 +1043,16 @@ console.log('基本擺設跟多台裝置合併（人動過的安排永遠贏）'
     const B3 = bundle(Object.assign(autoCamp(T + 2), { 'camp-flower': Object.assign(Grid.spotOfCell(map, 13, 10), { at: 0 }) }));      // 另一台因為格子被佔，flower 被擠到別格
     const mm1 = mergeBundles(B, B2), mm2 = mergeBundles(B2, B), mm3 = mergeBundles(B, B3), mm4 = mergeBundles(B3, B);
     check(sameBundle(mm1, mm2) && sameBundle(mm1, B) && sameBundle(mm3, mm4), '兩邊都只是自動送：結果跟合併順序無關；同樣的位置合起來還是一樣');
-    check(Object.keys(mm3.world.camp).length === 3 && Object.keys(mm3.world.camp).every(id => mm3.world.camp[id].at === 0), '兩邊都只是自動送：合起來時間還是 0（沒有人把它變成「人動過」）');
+    check(Object.keys(mm3.world.camp).length === 5 && Object.keys(mm3.world.camp).every(id => mm3.world.camp[id].at === 0), '兩邊都只是自動送：合起來時間還是 0（沒有人把它變成「人動過」）');
     check(sameBundle(mergeBundles(mergeBundles(B, B3), B2), mergeBundles(B, mergeBundles(B3, B2))), '三份自動送的合併：先合哪兩份都一樣（結合）');
     // 人動過一件之後，那件就贏過自動送的
     const moved = bundle({ 'camp-flower': spot(15, 12, T + 3) });
     const mm5 = mergeBundles(B, moved);
-    check(mm5.world.camp['camp-flower'].at === T + 3 && mm5.world.camp['camp-basket'].at === 0, '人搬過 flower：它贏過自動送的，另外兩件還是自動送的');
+    check(mm5.world.camp['camp-flower'].at === T + 3 && mm5.world.camp['camp-basket'].at === 0, '人搬過 flower：它贏過自動送的，其他還是自動送的');
+    // 營地樂器 S5：樂器兩件也一樣——人搬過鋼琴、把單簧管收進背包，贏過另一台自動送的（兩個方向）
+    const inst = bundle({ 'camp-piano': spot(5, 11, T + 4), 'camp-clarinet': { bag: 1, at: T + 6 } });
+    const mi = mergeBundles(B, inst), mj = mergeBundles(inst, B);
+    check(sameBundle(mi, mj) && JSON.stringify(mi.world.camp['camp-piano']) === JSON.stringify(inst.world.camp['camp-piano']) && mi.world.camp['camp-clarinet'].bag === 1 && mi.world.camp['camp-clarinet'].at === T + 6 && mi.world.camp['camp-basket'].at === 0, '人搬過鋼琴、把單簧管收進背包：兩個方向合併都贏過自動送的');
 }
 
 console.log('營地的提示字');
@@ -1061,6 +1072,11 @@ console.log('營地的提示字');
     const mixFront = starterNote([A1, B1], [C1], 'front');
     check(mixFront.includes('「甲」、「乙」放在帳篷前面') && mixFront.includes('「丙」先收在背包裡') && !mixFront.includes('。放在帳篷前面'), '一部分進背包、地上的都在約定格：講清楚哪兩件在帳篷前面、哪件在背包');
     check(starterNote([A1, B1], [C1], 'ground').includes('「甲」、「乙」已經擺在地上') && starterWhere([{ atWant: true }, { atWant: false }]) === 'ground' && starterWhere([{ atWant: true }]) === 'front', '一部分進背包、地上有不在約定格的：講「已經擺在地上」；共用的 starterWhere 判斷');
+    const P1 = { id: 'camp-piano', name: '琴' }, plays = id => id === 'camp-piano';
+    check(starterNote([P1], [], 'front', plays).endsWith('點一下就能彈。') && starterNote([A1, P1], [B1], 'ground', plays).endsWith('點一下就能彈。') && !starterNote([A1], [B1], 'front', plays).includes('彈') && !starterNote([P1], [], 'front').includes('彈'), '補的東西裡有可以彈的樂器：多接「點一下就能彈。」；沒有就不接');
+    check(starterNote([], [P1], 'ground', plays).endsWith('擺出來以後，點一下就能彈。') && starterNote([], [P1], 'ground', plays).includes('按「背包」'), '樂器進了背包：說擺出來以後才能彈');
+    const real = STARTERS.filter(f => ITEM_PLAYS[f.id]);
+    check(starterNote(real, [], 'front', id => !!ITEM_PLAYS[id]) === '營地多了「直立鋼琴」、「單簧管」。放在帳篷前面。想搬去別的地方就按「佈置」。點一下就能彈。', '舊存檔補樂器兩件時實際念的那一句');
     check(starterAlso([], []) === '' && starterAlso([A1, B1], []).includes('營地也多了「甲」、「乙」') && starterAlso([A1], [B1]).includes('「乙」在背包裡') && starterAlso([A1, B1, C1], []).length <= 24, '帶回新東西時補的那一小句：沒補就空、有補就提到名字、很短');
     check(welcomeExtra(2, 0).includes('佈置') && welcomeExtra(0, 3).includes('按「背包」') && welcomeExtra(0, 0) === '', '歡迎詞後面那一小句：有放在地上叫人佈置、全進背包叫人按背包、都沒有就空');
     check(FIXED_HINT.includes('不能搬') && FIXED_HINT.length <= 30, '固定物不能搬的那一句');
@@ -1511,13 +1527,28 @@ console.log('擺設互動（itemacts、items3d）');
     if (!hadDoc) delete globalThis.document;
 }
 
+console.log('可以彈的擺設（營地樂器 S5：ITEM_PLAYS）');
+{
+    const pids = Object.keys(ITEM_PLAYS);
+    check(pids.slice().sort().join() === 'camp-clarinet,camp-piano,sudoku-6' && pids.every(id => id === 'sudoku-6' || STARTERS.some(f => f.id === id)), 'ITEM_PLAYS 的 key 是基本擺設或 sudoku-6');
+    const idx = fs.readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+    const screensOf = ((idx.match(/screens:\s*\{([^}]*)\}/) || [])[1] || '').split(',').map(x => x.trim());
+    check(pids.every(id => screensOf.includes(ITEM_PLAYS[id])), 'ITEM_PLAYS 的畫面都登記在 index.js 的 MODULE.screens');
+    check(findById('sudoku-6').name === '鋼琴' && findById('sudoku-6').icon === '🎹' && ITEM_PLAYS['sudoku-6'] === 'piano', 'sudoku-6 還是那一件「鋼琴」🎹，點了開鋼琴畫面');
+    check(pids.every(id => !ITEM_ACTS[id]), '可以彈的不在 ITEM_ACTS（點了直接開畫面，寫了也執行不到）');
+    for (const name of ['campscreen3d.js', 'camp2d.js']) {
+        const src = fs.readFileSync(new URL('../screens/' + name, import.meta.url), 'utf8');
+        check(/ITEM_PLAYS\[t\.id\]/.test(src) && /nav\.show\(play, \{ from: t\.id \}\)/.test(src), name + ' 點擺設時會看 ITEM_PLAYS');
+    }
+}
+
 console.log('立體擺設（S3b：itemacts 的 ITEM_MODELS、models3d、items3d.setModel／poseOf）');
 {
     const mids = Object.keys(ITEM_MODELS);
-    check(mids.length === 5 && ['camp-basket', 'glyph-3', 'cubes-2', 'glyph-16', 'scale-3'].every(id => mids.includes(id)), 'ITEM_MODELS 剛好是野餐籃、香菇、紙箱、燈籠、氣球五件');
+    check(mids.length === 7 && ['camp-basket', 'glyph-3', 'cubes-2', 'glyph-16', 'scale-3', 'camp-piano', 'camp-clarinet'].every(id => mids.includes(id)), 'ITEM_MODELS 剛好是野餐籃、香菇、紙箱、燈籠、氣球、直立鋼琴、單簧管七件');
     check(mids.every(id => MODEL_KINDS.includes(ITEM_MODELS[id])), 'ITEM_MODELS 的名字都在 MODEL_KINDS 裡');
-    check(new Set(mids.map(id => ITEM_MODELS[id])).size === mids.length, '五件各用不同的模型');
-    check(mids.every(id => findById(id) && findById(id).kind === 'deco'), '五件都找得到、都是擺設');
+    check(new Set(mids.map(id => ITEM_MODELS[id])).size === mids.length, '七件各用不同的模型');
+    check(mids.every(id => findById(id) && findById(id).kind === 'deco'), '七件都找得到、都是擺設');
     check(Object.keys(ITEM_ACTS).every(id => !ITEM_ACTS[id].model || (MODEL_KINDS.includes(ITEM_ACTS[id].model) && ITEM_MODELS[id] === ITEM_ACTS[id].model)), 'ITEM_ACTS 每個 model 都在 MODEL_KINDS、跟 ITEM_MODELS 同一個名字');
     check(mids.every(id => !ITEM_ACTS[id] || ITEM_ACTS[id].model === ITEM_MODELS[id]), '有互動又有模型的（燈籠、氣球）兩張表都寫了');
     const kit = { THREE: THREE_ITEMS, lambert: itemLambert, basic: itemBasic, bend: itemBend, bendPoint: itemBendPoint, LOG: itemLOG };
@@ -1534,7 +1565,7 @@ console.log('立體擺設（S3b：itemacts 的 ITEM_MODELS、models3d、items3d.
     if (!hadDoc) globalThis.document = { createElement: fakeCanvas };
     // 1. 沒叫 setModel 的那幾件：輸出（看板、影子的每一個數字）跟沒有任何一件是立體的時候一模一樣
     const A = createItems3d(kit), B = createItems3d(kit);
-    const all = ['make-13', 'glyph-16', 'scale-3', 'camp-basket', 'route-5', 'glyph-3', 'cubes-2', 'route-12'];
+    const all = ['make-13', 'glyph-16', 'scale-3', 'camp-basket', 'route-5', 'glyph-3', 'cubes-2', 'route-12', 'camp-piano', 'camp-clarinet'];
     const icon = id => findById(id).icon;
     let clk = 0;
     for (const X of [A, B]) all.forEach((id, i) => { X.add(id, icon(id), 4 + i, 5, { drop: 0.05 * i }); if (ITEM_ACTS[id] && ITEM_ACTS[id].idle) X.setIdle(id, ITEM_ACTS[id].idle); if (ITEM_ACTS[id] && ITEM_ACTS[id].light) X.setLight(id, true); });
@@ -1560,7 +1591,7 @@ console.log('立體擺設（S3b：itemacts 的 ITEM_MODELS、models3d、items3d.
         if (!isM && !same(Ma, Mb)) diffs.push(id + ' 看板');
         if (isM && Mb.elements.slice(0, 12).some(v => v !== 0)) diffs.push(id + ' 立體的看板沒有縮成 0');
     }
-    check(diffs.length === 0, '設成立體的五件看板縮成 0；其他件看板、影子、matrixOf 每一個數字都跟沒設時一樣；五件的影子和 matrixOf 也一樣' + (diffs.length ? '：' + diffs.join('、') : ''));
+    check(diffs.length === 0, '設成立體的七件看板縮成 0；其他件看板、影子、matrixOf 每一個數字都跟沒設時一樣；七件的影子和 matrixOf 也一樣' + (diffs.length ? '：' + diffs.join('、') : ''));
     check(A.poseOf('scale-3') === null && B.poseOf('route-5') === null && B.poseOf('scale-3') !== null, 'poseOf：只有立體的那幾件有');
     const pb = B.poseOf('scale-3');
     check(pb.oy > 0.3 && pb.y >= pb.oy - 1e-9 && pb.visible === true, '氣球升起來：poseOf 的 oy 有值（' + pb.oy.toFixed(3) + '）、y 含 oy');
@@ -1573,8 +1604,8 @@ console.log('立體擺設（S3b：itemacts 的 ITEM_MODELS、models3d、items3d.
 
     // 2. models3d：照 poseOf 擺
     const md = createModels3d(kit);
-    check(mids.every(id => md.add(id, ITEM_MODELS[id])) && !md.add('x', 'nope'), 'add 五種都建得起來；不認得的回 false');
-    check(md.ids.length === 5 && md.info.count === 5, 'ids／info.count 是 5');
+    check(mids.every(id => md.add(id, ITEM_MODELS[id])) && !md.add('x', 'nope'), 'add 七種都建得起來；不認得的回 false');
+    check(md.ids.length === 7 && md.info.count === 7, 'ids／info.count 是 7');
     B.setModel('glyph-3', true);
     for (const id of mids) md.pose(id, B.poseOf(id), null);
     const inf = md.info;
@@ -1611,6 +1642,7 @@ console.log('立體擺設（S3b：itemacts 的 ITEM_MODELS、models3d、items3d.
     // S3b 修正：點擊的外框包住畫出來的每一處；浮著的先打開深度寫入再清深度（每一幀只清一次，沒浮著不清）
     const bnd = {}; for (const k of MODEL_KINDS) bnd[k] = modelBounds(kit, k);
     check(MODEL_KINDS.every(k => { const b = bnd[k], sp = MODEL_SPECS[k]; return sp.w >= b.max[0] - b.min[0] - 1e-6 && sp.h >= b.max[1] - 1e-6 && sp.d >= b.max[2] - b.min[2] - 1e-6; }), 'MODEL_SPECS 的 w／h／d 都不比畫出來的範圍小');
+    check(['piano', 'clarinet'].every(k => MODEL_SPECS[k].parts.join() === 'body' && tris[k] <= 800 && bnd[k].min[1] > -1e-6 && bnd[k].min[1] < 0.02), '鋼琴、單簧管：各一個 mesh、≤ 800 個三角形、站在地上（底 ' + bnd.piano.min[1].toFixed(3) + '、' + bnd.clarinet.min[1].toFixed(3) + '）');
     for (const id of mids) md.pose(id, B.poseOf(id), null);
     check(mids.every(id => { const kind = ITEM_MODELS[id], pts = md.boxPoints(id, B.poseOf(id)), p = B.poseOf(id), k = p.size / MODEL_BASE, b = bnd[kind];
         const xs = pts.map(q => q[0] - p.x), zs = pts.map(q => q[2] - p.z);
@@ -1630,7 +1662,7 @@ console.log('立體擺設（S3b：itemacts 的 ITEM_MODELS、models3d、items3d.
         md.pose('cubes-2', B.poseOf('cubes-2'), null);
     }
     md.remove('glyph-16');
-    check(!md.has('glyph-16') && md.groupOf('glyph-16') === null && md.info.count === 4, 'remove：拿掉了');
+    check(!md.has('glyph-16') && md.groupOf('glyph-16') === null && md.info.count === 6, 'remove：拿掉了');
     let threw = null;
     try { md.dispose(); A.dispose(); B.dispose(); } catch (e) { threw = e; }
     check(threw === null, 'dispose 不丟錯');
@@ -1671,11 +1703,11 @@ console.log('小屋地圖與遷移（營地小屋與種花 S1：campmap、hutpla
     const cells = STARTERS.map(f => STARTER_CELLS[f.id]);
     check(cells.every(c => Grid.placeable(map, c[0], c[1]) && Grid.keepsReach(map, {}, c[0], c[1])), 'STARTER_CELLS 都還能擺、擺了不擋路');
     const sp = planStarters(map, { starters: STARTERS, hasSpot: () => false, occ: {}, count: 0, cells: STARTER_CELLS, fallback: [12, 9] });
-    check(sp.placed.length === 3 && sp.placed.every(p => !map.placeAt[K(p.cell.c, p.cell.r)] && Grid.placeable(map, p.cell.c, p.cell.r)), 'planStarters 不會挑到小屋和花圃');
+    check(sp.placed.length === 5 && sp.placed.every(p => !map.placeAt[K(p.cell.c, p.cell.r)] && Grid.placeable(map, p.cell.c, p.cell.r)), 'planStarters 不會挑到小屋和花圃');
     const crowd = {};
     for (const c of cells) crowd[K(c[0], c[1])] = 'x';      // 約定的格子都被佔了：退到旁邊時也不能挑到小屋和花圃
     const sp2 = planStarters(map, { starters: STARTERS, hasSpot: () => false, occ: crowd, count: 0, cells: STARTER_CELLS, fallback: [12, 9] });
-    check(sp2.placed.length === 3 && sp2.placed.every(p => !map.placeAt[K(p.cell.c, p.cell.r)] && Grid.placeable(map, p.cell.c, p.cell.r)), '約定的格子都被佔：退到旁邊時也不挑小屋、花圃');
+    check(sp2.placed.length === 5 && sp2.placed.every(p => !map.placeAt[K(p.cell.c, p.cell.r)] && Grid.placeable(map, p.cell.c, p.cell.r)), '約定的格子都被佔：退到旁邊時也不挑小屋、花圃');
     // 室內的地圖
     const hm = makeHutMap(map);
     let walk = 0, place = 0;

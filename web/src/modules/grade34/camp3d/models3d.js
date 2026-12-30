@@ -1,4 +1,4 @@
-// 營地 3D 的立體擺設（2026-12-27，營地 3D 第二輪 S3b）：五件擺設不用表情符號看板，改成程式建的低面數小模型。
+// 營地 3D 的立體擺設（2026-12-27，營地 3D 第二輪 S3b）：幾件擺設不用表情符號看板，改成程式建的低面數小模型（2026-12-30 營地樂器 S5 加了鋼琴、單簧管，現在七件）。
 // 不載外部模型檔、不加程式庫、不 import three：THREE 和材質都從 kit 拿（kit.lambert 才會跟著滾筒彎、?toon=all 時是卡通明暗）。
 // 載入這支不碰 DOM（建模型才用到 kit）。哪一件用哪個模型在 itemacts.js 的 ITEM_MODELS。
 //
@@ -34,7 +34,9 @@ const C = {
     stem: 0xF3E6CC, cap: 0xE5533D, gill: 0xEBD9B8, spot: 0xFFF8EE,
     box: 0xD4A26A, boxFlap: 0xDDB07A, boxInside: 0xA87545, tape: 0xE8C48E,
     wood: 0x9A6B43, woodDark: 0x7E5534, lamp: 0xE8453C, lampRib: 0xC9342E, gold: 0xE8B84A, tassel: 0xF2C84B, cord: 0x6B4A2E,
-    balloon: 0xFF6B8A, shine: 0xFFC4D2, knot: 0xE8577A, string: 0xF4EEE4, stake: 0xB98552
+    balloon: 0xFF6B8A, shine: 0xFFC4D2, knot: 0xE8577A, string: 0xF4EEE4, stake: 0xB98552,
+    pianoWood: 0xA8683C, pianoDark: 0x86502C, pianoTop: 0xBC7A4A, keyWhite: 0xFFFBF2, keyBlack: 0x2B2A33, paper: 0xFFF6EA, ink: 0x8A8794, pedal: 0xE8B84A,
+    clar: 0x34323E, clarDark: 0x24222C, silver: 0xDCE3EA, iron: 0x6E7480
 };
 
 /**
@@ -46,7 +48,9 @@ export const MODEL_SPECS = {
     mushroom: { w: 0.74, h: 0.58, d: 0.74, parts: ['body'] },
     box: { w: 0.76, h: 0.66, d: 0.52, parts: ['body'] },
     lantern: { w: 0.68, h: 0.9, d: 0.44, parts: ['body', 'swing'], pivot: [0.08, 0.82, 0], lamp: 'swing' },
-    balloon: { w: 0.56, h: 1.09, d: 0.56, parts: ['body', 'string', 'swing'], string: { from: [0, 0.16, 0], to: [0, 0.48, 0] }, bob: 'swing' }
+    balloon: { w: 0.56, h: 1.09, d: 0.56, parts: ['body', 'string', 'swing'], string: { from: [0, 0.16, 0], to: [0, 0.48, 0] }, bob: 'swing' },
+    piano: { w: 0.8, h: 0.76, d: 0.46, parts: ['body'] },
+    clarinet: { w: 0.8, h: 1.04, d: 0.5, parts: ['body'] }
 };
 export const MODEL_KINDS = Object.keys(MODEL_SPECS);
 
@@ -150,6 +154,65 @@ function piecesOf(THREE, kind) {
                     { g: new THREE.SphereGeometry(0.05, 7, 4), m: trs(-0.1, CY + 0.12, 0.215, 0.5, 0.4, 0, 1, 1.4, 0.45), c: C.shine }
                 ]
             };
+        }
+        case 'piano': {
+            // 直立鋼琴：後面一個高箱子、前面伸出來的鍵盤（白鍵一顆一顆、黑鍵二三相間）、上蓋、譜架和譜、兩隻前腳、踏板
+            const box = (w, h, d, x, y, z, c) => ({ g: new THREE.BoxGeometry(w, h, d), m: at(x, y, z), c });
+            const KY = 0.37, N = 10, KW = 0.62 / N, out = [
+                box(0.74, 0.7, 0.2, 0, 0.35, -0.12, C.pianoWood),                 // 箱子
+                box(0.8, 0.04, 0.24, 0, 0.72, -0.11, C.pianoTop),                 // 上蓋
+                box(0.6, 0.24, 0.012, 0, 0.17, -0.018, C.pianoDark),              // 下面那一塊面板
+                box(0.74, 0.07, 0.24, 0, KY - 0.045, 0.1, C.pianoWood),           // 鍵盤底下那一塊
+                box(0.055, 0.1, 0.24, -0.3425, KY + 0.02, 0.1, C.pianoDark),      // 鍵盤兩邊
+                box(0.055, 0.1, 0.24, 0.3425, KY + 0.02, 0.1, C.pianoDark),
+                box(0.055, 0.29, 0.055, -0.33, 0.145, 0.18, C.pianoDark),         // 兩隻前腳
+                box(0.055, 0.29, 0.055, 0.33, 0.145, 0.18, C.pianoDark),
+                box(0.05, 0.015, 0.08, -0.05, 0.05, 0.02, C.pedal),               // 踏板
+                box(0.05, 0.015, 0.08, 0.05, 0.05, 0.02, C.pedal),
+                { g: new THREE.BoxGeometry(0.34, 0.2, 0.012), m: trs(0, 0.56, 0.015, -0.16), c: C.paper },        // 譜
+                { g: new THREE.BoxGeometry(0.4, 0.02, 0.05), m: at(0, 0.455, 0.02), c: C.pianoDark }              // 放譜的那一條
+            ];
+            for (let i = 0; i < 3; i++) out.push({ g: new THREE.BoxGeometry(0.28, 0.012, 0.014), m: trs(0, 0.505 + i * 0.05, 0.026 - i * 0.008, -0.16), c: C.ink });      // 譜上的線
+            for (let i = 0; i < N; i++) {
+                const x = -0.31 + KW * (i + 0.5);
+                out.push(box(KW - 0.01, 0.035, 0.18, x, KY + 0.0075, 0.118, C.keyWhite));
+                if (i < N - 1 && [0, 1, 3, 4, 5].indexOf(i % 7) >= 0) out.push(box(0.034, 0.03, 0.1, x + KW / 2, KY + 0.037, 0.078, C.keyBlack));
+            }
+            return { body: out };
+        }
+        case 'clarinet': {
+            // 單簧管立在三腳架上（喇叭口在下、吹嘴在上）、右邊一個矮矮的小譜架。管子畫得比真的粗，營地的鏡頭下才看得出來
+            const X = -0.17, S = 0.24, SY = 0.43, out = [];
+            const tube = (r1, r0, y0, y1, c, x, seg) => ({ g: new THREE.CylinderGeometry(r1, r0, y1 - y0, seg || 8), m: at(x === undefined ? X : x, (y0 + y1) / 2, 0), c });
+            /** 三隻腳：從柱子 y 高的地方斜到地上，散開 r。 */
+            const legs = (x, y, r, c) => {
+                for (let i = 0; i < 3; i++) {
+                    const a = Math.PI / 2 + i * Math.PI * 2 / 3, len = Math.hypot(r, y - 0.012);
+                    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-Math.cos(a) * r, y - 0.012, -Math.sin(a) * r).normalize());
+                    out.push({ g: new THREE.CylinderGeometry(0.014, 0.014, len, 5), m: M().compose(new THREE.Vector3(x + Math.cos(a) * r / 2, y / 2 + 0.006, Math.sin(a) * r / 2), q, new THREE.Vector3(1, 1, 1)), c });
+                }
+            };
+            legs(X, 0.17, 0.2, C.iron);
+            out.push(
+                tube(0.022, 0.022, 0.1, 0.24, C.iron),                    // 架子插進喇叭口的那一根
+                tube(0.06, 0.125, 0.16, 0.31, C.clar, X, 14),            // 喇叭口
+                tube(0.128, 0.128, 0.152, 0.172, C.silver, X, 14),        // 喇叭口的銀邊
+                tube(0.058, 0.058, 0.31, 0.86, C.clar),                     // 管身（下節、上節、小節）
+                tube(0.068, 0.068, 0.305, 0.33, C.silver), tube(0.068, 0.068, 0.55, 0.575, C.silver), tube(0.068, 0.068, 0.79, 0.81, C.silver),
+                tube(0.056, 0.064, 0.86, 0.885, C.silver),
+                tube(0.02, 0.048, 0.885, 1.03, C.clarDark)               // 吹嘴
+            );
+            for (const y of [0.38, 0.44, 0.5, 0.62, 0.68, 0.74]) out.push({ g: new THREE.CylinderGeometry(0.028, 0.028, 0.02, 8), m: trs(X, y, 0.06, Math.PI / 2), c: C.silver });       // 六個孔的銀環
+            out.push({ g: new THREE.BoxGeometry(0.014, 0.2, 0.014), m: trs(X + 0.064, 0.45, 0.02), c: C.silver }, { g: new THREE.BoxGeometry(0.014, 0.14, 0.014), m: trs(X - 0.064, 0.68, 0.02), c: C.silver });      // 旁邊的長鍵
+            // 譜架
+            legs(S, 0.17, 0.15, C.iron);
+            out.push(tube(0.016, 0.016, 0.14, SY - 0.06, C.iron, S, 6));
+            const T = -0.45, desk = (w, h, d, y, z, c) => out.push({ g: new THREE.BoxGeometry(w, h, d).translate(0, y, z), m: trs(S, SY, 0, T), c });
+            desk(0.31, 0.27, 0.016, 0, 0, C.iron);
+            desk(0.31, 0.022, 0.05, -0.135, 0.025, C.iron);               // 擋譜的那一條
+            desk(0.26, 0.21, 0.01, 0.008, 0.013, C.paper);
+            for (let i = 0; i < 3; i++) desk(0.2, 0.012, 0.006, 0.065 - i * 0.055, 0.02, C.ink);
+            return { body: out };
         }
     }
     return null;

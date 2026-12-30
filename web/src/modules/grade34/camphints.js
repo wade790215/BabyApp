@@ -39,15 +39,19 @@ export function hutMovedNote(name, into) { return '「' + name + '」' + (into ?
 const names = list => list.map(f => '「' + f.name + '」').join('、');
 
 /** 舊存檔第一次進來，補了基本擺設：placed＝擺在地上的、bagged＝放不下進背包的（都是 find 物件）。
+ *  plays：id → 是不是可以彈的樂器（itemacts.js 的 ITEM_PLAYS；這支不 import，由呼叫的人給）；補的裡面有就多接半句。
  *  where：'front'＝地上的都在帳篷前面約定的那幾格；別的值（被擠到別處）就不講位置。 */
-export function starterNote(placed, bagged, where) {
+export function starterNote(placed, bagged, where, plays) {
     let text = '營地多了' + names(placed.concat(bagged)) + '。';
     const inBag = bagged.length ? names(bagged) + '先收在背包裡，按「背包」就能拿出來' : '';
     if (placed.length) {
-        // 有一部分進背包時，要講清楚哪幾件在地上（不然像是三件都在帳篷前）
+        // 有一部分進背包時，要講清楚哪幾件在地上（不然像是全部都在帳篷前）
         const who = bagged.length ? names(placed) : '';
         text += who + (where === 'front' ? '放在帳篷前面' : '已經擺在地上') + (inBag ? '，' + inBag : '') + '。想搬去別的地方就按「佈置」。';
     } else text += inBag + '。';
+    const has = list => !!plays && list.some(f => plays(f.id));
+    if (has(placed)) text += '點一下就能彈。';
+    else if (has(bagged)) text += '擺出來以後，點一下就能彈。';       // 在背包裡點一下是拿出來，不是彈
     return text;
 }
 

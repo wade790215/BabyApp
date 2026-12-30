@@ -1,5 +1,5 @@
-// camp3d/models3d.js 的試看頁（S3b）：後排五件立體擺設、前排同樣五件的看板，鏡頭繞著轉。
-// 地面、材質、items3d、models3d 都是營地 3D 正式的那幾支；立體那五件走跟營地一樣的路：items3d.setModel → poseOf → models3d.pose。
+// camp3d/models3d.js 的試看頁（S3b）：後排立體擺設（七件）、前排同樣幾件的看板，鏡頭繞著轉。
+// 地面、材質、items3d、models3d 都是營地 3D 正式的那幾支；立體那幾件走跟營地一樣的路：items3d.setModel → poseOf → models3d.pose。
 // 網址加 ?toon=all 是卡通明暗（跟營地一樣由 bend.js 看網址）；?still 鏡頭不轉。除錯 __models.yaw／pitch 換角度。
 import * as THREE from '../../../../vendor/three.module.min.js';
 import { CAMP_MAP } from '../campmap.js';
@@ -16,7 +16,7 @@ const report = (e) => { errors.push(String((e && (e.stack || e.message)) || e));
 window.addEventListener('error', (e) => report(e.error || e.message));
 window.addEventListener('unhandledrejection', (e) => report(e.reason));
 
-const ICON = { 'camp-basket': '🧺', 'glyph-3': '🍄', 'cubes-2': '📦', 'glyph-16': '🏮', 'scale-3': '🎈' };
+const ICON = { 'camp-basket': '🧺', 'glyph-3': '🍄', 'cubes-2': '📦', 'glyph-16': '🏮', 'scale-3': '🎈', 'camp-piano': '🎼', 'camp-clarinet': '🎶' };
 const IDS = Object.keys(ITEM_MODELS);
 
 const map = parseMap(CAMP_MAP);
@@ -40,7 +40,7 @@ scene.add(models.group);
 const CX = 13.5, CZ = 9.5;                     // 兩排的中間（營地中間一帶的草地）
 LOG.z.value = CZ; LOG.r.value = 40;            // 滾筒的中心放在兩排中間、半徑大一點（只有這一頁；營地是鏡頭那支在設）
 IDS.forEach((id, i) => {
-    const x = CX + (i - 2) * 1.1;
+    const x = CX + (i - (IDS.length - 1) / 2) * 1.1;
     items.add(id, ICON[id], x, CZ - 0.55);                          // 後排：立體
     items.setModel(id, true);
     models.add(id, ITEM_MODELS[id]);

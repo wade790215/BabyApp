@@ -15,6 +15,7 @@ import { Save } from '../save.js';
 import { Daily } from '../daily.js';
 import { findById, ownedFinds, ownedDeco, STARTER_CELLS, factVisible, diary } from '../finds.js';
 import { decorateHint, bagHint, greetings, starterNote, starterAlso, starterWhere, welcomeExtra, evictNote, FIXED_HINT, HUT_ALL_FULL, HUT_2D, GARDEN_2D, hutKeepsNote } from '../camphints.js';
+import { ITEM_PLAYS } from '../itemacts.js';
 import { planStarters } from '../starterplan.js';
 import { planEvictions } from '../hutplan.js';
 import { bedLayout, plantsOf, FLOWERS, flowerById } from '../garden.js';
@@ -466,6 +467,14 @@ export function create(parent, nav) {
         const at = standFor(map, occ(), { c: t.c, r: t.r }, hero);
         const arrived = () => {
             lookAt(t);
+            const play = ITEM_PLAYS[t.id];
+            if (play) {         // 營地樂器 S5：可以彈的，直接開演奏畫面（不冒常識那一句）
+                bounce(t.node);
+                VoiceService.playPage();
+                if (!find.starter) { Save.markSeen(find.id); refreshDot(); }       // 過關帶回來的那一件照樣算「看過」，圖鑑的紅點才會消
+                nav.show(play, { from: t.id });
+                return;
+            }
             bounce(t.node);
             VoiceService.playBloop(1.1);
             if (find.starter) { say({ title: find.name, text: find.fact, seconds: 10 }); return; }       // 基本擺設不在圖鑑裡：沒有「看過」、沒有圖鑑的鈕
@@ -964,7 +973,7 @@ export function create(parent, nav) {
         const owned = ownedFinds((g, l) => Save.stars(g, l)).length;
         if (fresh.length) announce(fresh);
         else if (!owned) say({ title: '這裡是你的營地', text: '按著畫面拖就可以走。按「出發」去島上闖關，每過一關新的，就會帶一樣東西回來擺。' + welcomeExtra(fresh.starters.length, fresh.starterBagged.length), seconds: 12 });
-        else if (fresh.starters.length || fresh.starterBagged.length) say({ title: '營地多了新東西', text: starterNote(fresh.starters, fresh.starterBagged, fresh.starterWhere) + evictNote(fresh.evicted), seconds: 12 });
+        else if (fresh.starters.length || fresh.starterBagged.length) say({ title: '營地多了新東西', text: starterNote(fresh.starters, fresh.starterBagged, fresh.starterWhere, id => !!ITEM_PLAYS[id]) + evictNote(fresh.evicted), seconds: 12 });
         else if (fresh.evicted.length) say({ text: evictNote(fresh.evicted), seconds: 8 });
         else hush();
     };

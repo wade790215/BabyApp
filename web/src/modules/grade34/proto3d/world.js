@@ -80,8 +80,8 @@ async function start() {
         }
         return added;
     }
-    // 立體擺設（S3b）：itemacts.js 的 ITEM_MODELS 五件用立體的擺出來（已經是看板的那幾件拿掉重放）；燈籠、氣球照 ITEM_ACTS 晃、亮
-    const MODEL_ICONS = { 'camp-basket': '🧺', 'glyph-3': '🍄', 'cubes-2': '📦' };
+    // 立體擺設（S3b）：itemacts.js 的 ITEM_MODELS 那幾件用立體的擺出來（已經是看板的那幾件拿掉重放）；燈籠、氣球照 ITEM_ACTS 晃、亮
+    const MODEL_ICONS = { 'camp-basket': '🧺', 'glyph-3': '🍄', 'cubes-2': '📦', 'camp-piano': '🎼', 'camp-clarinet': '🎶' };
     function addModels() {
         let added = 0;
         for (const fid of Object.keys(ITEM_MODELS)) {

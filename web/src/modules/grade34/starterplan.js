@@ -1,4 +1,4 @@
-// 基本擺設（新存檔送的三件）怎麼補：存檔裡還沒有它的位置，就算出放哪一格或進背包。純函式，不碰畫面和存檔，Node 可以直接測；
+// 基本擺設（新存檔送的五件；舊存檔缺哪幾件就補哪幾件）怎麼補：存檔裡還沒有它的位置，就算出放哪一格或進背包。純函式，不碰畫面和存檔，Node 可以直接測；
 // 3D、2D 兩個營地畫面共用（兩邊不要各寫一份）。寫存檔、落在畫面上是呼叫的人做的（Save.placeItem／bagItem 要帶 { auto: true }，見 save.js）。
 import { starterCell, spotOfCell, GROUND_MAX } from './campgrid.js';
 

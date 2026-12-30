@@ -31,10 +31,13 @@ export const FINDS = build();
 export const STARTERS = [
     { id: 'camp-basket', game: 'camp', level: 0, kind: 'deco', name: '野餐籃', icon: '🧺', wear: null, fact: '籃子常用藤、竹子或柳條編成，輕輕的，又很耐用。', ask: '可以問問：野餐的時候你會帶什麼？', quiz: null, checked: '基本款', starter: true },
     { id: 'camp-flower', game: 'camp', level: 0, kind: 'deco', name: '小野花', icon: '🌼', wear: null, fact: '野花的種子會靠風、小蟲、鳥和水旅行，落在適合的地方才長得起來。', ask: '可以問問：你在哪裡看過野花？', quiz: null, checked: '基本款', starter: true },
-    { id: 'camp-boots', game: 'camp', level: 0, kind: 'deco', name: '登山靴', icon: '🥾', wear: null, fact: '登山靴的底有一道一道的紋路，能抓住地面，走山路比較不容易滑。', ask: '可以問問：走山路要穿什麼鞋？', quiz: null, checked: '基本款', starter: true }
+    { id: 'camp-boots', game: 'camp', level: 0, kind: 'deco', name: '登山靴', icon: '🥾', wear: null, fact: '登山靴的底有一道一道的紋路，能抓住地面，走山路比較不容易滑。', ask: '可以問問：走山路要穿什麼鞋？', quiz: null, checked: '基本款', starter: true },
+    // 2026-12-30 營地樂器 S5：點了開演奏畫面（itemacts.js 的 ITEM_PLAYS），不冒事實那一句。舊存檔下一次開營地會自己補上這兩件
+    { id: 'camp-piano', game: 'camp', level: 0, kind: 'deco', name: '直立鋼琴', icon: '🎼', wear: null, fact: '按下琴鍵，鋼琴裡的小槌子就會敲琴弦，琴弦震動發出聲音。', ask: '可以問問：你最想彈哪一首歌？', quiz: null, checked: '基本款', starter: true },
+    { id: 'camp-clarinet', game: 'camp', level: 0, kind: 'deco', name: '單簧管', icon: '🎶', wear: null, fact: '單簧管的吹嘴上有一片薄薄的簧片，吹氣的時候它會震動，才有聲音。', ask: '可以問問：你還認識哪些用吹的樂器？', quiz: null, checked: '基本款', starter: true }
 ];
-// 全新存檔第一次進營地，這三件想擺的格子 [c, r]（帳篷前面、不在走路的主線上；放不下才找最近的空格，再放不下進背包）
-export const STARTER_CELLS = { 'camp-basket': [10, 9], 'camp-flower': [12, 10], 'camp-boots': [14, 9] };
+// 全新存檔第一次進營地，這五件想擺的格子 [c, r]（帳篷前面、不在走路的主線上；放不下才找最近的空格，再放不下進背包）
+export const STARTER_CELLS = { 'camp-basket': [10, 9], 'camp-flower': [12, 10], 'camp-boots': [14, 9], 'camp-piano': [8, 10], 'camp-clarinet': [10, 11] };
 
 const BY_ID = {};
 for (const f of FINDS) BY_ID[f.id] = f;
