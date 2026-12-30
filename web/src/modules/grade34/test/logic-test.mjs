@@ -3430,5 +3430,45 @@ console.log('小屋花色：合併（營地小屋與種花 S6：world.hut）');
     check(bad.length === 0, '手指字（估 0.3 公分字高）不碰任何控制的觸控區（' + (bad.map(f => f.id + '→' + hitAny(box(f)).join('/')).join('、') || '都沒碰') + '）');
 }
 
+console.log('擺設測試模式（?sandbox）');
+{
+    const Sb = await import('../sandbox.js');
+    const F = await import('../finds.js');
+    check(Sb.wantSandbox('?sandbox') && Sb.wantSandbox('?debug&sandbox&draft') && Sb.wantSandbox('?sandbox=1') && !Sb.wantSandbox('') && !Sb.wantSandbox('?debug&unlock') && !Sb.wantSandbox('?sandboxx') && !Sb.wantSandbox(null), '網址參數：有 sandbox 才算（可以跟別的一起），sandboxx、沒有參數都不算');
+    check(Sb.Sandbox.on === false, 'Node 裡（沒有網址）sandbox 是關的');
+    // 沒開時照舊：一顆星都沒有 → 只有基本款
+    const none = () => 0, some = (g, l) => (g === 'make' && l === 0 ? 2 : 0);
+    check(F.ownedFinds(none).length === 0 && F.ownedDeco(none).length === F.STARTERS.length && F.ownedFinds(some).length === 1, '沒開：照星星算（沒星星 0 件、只有基本款；一關有星星 1 件）');
+    check(F.nextFind('make', none) && F.nextFind('make', none).id === 'make-1', '沒開：nextFind 照舊回第一關的');
+    F.ownEverything(true);
+    const decoAll = F.FINDS.filter(f => f.kind === 'deco').length + F.STARTERS.length;
+    check(F.ownedFinds(none).length === F.FINDS.length && F.ownedDeco(none).length === decoAll, 'sandbox：一顆星都沒有也全部拿到（發現 ' + F.ownedFinds(none).length + ' 件、營地擺設 ' + F.ownedDeco(none).length + ' 件＝' + decoAll + '）');
+    check(F.ownedFinds(none) !== F.FINDS, 'sandbox：ownedFinds 回的是新陣列（別人改它不會改到 FINDS）');
+    check(F.nextFind('make', none) === null, 'sandbox：每座島都沒有「下一個」');
+    F.ownEverything(false);
+    check(F.ownedFinds(none).length === 0, '關回去之後照舊');
+    // 儲存包裝：用假的 store 驗「寫的不會碰到真的」
+    const real = new Map([['a', '1'], ['b', 'x']]);
+    const calls = [];
+    const fake = {
+        has: k => real.has(k),
+        getInt: (k, fb = 0) => (real.has(k) ? parseInt(real.get(k), 10) : fb),
+        getFloat: (k, fb = 0) => (real.has(k) ? parseFloat(real.get(k)) : fb),
+        getString: (k, fb = '') => (real.has(k) ? real.get(k) : fb),
+        set: (k, v) => { calls.push('set ' + k); real.set(k, String(v)); },
+        remove: k => { calls.push('remove ' + k); real.delete(k); }
+    };
+    const log = { count: 0, keys: [] };
+    const sh = Sb.shadowPrefs(fake, log);
+    check(fake.getString('a') === '1' && fake.getInt('a') === 1 && fake.has('b') && !fake.has('c') && fake.getString('c', 'd') === 'd', '包起來之後讀的還是真的那一份');
+    fake.set('a', 5); fake.set('c', 'new'); fake.remove('b'); fake.set('a', 6);
+    check(calls.length === 0 && real.get('a') === '1' && real.get('b') === 'x' && !real.has('c'), '包起來之後 set／remove 一次都沒叫到真的（真的那一份沒變）');
+    check(fake.getInt('a') === 6 && fake.getFloat('a') === 6 && fake.getString('c') === 'new' && !fake.has('b') && fake.getString('b', 'fb') === 'fb' && fake.getInt('b', 7) === 7, '讀的時候先看記憶體那一份（改過的、刪掉的）');
+    check(log.count === 4 && log.keys.join() === 'a,c,b', '擋下了幾次、哪些鍵（' + log.count + '：' + log.keys.join('、') + '）');
+    sh.restore();
+    fake.set('z', 1);
+    check(calls.join() === 'set z' && fake.getString('a') === '1' && fake.has('b'), 'restore 之後回到原本的讀寫');
+}
+
 console.log(failed === 0 ? '全部通過（' + checks + ' 項）' : failed + ' 項沒過（共 ' + checks + ' 項）');
 process.exit(failed === 0 ? 0 : 1);

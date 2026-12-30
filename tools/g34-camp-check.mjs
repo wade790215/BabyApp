@@ -22,6 +22,13 @@
 //                        容錯才認得的寫「指法未核對」、最下面 4% 不收、
 //                        認不得只有氣聲＋提示、長條三段、出聲黏住、兩指同一孔、touchCancel／失焦／hidden 全停、說明面板、音名、靜音小字、兩種大小的版面、
 //                        開關 20 次、返回。--only clarinet 只走這一輪；只點別的段名時不走
+//                       sandbox＝擺設測試模式（2026-12-30）：自己一輪 ?debug → ?debug&sandbox → ?debug；正常模式拍下 localStorage、檔案櫃、營地的樣子，
+//                        sandbox 裡標籤在、擺設全有、佈置擺一件、放一件進小屋、換牆地板、拔花種花、換衣服、過一關、改生字，之後拿掉參數重新整理逐鍵一樣。
+//                        這一輪自己另外開一個帶同步假後端的本機伺服器（資料放暫存資料夾，走完刪掉），正常模式先建家庭、把同步開起來，
+//                        再進 ?sandbox：整段不能有 /api/ 請求，localStorage、檔案櫃、IndexedDB（babyapp、babyapp-sync）每個 store 的雜湊、同步伺服器的資料夾都不能動；
+//                        在裡面把生字設了再清空、Save.reset()（走 prefs.remove）也一樣；標籤要「從它自己一路到最上層都看得見」，
+//                        而且在 hub、map、book、dressup、words、build、make、route、sync、piano、clarinet、soundlab 都不疊到點得到的東西和字。
+//                        --only sandbox 只走這一輪；只點別的段名時不走
 //       --shots 資料夾  每一步存一張截圖
 //       --verbose       每一步多印幾行細節
 //       --inject 名字   自我測試：故意搞壞一處，看這支會不會紅（renderer＝假裝退回 2D、errors＝塞一筆錯、panel＝告示板面板不開、
@@ -39,7 +46,9 @@
 // 手指是 Chrome 除錯協定的滑鼠事件（跟真的手指一樣會變成 PointerEvent，Pixi 收得到），座標用 game.center／world.screenOfPoint。
 // 它看不到好不好看、運鏡順不順、拖起來的手感，也不是 iPad。
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { createServer } from 'node:net';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -83,13 +92,15 @@ function findBrowser() {
     return list.find(p => p && existsSync(p));
 }
 
-async function startServer() {
+/** syncDir 給了就開同步假後端（資料放那個資料夾）；沒給就 --no-sync。回 { url, stop }。 */
+async function startServer(syncDir) {
     const port = await freePort();
-    const child = spawn('python', [join(REPO, 'tools', 'web-serve.py'), String(port), join(REPO, 'web'), '--no-sync'],
+    const child = spawn('python', [join(REPO, 'tools', 'web-serve.py'), String(port), join(REPO, 'web'), ...(syncDir ? ['--sync-dir', syncDir] : ['--no-sync'])],
         { stdio: 'ignore', windowsHide: true });
-    cleanups.push(() => killTree(child));
+    const stop = () => killTree(child);
+    cleanups.push(stop);
     await waitSite('http://localhost:' + port);
-    return 'http://localhost:' + port;
+    return { url: 'http://localhost:' + port, stop };
 }
 async function waitSite(site) {
     for (let i = 0; i < 100; i++) {
@@ -1309,7 +1320,7 @@ const seenRounds = [];     // [{ name, pass, fail, skip }]
 
 async function main() {
     const portArg = option('port');
-    const site = portArg ? 'http://localhost:' + portArg : await startServer();
+    let site = portArg ? 'http://localhost:' + portArg : (await startServer()).url;
     if (portArg) await waitSite(site);
     const failedLoads = [];
     let netTick = 0;                    // 網路有動靜就加一：開機等待用它判斷「還在載」還是「卡死了」
@@ -4588,7 +4599,7 @@ async function main() {
     }
 
     // 有點名輪（3d,2d,nogl）就只走那幾輪；只點段名（fingers…）就每一輪都進去、只跑那一段
-    const runs = n => !ONLY || !ONLY.some(g => ['3d', '2d', 'nogl', 'gl1', 'noambient', 'nomodel', 'nohut', 'noflower', 'toon0', 'gl1all', 'toonbad', 'music', 'piano', 'clarinet'].includes(g)) || ONLY.includes(n);
+    const runs = n => !ONLY || !ONLY.some(g => ['3d', '2d', 'nogl', 'gl1', 'noambient', 'nomodel', 'nohut', 'noflower', 'toon0', 'gl1all', 'toonbad', 'music', 'piano', 'clarinet', 'sandbox'].includes(g)) || ONLY.includes(n);
     // ---------- 會動的小東西（S4）：3d 和 gl1 兩輪各走一次；?noambient 另外一輪 ----------
     async function ambientStep() {
         await step('ambient', '小東西：6 個 draw call、蝴蝶會動、連跑 60 秒不壞、三角形和每幀毫秒在預算裡', async () => {
@@ -5253,6 +5264,7 @@ async function main() {
     if (!ONLY || ONLY.includes('music')) await musicRound();       // 營地樂器 S1：試聽頁（只點別的段名的時候不走）
     if (!ONLY || ONLY.includes('piano')) await pianoRound();       // 營地樂器 S3：鋼琴（只點別的段名的時候不走）
     if (!ONLY || ONLY.includes('clarinet')) await clarinetRound(); // 營地樂器 S4：單簧管（只點別的段名的時候不走）
+    if (!ONLY || ONLY.includes('sandbox')) await sandboxRound();   // 擺設測試模式 ?sandbox（只點別的段名的時候不走）
 
     // ---------- 隊員精緻化（S1a 卡通明暗、S1b 臉、S1c 動作）：3d、gl1 兩輪；?toon=0、?webgl1&toon=all 各一小輪 ----------
     // 網頁裡的共用開頭：g、w（world）、a（hero3d）、d（a.debug）、F(幾幀, 畫不畫) 用 world.frame 自己推時間
@@ -8018,6 +8030,357 @@ async function main() {
             const s = await C('({ v: g.voice.info.voices, l: g.state.listening })');
             if (s.v || s.l) return '回營地之後 ' + JSON.stringify(s);
         }, { layout: false });
+    }
+
+    // ---------- 擺設測試模式（?sandbox，2026-12-30）：在裡面做的事都不能留下來 ----------
+    // 這一輪要在「真實存檔已經開了同步」的情況下驗（sandbox 照樣啟動同步的話才看得出來），而別的輪的伺服器是 --no-sync，
+    // 所以這一輪自己另外開一個帶同步假後端的本機伺服器，資料放這一輪自己的暫存資料夾，走完就關掉、刪掉。
+    async function sandboxRound() {
+        const syncDir = mkdtempSync(join(tmpdir(), 'g34-sandbox-sync-'));
+        const before = site;
+        let server = null;
+        try {
+            server = await startServer(syncDir);
+            site = server.url;
+            await sandboxSteps(syncDir);
+        } finally {
+            site = before;
+            if (server) server.stop();
+            for (let i = 0; i < 20 && existsSync(syncDir); i++) {
+                try { rmSync(syncDir, { recursive: true, force: true }); } catch (e) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250); }
+            }
+        }
+    }
+
+    async function sandboxSteps(syncDir) {
+        if (!(await openRound('sandbox', '?debug', '擺設測試模式（?debug＋同步開著 → ?debug&sandbox → ?debug）'))) return;
+        // IndexedDB（檔案櫃 babyapp、同步自己的 babyapp-sync）每個 store 的內容雜湊：Blob、二進位照位元組算，物件照鍵排序
+        const IDBSNAP = `(async () => {
+            const hex = async buf => [...new Uint8Array(await crypto.subtle.digest('SHA-256', buf))].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 16);
+            const enc = async v => {
+                if (v instanceof Blob) return 'blob:' + await hex(await v.arrayBuffer());
+                if (v instanceof ArrayBuffer) return 'ab:' + await hex(v);
+                if (ArrayBuffer.isView(v)) return 'view:' + await hex(v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength));
+                if (v && typeof v === 'object') {
+                    const parts = [];
+                    for (const k of Object.keys(v).sort()) parts.push(JSON.stringify(k) + ':' + await enc(v[k]));
+                    return (Array.isArray(v) ? '[' : '{') + parts.join(',') + '}';
+                }
+                return JSON.stringify(v);
+            };
+            const names = indexedDB.databases ? (await indexedDB.databases()).map(d => d.name).filter(n => n === 'babyapp' || n === 'babyapp-sync').sort() : [];
+            const out = {};
+            for (const name of names) {
+                const db = await new Promise((ok, no) => { const r = indexedDB.open(name); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+                out[name] = {};
+                for (const store of [...db.objectStoreNames].sort()) {
+                    const rows = await new Promise((ok, no) => {
+                        const rq = db.transaction(store, 'readonly').objectStore(store).openCursor();
+                        const got = [];
+                        rq.onsuccess = () => { const c = rq.result; if (c) { got.push([c.key, c.value]); c.continue(); } else ok(got); };
+                        rq.onerror = () => no(rq.error);
+                    });
+                    const parts = [];
+                    for (const [k, v] of rows) parts.push(JSON.stringify(k) + '=' + await enc(v));
+                    out[name][store] = rows.length + ':' + await hex(new TextEncoder().encode(parts.join('\\n')));
+                }
+                db.close();
+            }
+            return out;
+        })()`;
+        // 網頁裡：localStorage 的每一個鍵、檔案櫃那一份進度、有哪些 IndexedDB、每個 store 的雜湊（直接讀 localStorage，不經過 prefs，sandbox 時看到的是真的那一份）
+        const SNAP = `(async () => {
+            const ls = {};
+            for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); ls[k] = localStorage.getItem(k); }
+            let file = null;
+            try { const b = await __g34.Store.read('g34/progress.json'); file = b ? await b.text() : null; } catch (e) { file = 'ERR ' + e.message; }
+            const dbs = indexedDB.databases ? (await indexedDB.databases()).map(d => d.name).sort() : null;
+            const idb = await ${IDBSNAP};
+            return { ls, file, dbs, idb };
+        })()`;
+        const CAMP = `(() => { const g = __g34.screens.camp.game;
+            return { items: g.items.slice().sort((a, b) => (a.id < b.id ? -1 : 1)), bag: g.bag.slice().sort(), indoor: g.indoor.map(t => t.id).sort(),
+                plants: JSON.stringify(g.garden.plants), seeds: g.garden.seeds, hut: g.hutStyle.save, look: JSON.stringify(__g34.Save.look()) }; })()`;
+        const diffKeys = (a, b) => {
+            const out = [];
+            for (const k of new Set(Object.keys(a).concat(Object.keys(b)))) if (a[k] !== b[k]) out.push(k + (k in a ? '' : '（多出來）') + (k in b ? '' : '（不見了）'));
+            return out;
+        };
+        /** IndexedDB 雜湊的差：哪個資料庫的哪個 store 不一樣（only＝只比這幾個資料庫）。 */
+        const diffIdb = (a, b, only) => {
+            const out = [];
+            for (const db of new Set(Object.keys(a).concat(Object.keys(b)))) {
+                if (only && only.indexOf(db) < 0) continue;
+                const x = a[db] || {}, y = b[db] || {};
+                for (const s of new Set(Object.keys(x).concat(Object.keys(y)))) if (x[s] !== y[s]) out.push(db + '/' + s);
+            }
+            return out;
+        };
+        /** 同步假後端資料夾：每個檔的路徑、大小、修改時間、內容雜湊（排好序的一串字）。 */
+        const dirDigest = dir => {
+            const out = [];
+            const walk = d => {
+                for (const e of readdirSync(d, { withFileTypes: true })) {
+                    const p = join(d, e.name);
+                    if (e.isDirectory()) { walk(p); continue; }
+                    const st = statSync(p);
+                    out.push(p.slice(dir.length) + ' ' + st.size + ' ' + Math.round(st.mtimeMs) + ' ' + createHash('sha256').update(readFileSync(p)).digest('hex').slice(0, 16));
+                }
+            };
+            walk(dir);
+            return out.sort();
+        };
+        const diffLines = (a, b) => {
+            const A = new Set(a), B = new Set(b);
+            return b.filter(x => !A.has(x)).map(x => '新增或改了 ' + x.split(' ')[0]).concat(a.filter(x => !B.has(x)).map(x => '不見或改了 ' + x.split(' ')[0]));
+        };
+        const reboot = async query => {
+            await send('Page.navigate', { url: site + PATH + query });
+            await sleep(500);
+            const ok = await until(() => run('!!(window.__c && __c.ready())').catch(() => false), 90000, 200);
+            if (!ok) return false;
+            if (!(await run('__c.rafRuns()'))) await run('__c.drive()');
+            round.seen = 0;
+            await until(() => G('g.items.length > 0'), 8000, 100);
+            await sleep(2500);          // 開營地那一下會寫的（落下、搬家、檔案櫃）都寫完
+            return true;
+        };
+        const apiCalls = () => [...urls.values()].filter(u => u.indexOf('/api/') >= 0).length;
+        /** 標籤本身看不看得到（不靠 boot.js 自己的 label：從節點自己一路查到最上層）。回沒過的原因（空陣列＝好）。 */
+        const tagProblems = () => run(`(() => {
+            const t = __g34.sandbox.node, W = innerWidth, H = innerHeight, why = [];
+            if (!t) return ['沒有標籤'];
+            for (let n = t; n; n = n.parent) {
+                const name = n.label || n.constructor.name;
+                if (n.visible === false) why.push(name + ' visible=false');
+                if (n.renderable === false) why.push(name + ' renderable=false');
+                if (n._active === false) why.push(name + ' 關著');
+                if (!(n.alpha > 0)) why.push(name + ' alpha=' + n.alpha);
+            }
+            if (!t.activeInHierarchy) why.push('activeInHierarchy 是 false');
+            let txt = null;
+            const find = n => { if (txt) return; if (n._g && n._g.kind === 'text') { txt = n; return; } for (const c of n.children || []) find(c); };
+            find(t);
+            if (!txt || !txt._g.text || txt._g.text.indexOf('測試模式') < 0) why.push('標籤沒有字：' + (txt ? txt._g.text : '沒有文字節點'));
+            const b = t.getBounds();
+            if (!(b.width > 1 && b.height > 1)) why.push('標籤的框沒有大小');
+            if (b.x < -0.5 || b.y < -0.5 || b.x + b.width > W + 0.5 || b.y + b.height > H + 0.5) why.push('標籤跑出畫面：' + Math.round(b.x) + ',' + Math.round(b.y) + ' ' + Math.round(b.width) + 'x' + Math.round(b.height));
+            if (b.y + b.height > H * 0.96) why.push('標籤壓到最下面 4%');
+            const font = __g34.sandbox.font;
+            if (!(font >= 20)) why.push('字只有 ' + font + ' 像素（要 20 以上）');
+            return why;
+        })()`);
+        /** 標籤跟哪些點得到的 Pixi 東西、哪些看得見的字疊在一起（整個畫面那麼大的不算：那是接空白處的）。 */
+        const tagOverlaps = () => run(`(() => {
+            const t = __g34.sandbox.rect, W = innerWidth, H = innerHeight, hits = [];
+            if (!t) return ['沒有標籤'];
+            const touch = b => b.width > 0 && b.height > 0 && b.x < t.x1 && b.x + b.width > t.x0 && b.y < t.y1 && b.y + b.height > t.y0;
+            const walk = n => {
+                if (!n || n.visible === false || n.renderable === false || n._active === false || n.alpha === 0) return;
+                if (n._listening && n.eventMode !== 'none' && n.label !== 'SandboxTag') {
+                    const b = n.getBounds();
+                    if (b.width < W * 0.9 && b.height < H * 0.9 && touch(b)) hits.push(n.label);
+                }
+                if (n.style && typeof n.text === 'string' && n.text !== '') {      // 任何 Pixi 文字；框是整行，算字的墨的範圍（跟 boot.js 同一個算法）
+                    const b = n.getBounds(), dy = b.height * 0.15;
+                    if (touch({ x: b.x + 6, y: b.y + dy, width: b.width - 12, height: b.height - 2 * dy })) hits.push('字「' + n.text.slice(0, 12) + '」');
+                }
+                for (const c of n.children || []) walk(c);
+            };
+            walk(__g34.screens[__g34.nav.current]);
+            return hits;
+        })()`);
+
+        let normal = null, camp0 = null, srv0 = null;
+        await step('sandbox', '正常模式：記一批過關、開營地、種一朵花、設生字、開同步（建一個家庭並傳上去），拍下 localStorage／檔案櫃／IndexedDB／伺服器資料夾／營地的樣子', async () => {
+            await call('seed', false);
+            await run('__g34.nav.show("hub"); __g34.nav.show("camp")');
+            if (!(await untilG('g.items.length > 0', 5000))) return '營地上沒有擺設';
+            const planted = await G('g.garden.seeds > 0 ? g.plant("A0", "tulip") : false');
+            note('種花：' + planted);
+            await run('__g34.nav.show("words"); __g34.screens.words.game.setWords("原本 字"); __g34.nav.show("camp")');
+            // 開同步：照同步頁的做法（Sync.draft → Sync.enable），再跑到好
+            const en = await run('(async () => { const c = await __g34.Sync.draft(); return __g34.Sync.enable(c); })()');
+            if (!en || !en.ok) return '開同步沒成功：' + JSON.stringify(en);
+            // 重開一次正常模式，讓開機那一下會寫的都寫完，拍下的才是「穩定的」那一份
+            if (!(await reboot('?debug'))) return '重開正常模式之後營地沒好';
+            // 等同步真的停下來：開機延遲 3 秒、存檔延遲 5 秒的那幾輪都跑完，同步自己的 IndexedDB 連兩次一樣才算
+            let prevIdb = null;
+            for (let i = 0; i < 5; i++) {
+                await run('__g34.Sync.run()');
+                await until(() => run('__g34.Sync.state === "ok" && !__g34.Sync.busy && __g34.Sync.pending === 0'), 20000, 200);
+                await sleep(6500);
+                const cur = await run(IDBSNAP);
+                if (prevIdb && !diffIdb(prevIdb, cur).length) break;
+                prevIdb = cur;
+            }
+            const st = await run('({ on: __g34.Sync.on, state: __g34.Sync.state, pending: __g34.Sync.pending, busy: __g34.Sync.busy })');
+            if (!st.on || st.state !== 'ok' || st.pending || st.busy) return '同步沒有穩定下來：' + JSON.stringify(st);
+            normal = await run(SNAP);
+            camp0 = await run(CAMP);
+            srv0 = dirDigest(syncDir);
+            if (await run('__g34.sandbox.on')) return '沒帶參數 __g34.sandbox.on 是 true';
+            if (await run('__g34.sandbox.label')) return '沒帶參數也有標籤';
+            if (!normal.file) return '檔案櫃裡沒有 g34/progress.json（正常模式應該寫）';
+            if (!normal.idb.babyapp || !normal.idb['babyapp-sync']) return 'IndexedDB 少了 babyapp 或 babyapp-sync：' + JSON.stringify(Object.keys(normal.idb));
+            if (srv0.length < 2) return '同步假後端的資料夾裡只有 ' + srv0.length + ' 個檔（同步沒有真的傳上去）';
+            if (normal.ls['babyapp.g34.words'] !== '原本 字') return '正常模式的生字沒有存進 localStorage：' + normal.ls['babyapp.g34.words'];
+            say('      正常：localStorage ' + Object.keys(normal.ls).length + ' 個鍵、地上 ' + camp0.items.length + ' 件、背包 ' + camp0.bag.length + '、花 ' + camp0.plants + '、種子 ' + camp0.seeds + '、同步 ' + st.state + '、伺服器資料夾 ' + srv0.length + ' 個檔');
+            if (await run('__g34.sandbox.writes.count') !== 0) return '沒帶參數也算了擋下的寫入';
+        });
+        if (!normal) return;
+
+        /** 真的那一份有沒有被動到：localStorage、檔案櫃、IndexedDB（含同步自己的）、伺服器資料夾、/api/ 請求。 */
+        const untouched = async (api0, label) => {
+            const why = [];
+            const now = await run(SNAP);
+            const d = diffKeys(normal.ls, now.ls);
+            if (d.length) why.push(label + ' localStorage 變了：' + d.join('、'));
+            if (now.file !== normal.file) why.push(label + ' 檔案櫃的 g34/progress.json 變了');
+            if (JSON.stringify(now.dbs) !== JSON.stringify(normal.dbs)) why.push(label + ' IndexedDB 變了：' + JSON.stringify(normal.dbs) + ' → ' + JSON.stringify(now.dbs));
+            const di = diffIdb(normal.idb, now.idb);
+            if (di.length) why.push(label + ' IndexedDB 內容變了：' + di.join('、'));
+            const ds = diffLines(srv0, dirDigest(syncDir));
+            if (ds.length) why.push(label + ' 同步伺服器的資料夾變了：' + ds.slice(0, 4).join('、'));
+            const calls = apiCalls() - api0;
+            if (calls) why.push(label + ' 打了 ' + calls + ' 次 /api/');
+            return why;
+        };
+
+        let api0 = 0;
+        await step('sandbox', '進 ?debug&sandbox：on、標籤在（一路到最上層都看得見）、擺設全部算拿到、原本地上的都還在原來的格子', async () => {
+            api0 = apiCalls();
+            if (!(await reboot('?debug&sandbox'))) return '?sandbox 開不起來';
+            const s = await run(`(async () => { const F = await import('/src/modules/grade34/finds.js');
+                return { on: __g34.sandbox.on, label: __g34.sandbox.label, rect: __g34.sandbox.rect, owned: __g34.sandbox.owned,
+                    all: F.FINDS.filter(f => f.kind === 'deco').length + F.STARTERS.length, finds: F.ownedFinds(() => 0).length, total: F.FINDS.length,
+                    unlocked: __g34.Save.unlocked('route', 20), cleared: __g34.Save.cleared('glyph') }; })()`);
+            const c = await run(CAMP);
+            say('      ' + JSON.stringify({ owned: s.owned, all: s.all, finds: s.finds + '/' + s.total, rect: s.rect, ground: c.items.length, bag: c.bag.length }));
+            const why = [];
+            if (!s.on) why.push('__g34.sandbox.on 不是 true');
+            if (!s.label) why.push('沒有標籤');
+            why.push(...(await tagProblems()));
+            if (s.owned !== s.all) why.push('擁有的擺設 ' + s.owned + '（要 ' + s.all + '）');
+            if (s.finds !== s.total) why.push('發現 ' + s.finds + '/' + s.total);
+            if (!s.unlocked || s.cleared < 99) why.push('關卡沒有全開（unlocked ' + s.unlocked + '、cleared ' + s.cleared + '）');
+            const here = {};
+            for (const t of c.items) here[t.id] = t.c + ',' + t.r;
+            const moved = camp0.items.filter(t => here[t.id] !== t.c + ',' + t.r).map(t => t.id);
+            if (moved.length) why.push('原本地上的有 ' + moved.length + ' 件不在原來的格子：' + moved.slice(0, 5).join('、'));
+            if (c.items.length + c.bag.length + c.indoor.length !== s.all) why.push('地上 ' + c.items.length + '＋背包 ' + c.bag.length + '＋小屋 ' + c.indoor.length + ' ≠ ' + s.all);
+            const over = await tagOverlaps();
+            if (over.length) why.push('標籤疊到點得到的東西或字：' + over.join('、'));
+            if (why.length) return why.join('；');
+        });
+        await step('sandbox', '在 sandbox 裡：佈置拿一件擺到地上、放一件進小屋、換牆和地板、拔花又種花、換衣服、過一關、改生字；真的那一份（含同步）一個字都沒動', async () => {
+            const why = [];
+            await G('g.decorate(true)');
+            await G('g.openBag()');
+            await sleep(300);
+            const overBag = await tagOverlaps();
+            if (overBag.length) why.push('背包開著時標籤疊到：' + overBag.join('、'));
+            const bag = await G('g.bag');
+            if (bag.length < 2) return '背包裡不到兩件（' + bag.length + '）';
+            const outId = bag[0];
+            const out = await G('g.takeOut(' + JSON.stringify(outId) + ')');
+            if (!out || (await run('__g34.Save.where(' + JSON.stringify(outId) + ')')) !== 'ground') why.push('從背包拿出來沒有到地上（' + out + '）');
+            await G('g.decorate(false)');
+            await G('g.enterHut()');
+            await sleep(400);
+            const hutId = (await G('g.bag'))[0];
+            const inside = await G('g.takeOut(' + JSON.stringify(hutId) + ')');
+            if (!inside || (await run('__g34.Save.where(' + JSON.stringify(hutId) + ')')) !== 'hut') why.push('放進小屋沒有成功（' + inside + '、' + (await run('__g34.Save.where(' + JSON.stringify(hutId) + ')')) + '）');
+            const overHut = await tagOverlaps();
+            if (overHut.length) why.push('小屋裡標籤疊到：' + overHut.join('、'));
+            await G('g.setHutStyle(' + JSON.stringify('') + ', ' + JSON.stringify('') + ')');
+            const styles = await run(`(async () => { const h = await import('/src/modules/grade34/hutplan.js'); return { w: h.HUT_WALLS.map(x => x.id), f: h.HUT_FLOORS.map(x => x.id) }; })()`);
+            await G('g.setHutStyle(' + JSON.stringify(styles.w[styles.w.length - 1]) + ', ' + JSON.stringify(styles.f[styles.f.length - 1]) + ')');
+            await G('g.exitHut()');
+            await sleep(300);
+            const pulled = await G('g.pull("A0")');
+            const replant = await G('g.plant("A1", "rose")');
+            if (!replant) why.push('種花沒有成功（拔 ' + pulled + '）');
+            await run(`(async () => { const W = await import('/src/modules/grade34/avatar/wardrobe.js'); const look = Object.assign({}, W.DEFAULT_LOOK, __g34.Save.look() || {});
+                const other = W.WARDROBE.top.find(i => i.id !== look.top); __g34.nav.show('dressup'); __g34.screens.dressup.game.pick('top', other.id); __g34.nav.show('camp'); return other.id; })()`);
+            await run('__g34.Save.record("route", 3, 3)');
+            if ((await run('__g34.Save.stars("route", 3)')) !== 3) why.push('過關沒有記在記憶體裡');
+            await run('__g34.nav.show("words"); __g34.screens.words.game && __g34.screens.words.game.setWords && __g34.screens.words.game.setWords("測試 字"); __g34.nav.show("camp")');
+            const w = await run('__g34.sandbox.writes');
+            say('      擋下 ' + w.count + ' 次寫入：' + w.keys.join('、'));
+            if (!(w.count > 0)) why.push('一次寫入都沒擋下（應該有）');
+            for (const k of ['babyapp.g34.world', 'babyapp.g34.progress', 'babyapp.g34.avatar']) if (w.keys.indexOf(k) < 0) why.push('沒擋到 ' + k);
+            // 等過同步的開機延遲（3 秒）和存檔延遲（5 秒），sandbox 要是偷偷開了同步，這時候早就打 API、改 IndexedDB 了
+            await sleep(6500);
+            why.push(...(await untouched(api0, 'sandbox 裡')));
+            if (why.length) return why.join('；');
+        });
+        await step('sandbox', 'sandbox 裡別的畫面（含鋼琴、單簧管、試聽頁）也有標籤、不疊到點得到的東西和字；同步頁說不同步、沒有鈕', async () => {
+            const why = [];
+            const where = [];
+            for (const [name, arg] of [['hub'], ['map', 'make'], ['book'], ['dressup'], ['words'], ['build'], ['make', 0], ['route', 0], ['sync'], ['piano'], ['clarinet'], ['soundlab']]) {
+                const shown = await run('__g34.nav.show(' + JSON.stringify(name) + (arg === undefined ? '' : ', ' + JSON.stringify(arg)) + ')');
+                if (!shown) { why.push(name + ' 開不了'); continue; }
+                await sleep(900);
+                if (!(await run('__g34.sandbox.label'))) why.push(name + ' 沒有標籤');
+                for (const p of await tagProblems()) why.push(name + '：' + p);
+                const over = await tagOverlaps();
+                if (over.length) why.push(name + '：標籤疊到 ' + over.join('、'));
+                where.push(name + '＝' + (await run('__g34.sandboxSpot()')));
+            }
+            say('      標籤的位置（0 左下、1 右下、2 上面正中間、3 下面正中間）：' + where.join('、'));
+            const s = await run('(() => { const g = __g34.screens.sync.game; return { text: g.statusText, on: Object.keys(g.buttons).filter(k => g.buttons[k].activeInHierarchy) }; })()');
+            if (s.text.indexOf('測試模式') < 0) why.push('同步頁的字：' + s.text);
+            if (s.on.length) why.push('同步頁還有鈕：' + s.on.join('、'));
+            await run('__g34.nav.show("camp")');
+            await sleep(300);
+            const calls = apiCalls() - api0;
+            if (calls) why.push('逛完這些畫面打了 ' + calls + ' 次 /api/');
+            if (why.length) return why.join('；');
+        });
+        await step('sandbox', '?debug&sandbox&camp2d：2D 營地也有標籤、擺設全有、不疊到點得到的東西和字', async () => {
+            if (!(await reboot('?debug&sandbox&camp2d'))) return '2D 開不起來';
+            const s = await run(`(async () => { const F = await import('/src/modules/grade34/finds.js');
+                return { on: __g34.sandbox.on, label: __g34.sandbox.label, owned: __g34.sandbox.owned, all: F.FINDS.filter(f => f.kind === 'deco').length + F.STARTERS.length, r: __g34.screens.camp.game.renderer }; })()`);
+            const why = [];
+            if (s.r !== '2d') why.push('renderer 是 ' + s.r);
+            if (!s.on || !s.label) why.push('on ' + s.on + '、標籤 ' + s.label);
+            if (s.owned !== s.all) why.push('擁有 ' + s.owned + '（要 ' + s.all + '）');
+            why.push(...(await tagProblems()));
+            const over = await tagOverlaps();
+            if (over.length) why.push('標籤疊到：' + over.join('、'));
+            if (why.length) return why.join('；');
+        });
+        await step('sandbox', '在 sandbox 裡把生字設了再清空、Save.reset()（都走 prefs.remove）：真的那一份一個字都沒動', async () => {
+            const why = [];
+            await run('__g34.nav.show("words"); __g34.screens.words.game.setWords("暫時 字"); __g34.screens.words.game.setWords(""); __g34.nav.show("hub")');
+            await run('__g34.Save.reset()');
+            if ((await run('__g34.Save.stars("route", 3)')) !== 0) why.push('Save.reset() 之後記憶體裡還有星星');
+            const w = await run('__g34.sandbox.writes');
+            for (const k of ['babyapp.g34.words', 'babyapp.g34.world', 'babyapp.g34.progress']) if (w.keys.indexOf(k) < 0) why.push('沒擋到 ' + k);
+            why.push(...(await untouched(api0, 'remove 之後')));
+            if (why.length) return why.join('；');
+        }, { layout: false });
+        await step('sandbox', '拿掉參數重新整理：localStorage 逐鍵一樣、檔案櫃一樣、營地跟一開始一樣、沒有標籤、on 是 false；同步照常', async () => {
+            if (!(await reboot('?debug'))) return '回正常模式之後營地沒好';
+            const after = await run(SNAP), c = await run(CAMP);
+            const why = [];
+            const d = diffKeys(normal.ls, after.ls);
+            if (d.length) why.push('localStorage 不一樣：' + d.join('、'));
+            if (after.file !== normal.file) why.push('檔案櫃的 g34/progress.json 不一樣');
+            if (JSON.stringify(after.dbs) !== JSON.stringify(normal.dbs)) why.push('IndexedDB 不一樣');
+            const di = diffIdb(normal.idb, after.idb, ['babyapp']);       // 同步自己的 babyapp-sync 會因為又同步了一次而變，這裡只比檔案櫃
+            if (di.length) why.push('檔案櫃的 IndexedDB 內容不一樣：' + di.join('、'));
+            for (const k of Object.keys(camp0)) if (JSON.stringify(camp0[k]) !== JSON.stringify(c[k])) why.push('營地的 ' + k + ' 不一樣');
+            if (await run('__g34.sandbox.on')) why.push('on 還是 true');
+            if (await run('__g34.sandbox.label')) why.push('還有標籤');
+            if ((await run('__g34.Save.stars("route", 3)')) !== 0) why.push('sandbox 裡過的那一關留下來了');
+            const sync = await run('(async () => { const r = await __g34.Sync.run(); return { on: __g34.Sync.on, state: __g34.Sync.state }; })()');
+            if (!sync.on || sync.state !== 'ok') why.push('拿掉參數之後同步不正常：' + JSON.stringify(sync));
+            const errs = await run('__g34.errors.length');
+            if (errs) why.push('errors 有 ' + errs + ' 筆');
+            if (why.length) return why.join('；');
+        });
     }
 
     // ---------- 收尾 ----------

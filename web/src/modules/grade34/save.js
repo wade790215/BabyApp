@@ -5,6 +5,7 @@ import { prefs } from '../../core/settings.js';
 import { Store } from '../../core/store.js';
 import { mergeBundles, sameBundle, cleanBundle, spotStamp, spotWhere, cleanGarden, cleanHut } from './savemerge.js';
 import { emptyGarden, seedCount, plantAt, pullAt } from './garden.js';
+import { Sandbox } from './sandbox.js';
 
 // 雲端同步：進度另外抄一份到檔案櫃的 g34/progress.json，core/sync.js 會把它跟家人照片一起同步。
 // 這台的進度還是以 localStorage 為準，那個檔只是拿來搬的：別台的檔進來就合併（每關取星星多的，savemerge.js），
@@ -21,8 +22,8 @@ const DEVICE_KEY = 'babyapp.g34.device'; // 這台裝置的 id（種子的計數
 let data = null, world = null;
 const recordHooks = [];
 
-// 網址加 ?unlock：每一關都開著（給大人試玩、挑關卡用）
-const unlockAll = typeof location !== 'undefined' && new URLSearchParams(location.search).has('unlock');
+// 網址加 ?unlock：每一關都開著（給大人試玩、挑關卡用）；?sandbox（擺設測試模式，sandbox.js）也一樣
+const unlockAll = (typeof location !== 'undefined' && new URLSearchParams(location.search).has('unlock')) || Sandbox.on;
 
 function load() {
     if (data) return data;
@@ -267,7 +268,7 @@ export const Save = {
 
     /** 開機時叫一次（檔案櫃開好之後）：把檔案櫃裡那一份合進來，之後別台傳來的也會合。 */
     async attach() {
-        if (attached || !Store.available) return;
+        if (attached || !Store.available || Sandbox.on) return;        // 擺設測試模式：不接檔案櫃（pushFile 就一直不寫），也就不會同步
         attached = true;
         Store.onChanged((name, what, from) => {
             if (name === FILE && what === 'write' && from === 'sync') pullFile();

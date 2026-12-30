@@ -7,6 +7,7 @@ import { Sync } from '../../../core/sync.js';
 import { T, background, button, header, toast } from '../theme.js';
 import { Save } from '../save.js';
 import { exportText, importText, totalStars } from '../savemerge.js';
+import { Sandbox } from '../sandbox.js';
 
 const encode = text => btoa(unescape(encodeURIComponent(text)));
 const decode = text => decodeURIComponent(escape(atob(text)));
@@ -73,6 +74,13 @@ export function create(parent, nav) {
     function refresh() {
         const s = Sync.state;
         backupTitle.setText('這台現在有 ' + totalStars(Save.bundle()) + ' 顆星。\n匯出：把進度變成一段文字，換裝置時貼過去。');
+        if (Sandbox.on) {       // 擺設測試模式：不同步（鈕都收起來；匯出、匯入照樣能用，匯入的也只在記憶體裡）
+            status.setText('現在是擺設測試模式（網址有 ?sandbox）：不會存檔，也不會同步。');
+            codeText.setText('');
+            note.setText('拿掉網址的 ?sandbox 重新整理，就回到原本的進度。');
+            layout([]);
+            return;
+        }
         if (state.mode === 'draft') {
             status.setText('這是你們家的代碼。請抄下來或拍照，別台平板輸入它就會拿到同一份進度。');
             codeText.setText(Sync.groupCode(state.draft));
@@ -222,7 +230,7 @@ export function create(parent, nav) {
     screen.open = () => {
         state.mode = 'idle'; state.offArmed = false; state.showCode = false;
         refresh();
-        Sync.probe().then(refresh, refresh);
+        if (!Sandbox.on) Sync.probe().then(refresh, refresh);
     };
     screen.onDisable(() => { closeEditor(); tip.hush(); });
 

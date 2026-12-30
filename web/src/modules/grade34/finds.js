@@ -43,13 +43,17 @@ for (const f of STARTERS) BY_ID[f.id] = f;
 export const findById = id => BY_ID[id] || null;
 /** 那一關的發現（level0 從 0 算）；沒有就 null。 */
 export const findFor = (game, level0) => BY_ID[game + '-' + (level0 + 1)] || null;
+// 擺設測試模式（sandbox.js）：true＝每一件都算拿到了（不看星星）。只有 sandbox.js 開機時叫；平常一直是 false。
+let ownAll = false;
+export function ownEverything(on) { ownAll = !!on; }
 /** 拿到了哪些。stars(game, level0) 回那一關幾顆星。 */
-export const ownedFinds = stars => FINDS.filter(f => stars(f.game, f.level - 1) > 0);
+export const ownedFinds = stars => (ownAll ? FINDS.slice() : FINDS.filter(f => stars(f.game, f.level - 1) > 0));
 /** 營地上會出現的擺設：基本款（還在 STARTERS 裡的）＋過關帶回來的擺設。圖鑑要看的是 ownedFinds，不是這個。 */
 export const ownedDeco = stars => STARTERS.concat(ownedFinds(stars).filter(f => f.kind === 'deco'));
 export const islandFinds = game => FINDS.filter(f => f.game === game);
 /** 這座島還沒拿到的下一個（照關卡順序）；都拿到了回 null。 */
 export function nextFind(game, stars) {
+    if (ownAll) return null;
     for (const f of FINDS) if (f.game === game && !(stars(f.game, f.level - 1) > 0)) return f;
     return null;
 }
