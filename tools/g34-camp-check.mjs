@@ -22,7 +22,11 @@
 //                        換速度、停得乾淨、面板的版面，最後用一般網址（沒有 ?debug、?draft）看它不出現。--only music 只走這一輪；只點別的段名時不走
 //                       piano＝營地樂器 S3 的鋼琴（2026-12-29）：自己一輪 ?debug&show=piano，不開營地；三指同時（Input.dispatchTouchEvent，收不到就退回假的 PointerEvent）、
 //                        滑過五個白鍵、同一個鍵兩根手指、按著換八度、點縮圖、pointercancel／失焦／hidden 全停、最下面 4%、切音名並重新整理、說明面板、靜音小字、
-//                        兩種大小的版面（白鍵寬 ≥ 80）、開關 20 次、返回。--only piano 只走這一輪；只點別的段名時不走
+//                        兩種大小的版面（白鍵寬 ≥ 80）、開關 20 次、返回。--only piano 走這一輪和下面的 song；只點別的段名時不走
+//                       song＝音樂遊戲 M3 的鋼琴曲子模式（2026-12-31）：跟在 piano 後面走，--only song 只走這一段。五個小輪：?debug、?draft、一般網址（一首都沒審過、有審過的各一頁，檔案裡現在不是的那一種在開頁時把日期換掉，所以 SONG_CHECKED 填幾首都跑得完；沒有審過的曲子時
+//                        版面跟做曲子模式之前逐個數字一樣）、?sandbox。選曲面板、五首從頭彈到尾（亮的鍵、落下的長條、合成器收到的音都跟 buildTune 比）、彈錯 20 次、
+//                        6 秒沒彈對、滑過去不算、先聽一次逐音比（五檔速度、每一段）、分段、只有審過的整首自己彈完才記、速度和提示檔重新整理還在、
+//                        兩種大小的版面、靜音和沒有 Web Audio、離開後總線 0、回營地站回鋼琴旁邊、亮著的鍵上的音名、?sandbox 的標籤在每個狀態都不壓琴鍵和落下那一塊、彈一整首不換位置
 //                       clarinet＝營地樂器 S4 的單簧管（2026-12-29）：自己一輪 ?debug&show=clarinet，不開營地；33 個基本指法逐一出聲（譜上的音、實際頻率低兩個半音）、
 //                        左右小指、喉音 B♭4→中音 B4 九根手指 60 毫秒內落下只換一次（真的觸控和看不見的手指各一次）、點一下出聲、沒吹不出聲但顯示音名、
 //                        換音等多久（真的觸控一根手指、九根手指各 20 次，印最小／中位／最大）、只有一根手指 pointercancel 也全停、提示寫多按還是少按、
@@ -5379,7 +5383,7 @@ async function main() {
     }
 
     // 有點名輪（3d,2d,nogl）就只走那幾輪；只點段名（fingers…）就每一輪都進去、只跑那一段
-    const runs = n => !ONLY || !ONLY.some(g => ['3d', '2d', 'nogl', 'gl1', 'noambient', 'nomodel', 'nohut', 'noflower', 'nosky', 'nofog', 'nonature', 'toon0', 'gl1all', 'toonbad', 'music', 'piano', 'clarinet', 'sandbox'].includes(g)) || ONLY.includes(n);
+    const runs = n => !ONLY || !ONLY.some(g => ['3d', '2d', 'nogl', 'gl1', 'noambient', 'nomodel', 'nohut', 'noflower', 'nosky', 'nofog', 'nonature', 'toon0', 'gl1all', 'toonbad', 'music', 'piano', 'song', 'clarinet', 'sandbox'].includes(g)) || ONLY.includes(n);
     // ---------- 會動的小東西（S4）：3d 和 gl1 兩輪各走一次；?noambient 另外一輪 ----------
     async function ambientStep() {
         await step('ambient', '小東西：6 個 draw call、蝴蝶會動、連跑 60 秒不壞、三角形和每幀毫秒在預算裡', async () => {
@@ -6055,6 +6059,7 @@ async function main() {
     await toonRounds();
     if (!ONLY || ONLY.includes('music')) await musicRound();       // 營地樂器 S1：試聽頁（只點別的段名的時候不走）
     if (!ONLY || ONLY.includes('piano')) await pianoRound();       // 營地樂器 S3：鋼琴（只點別的段名的時候不走）
+    if (!ONLY || ONLY.includes('piano') || ONLY.includes('song')) await songRound();    // 音樂遊戲 M3：鋼琴曲子模式（--only piano 也會走）
     if (!ONLY || ONLY.includes('clarinet')) await clarinetRound(); // 營地樂器 S4：單簧管（只點別的段名的時候不走）
     if (!ONLY || ONLY.includes('sandbox')) await sandboxRound();   // 擺設測試模式 ?sandbox（只點別的段名的時候不走）
 
@@ -8618,6 +8623,568 @@ async function main() {
             const s = await P('({ v: g.voice.info.voices, l: g.state.listening })');
             if (s.v || s.l) return '回營地之後 ' + JSON.stringify(s);
         }, { layout: false });
+    }
+
+    // ---------- 音樂遊戲 M3：鋼琴曲子模式（規格 docs/specs/2026-12-31-音樂遊戲與收集獎勵.md 第 2 節、7.3；段名 song） ----------
+    // 該是什麼：這裡自己從 buildTune 算。實際是什麼：從合成器收到的（外面包一層記帳）和畫面上真的畫的東西（琴鍵上亮的那一塊、落下的長條、看得到的字）看，
+    // 不看曲子模式自己報的（game.songs 只拿來按鈕、等畫面）。
+    // 時鐘：網頁的 performance.now 包一層，K.go(毫秒) 一次推一幀 16 毫秒（不畫圖，只叫每幀要做的事），所以時間差最多一幀，不受這台電腦快慢影響。
+    async function songSize(w, h) {
+        await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+        await sleep(300);
+        await run('(__g34.pixi.renderer.resize(innerWidth, innerHeight), true)');
+        await rafTwice();
+    }
+    async function songRound() {
+    const SONG_KIT = `(async () => {
+        const [rt, D, S, Y, U, L] = await Promise.all(['/src/core/runtime.js', '${PATH}music/songdata.js', '${PATH}music/songs.js', '${PATH}music/synth.js', '${PATH}screens/instrumentui.js', '${PATH}music/layouts.js'].map(p => import(p)));
+        const real = performance.now.bind(performance), scr = __g34.screens.piano, g = scr.game;
+        let offset = 0, frozen = null;
+        performance.now = () => (frozen === null ? real() + offset : frozen);
+        const K = window.__sg = { SONGS: D.SONGS.slice().sort((a, b) => a.order - b.order), CHECKED: D.SONG_CHECKED, build: S.buildTune, parts: s => S.partsOf(s).length, black: L.isBlack, ev: [], buses: U.busCount };
+        const makePiano = Y.VOICES.piano;
+        Y.VOICES.piano = (ctx, out) => { const v = makePiano(ctx, out), on = v.noteOn, off = v.noteOff, all = v.allOff;
+            v.noteOn = function (tag) { const n = v.info.attacks, x = on.apply(v, arguments); if (v.info.attacks > n) K.ev.push({ on: true, tag, t: performance.now(), hz: v.info.lastFreq, midi: Math.round((69 + 12 * Math.log2(v.info.lastFreq / 440)) * 100) / 100, peak: v.info.peak }); return x; };
+            v.noteOff = function (tag) { K.ev.push({ tag, t: performance.now() }); return off.apply(v, arguments); };
+            v.allOff = function () { K.ev.push({ tag: null, t: performance.now() }); return all.apply(v, arguments); };
+            return v; };
+        const freeze = fn => { frozen = real() + offset; try { return fn(); } finally { offset = frozen - real(); frozen = null; } };
+        /** 在停住的時鐘裡做 fn；裡面用 K.go 推時間。 */
+        K.still = fn => freeze(fn);
+        K.go = ms => { for (let n = Math.round(ms / 16); n > 0; n--) { frozen += 16; rt.tick(0.016); } };
+        K.ons = () => K.ev.filter(e => e.on);
+        K.down = (midi, id) => { const c = g.keyCenter(midi); return c && g.press(id || 'k', c.x, c.y); };
+        K.up = id => g.release(id || 'k');
+        K.hit = midi => { K.down(midi); K.go(64); K.up(); K.go(64); };
+        const shown = n => { for (; n; n = n.parent) if (n.visible === false || n._active === false || !(n.alpha > 0)) return false; return true; };
+        const all = (n, out) => { out.push(n); for (const c of n.children || []) all(c, out); return out; };
+        const box = n => { const b = n.getBounds(); return { x0: b.x, y0: b.y, x1: b.x + b.width, y1: b.y + b.height, cx: b.x + b.width / 2, w: b.width, h: b.height }; };
+        /** 琴鍵上亮的是哪一塊：{ black, box }；沒亮是 null。 */
+        K.lit = () => { const n = all(scr, []).filter(x => (x.label === 'LitWhite' || x.label === 'LitBlack') && shown(x)); return n.length === 1 ? { black: n[0].label === 'LitBlack', box: box(n[0]) } : n.length ? { many: n.length } : null; };
+        /** 亮的是不是 midi 那個鍵（位置拿手指按那個鍵的地方來比）；null＝對。 */
+        K.litWrong = midi => { const l = K.lit(), c = g.keyCenter(midi); if (!l || l.many) return '沒有剛好亮一個鍵'; return l.black === K.black(midi) && Math.abs(l.box.cx - c.x) < 2 && c.y > l.box.y0 && c.y < l.box.y1 ? null : '亮的不是 ' + midi; };
+        K.bars = () => all(scr, []).filter(x => x.label === 'Bar' && shown(x)).map(box);
+        K.texts = () => all(scr, []).filter(x => typeof x.text === 'string' && x.style && x.text && shown(x)).map(x => x.text);
+        K.nodes = () => all(scr, []).filter(shown).map(x => x.label + (typeof x.text === 'string' ? '=' + x.text : '')).filter(x => !/^(Bar|LitWhite|LitBlack|LitLabel=.*)$/.test(x));
+        /** 偏紅的點有幾個（真的畫出來的畫面）。 */
+        K.red = () => { const r = __g34.pixi.renderer; const p = r.extract.pixels({ target: __g34.pixi.stage, frame: undefined }); let n = 0; const d = p.pixels || p; for (let i = 0; i < d.length; i += 4) if (d[i] > 170 && d[i + 1] < 110 && d[i + 2] < 120) n++; return n; };
+        /** 字跑出自己的框、最小的字。 */
+        K.fit = () => { const out = { bad: [], least: { px: 999 } };
+            for (const n of all(scr, [])) if (n._g && n._g.kind === 'text' && n._g.text && shown(n)) { const t = n._g.obj.getBounds(), r = n.rect, a = n.toWorld(r.xMin, r.yMin), b = n.toWorld(r.xMax, r.yMax), px = n._g.obj.style.fontSize * Math.abs(n._g.obj.worldTransform.a), pad = px * 0.35 + 6;
+                if (px < out.least.px) out.least = { px, text: n._g.text };
+                if (t.x < Math.min(a.x, b.x) - pad || t.x + t.width > Math.max(a.x, b.x) + pad || t.y < Math.min(a.y, b.y) - pad || t.y + t.height > Math.max(a.y, b.y) + pad) out.bad.push(n._g.text.slice(0, 16)); }
+            return out; };
+        const s = g.songs, need = name => { if (!s.press(name)) throw new Error('按不到 ' + name); };
+        K.need = need;
+        /** 選這一首、開始彈（或先聽）；已經在曲子模式就先回自由彈。 */
+        K.enter = (id, listen) => { if (g.state.mode === 'song') need('Free'); need('Pick'); const i = s.list.findIndex(x => x.id === id); need('Row' + i); need(listen ? 'ListenFirst' : 'Start'); };
+        K.part = n => { for (let k = 0; k < 20 && s.part !== n; k++) need('Part'); if (s.part !== n) throw new Error('換不到第 ' + n + ' 段'); };
+        K.tempo = v => { for (let k = 0; k < 9 && s.tempo !== v; k++) need(s.tempo < v ? 'TempoUp' : 'TempoDown'); if (s.tempo !== v) throw new Error('換不到 ' + v + '%'); };
+        /** 照 buildTune 從頭彈到尾，再等面板出來。 */
+        K.playAll = (id, part) => { for (const n of K.build(K.SONGS.find(x => x.id === id), { instrument: 'piano', part: part || 0 }).notes) K.hit(n.midi); K.go(1200); };
+        /** 日期換成剛好 dates 這一份（{} ＝全部是草稿；只在這個網頁的記憶體裡），做完 fn 一定換回檔案裡的那一份。 */
+        K.checked = async (dates, fn) => { const keep = Object.assign({}, K.CHECKED); Object.keys(K.CHECKED).forEach(k => { delete K.CHECKED[k]; }); Object.assign(K.CHECKED, dates); __g34.nav.show('hub'); __g34.nav.show('piano');
+            try { return await fn(); } finally { Object.keys(K.CHECKED).forEach(k => { delete K.CHECKED[k]; }); Object.assign(K.CHECKED, keep); __g34.nav.show('hub'); __g34.nav.show('piano'); } };
+        K.seen = () => K.SONGS.filter(x => __g34.Save.seen(x.id)).map(x => x.id);
+        /** 選曲單上那一列該寫什麼：沒有日期的後面寫（草稿）。 */
+        K.title = x => x.title + (K.CHECKED[x.id] ? '' : '（草稿）');
+        /** 亮著的鍵上寫的音名對不對；該是什麼從音高自己算（C＝0，每個八度 12 個），不問 App。null＝對。 */
+        K.nameWrong = (midi, solfege) => { const want = (solfege ? 'Do Do♯ Re Mi♭ Mi Fa Fa♯ Sol Sol♯ La Si♭ Si' : 'C C♯ D E♭ E F F♯ G G♯ A B♭ B').split(' ')[midi % 12];
+            const n = all(scr, []).filter(x => x.label === 'LitLabel' && shown(x)), c = g.keyCenter(midi); if (n.length !== 1) return '亮的鍵上有 ' + n.length + ' 個音名'; const b = box(n[0]);
+            return n[0].text !== want ? '亮的鍵寫「' + n[0].text + '」（要 ' + want + '）' : Math.abs(b.cx - c.x) > 2 ? '音名不在那個鍵上' : null; };
+        /** 擺設測試模式的標籤疊到什麼：琴鍵（畫出來的整塊鍵盤）、落下那一塊、點得到的、看得見的字。整個在開著的面板底下的看不到也點不到，不算。 */
+        K.tagHits = () => { const t = __g34.sandbox.rect, W = innerWidth, H = innerHeight, hits = [], T = b => ({ x0: b.x, y0: b.y, x1: b.x + b.width, y1: b.y + b.height });
+            const on = b => b.x1 > b.x0 && b.y1 > b.y0 && b.x0 < t.x1 && b.x1 > t.x0 && b.y0 < t.y1 && b.y1 > t.y0, nodes = all(scr, []), one = l => nodes.filter(x => x.label === l)[0];
+            if (!t || !__g34.sandbox.label) return ['標籤不見了'];
+            if (on(T(one('LitWhite').parent.getBounds()))) hits.push('琴鍵');
+            if (shown(one('Fall')) && on(T(one('Fall').children[0].getBounds()))) hits.push('落下那一塊');
+            const sheets = nodes.filter(x => x.label === 'Panel' && x.parent.parent === scr && shown(x)).map(x => ({ node: x, b: T(x.getBounds()) }));
+            const under = (n, b) => sheets.some(p => { for (let q = n; q; q = q.parent) if (q === p.node.parent) return false; return b.x0 >= p.b.x0 && b.x1 <= p.b.x1 && b.y0 >= p.b.y0 && b.y1 <= p.b.y1; });
+            for (const n of nodes) { if (!shown(n)) continue; const r = n.getBounds(), b = T(r);
+                if (n._listening && n.eventMode !== 'none' && r.width < W * 0.9 && r.height < H * 0.9 && on(b) && !under(n, b)) hits.push('鈕 ' + n.label);
+                if (n.style && typeof n.text === 'string' && n.text) { const d = r.height * 0.15, s = { x0: b.x0 + 6, y0: b.y0 + d, x1: b.x1 - 6, y1: b.y1 - d }; if (on(s) && !under(n, b)) hits.push('字 ' + n.text.slice(0, 12)); } }
+            return hits; };
+        K.tagAt = () => { const r = __g34.sandbox.rect; return [r.x0, r.y0, r.x1, r.y1].map(v => Math.round(v * 10) / 10).join(); };
+        /** 標籤每 0.4 秒才重看一次位置：直接叫畫面的時鐘走半秒（一格最多 0.1 秒），不用真的等。 */
+        K.tagTick = () => { const T = __g34.pixi.ticker, keep = T.lastTime; for (let i = 1; i <= 5; i++) T.update(keep + i * 100); T.lastTime = keep; };
+        __g34.nav.show('hub'); __g34.nav.show('piano');      // 合成器要是包過的那一個
+        return true; })()`;
+    /** 一般網址、沒有審過的曲子時的鋼琴畫面：做曲子模式之前（2026-12-31 的那一份）量的，一個數字都不能變。 */
+    const PIANO_PLAIN = {"1600x900":{"Bg":"-900,1800,2500,-900","Back":"16,67.5,208,9","Title":"240,67.5,992,9","Names":"1040,67.5,1376,9","Help":"1408,67.5,1584,9","HelpSheet（關）":"0,900,1600,0","Pressed":"16,121.5,880,76.5","MuteNote":"896,126,1584,72","OctDown":"16,211.5,184,130.5","OctUp":"1416,211.5,1584,130.5","Strip":"200,211.5,1400,130.5","Board":"16,900,1584,225","box Back":"16,9,208,67.5","box Names":"1040,9,1376,67.5","box Help":"1408,9,1584,67.5","box OctDown":"16,130.5,184,211.5","box OctUp":"1416,130.5,1584,211.5","box Strip":"200,130.5,1400,211.5","box Keys":"182.9,225,1417.1,861.4","white":82.3,"labels":"C3 D E F G A B C4 D E F G A B C5","children":12},
+        "1024x768":{"Bg":"-665.1,1433.1,1689.1,-665.1","Back":"10.2,57.6,133.1,7.7","Title":"153.6,57.6,634.9,7.7","Names":"665.6,57.6,880.6,7.7","Help":"901.1,57.6,1013.8,7.7","HelpSheet（關）":"0,768,1024,0","Pressed":"10.2,103.7,563.2,65.3","MuteNote":"573.4,107.5,1013.8,61.4","OctDown":"10.2,180.5,117.8,111.4","OctUp":"906.2,180.5,1013.8,111.4","Strip":"128,180.5,896,111.4","Board":"10.2,768,1013.8,192","box Back":"10.2,7.7,133.1,57.6","box Names":"665.6,7.7,880.6,57.6","box Help":"901.1,7.7,1013.8,57.6","box OctDown":"10.2,111.4,117.8,180.5","box OctUp":"906.2,111.4,1013.8,180.5","box Strip":"128,111.4,896,180.5","box Keys":"10.2,205.6,1013.8,723","white":90.5,"labels":"C3 D E F G A B C4 D E F G A B C5","children":12}};
+    const PIANO_NODES = `(() => { const s = __g34.screens.piano, r1 = v => Math.round(v * 10) / 10, out = {};
+        for (const n of s.children) { if (!n.rect || !n.label) continue; const r = n.rect, a = n.toWorld(r.xMin, r.yMin), b = n.toWorld(r.xMax, r.yMax); out[n.label + (n._active === false ? '（關）' : '')] = [a.x, a.y, b.x, b.y].map(r1).join(); }
+        const l = s.game.layout(); for (const k in l.boxes) { const b = l.boxes[k]; out['box ' + k] = [b.x0, b.y0, b.x1, b.y1].map(r1).join(); }
+        out.white = r1(l.whiteWidth); out.labels = s.game.state.labels.join(' '); out.children = s.children.length; return out; })()`;
+        if (!(await openRound('piano', '?debug&show=piano', '鋼琴曲子模式（草稿看得到）'))) return;
+        await run(SONG_KIT);
+        const P = expr => run('(() => { const g = __g34.screens.piano.game, s = g.songs, K = __sg; return ' + expr + '; })()');
+        /** 在網頁裡一口氣做完（時鐘停住）；bad 裡有東西就是沒過。 */
+        const inPage = body => run('(async () => { const g = __g34.screens.piano.game, s = g.songs, K = __sg, nav = __g34.nav, bad = [], out = {}; ' + body + '; return { bad, out }; })()');
+        const verdict = r => { if (VERBOSE || Object.keys(r.out).length) say('      ' + JSON.stringify(r.out)); if (r.bad.length) return r.bad.length + ' 處：' + r.bad.slice(0, 4).join('；'); };
+        const tapOn = async name => { const p = await P('g.buttonCenter(' + JSON.stringify(name) + ')'); if (!p) throw new Error('畫面上沒有 ' + name); await finger.tap(p); await sleep(120); };
+
+        await step('song', '一打開還是自由彈、多一顆「選曲」；手指點開選曲面板：兩欄照易到難、曲名（草稿）、作曲家，點了一列才有「先聽一次」「開始彈」；✕ 關掉還是自由彈', async () => {
+            const why = [], mode = await P('g.state.mode'), lay = await P('g.layout().problems');
+            if (mode !== 'free') why.push('一打開是 ' + mode);
+            why.push(...lay);
+            await tapOn('Pick');
+            const want = await P('K.SONGS.map(x => [K.title(x), x.composer])');
+            const texts = await P('K.texts()');
+            want.forEach(([t, c], i) => { const at = texts.indexOf(t); if (at < 0 || texts[at + 1] !== c || (i && at < texts.indexOf(want[i - 1][0]))) why.push('第 ' + (i + 1) + ' 列不是「' + t + '｜' + c + '」'); });
+            if (texts.indexOf('♪') >= 0) why.push('沒彈過就有 ♪');
+            if (texts.indexOf('開始彈') >= 0 || texts.indexOf('先聽一次') >= 0) why.push('還沒點一列就有兩顆鈕');
+            await tapOn('Row1');
+            const after = await P('K.texts()');
+            if (after.indexOf('開始彈') < 0 || after.indexOf('先聽一次') < 0) why.push('點了一列沒有兩顆鈕');
+            if (await P('(() => { const n = K.ev.length, c = g.keyCenter(60); g.press("z", c.x, c.y); g.release("z"); return K.ev.length > n; })()')) why.push('面板開著琴鍵還收手指');
+            await tapOn('PickerClose');
+            if ((await P('s.pickerOpen')) || (await P('g.state.mode')) !== 'free') why.push('✕ 關掉之後不是自由彈');
+            say('      ' + want.map(x => x.join('｜')).join('、'));
+            if (why.length) return why.join('；');
+        });
+        await step('song', '翻頁：假裝有 23 首 → 三頁、每頁 10 首；上一頁、下一頁到底就不能按', async () => verdict(await inPage(`
+            const D = (await import('${PATH}music/songdata.js')).SONGS, n = D.length;
+            for (let i = n; i < 23; i++) D.push(Object.assign({}, D[0], { id: 'song-fake-' + i, title: '假的 ' + i, order: 100 + i }));
+            try { nav.show('hub'); nav.show('piano'); K.need('Pick');
+                const names = D.map(K.title), rows = () => K.texts().filter(t => names.indexOf(t) >= 0).length;
+                out.rows = [rows()]; if (s.press('Prev')) bad.push('第一頁還能往前');
+                for (let k = 0; k < 2; k++) { K.need('Next'); out.rows.push(rows()); }
+                if (s.press('Next')) bad.push('最後一頁還能往後');
+                if (out.rows.join() !== '10,10,3') bad.push('每頁 ' + out.rows);
+                if (K.texts().indexOf('3／3') < 0) bad.push('沒有寫第幾頁');
+                bad.push(...g.layout().problems);
+                K.need('Row2'); K.need('Start'); if (s.song !== 'song-fake-22') bad.push('第三頁第三列開的是 ' + s.song); K.need('Free');
+            } finally { D.length = n; nav.show('hub'); nav.show('piano'); }`)));
+
+        await step('song', '真的手指：選曲 → 開始彈 → 用真的觸控彈前六個音、電腦鍵盤彈第七個：合成器收到的就是 buildTune 的音、亮的鍵跟著換；←→ 不會換八度；「自由彈」回到原本的八度', async () => {
+            const why = [];
+            await P('g.setStart(60)');
+            await tapOn('Pick'); await tapOn('Row0'); await tapOn('Start');
+            const notes = await P('K.build(K.SONGS[0], { instrument: "piano" }).notes.map(n => n.midi)');
+            const st = await P('({ mode: g.state.mode, start: g.state.window.start, want: K.SONGS[0].start, whites: g.state.window.whites })');
+            if (st.mode !== 'song' || st.start !== st.want || st.whites !== 15) why.push(JSON.stringify(st));
+            await P('(K.ev.length = 0, true)');
+            const touch = (type, p) => send('Input.dispatchTouchEvent', { type, touchPoints: p ? [{ x: Math.round(p.x), y: Math.round(p.y), id: 1, radiusX: 6, radiusY: 6, force: 1 }] : [] });
+            for (let i = 0; i < 6; i++) {
+                await rafTwice();
+                const w = await P('K.litWrong(' + notes[i] + ')');
+                if (w) why.push('第 ' + (i + 1) + ' 個音：' + w);
+                await touch('touchStart', await P('g.keyCenter(' + notes[i] + ')')); await sleep(60); await touch('touchEnd'); await sleep(120);
+            }
+            const code = await P('Object.keys(g.keymap.notes).filter(c => g.keymap.notes[c].midi === ' + notes[6] + ')[0]');
+            await keyEv(true, 'ArrowRight'); await keyEv(false, 'ArrowRight');
+            await keyEv(true, code); await sleep(60); await keyEv(false, code); await sleep(100);
+            const got = await P('K.ons().map(e => e.midi)'), end = await P('({ i: s.index, start: g.state.window.start, p: g.layout().problems })');
+            say('      要 ' + notes.slice(0, 7).join(' ') + '｜合成器收到 ' + got.join(' ') + '｜走到第 ' + end.i + ' 個');
+            if (got.join() !== notes.slice(0, 7).join()) why.push('合成器收到 ' + got.join(' '));
+            if (end.i !== 7) why.push('走到第 ' + end.i + ' 個（要 7）');
+            if (end.start !== st.want) why.push('方向鍵把範圍換掉了');
+            why.push(...end.p);
+            await tapOn('Free');
+            const free = await P('({ mode: g.state.mode, start: g.state.window.start, p: g.layout().problems, t: K.texts() })');
+            if (free.mode !== 'free' || free.start !== 60 || free.p.length || free.t.indexOf('鋼琴') < 0) why.push('回自由彈之後 ' + JSON.stringify([free.mode, free.start, free.p]));
+            await P('g.setStart(48)');
+            if (why.length) return why.join('；');
+        });
+        await step('song', '五首都從頭彈到尾：每一個音，亮的鍵、落下的長條（跟鍵同一個 x、長度＝時值、黑鍵的窄一點、第一條停在線上）都照 buildTune；亮的鍵上寫對音名；彈完出現面板；草稿一首都不記', async () => verdict(await inPage(`
+            let count = 0; out.unit = []; await K.checked({}, async () => {
+            for (const song of K.SONGS) { K.enter(song.id); const notes = K.build(song, { instrument: 'piano' }).notes, at = n => n.at[0] / n.at[1], len = n => n.beats[0] / n.beats[1];
+                K.still(() => { let line = null, unit = null, white = null;
+                    if (g.layout().whiteWidth < 80) bad.push('白鍵寬 ' + g.layout().whiteWidth);
+                    notes.forEach((n, i) => { K.go(i ? len(notes[i - 1]) * 60000 / song.bpm / 0.5 + 600 : 1500); const no = song.id + ' 第 ' + (i + 1) + ' 個音：'; count++;
+                        const w = K.litWrong(n.midi) || K.nameWrong(n.midi); if (w) bad.push(no + w);
+                        const bars = K.bars(), want = notes.filter((m, k) => k >= i && at(m) - at(n) < 4 - 1e-6);
+                        if (bars.length !== want.length) bad.push(no + '落下 ' + bars.length + ' 條（要 ' + want.length + '）');
+                        want.forEach((m, k) => { const b = bars[k], c = g.keyCenter(m.midi); if (!b) return;
+                            if (Math.abs(b.cx - c.x) > 1.5) bad.push(no + '第 ' + (k + 1) + ' 條的 x 差 ' + (b.cx - c.x).toFixed(1));
+                            if (!K.black(m.midi)) white = b.w; else if (white && b.w > white * 0.8) bad.push(no + '黑鍵的長條沒有比較窄');
+                            if (line === null) line = b.y1;
+                            const up = line - b.y1, beats = at(m) - at(n);
+                            if (k === 0 ? Math.abs(up) > 1.5 : unit && Math.abs(up - beats * unit) > 2) bad.push(no + '第 ' + (k + 1) + ' 條離線 ' + up.toFixed(1) + '（要 ' + (beats * unit).toFixed(1) + '）');
+                            if (!unit && beats > 0) unit = up / beats;
+                            if (unit && beats + len(m) < 4 - 1e-6 && Math.abs(b.h + 5 - len(m) * unit) > 2) bad.push(no + '第 ' + (k + 1) + ' 條長 ' + b.h.toFixed(1) + '（時值要 ' + (len(m) * unit).toFixed(1) + '）'); });
+                        const e0 = K.ons().length; K.hit(n.midi); const e = K.ons().slice(e0);
+                        if (e.length !== 1 || Math.abs(e[0].midi - n.midi) > 0.02) bad.push(no + '按下去合成器收到 ' + e.map(x => x.midi)); });
+                    const key = g.keyCenter(notes[0].midi); if (!(line < key.y)) bad.push('線不在琴鍵上面'); out.unit.push(Math.round(unit));
+                    if (K.texts().indexOf('彈完了！') >= 0) bad.push('最後一個音當下面板就蓋上來了');
+                    K.go(1200); });
+                const t = K.texts(); for (const x of ['彈完了！', song.title, '再彈一次', '換一首', '回營地']) if (t.indexOf(x) < 0) bad.push(song.id + ' 彈完的面板沒有「' + x + '」');
+                bad.push(...g.layout().problems);
+                if (K.seen().length) bad.push(song.id + '：草稿記成彈完了 ' + K.seen());
+                await new Promise(r => setTimeout(r, 0)); }
+            K.need('Again'); if (s.index !== 0 || s.overOpen) bad.push('再彈一次沒有從頭');
+            out.notes = count; K.need('Free'); })`)));
+        await step('song', '彈錯 20 次：每次都有聲音、不往前，畫面上的東西和字一個都沒多、紅色的點沒變多；該彈的鍵輕輕亮一下就暗；再彈對照樣彈得完', async () => {
+            await run('__sg.enter("song-chime")');
+            await P('(s.hint === "notes" || K.need("Hint"), true)');
+            const before = await run('__sg.still(() => { __sg.go(1500); return { nodes: __sg.nodes().join("|"), texts: __sg.texts(), red: __sg.red(), lit: !!__sg.lit() }; })');
+            const r = await inPage(`
+                const notes = K.build(K.SONGS.find(x => x.id === 'song-chime'), { instrument: 'piano' }).notes, first = notes[0].midi, others = g.keymap.notes;
+                const wrong = Object.keys(others).map(c => others[c].midi).filter(m => m !== first);
+                K.still(() => { for (let i = 0; i < 20; i++) { const m = wrong[i % wrong.length], n = K.ons().length; K.down(m); K.go(160);
+                        const e = K.ons().slice(n); if (e.length !== 1 || Math.abs(e[0].midi - m) > 0.02) bad.push('彈錯沒有照樣出聲');
+                        K.up(); K.go(16); const w = K.litWrong(first); if (w) bad.push('第 ' + (i + 1) + ' 次彈錯：' + w); if (s.index) bad.push('彈錯往前了');
+                        if (i === 19) out.red = K.red();
+                        K.go(32); out.flash = K.nodes();
+                        K.go(1000); out.nodes = K.nodes().join('|'); if (i < 3 && K.lit()) bad.push('亮了一下沒有暗'); } })`);
+            const why = r.bad.slice();
+            if (before.lit) why.push('看音符那一檔，還沒彈錯就亮著');
+            if (r.out.nodes !== before.nodes) { const a = before.nodes.split('|'), b = r.out.nodes.split('|'), odd = b.filter(x => a.indexOf(x) < 0).concat(a.filter(x => b.indexOf(x) < 0 && !/=[A-G]\d?$/.test(x)));
+                if (odd.length || b.length > a.length) why.push('畫面上多了或少了：' + (odd.slice(0, 5).join('、') || '同樣名字的東西多了 ' + (b.length - a.length) + ' 個')); }        // 亮著的那個鍵，下緣原本的小字換成大的，所以音名可以少一個
+            const more = r.out.flash.filter(x => before.nodes.split('|').indexOf(x) < 0);
+            if (more.length) why.push('亮的時候多了：' + more.slice(0, 5).join('、'));
+            if (r.out.red > before.red + 30) why.push('紅色的點 ' + before.red + ' → ' + r.out.red);
+            await shotOf('彈錯之後');
+            const end = await inPage(`K.still(() => K.playAll('song-chime')); const t = K.texts(); out.over = t.indexOf('彈完了！') >= 0; out.digits = t.filter(x => /[0-9０-９]/.test(x))`);
+            say('      紅色的點 ' + before.red + '→' + r.out.red + '｜彈完之後畫面上有數字的字：' + end.out.digits.join('、'));
+            if (!end.out.over) why.push('彈錯 20 次之後彈不完');
+            const odd = end.out.digits.filter(x => before.texts.indexOf(x) < 0);
+            if (odd.length) why.push('彈完的畫面上有數字：' + odd.join('、'));
+            const rec = await P('[K.seen().join(), K.CHECKED["song-chime"] ? "song-chime" : ""]');
+            if (rec[0] !== rec[1]) why.push('彈完之後記的是「' + rec[0] + '」（要「' + rec[1] + '」）');
+            await run('(__g34.Save.reset(), true)');         // 審過的話剛剛記了一首，清掉：下一步要看「只先聽不記」
+            await P('(K.need("Again"), K.need("Hint"), K.need("Free"), true)');
+            if (why.length) return why.slice(0, 5).join('；');
+        });
+        await step('song', '看音符：平常不亮；6 秒沒彈對，那個鍵一直亮著（到 15 秒都亮），彈對才暗', async () => verdict(await inPage(`
+            K.enter('song-minuet'); if (s.hint !== 'notes') K.need('Hint'); const m = K.build(K.SONGS.find(x => x.id === 'song-minuet'), { instrument: 'piano' }).notes[0].midi;
+            K.still(() => { K.go(5800); if (K.lit()) bad.push('5.8 秒就亮了'); K.go(400); for (let t = 0; t < 9000; t += 320) { const w = K.litWrong(m); if (w) { bad.push((6.2 + t / 1000).toFixed(1) + ' 秒：' + w); break; } K.go(320); }
+                K.hit(m); if (K.lit()) bad.push('彈對了還亮著'); if (s.index !== 1) bad.push('沒往前'); });
+            K.need('Hint'); if (!K.still(() => { K.go(32); return K.lit(); })) bad.push('換回亮鍵沒亮'); K.need('Free')`)));
+        await step('song', '滑過去不算（聲音照出）；同一個音連兩次要放開再按：按住不放、第二根手指再按、鍵盤 repeat 都不會多走一個', async () => verdict(await inPage(`
+            const song = K.SONGS.find(x => { const n = K.build(x, { instrument: 'piano' }).notes; return n[0].midi === n[1].midi && !K.black(n[0].midi); }); out.song = song.id;
+            K.enter(song.id); const n = K.build(song, { instrument: 'piano' }).notes, m = n[0].midi, near = g.keyCenter(m + 2) && !K.black(m + 2) ? m + 2 : m + 1;
+            K.still(() => { K.go(1500); K.down(near); K.go(160); const c = g.keyCenter(m), k = K.ons().length; g.move('k', c.x, c.y); K.go(160);
+                if (K.ons().length !== k + 1 || Math.abs(K.ons()[k].midi - m) > 0.02) bad.push('滑過去沒出聲'); if (s.index) bad.push('滑過去也算彈對'); K.up(); K.go(200);
+                K.down(m); K.go(200); if (s.index !== 1) bad.push('按下去沒往前'); K.go(3000); g.move('k', c.x + 2, c.y); K.go(200); if (s.index !== 1) bad.push('按住不放又走了一個');
+                K.down(m, 'k2'); K.go(200); K.up('k2'); K.go(200); if (s.index !== 1) bad.push('第二根手指壓同一個鍵也算');
+                const code = Object.keys(g.keymap.notes).filter(x => g.keymap.notes[x].midi === m)[0]; g.key(code, true); K.go(100); g.key(code, true); K.go(100); g.key(code, false); K.go(100); if (s.index !== 1) bad.push('手指按著時鍵盤也算');
+                K.up(); K.go(200); if (s.index !== 1) bad.push('放開就走了'); K.hit(m); if (s.index !== 2) bad.push('放開再按沒往前（' + s.index + '）'); });
+            K.need('Free')`)));
+
+        await step('song', '先聽一次：五首 × 五檔速度的整首、75% 的每一段，逐音比合成器收到的：音高、順序、個數、力道、什麼時候起、響多久；響的時候亮的鍵和第一條長條就是那個音；播完換小孩彈、不記', async () => {
+            const r = await inPage(`let count = 0; const QUIET = 0.05, NEAR = 17;
+                for (const song of K.SONGS) { K.enter(song.id);
+                    const jobs = [100, 50, 60, 75, 90].map(t => [0, t]); for (let p = 1; p <= K.parts(song); p++) jobs.push([p, 75]);
+                    for (const [part, tempo] of jobs) { const name = song.id + (part ? ' 第 ' + part + ' 段 ' : ' 整首 ') + tempo + '%：', notes = K.build(song, { instrument: 'piano', part }).notes, beat = 60000 / song.bpm * 100 / tempo;
+                        K.part(part); K.tempo(tempo); const wrong = [];
+                        K.still(() => { K.go(320); K.ev.length = 0; const t0 = performance.now(); K.need('Listen'); let seen = 0;
+                            while (s.listening && performance.now() - t0 < 300000) { K.go(16); const on = K.ons(); if (on.length > seen) { seen = on.length; const n = notes[seen - 1]; if (n) { const w = K.litWrong(n.midi), b = K.bars()[0], c = g.keyCenter(n.midi); if (w) wrong.push('第 ' + seen + ' 個音 ' + w); if (!b || Math.abs(b.cx - c.x) > 1.5) wrong.push('第 ' + seen + ' 個音的長條不在鍵上面'); } } }
+                            if (s.listening) wrong.push('播不完');
+                            const on = K.ons(), first = on[0] ? on[0].t : 0; count += on.length;
+                            if (on.length !== notes.length) wrong.push('收到 ' + on.length + ' 個音（要 ' + notes.length + '）');
+                            if (!(first - t0 >= 0 && first - t0 < 2000)) wrong.push('等了 ' + Math.round(first - t0) + ' 毫秒才開始');
+                            on.forEach((e, k) => { const n = notes[k]; if (!n) return; const no = '第 ' + (k + 1) + ' 個音', at = n.at[0] / n.at[1] * beat, long = n.beats[0] / n.beats[1] * beat;
+                                if (Math.abs(e.midi - n.sound) > 0.02) wrong.push(no + '收到 ' + e.midi + '（要 ' + n.sound + '）');
+                                if (!(e.peak >= QUIET)) wrong.push(no + '沒有聲音：峰值 ' + e.peak);
+                                if (Math.abs(e.t - first - (at - notes[0].at[0] / notes[0].at[1] * beat)) > NEAR) wrong.push(no + '起的時間差 ' + Math.round(e.t - first - at));
+                                const i = K.ev.indexOf(e), j = K.ev.findIndex((x, q) => q > i && !x.on && (x.tag === null || x.tag === e.tag));
+                                if (j < 0) wrong.push(no + '沒有收'); else if (Math.abs(K.ev[j].t - e.t - long) > NEAR) wrong.push(no + '響了 ' + Math.round(K.ev[j].t - e.t) + ' 毫秒（要 ' + Math.round(long) + '）'); });
+                            if (s.index) wrong.push('聽完走到第 ' + s.index + ' 個音'); K.go(1500); if (s.overOpen) wrong.push('聽完跳出彈完的面板'); });
+                        if (wrong.length) bad.push(name + wrong.length + ' 處，' + wrong[0]);
+                        await new Promise(q => setTimeout(q, 0)); } }
+                K.tempo(75); K.need('Free'); out.count = count; if (K.seen().length) bad.push('只先聽也記了 ' + K.seen())`);
+            if (!(r.out.count > 1300)) return '只比到 ' + r.out.count + ' 個音';
+            return verdict(r);
+        });
+        await step('song', '先聽一次可以停：按「停」就收掉；按一個鍵也停、換小孩彈（按對的那一下就算）；真的時鐘跑 3 秒也有在播；切到背景會停；開說明會停', async () => {
+            const why = [];
+            await run('__sg.enter("song-joy", true)');
+            await P('(K.ev.length = 0, true)');
+            await sleep(3500);
+            const live = await P('({ n: K.ons().length, l: s.listening })');
+            if (live.n < 2 || !live.l) why.push('真的時鐘 3.5 秒：' + JSON.stringify(live));
+            await shotOf('先聽一次');
+            await tapOn('Listen');
+            const r = await inPage(`const m = K.build(K.SONGS.find(x => x.id === 'song-joy'), { instrument: 'piano' }).notes[0].midi;
+                const quiet = what => { const n = K.ons().filter(e => e.tag === 'song').length, last = K.ev.filter(e => e.tag === 'song' || e.tag === null).pop(); if (s.listening) bad.push(what + '：還在播'); if (last && last.on) bad.push(what + '：最後一個音沒收'); K.still(() => K.go(2000)); if (K.ons().filter(e => e.tag === 'song').length !== n) bad.push(what + '之後還在起音'); };
+                quiet('按停');
+                K.need('Listen'); K.still(() => { K.go(2500); K.down(m); }); if (s.index !== 1) bad.push('示範時按對的鍵沒算'); quiet('按鍵'); K.up();
+                K.need('Listen'); K.still(() => K.go(2500)); Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+                document.dispatchEvent(new Event('visibilitychange')); delete document.visibilityState; delete document.hidden; quiet('切到背景')`);
+            why.push(...r.bad);
+            await P('(K.need("Listen"), true)'); await sleep(1200); await tapOn('Help');
+            if (await P('s.listening')) why.push('開說明還在播');
+            await tapOn('HelpClose'); await P('(K.need("Free"), true)');
+            if (why.length) return why.join('；');
+        });
+        await step('song', '只彈一段：每一首每一段都彈得完、停下來、面板是「再彈這段／下一段／整首」；審過的也不記；整首（中間先聽過、換過速度、彈錯過）自己彈完才記，選曲單前面有 ♪；五檔速度彈完的面板一樣', async () => verdict(await inPage(`
+            const dates = {}; K.SONGS.forEach(x => { dates[x.id] = '2026-12-31'; });
+            if (K.seen().length) bad.push('一開始就記了 ' + K.seen());
+            await K.checked(dates, async () => { let parts = 0;
+                if (s.list.some(x => x.draft)) bad.push('有日期的還標草稿');
+                for (const song of K.SONGS) { K.enter(song.id); const n = K.parts(song);
+                    for (let p = 1; p <= n; p++) { if (p === 1) K.part(1); else if (s.part !== p) bad.push(song.id + ' 下一段是第 ' + s.part + ' 段'); K.still(() => K.playAll(song.id, p)); parts++; const t = K.texts();
+                        for (const x of ['第 ' + p + ' 段彈完了！', '再彈這段', '下一段', '整首']) if (t.indexOf(x) < 0) bad.push(song.id + ' 第 ' + p + ' 段彈完沒有「' + x + '」');
+                        if (t.indexOf('彈完了！') >= 0 || t.indexOf('回營地') >= 0) bad.push(song.id + ' 只彈一段卻是整首的面板');
+                        if (p < n) K.need('PartNext'); else { if (s.press('PartNext')) bad.push('最後一段還有下一段'); K.need('Whole'); if (s.part !== 0) bad.push('按整首沒有換成整首'); } }
+                    K.need('Listen'); K.still(() => { while (s.listening) K.go(16); K.go(1500); });
+                    if (K.seen().length) bad.push(song.id + '：只彈了每一段、聽了一次，就記了 ' + K.seen());
+                    if (s.press('Pick')) bad.push('曲子模式還看得到選曲'); K.need('Free'); }
+                out.parts = parts; const overs = [];
+                for (const [i, tempo] of [50, 60, 75, 90, 100].entries()) { const song = K.SONGS[i], notes = K.build(song, { instrument: 'piano' }).notes; K.enter(song.id); K.tempo(tempo);
+                    K.still(() => { notes.forEach((x, k) => { if (k === notes.length - 1 && K.seen().indexOf(song.id) >= 0) bad.push('還沒彈完就記了'); if (k === 3) { K.hit(x.midi + 1); K.need('Listen'); K.go(2000); K.need('Listen'); K.need(tempo === 100 ? 'TempoDown' : 'TempoUp'); } K.hit(x.midi); }); K.go(1200); });
+                    if (!__g34.Save.seen(song.id)) bad.push(song.id + '：審過的整首彈完沒有記'); if (K.seen().length !== i + 1) bad.push('記的是 ' + K.seen());
+                    overs.push(K.texts().slice(-8).filter(x => x !== song.title && !/%|♪/.test(x)).join('|')); K.need('Another'); if (K.texts().filter(x => x === '♪').length !== i + 1) bad.push('選曲單的 ♪ 不是 ' + (i + 1) + ' 個'); K.need('Row' + i); K.need('Start'); K.need('Free'); }
+                if (overs.some(x => x !== overs[0]) || overs[0].indexOf('彈完了！') < 0) bad.push('五檔速度的面板不一樣：' + overs.join('／'));
+                K.need('Pick'); if (K.texts().some(x => x.indexOf('草稿') >= 0)) bad.push('審過的還寫草稿'); });
+            out.seen = K.seen(); __g34.Save.reset(); if (K.seen().length) bad.push('清不掉')`)));
+        await step('song', '速度和提示檔記在這台裝置：手指點 ＋、提示 → 存了、重新整理還在；認不得的值當 75%、亮鍵，不寫回去；到底的那一邊不能按；換速度從下一個音生效', async () => {
+            const why = [], stored = () => run('[localStorage.getItem("babyapp.g34.songTempo"), localStorage.getItem("babyapp.g34.songHint")]');
+            await run('(localStorage.removeItem("babyapp.g34.songTempo"), localStorage.removeItem("babyapp.g34.songHint"), __sg.enter("song-joy"), true)');
+            const shown = () => P('({ t: K.texts().filter(x => /%$/.test(x)).join(), h: K.texts().filter(x => x === "亮鍵" || x === "看音符").join() })');
+            const a = await shown();
+            await tapOn('TempoUp'); await tapOn('Hint');
+            const b = await shown(), bs = await stored();
+            const r = await inPage(`K.tempo(100); if (s.press('TempoUp')) bad.push('100% 還能加'); K.tempo(50); if (s.press('TempoDown')) bad.push('50% 還能減');
+                const beat = 60000 / K.SONGS[0].bpm; K.tempo(100); K.ev.length = 0; K.need('Listen'); K.still(() => { while (K.ons().length < 2) K.go(16); K.go(64); K.need('TempoDown'); K.need('TempoDown'); K.need('TempoDown'); K.need('TempoDown'); while (K.ons().length < 5) K.go(16); });
+                const n = K.build(K.SONGS[0], { instrument: 'piano' }).notes, t = K.ons().map(e => e.t); [1, 1, 2, 2].forEach((x, k) => { const want = (n[k + 1].at[0] / n[k + 1].at[1] - n[k].at[0] / n[k].at[1]) * beat * x; if (Math.abs(t[k + 1] - t[k] - want) > 34) bad.push('第 ' + (k + 1) + ' 個音隔 ' + Math.round(t[k + 1] - t[k]) + '（要 ' + Math.round(want) + '）'); });
+                K.need('Listen'); K.tempo(90)`);
+            why.push(...r.bad);
+            await send('Page.navigate', { url: site + PATH + '?debug&show=piano' });
+            await sleep(500);
+            if (!(await until(() => run('!!(window.__c && __c.ready() && __g34.nav.current === "piano")').catch(() => false), 60000, 200))) return '重新整理之後一直沒好';
+            if (!(await run('__c.rafRuns()'))) await run('__c.drive()');
+            round.seen = 0;
+            await run(SONG_KIT);
+            await run('__sg.enter("song-joy")');
+            const c = await shown();
+            await run('(__sg.need("Free"), localStorage.setItem("babyapp.g34.songTempo", "77"), localStorage.setItem("babyapp.g34.songHint", "xyz"), __g34.nav.show("hub"), __g34.nav.show("piano"), __sg.enter("song-joy"), true)');
+            const d = await shown(), ds = await stored();
+            await run('(__sg.need("Free"), localStorage.removeItem("babyapp.g34.songTempo"), localStorage.removeItem("babyapp.g34.songHint"), true)');
+            say('      ' + JSON.stringify({ a, b, bs, c, d, ds }));
+            if (a.t !== '75%' || a.h !== '亮鍵') why.push('預設 ' + JSON.stringify(a));
+            if (b.t !== '90%' || b.h !== '看音符' || bs.join() !== '90,notes') why.push('換了之後 ' + JSON.stringify([b, bs]));
+            if (c.t !== '90%' || c.h !== '看音符') why.push('重新整理之後 ' + JSON.stringify(c));
+            if (d.t !== '75%' || d.h !== '亮鍵' || ds.join() !== '77,xyz') why.push('認不得的值 ' + JSON.stringify([d, ds]));
+            if (why.length) return why.join('；');
+        });
+        await step('song', '兩種大小（1600×900、1024×768）：選曲面板、每一首的曲子畫面、彈到一半、彈完面板、一段的面板、靜音那一行：版面沒問題、白鍵 ≥ 80、字在框裡、沒有小到 10 像素以下', async () => {
+            const why = [], sizes = [];
+            for (const [w, h] of [[1600, 900], [1024, 768]]) {
+                await songSize(w, h);
+                let least = { px: 999 };
+                const look = async (what, shot) => {
+                    await rafTwice();
+                    const r = await P('({ p: g.layout().problems, f: K.fit(), white: g.layout().whiteWidth })');
+                    if (r.f.least.px < least.px) least = r.f.least;
+                    for (const p of r.p) why.push(w + '×' + h + ' ' + what + '：' + p);
+                    if (r.f.bad.length) why.push(w + '×' + h + ' ' + what + '：字跑出框 ' + r.f.bad.join('、'));
+                    if (r.white < 80) why.push(w + '×' + h + ' ' + what + '：白鍵 ' + r.white.toFixed(1));
+                    if (shot) await shotOf('曲子-' + shot + '-' + w + 'x' + h);
+                };
+                await look('自由彈');
+                await P('(K.need("Pick"), K.need("Row0"), true)'); await look('選曲面板', '選曲面板'); await P('(K.need("Start"), true)');
+                for (const id of await P('K.SONGS.map(x => x.id)')) { await run('__sg.enter("' + id + '")'); await look(id); }
+                const half = await P('(() => { K.enter("song-minuet"); K.still(() => { K.build(K.SONGS.find(x => x.id === "song-minuet"), { instrument: "piano" }).notes.slice(0, 9).forEach(n => K.hit(n.midi)); K.go(700); }); return s.index; })()');
+                if (half !== 9) why.push('彈到一半走到 ' + half);
+                await look('彈到一半', '彈到一半');
+                await run(`import('/src/core/settings.js').then(m => { window.__sgKeep = [m.AppSettings.voiceEnabled, m.AppSettings.sfxEnabled]; m.AppSettings.voiceEnabled = false; m.AppSettings.sfxEnabled = false; return true; })`);
+                if (!(await P('g.state.muteShown'))) why.push('兩個聲音都關沒有那一行小字');
+                await look('靜音');
+                await run(`import('/src/core/settings.js').then(m => { m.AppSettings.voiceEnabled = __sgKeep[0]; m.AppSettings.sfxEnabled = __sgKeep[1]; return true; })`);
+                await run('(__sg.enter("song-minuet"), __sg.still(() => __sg.playAll("song-minuet")), true)'); await look('彈完面板', '彈完面板');
+                await run('(__sg.need("Again"), __sg.part(1), __sg.still(() => __sg.playAll("song-minuet", 1)), true)'); await look('一段的面板', '一段彈完');
+                await run('(__sg.need("Whole"), __sg.need("Free"), true)');
+                sizes.push(w + '×' + h + ' 最小的字 ' + least.px.toFixed(1) + '（' + String(least.text).slice(0, 12) + '）');
+                if (least.px < 10) why.push(w + '×' + h + '：「' + least.text + '」只有 ' + least.px.toFixed(1) + ' 像素');
+            }
+            await songSize(WIDTH, HEIGHT);
+            say('      ' + sizes.join('｜'));
+            if (why.length) return why.slice(0, 6).join('；');
+        });
+        await step('song', '亮著的鍵上的音名就是那個鍵：歡樂頌、驚愕、小步舞曲（後兩首有黑鍵）每一個音，C D E 和 Do Re Mi 兩種寫法、兩種大小', async () => {
+            const why = [];
+            let count = 0, black = 0;
+            for (const [w, h] of [[1600, 900], [1024, 768]]) {
+                await songSize(w, h);
+                for (const solfege of [false, true]) {
+                    if (solfege) await tapOn('Names');
+                    const r = await inPage(`out.n = 0; out.black = 0; for (const id of ['song-joy', 'song-surprise', 'song-minuet']) { K.enter(id); if (s.hint !== 'keys') K.need('Hint');
+                        K.still(() => K.build(K.SONGS.find(x => x.id === id), { instrument: 'piano' }).notes.forEach((x, i) => { K.go(400); const e = K.litWrong(x.midi) || K.nameWrong(x.midi, ${solfege}); if (e) bad.push(id + ' 第 ' + (i + 1) + ' 個音：' + e); out.n++; if (K.black(x.midi)) out.black++; K.hit(x.midi); })); K.enter(id); K.need('Free'); }`);
+                    count += r.out.n; black += r.out.black;
+                    why.push(...r.bad.map(x => w + '×' + h + (solfege ? ' Do Re Mi ' : ' C D E ') + x));
+                    if (solfege) await tapOn('Names');
+                }
+            }
+            await songSize(WIDTH, HEIGHT);
+            say('      看了 ' + count + ' 個（黑鍵 ' + black + ' 個）');
+            if (!black) why.push('沒有看到黑鍵');
+            if (why.length) return why.length + ' 處：' + why.slice(0, 4).join('；');
+        });
+        await step('song', '兩個聲音設定都關、整個沒有 Web Audio：一樣彈得完、先聽一次照走（長條照落、鍵照亮），沒有錯誤', async () => verdict(await inPage(`
+            const { AppSettings } = await import('/src/core/settings.js'), { VoiceService } = await import('/src/core/audio.js'), v = AppSettings.voiceEnabled, f = AppSettings.sfxEnabled, id = 'song-surprise', first = K.build(K.SONGS.find(x => x.id === id), { instrument: 'piano' }).notes[0].midi;
+            const go = what => { K.enter(id, true); K.still(() => { K.go(1200); const w = K.litWrong(first); if (w || !s.listening) bad.push(what + ' 先聽：' + w); let n = 0; while (s.listening && n++ < 20000) K.go(16); if (s.listening) bad.push(what + ' 播不完'); K.playAll(id); }); if (K.texts().indexOf('彈完了！') < 0) bad.push(what + '：彈不完'); K.need('Again'); K.need('Free'); };
+            AppSettings.voiceEnabled = false; AppSettings.sfxEnabled = false; try { go('兩個都關'); } finally { AppSettings.voiceEnabled = v; AppSettings.sfxEnabled = f; }
+            Object.defineProperty(VoiceService, 'context', { configurable: true, get: () => null });
+            if (VoiceService.context) { bad.push('假裝不了沒有 Web Audio'); return { bad, out }; }
+            try { nav.show('hub'); nav.show('piano'); if (g.bus && g.bus.ctx) bad.push('還是有 context'); const n = K.ev.length; go('沒有 Web Audio'); if (K.ev.length !== n) bad.push('沒有 Web Audio 還建了聲部'); } finally { window.__sgCtx && 0; delete VoiceService.context; }
+            nav.show('hub'); nav.show('piano')`)));
+        await step('song', '離開：示範播到一半離開，馬上不再起音、聲部 0、1 秒內總線 0；再進來是自由彈、沒有面板；開關 20 次一樣', async () => {
+            const r = await inPage(`K.enter('song-joy', true); K.still(() => K.go(2500)); if (!s.listening) bad.push('沒在播'); nav.show('hub'); const n = K.ons().length, last = K.ev[K.ev.length - 1];
+                if (!last || last.on) bad.push('離開的時候最後一個音沒收'); if (g.voice.info.voices) bad.push('離開之後聲部 ' + g.voice.info.voices);
+                await new Promise(q => setTimeout(q, 1000)); if (K.buses() !== 0) bad.push('離開 1 秒後總線 ' + K.buses()); K.still(() => K.go(1000)); if (K.ons().length !== n) bad.push('離開之後還在起音');
+                nav.show('piano'); if (g.state.mode !== 'free' || s.pickerOpen || s.overOpen) bad.push('再進來不是自由彈'); bad.push(...g.layout().problems);
+                for (let i = 0; i < 20; i++) { K.enter(K.SONGS[i % 5].id, i % 2 === 0); K.still(() => { K.go(1200); K.down(60); }); nav.show('hub'); nav.show('piano'); }
+                nav.show('hub'); await new Promise(q => setTimeout(q, 1000)); out.buses = K.buses(); if (out.buses || g.voice.info.voices) bad.push('20 次之後總線 ' + out.buses + '、聲部 ' + g.voice.info.voices); nav.show('piano')`);
+            return verdict(r);
+        });
+        await step('song', '說明面板第一條換成「平常是自由彈奏。按『選曲』…」；單簧管的說明沒變', async () => {
+            const t = await run(`(async () => { const m = await import('${PATH}screens/instrumentui.js'); __g34.nav.show('clarinet'); const all = (n, out) => { if (typeof n.text === 'string') out.push(n.text); (n.children || []).forEach(c => all(c, out)); return out; };
+                const c = all(__g34.screens.clarinet, []).join(' '); __g34.nav.show('piano'); return { piano: all(__g34.screens.piano, []).join(' '), clarinet: c, plain: m.HELP.common[0] }; })()`);
+            const line = '平常是自由彈奏。按「選曲」可以照著曲子彈，會等你彈對才往下，沒有分數、彈錯也沒關係。';
+            if (t.piano.indexOf(line) < 0 || t.piano.indexOf(t.plain) >= 0) return '鋼琴的第一條不對';
+            if (t.clarinet.indexOf(line) >= 0 || t.clarinet.indexOf(t.plain) < 0) return '單簧管的說明變了';
+        });
+        await step('song', '從營地點鋼琴進去、彈完一首、手指點「回營地」：站回那架鋼琴旁邊，總線 0', async () => {
+            await run('(__g34.Save.reset(), __g34.nav.show("hub"), __g34.nav.show("camp"), true)');
+            if (!(await untilG('g.items.length > 0', 5000))) return '營地沒有擺設';
+            await sleep(1800);
+            await G('g.tapThing("camp-piano")');
+            if (!(await until(() => run('__g34.nav.current === "piano"'), 15000))) return '走不到鋼琴';
+            const h1 = await G(HERO);
+            await run('(__sg.enter("song-joy"), __sg.still(() => __sg.playAll("song-joy")), true)');
+            await tapOn('ToCamp');
+            if (!(await until(() => run('__g34.nav.current === "camp"'), 4000))) return '沒有回營地';
+            await sleep(900);
+            const h2 = await G(HERO), at = await G('(() => { const t = g.items.find(x => x.id === "camp-piano"); return { x: t.c + 0.5, y: t.r + 0.5 }; })()'), far = Math.hypot(h2.x - at.x, h2.y - at.y);
+            say('      離鋼琴 ' + far.toFixed(2) + ' 格');
+            if (far > 1.8 || Math.hypot(h1.x - h2.x, h1.y - h2.y) > 0.05) return '回來之後離鋼琴 ' + far.toFixed(1) + ' 格（進去時 ' + JSON.stringify(h1) + '，回來 ' + JSON.stringify(h2) + '）';
+            if (!(await until(() => run('__sg.buses() === 0'), 2000, 50))) return '總線沒斷乾淨';
+        }, { layout: false });
+
+        // ----- 別的網址 -----
+        if (!(await openRound('piano', '?draft&show=piano', '鋼琴曲子模式：?draft'))) return;
+        await run(SONG_KIT);
+        await step('song', '?draft：五首都列；沒有日期的寫草稿、整首彈完不記，有日期的不寫、彈完才記（先全部當草稿走一遍，再照檔案裡現在的日期走一遍）', async () => verdict(await inPage(`
+            const pass = what => { __g34.Save.reset(); if (s.list.length !== K.SONGS.length || s.list.some(x => x.draft !== !K.CHECKED[x.id])) bad.push(what + '列的是 ' + JSON.stringify(s.list));
+            for (const song of K.SONGS) { K.enter(song.id); K.still(() => K.playAll(song.id)); if (K.texts().indexOf('彈完了！') < 0) bad.push(song.id + ' 彈不完'); if (__g34.Save.seen(song.id) !== !!K.CHECKED[song.id]) bad.push(what + song.id + (K.CHECKED[song.id] ? '：審過的沒記' : '：沒審過的記了')); K.need('Again'); K.need('Free'); }
+                return K.seen(); };
+            out.none = await K.checked({}, async () => pass('全部當草稿：')); out.real = pass('照檔案：')`)));
+        // 一般網址走兩頁：一首都沒審過、有審過的。檔案裡現在是哪一種就直接開，另一種把 songdata.js 的日期用 Fetch 換掉再開（硬碟上的檔不動），
+        // 所以不管日期填了幾首，兩頁都真的走得到，而且都是「一開機就是那樣」。
+        const songSrc = await (await fetch(site + PATH + 'music/songdata.js')).text(), DATES = /export const SONG_CHECKED = \{[^}]*\};/;
+        const realDates = (await import('data:text/javascript;base64,' + Buffer.from(songSrc, 'utf8').toString('base64'))).SONG_CHECKED;
+        const openPlain = async (dates, label) => {
+            if (!dates) return openRound('piano', '?show=piano', label + '，檔案裡就是這樣');
+            if (!DATES.test(songSrc)) throw new Error('songdata.js 裡找不到 SONG_CHECKED 那一行');
+            fetchSwap = { tail: '/music/songdata.js', body: songSrc.replace(DATES, 'export const SONG_CHECKED = ' + JSON.stringify(dates) + ';'), hits: 0 };
+            await send('Network.setCacheDisabled', { cacheDisabled: true });
+            await send('Fetch.enable', { patterns: [{ urlPattern: '*songdata.js*' }] });
+            try {
+                const ok = await openRound('piano', '?show=piano', label + '，日期是開頁時換掉的');
+                if (ok && !fetchSwap.hits) throw new Error('沒有換到 songdata.js');
+                return ok;
+            } finally {
+                fetchSwap = null;
+                await send('Fetch.disable').catch(() => null);
+                await send('Network.setCacheDisabled', { cacheDisabled: false }).catch(() => null);
+            }
+        };
+        if (!(await openPlain(Object.keys(realDates).length ? {} : null, '鋼琴：一般網址（沒有審過的曲子）'))) return;
+        await step('song', '一般網址、沒有審過的曲子：沒有「選曲」、沒有曲子的東西、說明是原本那一句；1600×900、1024×768 的版面跟做曲子模式之前逐個數字一樣', async () => {
+            const why = [];
+            await run(SONG_KIT);
+            if (await P('Object.keys(K.CHECKED).length')) return '這一頁不該有審過的曲子';
+            const s = await P('({ list: s.list, pick: g.buttonCenter("Pick"), t: K.texts(), help: (() => { const all = (n, o) => { if (typeof n.text === "string") o.push(n.text); (n.children || []).forEach(c => all(c, o)); return o; }; return all(__g34.screens.piano, []).join(" "); })() })');
+            if (s.list.length) why.push('列了 ' + JSON.stringify(s.list));
+            if (s.pick || s.t.indexOf('選曲') >= 0 || s.help.indexOf('選曲') >= 0) why.push('有「選曲」');
+            if (s.help.indexOf('這是自由彈奏，沒有分數，也不用照著彈。') < 0) why.push('說明第一條變了');
+            const got = {};
+            for (const [w, h] of [[1600, 900], [1024, 768]]) {
+                await songSize(w, h);
+                const now = got[w + 'x' + h] = await run(PIANO_NODES), want = PIANO_PLAIN[w + 'x' + h] || {};
+                for (const k of new Set(Object.keys(now).concat(Object.keys(want)))) if (now[k] !== want[k]) why.push(w + '×' + h + ' ' + k + '：' + now[k] + '（原本 ' + want[k] + '）');
+                await shotOf('一般網址-' + w + 'x' + h);
+            }
+            await songSize(WIDTH, HEIGHT);
+            note('PIANO_PLAIN ' + JSON.stringify(got));
+            say('      比了 ' + Object.keys(got['1600x900']).length + ' 樣 × 兩種大小');
+            if (why.length) return why.slice(0, 6).join('；');
+        });
+        await step('song', '一般網址、只有一首審過（日期只在網頁的記憶體裡）：只列那一首、不寫草稿、整首彈完就記；日期拿掉又整個不見', async () => verdict(await inPage(`
+            const id = 'song-twinkle'; await K.checked({ [id]: '2026-12-31' }, async () => { if (s.list.map(x => x.id).join() !== id) bad.push('列的是 ' + JSON.stringify(s.list)); K.need('Pick'); const t = K.texts(); if (t.some(x => x.indexOf('草稿') >= 0)) bad.push('寫了草稿');
+                K.SONGS.filter(x => x.id !== id).forEach(x => { if (t.some(y => y.indexOf(x.title) >= 0)) bad.push('看得到沒審過的 ' + x.title); });
+                K.enter(id); K.still(() => K.playAll(id)); if (K.seen().join() !== id) bad.push('彈完記的是 ' + K.seen()); });
+            if (s.list.length || g.buttonCenter('Pick')) bad.push('日期拿掉之後還有選曲'); __g34.Save.reset()`)));
+        if (!(await openPlain(Object.keys(realDates).length ? null : { 'song-joy': '2026-12-31', 'song-minuet': '2026-12-31' }, '鋼琴：一般網址（有審過的曲子）'))) return;
+        await step('song', '一般網址、有審過的曲子：多一顆「選曲」、標題讓出右邊，其他每一樣的位置跟做曲子模式之前逐個數字一樣（1600×900、1024×768）', async () => {
+            const why = [], MORE = ['Pick', 'Free（關）', 'SongTools（關）', 'SongPicker（關）', 'SongOver（關）', 'box Pick'];
+            await run(SONG_KIT);
+            for (const [w, h] of [[1600, 900], [1024, 768]]) {
+                await songSize(w, h);
+                const now = await run(PIANO_NODES), want = PIANO_PLAIN[w + 'x' + h], at = w + '×' + h + ' ';
+                for (const k of MORE) if (!(k in now)) why.push(at + '沒有 ' + k);
+                for (const k of new Set(Object.keys(now).concat(Object.keys(want)))) if (MORE.indexOf(k) < 0 && k !== 'Title' && k !== 'children' && now[k] !== want[k]) why.push(at + k + '：' + now[k] + '（原本 ' + want[k] + '）');
+                // 標題：左邊、上下一樣，右邊縮到「選曲」左邊（只有這個數字和多出來的東西不一樣）
+                const a = now.Title.split(',').map(Number), b = want.Title.split(',').map(Number), pick = Number((now.Pick || '').split(',')[0]);
+                if (a[0] !== b[0] || a[1] !== b[1] || a[3] !== b[3] || !(a[2] <= pick) || !(a[2] > a[0])) why.push(at + '標題 ' + now.Title + '（原本 ' + want.Title + '，選曲從 ' + pick + ' 開始）');
+                if (now.children !== want.children + MORE.length - 1) why.push(at + '畫面底下有 ' + now.children + ' 樣（原本 ' + want.children + '，多的只能是 ' + (MORE.length - 1) + ' 樣）');
+                why.push(...(await P('g.layout().problems')));
+            }
+            await songSize(WIDTH, HEIGHT);
+            if (why.length) return why.slice(0, 6).join('；');
+        });
+        await step('song', '一般網址、有審過的曲子：只列審過的、不寫草稿、看不到沒審過的；審過的每一首：只先聽、只彈一段都不記，整首彈完才記', async () => verdict(await inPage(`
+            const ok = K.SONGS.filter(x => K.CHECKED[x.id]); out.checked = ok.map(x => x.id); if (!ok.length) bad.push('這一頁該有審過的曲子');
+            if (s.list.map(x => x.id).join() !== out.checked.join()) bad.push('列的是 ' + JSON.stringify(s.list));
+            K.need('Pick'); const t = K.texts(); if (t.some(x => x.indexOf('草稿') >= 0)) bad.push('寫了草稿'); ok.forEach(x => { if (t.indexOf(x.title) < 0) bad.push('看不到 ' + x.title); });
+            K.SONGS.filter(x => !K.CHECKED[x.id]).forEach(x => { if (t.some(y => y.indexOf(x.title) >= 0)) bad.push('看得到沒審過的 ' + x.title); });
+            ok.forEach((x, i) => { K.enter(x.id, true); K.still(() => { while (s.listening) K.go(16); }); K.part(1); K.still(() => K.playAll(x.id, 1)); if (K.seen().length !== i) bad.push(x.id + '：只先聽、只彈一段就記了');
+                K.need('Whole'); K.still(() => K.playAll(x.id)); if (K.seen().length !== i + 1 || !__g34.Save.seen(x.id)) bad.push(x.id + '：整首彈完記的是 ' + K.seen()); K.need('Again'); K.need('Free'); });
+            __g34.Save.reset()`)));
+        if (!(await openRound('piano', '?debug&sandbox&show=piano', '鋼琴曲子模式：?sandbox'))) return;
+        await run(SONG_KIT);
+        await step('song', '?sandbox：整首彈完、換速度，localStorage 一個字都沒變', async () => verdict(await inPage(`
+            const id = 'song-joy', dump = () => JSON.stringify(Object.keys(localStorage).sort().map(k => [k, localStorage.getItem(k)])), before = dump();
+            await K.checked({ [id]: '2026-12-31' }, async () => { K.enter(id); K.tempo(90); K.need('Hint'); K.still(() => K.playAll(id)); if (!__g34.Save.seen(id)) bad.push('sandbox 裡沒有記'); });
+            if (dump() !== before) bad.push('localStorage 變了')`)));
+        // 標籤放在 song 段：這裡才有推時鐘、照譜彈的工具；sandbox 輪只看每個畫面剛打開的樣子
+        await step('song', '?sandbox 的標籤：自由彈、選曲面板、曲子開頭、彈到一半、先聽中、彈完面板、換一首、一段彈完，都不壓到琴鍵、落下那一塊、鈕、字；靜音那一行出現時也是，只有彈到一半和彈完面板真的沒有空位、可以壓到字（1600×900、1024×768）', async () => {
+            const why = [], lines = [];
+            const minuet = 'K.enter("song-minuet")', half = 'K.still(() => { K.build(K.SONGS.find(x => x.id === "song-minuet"), { instrument: "piano" }).notes.slice(0, 9).forEach(n => K.hit(n.midi)); K.go(700); })';
+            const muted = on => run(`import('/src/core/settings.js').then(m => { m.AppSettings.voiceEnabled = ${!on}; m.AppSettings.sfxEnabled = ${!on}; return true; })`);
+            // [狀態, 怎麼到, 靜音嗎, 放不下（真的沒有空位：只准壓到字，不准壓琴鍵、落下那一塊、鈕）]
+            const states = [['自由彈', '0'], ['自由彈＋靜音', '0', true], ['選曲面板', 'K.need("Pick")'], ['選曲面板＋靜音', '0', true], ['選了一列', 'K.need("Row0")'],
+                ['曲子開頭', '(K.need("Start"), K.need("Free"), ' + minuet + ')'], ['彈到一半', half], ['彈到一半＋靜音', '0', true, true], ['先聽中', '(K.need("Listen"), K.still(() => K.go(2500)), s.listening || (() => { throw new Error("沒在播"); })())'],
+                ['彈完面板', '(K.need("Listen"), K.enter("song-minuet"), K.still(() => K.playAll("song-minuet")), s.overOpen || (() => { throw new Error("面板沒出來"); })())'], ['彈完面板＋靜音', '0', true, true],
+                ['換一首', 'K.need("Another")'], ['換一首＋靜音', '0', true], ['一段彈完', '(K.need("Row0"), K.need("Start"), K.part(1), K.still(() => K.playAll("song-joy", 1)), s.overOpen || (() => { throw new Error("面板沒出來"); })())']];
+            for (const [w, h] of [[1600, 900], [1024, 768]]) {
+                await songSize(w, h);
+                for (const [name, go, mute, full] of states) {
+                    await P('(' + go + ', true)');
+                    if (mute) await muted(true);
+                    await rafTwice(); await P('(K.tagTick(), true)');
+                    const r = await P('({ hits: K.tagHits(), at: K.tagAt(), spot: __g34.sandboxSpot(), font: __g34.sandbox.font, mute: g.state.muteShown })'), at = w + '×' + h + ' ' + name;
+                    if (r.mute !== !!mute) why.push(at + '：靜音那一行 ' + r.mute);
+                    if (r.font < 20) why.push(at + '：標籤的字只有 ' + r.font);
+                    const bad = full ? r.hits.filter(x => x.indexOf('字 ') !== 0) : r.hits;
+                    if (bad.length) why.push(at + '：標籤（' + r.at + '）壓到 ' + bad.join('、'));
+                    if (full) lines.push(at + '：沒有空位，壓到 ' + (r.hits.join('、') || '沒有'));
+                    if (w === WIDTH) await shotOf('標籤-' + name + '-' + w + 'x' + h);
+                    if (mute) await muted(false);
+                }
+                await P('(K.need("Whole"), K.need("Free"), true)');
+            }
+            await songSize(WIDTH, HEIGHT);
+            lines.forEach(x => say('      ' + x));
+            if (why.length) return why.slice(0, 6).join('；');
+        });
+        await step('song', '?sandbox 的標籤：驚愕、小步舞曲從頭彈到尾，每個音按著和放開之後都看，標籤一直在同一個位置、不壓到東西（1600×900、1024×768）', async () => {
+            const why = [];
+            for (const [w, h] of [[1600, 900], [1024, 768]]) {
+                await songSize(w, h);
+                const r = await inPage(`out.at = {}; for (const id of ['song-surprise', 'song-minuet']) { K.enter(id); const seen = {}; let n = 0;
+                    const look = no => { K.tagTick(); const at = K.tagAt(); n++; if (!seen[at]) { seen[at] = no; const x = K.tagHits(); if (x.length) bad.push(id + ' 第 ' + no + ' 個音：標籤（' + at + '）壓到 ' + x.join('、')); } };
+                    K.still(() => { K.go(1500); look(0); K.build(K.SONGS.find(x => x.id === id), { instrument: 'piano' }).notes.forEach((x, i, l) => { K.down(x.midi); K.go(64); look(i + 1); K.up(); if (i < l.length - 1) { K.go(400); look(i + 1); } }); });
+                    out.at[id] = Object.keys(seen); out[id] = n; if (out.at[id].length !== 1) bad.push(id + '：標籤換了 ' + out.at[id].length + ' 個位置：' + JSON.stringify(seen)); K.need('Free'); }`);
+                say('      ' + w + '×' + h + ' ' + JSON.stringify(r.out));
+                why.push(...r.bad.map(x => w + '×' + h + ' ' + x));
+            }
+            await songSize(WIDTH, HEIGHT);
+            if (why.length) return why.slice(0, 5).join('；');
+        });
     }
 
     // ---------- 營地樂器 S4：單簧管（?show=clarinet；規格 docs/specs/2026-12-29-營地樂器.md 第 4 節 S4、「直式版面」） ----------

@@ -129,13 +129,22 @@ async function boot() {
         for (let x = 0.2; x <= 0.561; x += 0.01) SPOTS.push([[x, 0.96], [x + 0.22, 0.996]]);
         for (let x = 0.2; x <= 0.561; x += 0.01) SPOTS.push([[x, 0.045], [x + 0.22, 0.1]]);
         for (let y = 0.115; y <= 0.3; y += 0.015) for (let x = 0.008; x <= 0.772; x += 0.02) SPOTS.push([[x, y], [x + 0.22, y + 0.045]]);
+        // 上面兩排都滿、下面整塊都不能擋的畫面（鋼琴有曲子可以選的時候）才會試到這裡：第二排右邊、第二排中間偏右、中間偏左。新的一律接在最後面，別的畫面才不會跟著換位置
+        SPOTS.push([[0.73, 0.848], [0.95, 0.898]], [[0.62, 0.864], [0.84, 0.904]], [[0.28, 0.864], [0.5, 0.904]]);
+        const BLOCK_WEIGHT = 10;
         let spot = -1;
         const W = () => window.innerWidth, H = () => window.innerHeight;
-        /** 這一頁現在擋路的東西：點得到的（整個畫面那麼大的不算：那是接空白處的）和看得見的字，每一個是 [x0, y0, x1, y1]。 */
+        /**
+         * 這一頁現在擋路的東西：點得到的（整個畫面那麼大的不算：那是接空白處的）和看得見的字，每一個是 [x0, y0, x1, y1, 算幾樣（沒寫是 1）]。
+         * 這裡看不出來的由畫面自己說：畫面的根節點可以有 tagHints()，回 { blocks, skip }——
+         *   blocks＝不是 Pixi 的鈕、但也不能壓到的幾塊（螢幕上的框 { x0, y0, x1, y1 }，例如琴鍵）；真的沒地方放時寧可壓別的，所以一塊算 BLOCK_WEIGHT 樣
+         *   skip＝現在整個被不透明的面板蓋住的節點（看不到也點不到，不用讓）
+         */
         const obstacles = () => {
-            const w = W(), h = H(), out = [];
+            const w = W(), h = H(), now = screens[nav.current], hints = (now && now.tagHints && now.tagHints()) || {}, skip = hints.skip || [];
+            const out = (hints.blocks || []).map(b => [b.x0, b.y0, b.x1, b.y1, BLOCK_WEIGHT]);
             const walk = (n, clickable) => {
-                if (!n || n === sandboxTag || n.visible === false || n._active === false || n.alpha === 0) return;
+                if (!n || n === sandboxTag || skip.indexOf(n) >= 0 || n.visible === false || n._active === false || n.alpha === 0) return;
                 if (clickable && n.eventMode === 'static' && n.label !== 'hit') {
                     const b = n.getBounds();
                     if (b.width > 0 && b.height > 0 && b.width < w * 0.9 && b.height < h * 0.9) out.push([b.x, b.y, b.x + b.width, b.y + b.height]);
@@ -147,7 +156,7 @@ async function boot() {
                 const kids = clickable && n.interactiveChildren !== false;
                 for (const c of n.children || []) walk(c, kids);
             };
-            walk(screens[nav.current], true);
+            walk(now, true);
             return out;
         };
         /** 標籤（照 SPOTS[i] 擺的話，外面留 6 像素的縫）疊到幾樣擋路的東西。 */
@@ -156,7 +165,7 @@ async function boot() {
             ui.flushLayout();
             const tb = sandboxTag.getBounds(), x0 = tb.x - 6, x1 = tb.x + tb.width + 6, y0 = tb.y - 6, y1 = tb.y + tb.height + 6;
             let hits = 0;
-            for (const r of list) if (r[0] < x1 && r[2] > x0 && r[1] < y1 && r[3] > y0) hits++;
+            for (const r of list) if (r[0] < x1 && r[2] > x0 && r[1] < y1 && r[3] > y0) hits += r[4] || 1;
             return hits;
         };
         placeTag = () => {

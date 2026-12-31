@@ -21,6 +21,10 @@ export const HELP = {
         '只適合平板，手機放不下。',
         '在電腦上可以用鍵盤彈（給大人測試用；按過一次鍵盤，琴鍵和孔上才會出現對應的字母）。一般的電腦鍵盤同時按太多鍵會漏鍵，單簧管的低音要九個鍵一起按，可能按不出來；真正的測試還是用平板。'
     ],
+    /** 有曲子可以選的時候，第一條換成這一句（沒有這一筆的樂器、或一首曲子都看不到，照舊用 common 的第一條）。 */
+    songs: {
+        piano: '平常是自由彈奏。按「選曲」可以照著曲子彈，會等你彈對才往下，沒有分數、彈錯也沒關係。'
+    },
     piano: [
         '鋼琴：可以同時按好幾個鍵（和弦），手指在琴鍵上滑過去就是滑奏。換音域用上面的「八度」鈕，或點一下 88 鍵的小圖，跳到最近的 C。鋼琴是橫的，平板要橫著放；方向鎖定在直向也沒關係，把平板轉成橫的就可以，畫面上下顛倒的話就往另一邊轉。'
     ],
@@ -30,10 +34,10 @@ export const HELP = {
     ]
 };
 
-/** 說明面板上實際列出來的幾條（kind：'piano'／'clarinet'）。 */
-export function helpLines(kind) {
+/** 說明面板上實際列出來的幾條（kind：'piano'／'clarinet'；withSongs＝現在有沒有曲子可以選）。 */
+export function helpLines(kind, withSongs) {
     const own = HELP[kind] || [];
-    return [HELP.common[0]].concat(own, HELP.common.slice(1));
+    return [(withSongs && HELP.songs[kind]) || HELP.common[0]].concat(own, HELP.common.slice(1));
 }
 
 /** 現在的音名寫法（'abc'／'solfege'；core 的 prefs，不同步；認不得的值當預設、不寫回）。 */
@@ -146,7 +150,7 @@ export function muteLine(screen, min, max) {
 /**
  * 演奏畫面的上方列（規格 2.2）：左「‹ 返回」、標題、右邊音名切換鈕和「？」。
  * o：{ onBack, caption, kind（'piano'／'clarinet'，說明面板多列哪幾條）, onNames(mode)（切了音名之後叫）, onHelp(open)（說明面板開／關）, onTap(名字)（每顆鈕按了都叫，除錯數 Pixi 的點擊用） }
- * 回 { back, title, names, help, helpSheet, mode（getter）, setMode(mode), buttons（名字 → Node）, helpText }。
+ * 回 { back, title, names, help, helpSheet, mode（getter）, setMode(mode), setSongs(有沒有曲子可以選), buttons（名字 → Node）, helpText }。
  * 音名切換鈕上寫的是「現在的」寫法（C D E 或 Do Re Mi），點了換成另一種、存起來。
  */
 export function instrumentBar(screen, o) {
@@ -161,8 +165,9 @@ export function instrumentBar(screen, o) {
     const panel = sheet(screen, 'HelpSheet', [0.07, 0.05], [0.93, 0.95]);
     const heading = ui.text('HelpTitle', panel.panel, HELP.title, 44, T.yellow, { bestFit: [18, 44] });
     ui.anchor(heading, [0.05, 0.88], [0.85, 0.97]);
-    const lines = helpLines(o.kind);
-    const body = ui.text('HelpBody', panel.panel, lines.map((s, i) => (i + 1) + '.\u00a0' + s).join('\n\n'), 32, T.ink,
+    const numbered = list => list.map((s, i) => (i + 1) + '.\u00a0' + s).join('\n\n');
+    let lines = helpLines(o.kind);
+    const body = ui.text('HelpBody', panel.panel, numbered(lines), 32, T.ink,
         { bestFit: [12, 32], wrap: true, align: 'left', valign: 'top' });
     ui.anchor(body, [0.05, 0.04], [0.95, 0.86]);
     panel.onHide(() => { if (o.onHelp) o.onHelp(false); });
@@ -183,7 +188,9 @@ export function instrumentBar(screen, o) {
     screen.onEnable(() => { mode = readNameMode(); names.setCaption(MODE_CAPTION[mode]); });
 
     return {
-        back: bar.back, title: bar.title, names, help, helpSheet: panel, helpText: lines,
+        back: bar.back, title: bar.title, names, help, helpSheet: panel,
+        get helpText() { return lines; },
+        setSongs(on) { lines = helpLines(o.kind, on); body.setText(numbered(lines)); },
         get mode() { return mode; },
         setMode,
         buttons: { Back: bar.back, Names: names, Help: help }

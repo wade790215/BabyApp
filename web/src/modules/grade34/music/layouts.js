@@ -193,6 +193,8 @@ export function zoneCenter(zones, id) {
 
 /** 鋼琴的板子：琴鍵 19.2 × 9.9 公分，下面 0.6 公分木框（不接手指）。上面「正在按」和八度那一列是按鈕，不在板子裡。 */
 export const PIANO_BOARD = { w: 19.2, h: 10.5, keysH: 9.9 };
+/** 曲子模式的板子（音樂遊戲規格 2.2）：琴鍵矮一半，上面讓給落下的音符；寬度撐滿，所以白鍵比自由彈的寬。 */
+export const PIANO_SONG_BOARD = { w: 19.2, h: 5.6, keysH: 5.2 };
 /** 音域 A0～C8、一次露出 15 個白鍵、預設從 C3 開始（C3～C5）。 */
 export const PIANO = { low: 21, high: 108, whites: 15, defaultStart: 48, blackDraw: 0.58, blackTouch: 0.66, blackLen: 0.62 };
 

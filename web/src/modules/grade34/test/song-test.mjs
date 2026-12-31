@@ -679,6 +679,70 @@ const tuneOf = (notes, more, opts) => S.buildTune(fake(Object.assign({ notes, pa
 }
 
 {
+    console.log('曲子模式（songplay.js）');
+    const P = await import('../music/songplay.js');
+    const store = init => { const m = Object.assign({}, init), sets = []; return { m, sets, getString: (k, d) => (k in m ? String(m[k]) : d), set: (k, v) => { sets.push(k); m[k] = String(v); } }; };
+    let st = store();
+    same([P.loadTempo(st), P.loadHint(st)], [75, 'keys'], '沒存過：75%、亮鍵');
+    P.saveTempo(st, 90); P.saveHint(st, 'notes');
+    same([st.m[P.SONG_TEMPO_KEY], st.m[P.SONG_HINT_KEY], P.loadTempo(st), P.loadHint(st)], ['90', 'notes', 90, 'notes'], '存了讀得回來');
+    st = store({ [P.SONG_TEMPO_KEY]: '77', [P.SONG_HINT_KEY]: 'xyz' });
+    same([P.loadTempo(st), P.loadHint(st), st.sets.length, st.m[P.SONG_TEMPO_KEY]], [75, 'keys', 0, '77'], '認不得的值當預設、不寫回');
+
+    const a = fake({ id: 'song-a', order: 2 }), b = fake({ id: 'song-b', order: 1 });
+    same(P.songList([a, b], false, () => false, {}), [], '沒審過：一般模式一首都不列');
+    same(P.songList([a, b], true, id => id === 'song-a', { 'song-b': '2026-12-31' }).map(x => [x.id, x.draft, x.done]), [['song-b', false, false], ['song-a', true, true]], '草稿模式全部列、照 order、標草稿和彈完過');
+    same(P.songList([a, b], false, () => false, { 'song-a': '2026-12-31' }).map(x => x.id), ['song-a'], '一般模式只列審過的');
+
+    // C4 C4 | D4/2 | E4 F4：一拍 1000 毫秒（bpm 60、100%）
+    const song = fake({ id: 'song-a', bpm: 60, notes: 'C4 C4 | D4/2 | E4 F4', parts: [1, 3], clarinet: null });
+    const make = () => {
+        const calls = [], dones = [];
+        const p = P.createSongPlay('piano', { noteOn: n => calls.push(['on', n.sound]), noteOff: () => calls.push(['off']), onDone: d => dones.push(d) });
+        p.setTempo(100); p.load(song, 0, 0);
+        const r = { p, calls, dones, t: 0, go(ms) { for (const end = r.t + ms; r.t < end;) { r.t += 10; p.tick(r.t); } }, hit(m) { p.down(m, 'down', r.t); p.up(m); r.go(100); } };
+        return r;
+    };
+    let r = make();
+    r.go(5000);
+    same([r.p.index, r.p.falling(4).map(n => [n.midi, n.from, n.to])], [0, [[60, 0, 1], [60, 1, 2], [62, 2, 4]]], '第一個音滑到線上停住等');
+    same(r.p.lit(r.t, 'notes'), null, '看音符：平常不亮');
+    same(r.p.lit(r.t, 'keys'), { midi: 60, kind: 'target' }, '亮鍵：亮要彈的');
+    r.go(1100);
+    same(r.p.lit(r.t, 'notes'), { midi: 60, kind: 'target' }, '看音符：6 秒沒彈對就一直亮');
+    r.p.down(61, 'down', r.t); r.p.up(61); r.go(100);
+    same(r.p.lit(r.t, 'notes'), { midi: 60, kind: 'flash' }, '彈錯：該彈的亮一下');
+    r.hit(60);
+    same([r.p.index, r.p.lit(r.t, 'notes')], [1, null], '彈對：往下一個、不亮了');
+    r.go(3000);
+    same(r.p.falling(4)[0].from, 0, '下一個滑到線上等');
+    r.p.down(60, 'slide', r.t); r.p.up(60);
+    same(r.p.index, 1, '滑過去不算');
+    r.hit(60); r.hit(62); r.hit(64); r.hit(65);
+    same(r.dones, [{ id: 'song-a', part: 0, parts: 2, completed: true }], '整首彈完：completed');
+    r.p.load(song, 2, r.t); r.hit(64); r.hit(65);
+    same(r.dones[1], { id: 'song-a', part: 2, parts: 2, completed: false }, '只彈一段：不是 completed');
+
+    r = make();
+    r.p.listen(r.t); r.go(P.LEAD_MS + 6500);
+    same([r.calls.filter(c => c[0] === 'on').map(c => c[1]), r.calls.length, r.p.listening, r.p.index, r.dones.length], [[60, 60, 62, 64, 65], 10, false, 0, 0], '先聽一次：每個音起了又收、播完換你彈、不算彈完');
+    r.p.listen(r.t); r.go(P.LEAD_MS + 100);
+    r.p.down(60, 'slide', r.t); r.p.up(60);
+    check(r.p.listening, '示範中滑過去不停');
+    r.p.down(60, 'down', r.t);
+    same([r.p.listening, r.calls[r.calls.length - 1][0], r.p.index], [false, 'off', 1], '示範中按一個鍵：停下來、收掉、那一下算');
+    r = make();
+    r.p.listen(0); r.go(20000);
+    r.p.listen(r.t); r.go(5000); r.p.stopListening(r.t); r.go(1000);
+    same(r.p.lit(r.t, 'notes'), null, '聽示範的時間不算在卡住的 6 秒裡');
+
+    const strip = f => fs.readFileSync(new URL('../screens/' + f, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '');
+    for (const f of ['songui.js', 'piano.js', 'instrumentui.js']) check(!/\?\.(?!\d)|\?\?|\.at\(|structuredClone|replaceAll|hasOwn\(|randomUUID|\bawait\b|(^|[\s.{;])#[a-zA-Z_]\w*\s*[=(;]/m.test(strip(f)), f + ' 沒有舊 iPad 不能用的寫法');
+    check(!/PIANO|piano|keyCenter|noteName/.test(strip('songui.js').replace("'piano'", '')), 'songui.js 沒有寫死鋼琴的東西');
+    same((strip('songui.js').match(/markSeen/g) || []).length, 1, '記「彈完」只有一個地方');
+}
+
+{
     console.log('真的資料（songdata.js）和程式的寫法');
     const v = S.validateSongs(SONGS, SONG_CHECKED);
     v.errors.forEach(t => console.log('    ' + t));
@@ -695,7 +759,8 @@ const tuneOf = (notes, more, opts) => S.buildTune(fake(Object.assign({ notes, pa
     for (const song of SONGS) {
         const raw = sheetOf(song.id);
         check(raw !== null, song.id + ' 有第二份 tools/songs/' + song.id + '.txt');
-        const r = S.checkSongs([song], SONG_CHECKED, sheetOf);
+        const own = SONG_CHECKED[song.id] ? { [song.id]: SONG_CHECKED[song.id] } : {};       // 只給自己的日期：別首的日期在這裡會變成「沒有這一首」（整份的日期上面 validateSongs 看過了）
+        const r = S.checkSongs([song], own, sheetOf);
         check(r.ok, song.id + ' 跟第二份逐音比是一樣的（得到：' + r.lines.join('；') + '）');
         same(songVisible(song.id, false), !!SONG_CHECKED[song.id], song.id + ' 沒聽過（SONG_CHECKED 沒日期）就看不到');
         check(songVisible(song.id, true), song.id + ' 草稿模式看得到');
@@ -718,7 +783,8 @@ const tuneOf = (notes, more, opts) => S.buildTune(fake(Object.assign({ notes, pa
     };
     same(specifiers("import { a } from './a.js';\nexport { b } from '../../../core/b.js';\nexport * from './c.js';\nimport {\n  d\n} from './d.js';\nimport './e.js';\nconst f = () => import('../../../core/f.js');\nexport const g = 1;"),
         ['./a.js', '../../../core/b.js', './c.js', './d.js', './e.js', 'import()'], '掃引用的那一段自己抓得到每一種寫法');
-    const imports = { 'songdata.js': [], 'songs.js': ['./notes.js', './layouts.js', './clarinetdata.js'], 'follow.js': [], 'player.js': ['./songs.js'], 'songtrial.js': ['./songs.js', './player.js', './songdata.js'] };
+    const imports = { 'songdata.js': [], 'songs.js': ['./notes.js', './layouts.js', './clarinetdata.js'], 'follow.js': [], 'player.js': ['./songs.js'], 'songtrial.js': ['./songs.js', './player.js', './songdata.js'],
+        'songplay.js': ['./songs.js', './follow.js', './player.js', './songdata.js'] };
     for (const name of Object.keys(imports)) {
         const code = strip(name);
         check(!/\?\.(?!\d)|\?\?|\.at\(|structuredClone|replaceAll|hasOwn\(|randomUUID|\bawait\b|(^|[\s.{;])#[a-zA-Z_]\w*\s*[=(;]/m.test(code), name + ' 沒有舊 iPad 不能用的寫法');
