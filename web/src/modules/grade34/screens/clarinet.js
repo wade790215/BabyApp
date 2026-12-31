@@ -36,6 +36,17 @@ const numParam = (name, fallback) => { const v = QUERY ? parseFloat(QUERY.get(na
 const SETTLE_QUIET = numParam('settle', QUIET_MS);
 /** 從第一次變化起最多等幾毫秒（起始 90；?settlemax= 換）。 */
 const SETTLE_MAX = Math.max(SETTLE_QUIET, numParam('settlemax', MAX_MS));
+// 畫面卡住時（主執行緒忙，手指事件排在佇列裡還沒輪到）不要搶先換音：等手指的時間照「事件自己的時間」算，剛卡過就多等一下讓排隊的事件先進來。
+/** 事件時間比現在早超過這麼多毫秒，就當成它跟 performance.now() 不是同一種時鐘，退回用現在的時間（舊版 Safari 的 timeStamp 可能從 1970 年算起）。 */
+const LAG_MAX = 1000;
+/** 事件時間比現在還晚，這麼多毫秒以內當成取整數的誤差（算 0）；再多就是時鐘不一樣。 */
+const LAG_SLOP = 2;
+/** 距上一次每幀更新超過這麼多毫秒＝剛卡過（60 幀是 17、30 幀是 33，平常不會到）。 */
+const STALL_GAP = 40;
+/** 剛卡過而時間到了：先不換，至少再等這麼多毫秒、下一幀再看。 */
+const STALL_HOLD = 12;
+/** 同一串變化最多這樣多等幾次（所以最多大約多等兩幀；沒有幀的時候靠計時器，一樣會換）。 */
+const STALL_TIMES = 2;
 const BREATH_VEL = 1;               // 出聲的力道（沒有力道感應）
 const AIR_LEVEL = 1;                // 認不得的指法：氣聲的大小（合成器裡再乘 0.06）
 /** 按著孔或鍵的手指能不能滑進「出聲」：不行（只有從出聲開始的手指算在吹；規格 2.2「每根手指一開始落在哪一區就屬於哪一區」）。 */
@@ -220,7 +231,8 @@ export function create(parent, nav) {
     const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
     const noteText = midi => noteName(midi, bar.mode, true);
     function remember(ev, from, to) {
-        log.push({ t: Math.round(ev.t), type: ev.type, from, to, waited: Math.round(ev.waited || 0) });
+        // t、waited 照等手指用的時鐘（真的手指＝事件時間）；at 是真的換下去的時間
+        log.push({ t: Math.round(ev.t), at: Math.round(now()), type: ev.type, from, to, waited: Math.round(ev.waited || 0) });
         if (log.length > SETTLE_LOG) log.shift();
     }
     function sound(ev) {
@@ -254,17 +266,49 @@ export function create(parent, nav) {
     //   只靠 setTimeout 的話：無頭 Chrome 在除錯協定的觸控之後 setTimeout(1) 要約 100 毫秒才跑，換音從 40 毫秒拖成 100（S4 量到的；實機沒量過）。
     let waiting = false;
     const via = { frame: 0, timer: 0 };     // 除錯：換音（或起音）是哪一條路先看到的
+    // 等手指用的時鐘＝現在 − lag。lag 是最近一個手指事件「處理到的時間 − 事件自己的時間」：push 用事件時間、poll 和 wait 用同一個差，兩邊才對得起來
+    //   （只改 push 的話，事件平常就晚一點才處理到的瀏覽器會提早換）。看不見的手指、鍵盤、時鐘不對的事件＝null：全部用現在的時間，也不多等。
+    let lag = null;
+    let lastFrame = 0;                      // 上一次每幀更新的時間
+    let holds = 0, holdUntil = 0;           // 這一串多等了幾次、等到什麼時候
+    const stall = { holds: 0, maxGap: 0 };  // 除錯：總共多等過幾次、多等的那幾次離上一幀最久幾毫秒
+    const clock = () => now() - (lag || 0);
+    /** 手指或出聲變了：決定這一次用哪個時間，回等手指的時鐘現在幾點。 */
+    function stamp() {
+        const real = now(), ts = pad.eventTime;
+        holdUntil = 0;
+        let d = typeof ts === 'number' ? real - ts : NaN;
+        if (d < 0 && d >= -LAG_SLOP) d = 0;
+        const good = d >= 0 && d <= LAG_MAX;            // NaN 也是不好
+        if (!waiting) holds = 0;                        // 新的一串
+        if (!good || (waiting && lag === null)) lag = null;      // 一串裡面有一個不能用，剩下的就都用現在的時間，不混兩種
+        else lag = Math.min(d, Math.max(0, real - settle.state.lastMoveAt));       // 時鐘不倒退
+        return clock();
+    }
     function schedule() {
         if (timer) { clearTimeout(timer); timer = null; }
-        const w = settle.wait(now());
+        const w = settle.wait(clock());
         waiting = w >= 0;
         if (!waiting) return;
-        timer = setTimeout(() => { timer = null; pollSettle('timer'); }, Math.ceil(w) + 1);
+        timer = setTimeout(() => { timer = null; pollSettle('timer'); }, Math.ceil(Math.max(w, holdUntil - now())) + 1);
     }
-    function pollSettle(path) {
+    /** 時間到了，可是主執行緒剛卡過：手指事件可能還在排隊，先不換（回 true）。 */
+    function holdBack(gap) {
+        const real = now();
+        if (real < holdUntil) return true;
+        if (lag === null || gap <= STALL_GAP || holds >= STALL_TIMES) return false;
+        holds++;
+        holdUntil = real + STALL_HOLD;
+        stall.holds++;
+        stall.maxGap = Math.max(stall.maxGap, Math.round(gap));
+        return true;
+    }
+    /** gap：離上一次每幀更新幾毫秒。 */
+    function pollSettle(path, gap) {
         if (!waiting) return;
-        const t = now(), ev = settle.poll(t);
-        if (!ev && settle.wait(t) >= 0) { if (!timer) schedule(); return; }      // 還沒到：計時器照舊等著
+        const t = clock(), w = settle.wait(t);
+        if (w > 0 || (w === 0 && holdBack(gap === undefined ? now() - lastFrame : gap))) { if (!timer) schedule(); return; }      // 還沒到、或剛卡過：計時器照舊等著
+        const ev = settle.poll(t);
         if (ev) via[path]++;
         sound(ev);
         schedule();
@@ -272,6 +316,7 @@ export function create(parent, nav) {
     function stopWaiting() {
         if (timer) { clearTimeout(timer); timer = null; }
         waiting = false;
+        lag = null; holds = 0; holdUntil = 0;
     }
     function pressedIds() {
         const list = [];
@@ -283,12 +328,12 @@ export function create(parent, nav) {
         const m = toMask(pressedIds());
         if (m !== mask) { moves.push({ t: now(), mask: m }); if (moves.length > 40) moves.shift(); }
         mask = m;
-        sound(settle.push(mask, now()));
+        sound(settle.push(mask, stamp()));
         schedule();
         dirty = true;
     }
     function blowChanged(on) {
-        sound(settle.blow(on, now()));
+        sound(settle.blow(on, stamp()));
         schedule();
         dirty = true;
     }
@@ -318,7 +363,7 @@ export function create(parent, nav) {
         stopWaiting();
         settle.reset(0);
         if (voice) voice.allOff(true);
-        if (was) { counts.stops++; log.push({ t: Math.round(now()), type: 'allOff', from: soundingMidi === null ? '氣聲' : noteText(soundingMidi), to: null, waited: 0 }); if (log.length > SETTLE_LOG) log.shift(); }
+        if (was) { counts.stops++; log.push({ t: Math.round(now()), at: Math.round(now()), type: 'allOff', from: soundingMidi === null ? '氣聲' : noteText(soundingMidi), to: null, waited: 0 }); if (log.length > SETTLE_LOG) log.shift(); }
         tone = false; soundingMidi = null;
         dirty = true;
     }
@@ -634,7 +679,9 @@ export function create(parent, nav) {
             const first = shape.turned === null;
             if (reframe() && !first) { pad.releaseAll('orientation'); kb.clear(); }
         }
-        if (waiting) pollSettle('frame');       // 每一幀也看一次（只在有東西在等的時候）
+        const real = now(), gap = real - lastFrame;
+        lastFrame = real;
+        if (waiting) pollSettle('frame', gap);       // 每一幀也看一次（只在有東西在等的時候）
         if (!dirty) return;
         dirty = false;
         redraw();
@@ -642,6 +689,7 @@ export function create(parent, nav) {
 
     // ----- 開、關 -----
     screen.onEnable(() => {
+        lastFrame = now();
         bus = openBus();
         voice = bus.ctx ? createVoice('clarinet', bus.ctx, bus.input) : null;
         if (voice) lastVoice = voice;
@@ -849,6 +897,20 @@ export function create(parent, nav) {
         if (blow === false && pad.fingers.has('v:blow')) pad.release('blow');
         return screen.game.state;
     }
+    /** 給擺設測試模式的標籤（boot.js）：孔、鍵、拇指長條、出聲都是畫的，不是 Pixi 的鈕，也不能壓。斜的長條切成小段各給一個框，整條的外框會多算很多空的地方。 */
+    function zoneBoxes() {
+        const out = [];
+        for (const z of CLARINET_ZONES) {
+            if (z.kind !== 'thumb') { out.push(boardBox(zoneBounds(z))); continue; }
+            const n = 12, a = z.angle * Math.PI / 180;
+            for (let i = 0; i < n; i++) {
+                const ly = ((i + 0.5) / n - 0.5) * z.h;
+                out.push(boardBox(zoneBounds(Object.assign({}, z, { cx: z.cx - ly * Math.sin(a), cy: z.cy + ly * Math.cos(a), h: z.h / n }))));
+            }
+        }
+        return out;
+    }
+    screen.tagHints = () => ({ blocks: zoneBoxes() });
     screen.game = {
         get state() {
             const r = readout(), st = settle.state, fingers = [];
@@ -860,7 +922,7 @@ export function create(parent, nav) {
                 written: r.midi, name: r.name, sounding: r.sounding, real: r.real, known: r.known, hint: r.hint,
                 breath: st.blowing, blowing: st.blowing, tone, soundingMidi, blowFingers: blowCount,
                 thumb: (() => { const s = []; for (const k in fingerSegments()) s.push(SEG_NAMES[+k]); return s; })(),
-                settle: { quiet: settle.quiet, max: settle.max, waiting: st.pending || st.startPending, polling: waiting, via: { frame: via.frame, timer: via.timer }, changes: st.changes, starts: st.starts, log: log.slice(), moves: moves.slice() },
+                settle: { quiet: settle.quiet, max: settle.max, waiting: st.pending || st.startPending, polling: waiting, via: { frame: via.frame, timer: via.timer }, clock: lag === null ? 'now' : 'event', lag, stall: { holds: stall.holds, maxGap: stall.maxGap }, changes: st.changes, starts: st.starts, log: log.slice(), moves: moves.slice() },
                 attacks: counts.attacks, glides: counts.glides, airs: counts.airs, stops: counts.stops,
                 fingers, names: bar.mode,
                 keyWords: (() => { const o = {}; for (const id in keyLabels) o[id] = keyLabels[id].text; return o; })(),

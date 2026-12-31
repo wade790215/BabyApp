@@ -29,7 +29,8 @@
 //                        兩種大小的版面、靜音和沒有 Web Audio、離開後總線 0、回營地站回鋼琴旁邊、亮著的鍵上的音名、?sandbox 的標籤在每個狀態都不壓琴鍵和落下那一塊、彈一整首不換位置
 //                       clarinet＝營地樂器 S4 的單簧管（2026-12-29）：自己一輪 ?debug&show=clarinet，不開營地；33 個基本指法逐一出聲（譜上的音、實際頻率低兩個半音）、
 //                        左右小指、喉音 B♭4→中音 B4 九根手指 60 毫秒內落下只換一次（真的觸控和看不見的手指各一次）、點一下出聲、沒吹不出聲但顯示音名、
-//                        換音等多久（真的觸控一根手指、九根手指各 20 次，印最小／中位／最大）、只有一根手指 pointercancel 也全停、提示寫多按還是少按、
+//                        換音等多久（真的觸控一根手指、九根手指各 20 次，印最小／中位／最大）、主執行緒卡 100 毫秒也只換一次、事件的時鐘不一樣時退回用現在的時間、
+//                        （九根手指那幾步每一次先看「輸入」合不合前提：全部動了、60 毫秒內、相鄰 < 40 毫秒；不合的不算、補跑，湊不滿有效次數算紅，無效幾次和原因都印）、只有一根手指 pointercancel 也全停、提示寫多按還是少按、
 //                        容錯才認得的寫「指法未核對」、最下面 4% 不收、
 //                        認不得只有氣聲＋提示、長條三段、出聲黏住、兩指同一孔、touchCancel／失焦／hidden 全停、說明面板、音名、靜音小字、兩種大小的版面、
 //                        開關 20 次、返回。--only clarinet 只走這一輪；只點別的段名時不走
@@ -38,7 +39,7 @@
 //                        這一輪自己另外開一個帶同步假後端的本機伺服器（資料放暫存資料夾，走完刪掉），正常模式先建家庭、把同步開起來，
 //                        再進 ?sandbox：整段不能有 /api/ 請求，localStorage、檔案櫃、IndexedDB（babyapp、babyapp-sync）每個 store 的雜湊、同步伺服器的資料夾都不能動；
 //                        在裡面把生字設了再清空、Save.reset()（走 prefs.remove）也一樣；標籤要「從它自己一路到最上層都看得見」，
-//                        而且在 hub、map、book、dressup、words、build、make、route、sync、piano、clarinet、soundlab 都不疊到點得到的東西和字。
+//                        而且在 hub、map、book、dressup、words、build、make、route、sync、piano、clarinet、soundlab 都不疊到點得到的東西和字；單簧管另外看直拿和三種大小不壓到孔和鍵。
 //                        --only sandbox 只走這一輪；只點別的段名時不走
 //       --shots 資料夾  每一步存一張截圖
 //       --verbose       每一步多印幾行細節
@@ -8994,6 +8995,33 @@ async function main() {
             say('      ' + sizes.join('｜'));
             if (why.length) return why.slice(0, 6).join('；');
         });
+        await step('song', '給標籤看的框（tagHints）：琴鍵、落下那一塊，平常兩種大小和觸控直拿 768×1024（畫面轉 90°），每個框都是左 < 右、上 < 下，跟畫面上那一塊對得上', async () => {
+            const why = [], lines = [];
+            const look = async (at, turned) => {
+                await rafTwice();
+                const r = await run(`(async () => { const ui = await import('/src/core/ui.js'), scr = __g34.screens.piano, find = l => { let hit = null; (function walk(n) { if (n.label === l && !hit) hit = n; (n.children || []).forEach(walk); })(scr); return hit; };
+                    const T = b => [b.x, b.y, b.x + b.width, b.y + b.height], h = scr.tagHints(), w = scr.game.state.window, at = [];
+                    for (let m = w.start; m <= w.end; m++) { const c = scr.game.keyCenter(m); at.push([c.x, c.y]); }
+                    return { at, turned: !!ui.env.turned, blocks: h.blocks.map(b => [b.x0, b.y0, b.x1, b.y1]), keys: T(find('LitWhite').parent.getBounds()), fall: T(find('Fall').children[0].getBounds()) }; })()`);
+                lines.push(at + ' ' + r.blocks.map(b => b.map(Math.round).join(',')).join('｜'));
+                if (r.turned !== turned) why.push(at + '：畫面' + (r.turned ? '轉了' : '沒有轉') + ' 90°');
+                if (r.blocks.length !== 2) { why.push(at + '：有 ' + r.blocks.length + ' 個框（要 2）'); return; }
+                r.blocks.forEach((b, i) => {
+                    const name = i ? '落下那一塊' : '琴鍵';
+                    if (!(b[0] < b[2] && b[1] < b[3])) why.push(at + ' ' + name + '：框是顛倒的 ' + b.map(Math.round));
+                    // 落下那一塊跟畫出來的底板逐邊比；琴鍵那一層還畫了外框，所以看框在它裡面、每一個鍵的中心都在框裡
+                    if (i && b.some((v, k) => Math.abs(v - r.fall[k]) > 2)) why.push(at + ' ' + name + '：框 ' + b.map(Math.round) + '，畫面上是 ' + r.fall.map(Math.round));
+                    if (!i && (b[0] < r.keys[0] - 1 || b[1] < r.keys[1] - 1 || b[2] > r.keys[2] + 1 || b[3] > r.keys[3] + 1 || r.at.some(p => p[0] < b[0] || p[0] > b[2] || p[1] < b[1] || p[1] > b[3]))) why.push(at + ' ' + name + '：框 ' + b.map(Math.round) + ' 跟畫面上的琴鍵對不上（那一層是 ' + r.keys.map(Math.round) + '）');
+                });
+            };
+            await inPage('K.enter("song-joy")');
+            for (const [w, h] of [[1600, 900], [1024, 768]]) { await songSize(w, h); await look(w + '×' + h, false); }
+            await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+            try { await songSize(768, 1024); await look('768×1024 直拿', true); }
+            finally { await send('Emulation.setTouchEmulationEnabled', { enabled: false }).catch(() => null); await songSize(WIDTH, HEIGHT); await inPage('K.need("Free")'); }
+            lines.forEach(x => say('      ' + x));
+            if (why.length) return why.join('；');
+        });
         await step('song', '亮著的鍵上的音名就是那個鍵：歡樂頌、驚愕、小步舞曲（後兩首有黑鍵）每一個音，C D E 和 Do Re Mi 兩種寫法、兩種大小', async () => {
             const why = [];
             let count = 0, black = 0;
@@ -9238,6 +9266,72 @@ async function main() {
         const tCancel = async () => { pts.clear(); await send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] }); };
         const quietAll = async () => { await C('g.releaseAll()'); await until(() => C('g.voice.info.voices === 0 && g.state.fingers.length === 0'), 2000, 50); };
 
+        // ----- 九根手指一起換的那幾步共用：這一次的「輸入」合不合規格寫的前提 -----
+        // 前提只看輸入的時間，不看 App 換了幾次音：手指全部動了、第一個到最後一個 ≤ 60 毫秒、相鄰 < 40 毫秒。
+        // 數字照規格寫死在這裡，不從 App 的設定讀（App 被改壞時前提不能跟著變）。不成立的那一次不算、補跑，湊不滿有效次數算紅。
+        const SPREAD_MAX = 60, GAP_MAX = 40, SETTLE_MIN = 40, NINE = 9;
+        /** times：每一根手指動的時間（毫秒）。回 ''＝前提成立，不然是原因。 */
+        const premise = (times, want = NINE) => {
+            if (times.length !== want) return '動了 ' + times.length + ' 根（要 ' + want + '）';
+            const t = times.slice().sort((a, b) => a - b), spread = t[t.length - 1] - t[0], gap = Math.max(...t.slice(1).map((x, i) => x - t[i]));
+            if (spread > SPREAD_MAX) return '第一根到最後一根 ' + spread.toFixed(1) + ' 毫秒（要 ≤ ' + SPREAD_MAX + '）';
+            if (!(gap < GAP_MAX)) return '相鄰兩根隔了 ' + gap.toFixed(1) + ' 毫秒（要 < ' + GAP_MAX + '）';
+            return '';
+        };
+        /** 湊有效次數的帳：need 次有效、最多試 max 次。 */
+        const newBook = (name, need, max) => ({ name, need, max, tried: 0, valid: 0, invalid: [] });
+        /** 記一次；回 true＝前提成立（這一次要判）。 */
+        const tally = (book, reason) => { book.tried++; if (reason) { book.invalid.push('第 ' + book.tried + ' 次 ' + reason); return false; } book.valid++; return true; };
+        const openBook = book => book.valid < book.need && book.tried < book.max;
+        const bookText = book => book.name + '：有效 ' + book.valid + '/' + book.need + '，試了 ' + book.tried + ' 次、無效 ' + book.invalid.length + ' 次' + (book.invalid.length ? '（' + book.invalid.join('；') + '）' : '');
+        const bookWhy = book => (book.valid < book.need && book.tried >= book.max ? ['沒驗到：' + book.name + ' 試了 ' + book.tried + ' 次只有 ' + book.valid + ' 次前提成立（要 ' + book.need + '）'] : []);
+        // 網頁收到的每一個手指事件：[種類, 哪一根, 事件自己的時間, 網頁處理到的時間]；和主執行緒被故意卡住的時段
+        await run(`(() => { const X = window.__cl = { ev: [], busy: [] };
+            for (const t of ['pointerdown', 'pointermove', 'pointerup']) window.addEventListener(t, e => X.ev.push([t.slice(7), e.pointerId, e.timeStamp, performance.now()]), true);
+            X.block = ms => { const t = performance.now(); while (performance.now() - t < ms) { /* 忙等 */ } X.busy.push([t, performance.now()]); return true; }; return true; })()`);
+        const mark = () => C('({ name: g.state.name, tone: g.voice.info.tone, c: g.state.settle.changes, a: g.state.attacks, va: g.voice.info.attacks, holds: g.state.settle.stall.holds, n: __cl.ev.length, b: __cl.busy.length })');
+        /** 從 mark() 之後發生了什麼。 */
+        const since = m => C(`(() => { const s = g.state, k = s.settle.changes - ${m.c}, v = g.voice.info; return { name: s.name, k, a: s.attacks - ${m.a}, va: v.attacks - ${m.va}, f: v.lastFreq, tone: v.tone, clock: s.settle.clock,
+            holds: s.settle.stall.holds - ${m.holds}, log: k > 0 ? s.settle.log.slice(-k) : [], ev: __cl.ev.slice(${m.n}), busy: __cl.busy.slice(${m.b}) }; })()`);
+        const evTimes = r => { const by = {}; r.ev.forEach(e => { by[e[1]] = e[2]; }); return r.ev.length === Object.keys(by).length ? r.ev.map(e => e[2]) : r.ev.map(e => e[2]).concat(NaN); };
+        /** 紅的時候印：每根手指的事件時間→處理時間、每次換音的時間（都從第一根手指的事件時間算起）。 */
+        const evidence = r => { const E = r.ev.length ? Math.min(...r.ev.map(e => e[2])) : 0, P = r.ev.length ? Math.min(...r.ev.map(e => e[3])) : 0;
+            // 事件的時鐘跟處理的時鐘差太多（防呆那一步故意弄的）就各自從自己的第一根算起
+            const T = Math.abs(P - E) > 2000 ? P : E, n = x => (x - T).toFixed(0), m = x => (x - E).toFixed(0);
+            return '【手指（事件→處理，毫秒）' + r.ev.map(e => e[0] + '#' + e[1] + ' ' + m(e[2]) + '→' + n(e[3])).join('、') + '｜換音 ' + (r.log.map(e => e.from + '→' + e.to + ' 在 ' + n(e.at) + '（等 ' + e.waited + '）').join('、') || '沒有')
+                + '｜多等 ' + r.holds + ' 次' + (r.busy.length ? '｜卡住 ' + r.busy.map(b => n(b[0]) + '～' + n(b[1])).join('、') : '') + '】'; };
+        /** 有效的那一次對不對：剛好換一次、從 from 到 to、沒有重新起音、不早於 40 毫秒。回原因的陣列。 */
+        const wrongs = (r, from, to) => {
+            const bad = [], last = r.log[r.log.length - 1];
+            if (r.name !== to || !r.tone) bad.push('換完是 ' + r.name + (r.tone ? '' : '（沒有音高）'));
+            if (r.k !== 1) bad.push('換了 ' + r.k + ' 次音（要 1）');
+            else if (last.from !== from || last.to !== to) bad.push('換音是 ' + last.from + '→' + last.to + '（要 ' + from + '→' + to + '）');
+            else if (last.waited < SETTLE_MIN - 1) bad.push('只等了 ' + last.waited + ' 毫秒（早於 ' + SETTLE_MIN + '）');
+            // waited 照 App 等手指的時鐘算（可能是事件的時間）；所以另外自己量：最後一根處理到之後也不能早於 40 毫秒
+            else if (last.at - Math.max(...r.ev.map(e => e[3])) < SETTLE_MIN - 1) bad.push('最後一根處理到之後 ' + (last.at - Math.max(...r.ev.map(e => e[3]))).toFixed(0) + ' 毫秒就換（早於 ' + SETTLE_MIN + '）');
+            if (r.a || r.va) bad.push('重新起音了 ' + r.a + ' 次（合成器 ' + r.va + ' 次）');
+            return bad.length ? [bad.join('、') + evidence(r)] : [];
+        };
+        const shuffled = list => { for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const x = list[i]; list[i] = list[j]; list[j] = x; } return list; };
+        const SEVEN = ['L1', 'L2', 'L3', 'R1', 'R2', 'R3', 'RP_E'];
+        /** 九根手指的位置（真的觸控）；ready()＝全部放開、擺好 B♭4 吹著；acts(true)＝到 B4 的九個動作、acts(false)＝回 B♭4（亂序，還沒送）。 */
+        async function nineFingers() {
+            const at = {};
+            for (const id of ['A'].concat(SEVEN)) at[id] = await C('g.zoneCenter(' + JSON.stringify(id) + ')');
+            at.thumbR = await C('g.thumbCenter("REG")'); at.thumbTR = await C('g.thumbCenter("T+REG")'); at.blow = await C('g.blowCenter()');
+            return {
+                async ready() {
+                    if (pts.size) await tAllUp();
+                    await quietAll();
+                    await tDown(1, at.thumbR); await tDown(2, at.A); await sleep(80); await tDown(3, at.blow); await sleep(250);
+                    const m = await mark();
+                    return m.name === 'B♭4' && m.tone ? '' : '一開始不是在吹 B♭4：' + JSON.stringify(m);
+                },
+                acts: down => shuffled([[down ? 'A 放開' : 'A 按下', down ? () => tUp(2) : () => tDown(2, at.A)], ['拇指', () => tMove(1, down ? at.thumbTR : at.thumbR)]]
+                    .concat(SEVEN.map((id, i) => [id, down ? () => tDown(10 + i, at[id]) : () => tUp(10 + i)])))
+            };
+        }
+
         await step('clarinet', '單簧管開得了：nav.current 是 clarinet、在聽手指、總線一條、沒按任何鍵＝G4（實際 F4）、版面沒問題', async () => {
             const s = await run('({ cur: __g34.nav.current, st: __g34.screens.clarinet.game.state, bus: !!__g34.screens.clarinet.game.bus, cfg: __g34.screens.clarinet.game.settleConfig })');
             const l = await C('g.layout()');
@@ -9365,49 +9459,35 @@ async function main() {
             if (r.breath || r.v || r.tone || r.attacks) return '沒吹卻出聲了：' + JSON.stringify(r);
         });
         await step('clarinet', '喉音 B♭4 → 中音 B4（真的觸控）：九根手指 60 毫秒內亂序落下 → 只換一次、換到 B4、沒有重新起音', async () => {
-            await quietAll();
-            const at = {};
-            for (const id of ['A', 'L1', 'L2', 'L3', 'R1', 'R2', 'R3', 'RP_E']) at[id] = await C('g.zoneCenter(' + JSON.stringify(id) + ')');
-            at.thumbR = await C('g.thumbCenter("REG")'); at.thumbTR = await C('g.thumbCenter("T+REG")'); at.blow = await C('g.blowCenter()');
-            await tDown(1, at.thumbR); await tDown(2, at.A); await sleep(80); await tDown(3, at.blow);
-            await sleep(250);
-            const before = await C('({ name: g.state.name, tone: g.voice.info.tone, a: g.state.attacks, va: g.voice.info.attacks, changes: g.state.settle.changes, fingers: g.state.fingers.length, t: performance.now() })');
-            const acts = ['upA', 'thumb', 'L1', 'L2', 'L3', 'R1', 'R2', 'R3', 'RP_E'];
-            for (let i = acts.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const x = acts[i]; acts[i] = acts[j]; acts[j] = x; }
-            // 九個事件一次送出、不一個一個等回覆（一個一個等，光是來回就要 30 毫秒以上一個）
-            let id = 10;
-            const t0 = Date.now(), sends = [];
-            for (const a of acts) {
-                if (a === 'upA') sends.push(tUp(2));
-                else if (a === 'thumb') sends.push(tMove(1, at.thumbTR));
-                else sends.push(tDown(id++, at[a]));
+            const nine = await nineFingers(), book = newBook('九根落下', 1, 10), why = [];
+            while (openBook(book) && !why.length) {
+                const start = await nine.ready();
+                if (start) { why.push(start); break; }
+                const before = await mark(), acts = nine.acts(true), t0 = Date.now();
+                // 九個事件一次送出、不一個一個等回覆（一個一個等，光是來回就要 30 毫秒以上一個）
+                await Promise.all(acts.map(a => a[1]()));
+                const sent = Date.now() - t0;
+                await sleep(250);
+                const r = await since(before);
+                if (!tally(book, premise(evTimes(r)))) continue;
+                say('      順序 ' + acts.map(a => a[0]).join(' ') + '｜送出花 ' + sent + ' 毫秒｜' + before.name + ' → ' + r.name + '｜換音 ' + r.k + ' 次｜重新起音 ' + r.a + ' 次' + evidence(r));
+                why.push(...wrongs(r, 'B♭4', 'B4'));
+                if (Math.abs(r.f - 440) > 2.2) why.push('實際頻率 ' + r.f.toFixed(1) + '（要 A4 440）');
             }
-            await Promise.all(sends);
-            const sent = Date.now() - t0;
-            await sleep(250);
-            const after = await C(`(() => { const s = g.state, t0 = ${before.t}; return { name: s.name, pressed: s.pressed.slice().sort(), a: s.attacks, va: g.voice.info.attacks, f: g.voice.info.lastFreq, tone: g.voice.info.tone,
-                changes: s.settle.changes, log: s.settle.log.slice(-2), moves: s.settle.moves.filter(m => m.t > t0).map(m => m.t), fingers: s.fingers.length }; })()`);
             await tAllUp();
             await sleep(60);
-            const span = after.moves.length ? after.moves[after.moves.length - 1] - after.moves[0] : -1;
-            say('      順序 ' + acts.join(' ') + '｜送出花 ' + sent + ' 毫秒、網頁裡第一次到最後一次變化 ' + span.toFixed(1) + ' 毫秒（' + after.moves.length + ' 次）｜' + before.name + ' → ' + after.name + '｜換音 ' + (after.changes - before.changes) + ' 次｜起音 ' + before.a + '→' + after.a + '｜最後 ' + JSON.stringify(after.log));
-            const why = [];
-            if (before.name !== 'B♭4' || !before.tone) why.push('一開始不是在吹 B♭4：' + JSON.stringify(before));
-            if (span < 0 || span > 60) why.push('九根手指落下花了 ' + span.toFixed(1) + ' 毫秒（要 ≤ 60）');
-            if (after.name !== 'B4' || Math.abs(after.f - 440) > 2.2 || !after.tone) why.push('換完不是 B4（實際 A4）：' + JSON.stringify(after));
-            if (after.changes - before.changes !== 1) why.push('換了 ' + (after.changes - before.changes) + ' 次音（要 1）：' + JSON.stringify(after.log));
-            if (after.a !== before.a || after.va !== before.va) why.push('重新起音了：' + before.a + '→' + after.a + '、合成器 ' + before.va + '→' + after.va);
-            const last = after.log[after.log.length - 1];
-            if (!last || last.from !== 'B♭4' || last.to !== 'B4') why.push('最後一次換音是 ' + JSON.stringify(last));
+            say('      ' + bookText(book));
+            why.push(...bookWhy(book));
             if (why.length) return why.join('；');
         });
         // 看不見的手指隨機亂序的次數（平常 10 次；要多試幾次時改這裡）
-        const VIRTUAL_TRIALS = 10;
+        const VIRTUAL_TRIALS = 10, VIRTUAL_MAX = 30, VIRTUAL_ALL_MS = 2000;       // 有效的要幾次、最多試幾次、等全部手指動完最多等幾毫秒
         await step('clarinet', '喉音 B♭4 → 中音 B4（看不見的手指，照時間表 60 毫秒內亂序，' + VIRTUAL_TRIALS + ' 次）→ 每次只換一次、中間不冒別的音、不早於 40 毫秒、沒有重新起音', async () => {
             await quietAll();
             const r = await run(`(async () => {
-                const g = __g34.screens.clarinet.game, wait = ms => new Promise(r => setTimeout(r, ms)), bad = [], waited = [];
-                for (let n = 0; n < ${VIRTUAL_TRIALS}; n++) {
+                const g = __g34.screens.clarinet.game, wait = ms => new Promise(r => setTimeout(r, ms)), bad = [], waited = [], premise = ${premise.toString().replace(/SPREAD_MAX/g, SPREAD_MAX).replace(/GAP_MAX/g, GAP_MAX).replace(/NINE/g, NINE)};
+                const book = { tried: 0, valid: 0, invalid: [] };
+                for (let n = 1; book.valid < ${VIRTUAL_TRIALS} && book.tried < ${VIRTUAL_MAX}; n++) {
                     g.releaseAll(); await wait(30);
                     g.finger('REG A', true); await wait(150);
                     const b = { name: g.state.name, a: g.voice.info.attacks, c: g.state.settle.changes, logN: g.state.settle.log.length };
@@ -9415,49 +9495,53 @@ async function main() {
                     for (const id of ['L1', 'L2', 'L3', 'R1', 'R2', 'R3', 'LP_E']) acts.push(() => { const c = g.zoneCenter(id); g.press('k:' + id, c.x, c.y); });
                     const at = acts.map(() => Math.random() * 60).sort((x, y) => x - y);
                     const order = acts.map((f, i) => i).sort(() => Math.random() - 0.5);
-                    order.forEach((k, i) => setTimeout(acts[k], at[i]));
+                    // 記每一根實際在第幾毫秒動（電腦忙的時候 setTimeout 會擠在一起、中間空一段，那樣本來就該換兩次）
+                    const T0 = performance.now(), ran = [], timers = order.map((k, i) => setTimeout(() => { ran.push(performance.now()); acts[k](); }, at[i]));
+                    while (ran.length < acts.length && performance.now() - T0 < ${VIRTUAL_ALL_MS}) await wait(5);
+                    timers.forEach(clearTimeout);
                     await wait(260);
                     const s = g.state, log = s.settle.log, changes = s.settle.changes - b.c, last = log[log.length - 1];
-                    const fresh = log.slice(-Math.max(1, changes));
+                    const fresh = log.slice(-Math.max(1, changes)), off = premise(ran);
+                    book.tried++;
+                    if (off) { book.invalid.push('第 ' + n + ' 次 ' + off); continue; }
+                    book.valid++;
+                    const was = bad.length;
                     if (b.name !== 'B♭4') bad.push(n + '：一開始是 ' + b.name);
                     else if (s.name !== 'B4' || Math.abs(g.voice.info.lastFreq - 440) > 2.2) bad.push(n + '：換完是 ' + s.name);
                     else if (changes !== 1) bad.push(n + '：換了 ' + changes + ' 次 ' + JSON.stringify(fresh));
                     else if (!last || last.from !== 'B♭4' || last.to !== 'B4') bad.push(n + '：最後一次是 ' + JSON.stringify(last));
                     else if (g.voice.info.attacks !== b.a) bad.push(n + '：重新起音了');
-                    else if (last.waited < s.settle.quiet - 1) bad.push(n + '：只等了 ' + last.waited + ' 毫秒就換（早於 ' + s.settle.quiet + '）');
+                    else if (last.waited < ${SETTLE_MIN} - 1) bad.push(n + '：只等了 ' + last.waited + ' 毫秒就換（早於 ${SETTLE_MIN}）');
+                    if (bad.length > was) bad[bad.length - 1] += '【手指在 ' + ran.map(x => Math.round(x - T0)).join('、') + ' 毫秒動｜換音在 ' + fresh.map(e => Math.round(e.at - T0)).join('、') + '】';
                     if (last) waited.push(last.waited);
                 }
                 g.releaseAll();
-                return { bad, waited }; })()`);
-            const w = r.waited.slice().sort((a, b) => a - b);
-            say('      ' + VIRTUAL_TRIALS + ' 次｜等了 最小 ' + w[0] + '、中位 ' + w[w.length >> 1] + '、最大 ' + w[w.length - 1] + ' 毫秒');
-            if (r.bad.length) return r.bad.slice(0, 5).join('；') + (r.bad.length > 5 ? '…（共 ' + r.bad.length + ' 次）' : '');
+                return { bad, waited, book }; })()`);
+            const book = Object.assign(newBook('看不見的手指', VIRTUAL_TRIALS, VIRTUAL_MAX), r.book), w = r.waited.slice().sort((a, b) => a - b);
+            say('      ' + bookText(book) + '｜等了 最小 ' + w[0] + '、中位 ' + w[w.length >> 1] + '、最大 ' + w[w.length - 1] + ' 毫秒');
+            const why = r.bad.slice(0, 5).concat(r.bad.length > 5 ? ['…（共 ' + r.bad.length + ' 次）'] : [], bookWhy(book));
+            if (why.length) return why.join('；');
         });
         // 換音等多久（真的觸控）：設計是安靜 40 毫秒就換、最多 90；只靠 setTimeout 的話，無頭 Chrome 在除錯協定的觸控之後 setTimeout 要約 100 毫秒才跑
-        const LATENCY_TRIALS = 20;
+        const LATENCY_TRIALS = 20, LATENCY_MAX = 40;        // 九根手指落下、放開各要幾次有效、各最多試幾次
         const stats = list => { const w = list.slice().sort((a, b) => a - b); return { min: w[0], med: w[w.length >> 1], max: w[w.length - 1], n: w.length }; };
         const statText = s => '最小 ' + s.min + '、中位 ' + s.med + '、最大 ' + s.max + ' 毫秒（' + s.n + ' 次）';
         await step('clarinet', '換音等多久（真的觸控）：一根手指（D4 ↔ C4）中位 ≤ 80 毫秒、不早於 40；九根手指（B♭4 ↔ B4）中位 ≤ 120 毫秒；每次只換一次、中間不冒別的音', async () => {
             await quietAll();
             const why = [];
             const at = {};
-            for (const id of ['A', 'L1', 'L2', 'L3', 'R1', 'R2', 'R3', 'RP_E']) at[id] = await C('g.zoneCenter(' + JSON.stringify(id) + ')');
-            at.thumbT = await C('g.thumbCenter("T")'); at.thumbR = await C('g.thumbCenter("REG")'); at.thumbTR = await C('g.thumbCenter("T+REG")'); at.blow = await C('g.blowCenter()');
-            const quiet = await C('g.settleConfig.quiet');
-            const readLog = () => C('({ c: g.state.settle.changes, log: g.state.settle.log.slice(), a: g.voice.info.attacks })');
-            /** 做一次手指變化，回這一次的換音紀錄（只能剛好一筆、從 from 到 to）。 */
-            async function measure(act, from, to, label) {
-                const b = await readLog();
+            for (const id of ['L1', 'L2', 'L3']) at[id] = await C('g.zoneCenter(' + JSON.stringify(id) + ')');
+            at.thumbT = await C('g.thumbCenter("T")'); at.blow = await C('g.blowCenter()');
+            /** 做一次手指變化，回這一次等了多久（只能剛好換一次、從 from 到 to）。book 給了＝九根手指：前提不成立的不算（回 null）。 */
+            async function measure(act, from, to, label, book) {
+                const b = await mark();
                 await act();
                 await sleep(220);
-                const s = await readLog();
-                const fresh = s.log.slice(s.log.length - Math.min(s.log.length, s.c - b.c));
-                if (s.c - b.c !== 1) { why.push(label + '：換了 ' + (s.c - b.c) + ' 次 ' + JSON.stringify(fresh)); return null; }
-                const e = s.log[s.log.length - 1];
-                if (e.from !== from || e.to !== to) { why.push(label + '：換音是 ' + JSON.stringify(e)); return null; }
-                if (s.a !== b.a) { why.push(label + '：重新起音了'); return null; }
-                if (e.waited < quiet - 1) why.push(label + '：只等了 ' + e.waited + ' 毫秒（早於 ' + quiet + '）');
-                return e.waited;
+                const r = await since(b);
+                if (book && !tally(book, premise(evTimes(r)))) return null;
+                const bad = wrongs(r, from, to).map(x => label + '：' + x);
+                why.push(...bad);
+                return bad.length ? null : r.log[0].waited;
             }
             // 一根手指：拇指 T、L1、L2 按著吹（D4），L3 按下＝C4、放開＝D4
             await tDown(1, at.thumbT); await tDown(2, at.L1); await tDown(3, at.L2); await sleep(60); await tDown(4, at.blow); await sleep(200);
@@ -9472,28 +9556,95 @@ async function main() {
             }
             await tAllUp(); await sleep(80); await quietAll();
             // 九根手指：B♭4（拇指在 R、A 按著）→ B4（A 放開、拇指滑到 T+R、七根落下），一次送出；再一次送出變回來
-            await tDown(1, at.thumbR); await tDown(2, at.A); await sleep(80); await tDown(3, at.blow); await sleep(220);
-            const nine = [];
-            const start9 = await C('({ name: g.state.name, tone: g.voice.info.tone })');
-            const DOWN = ['L1', 'L2', 'L3', 'R1', 'R2', 'R3', 'RP_E'];
-            const shuffle = list => { for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const x = list[i]; list[i] = list[j]; list[j] = x; } return list; };
-            if (start9.name !== 'B♭4' || !start9.tone) why.push('九根手指一開始不是在吹 B♭4：' + JSON.stringify(start9));
-            else for (let n = 0; n < LATENCY_TRIALS && why.length < 5; n++) {
-                const go = () => Promise.all(shuffle(['upA', 'thumb'].concat(DOWN)).map((a, k) =>
-                    a === 'upA' ? tUp(2) : a === 'thumb' ? tMove(1, at.thumbTR) : tDown(10 + DOWN.indexOf(a), at[a])));
-                const back = () => Promise.all(shuffle(['downA', 'thumb'].concat(DOWN)).map(a =>
-                    a === 'downA' ? tDown(2, at.A) : a === 'thumb' ? tMove(1, at.thumbR) : tUp(10 + DOWN.indexOf(a))));
-                const a = await measure(go, 'B♭4', 'B4', '九根落下第 ' + (n + 1) + ' 次');
+            const nf = await nineFingers(), nine = [], downs = newBook('九根落下', LATENCY_TRIALS, LATENCY_MAX), ups = newBook('九根放開', LATENCY_TRIALS, LATENCY_MAX);
+            const start9 = await nf.ready();
+            if (start9) why.push('九根手指' + start9);
+            else while ((openBook(downs) || openBook(ups)) && downs.tried < LATENCY_MAX && ups.tried < LATENCY_MAX && why.length < 5) {
+                const a = await measure(() => Promise.all(nf.acts(true).map(x => x[1]())), 'B♭4', 'B4', '九根落下第 ' + (downs.tried + 1) + ' 次', downs);
                 if (a !== null) nine.push(a);
-                const b = await measure(back, 'B4', 'B♭4', '九根放開第 ' + (n + 1) + ' 次');
+                const b = await measure(() => Promise.all(nf.acts(false).map(x => x[1]())), 'B4', 'B♭4', '九根放開第 ' + (ups.tried + 1) + ' 次', ups);
                 if (b !== null) nine.push(b);
             }
+            why.push(...bookWhy(downs), ...bookWhy(ups));
             await tAllUp(); await sleep(80); await quietAll();
             const s1 = one.length ? stats(one) : null, s9 = nine.length ? stats(nine) : null;
             say('      一根手指：' + (s1 ? statText(s1) : '沒量到') + '｜九根手指：' + (s9 ? statText(s9) : '沒量到'));
+            say('      ' + bookText(downs) + '｜' + bookText(ups));
             if (!s1 || s1.med > 80) why.push('一根手指換音中位等了 ' + (s1 ? s1.med : '?') + ' 毫秒（要 ≤ 80；只靠 setTimeout 時約 100）');
             if (!s9 || s9.med > 120) why.push('九根手指換音中位等了 ' + (s9 ? s9.med : '?') + ' 毫秒（要 ≤ 120）');
             if (why.length) return why.slice(0, 6).join('；');
+        });
+        // 主執行緒卡住（2026-12-31）：先送四根、讓網頁忙等 100 毫秒、忙等期間送另外五根。手指自己是 60 毫秒內到齊的，所以只能換一次。
+        // 忙等要用另一個 Runtime.evaluate 不等它回就接著送手指；用頁面裡的 setTimeout 排忙等卡不到。
+        const STALL_MS = 100, STALL_TRIALS = 8, STALL_MAX = 24, STALL_LATE = 120;      // 卡多久、落下和放開各要幾次有效、各最多試幾次、最後一根處理到之後最多多久要換
+        await step('clarinet', '主執行緒卡 ' + STALL_MS + ' 毫秒（真的觸控，B♭4 ↔ B4，落下、放開各 ' + STALL_TRIALS + ' 次）→ 手指自己 60 毫秒內到齊就只換一次、中間不冒別的音、沒有重新起音，也不會一直不換', async () => {
+            const nf = await nineFingers(), why = [], late = [], books = [newBook('落下', STALL_TRIALS, STALL_MAX), newBook('放開', STALL_TRIALS, STALL_MAX)];
+            const start = await nf.ready();
+            if (start) return start;
+            while (books.some(openBook) && books.every(b => b.tried < b.max) && why.length < 3) for (const down of [true, false]) {
+                const book = books[down ? 0 : 1], b = await mark(), acts = nf.acts(down);
+                await Promise.all(acts.slice(0, 4).map(a => a[1]()));
+                const busy = send('Runtime.evaluate', { expression: '__cl.block(' + STALL_MS + ')' });
+                await Promise.all(acts.slice(4).map(a => a[1]()));
+                await busy;
+                await sleep(260);
+                const r = await since(b), z = r.busy[0];
+                // 除了手指的前提，也要真的卡到：有手指的事件發生在忙等結束之前、忙等結束之後才輪到網頁處理
+                const off = premise(evTimes(r)) || (!z || z[1] - z[0] < STALL_MS ? '沒有卡住' : !r.ev.some(e => e[2] < z[1] && e[3] >= z[1]) ? '卡住的時候沒有手指在排隊' : '');
+                if (!tally(book, off)) continue;
+                const bad = wrongs(r, down ? 'B♭4' : 'B4', down ? 'B4' : 'B♭4');
+                if (!bad.length) { const wait = r.log[0].at - Math.max(...r.ev.map(e => e[3])); late.push(wait); if (wait > STALL_LATE) bad.push('最後一根處理到之後過了 ' + wait.toFixed(0) + ' 毫秒才換（要 ≤ ' + STALL_LATE + '）' + evidence(r)); }
+                why.push(...bad.map(x => book.name + '第 ' + book.tried + ' 次：' + x));
+            }
+            await tAllUp(); await sleep(80); await quietAll();
+            say('      ' + books.map(bookText).join('｜') + (late.length ? '｜最後一根處理到之後多久換：' + statText(stats(late.map(Math.round))) : ''));
+            why.push(...books.flatMap(bookWhy));
+            if (why.length) return why.join('；');
+        });
+        // 防呆：事件的 timeStamp 不是 performance.now() 那種時鐘（舊版 Safari 可能從 1970 年算起）＝整個退回用現在的時間。
+        // 真的觸控，只把 Event.prototype.timeStamp 換掉。這時候 App 用的是「處理到的時間」，所以這一步的前提也看處理到的時間。
+        await step('clarinet', '事件的時鐘跟 performance.now() 不一樣（從 1970 年算起、早 5 秒、晚 5 秒；真的觸控）→ 退回用現在的時間：照樣只換一次、不早於 40 毫秒、不多等，跟看不見的手指混用也換得了', async () => {
+            const nf = await nineFingers(), why = [], lines = [];
+            const l3 = await C('g.zoneCenter("L3")'), at = { T: await C('g.thumbCenter("T")'), L1: await C('g.zoneCenter("L1")'), L2: await C('g.zoneCenter("L2")'), blow: await C('g.blowCenter()') };
+            await run('(window.__clStamp = Object.getOwnPropertyDescriptor(Event.prototype, "timeStamp"), true)');
+            try {
+                for (const [label, add] of [['從 1970 年算起', 'performance.timeOrigin'], ['早 5 秒', '-5000'], ['晚 5 秒', '5000']]) {
+                    await run('(Object.defineProperty(Event.prototype, "timeStamp", { configurable: true, get() { return __clStamp.get.call(this) + (' + add + '); } }), true)');
+                    const books = [newBook(label + '落下', 2, 10), newBook(label + '放開', 2, 10)], start = await nf.ready();
+                    if (start) { why.push(label + '：' + start); continue; }
+                    while (books.some(openBook) && books.every(b => b.tried < b.max) && why.length < 3) for (const down of [true, false]) {
+                        const book = books[down ? 0 : 1], b = await mark();
+                        await Promise.all(nf.acts(down).map(a => a[1]()));
+                        await sleep(220);
+                        const r = await since(b);
+                        if (!tally(book, premise(evTimes(r).map((t, i) => (isNaN(t) ? t : r.ev[i][3]))))) continue;
+                        const bad = wrongs(r, down ? 'B♭4' : 'B4', down ? 'B4' : 'B♭4');
+                        if (r.clock !== 'now') bad.push('等手指的時鐘是 ' + r.clock + '（要 now）');
+                        if (r.log.some(e => Math.abs(e.t - e.at) > 2)) bad.push('等手指的時間不是現在的時間：' + JSON.stringify(r.log));
+                        if (r.holds) bad.push('多等了 ' + r.holds + ' 次');
+                        why.push(...bad.map(x => book.name + '第 ' + book.tried + ' 次：' + x));
+                    }
+                    await tAllUp(); await sleep(60); await quietAll();
+                    // 混用：真的手指吹 D4，看不見的手指按 L3 → C4，再放開 → D4
+                    await tDown(1, at.T); await tDown(2, at.L1); await tDown(3, at.L2); await tDown(4, at.blow); await sleep(200);
+                    const seen = [await C('g.state.name')];
+                    await C('g.press("mix", ' + l3.x + ', ' + l3.y + ')'); await sleep(200); seen.push(await C('g.voice.info.lastFreq.toFixed(1)'));
+                    await C('g.release("mix")'); await sleep(200); seen.push(await C('g.voice.info.lastFreq.toFixed(1)'));
+                    if (seen.join() !== 'D4,233.1,261.6') why.push(label + '混用看不見的手指：' + seen.join(' → ') + '（要 D4 → 233.1 → 261.6）');
+                    await tAllUp(); await sleep(60); await quietAll();
+                    lines.push(books.map(bookText).join('｜'));
+                    why.push(...books.flatMap(bookWhy));
+                }
+            } finally {
+                await run('(Object.defineProperty(Event.prototype, "timeStamp", __clStamp), delete window.__clStamp, true)');
+            }
+            lines.forEach(x => say('      ' + x));
+            if (why.length) return why.slice(0, 6).join('；');
+            // 換回來之後又用事件時間
+            const start = await nf.ready(), clock = await C('g.state.settle.clock');
+            await tAllUp(); await sleep(60); await quietAll();
+            if (start) return start;
+            if (clock !== 'event') return '時鐘正常的時候沒有用事件自己的時間（' + clock + '）';
         });
         await step('clarinet', '認不得的指法（T＋L2）：只有氣聲（tone false、air > 0）、畫面寫「？」和「最接近：…」；連奏中變認不得再變回來＝淡成氣聲再滑回來、不重新起音', async () => {
             await quietAll();
@@ -10281,6 +10432,44 @@ async function main() {
             await sleep(300);
             const calls = apiCalls() - api0;
             if (calls) why.push('逛完這些畫面打了 ' + calls + ' 次 /api/');
+            if (why.length) return why.join('；');
+        });
+        await step('sandbox', '單簧管的標籤：觸控直拿 768×1024、1600×900、1024×768，都不壓到任何一個孔、鍵、出聲（這些不是 Pixi 的鈕）、上方列的鈕和字', async () => {
+            const why = [], lines = [];
+            /** 標籤底下有哪些孔和鍵：在板子上每 0.1 公分撒一點自己算，不看 App 給標籤的那一份框。 */
+            const zonesUnder = () => run(`(async () => { const L = await import('${PATH}music/layouts.js'), g = __g34.screens.clarinet.game, t = __g34.sandbox.rect, hits = {};
+                const o = g.boardPoint(0, 0), a = g.boardPoint(1, 0), b = g.boardPoint(0, 1);
+                for (let x = 0; x <= L.CLARINET_BOARD.w; x += 0.1) for (let y = 0; y <= L.CLARINET_BOARD.h; y += 0.1) {
+                    const sx = o.x + (a.x - o.x) * x + (b.x - o.x) * y, sy = o.y + (a.y - o.y) * x + (b.y - o.y) * y;
+                    if (sx < t.x0 || sx > t.x1 || sy < t.y0 || sy > t.y1) continue;
+                    for (const z of L.CLARINET_ZONES) if (L.zoneContains(z, x, y)) hits[z.id] = true;
+                }
+                return Object.keys(hits); })()`);
+            const size = async (w, h, touch) => {
+                await send('Emulation.setTouchEmulationEnabled', touch ? { enabled: true, maxTouchPoints: 5 } : { enabled: false }).catch(() => null);
+                await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+                await sleep(300);
+                await run('(__g34.pixi.renderer.resize(innerWidth, innerHeight), true)');
+            };
+            try {
+                await run('__g34.nav.show("clarinet")');
+                for (const [w, h] of [[768, 1024], [1600, 900], [1024, 768]]) {
+                    await size(w, h, h > w);
+                    await sleep(900);
+                    const at = w + '×' + h + '：', o = await run('__g34.screens.clarinet.game.orientation'), zones = await zonesUnder(), over = await tagOverlaps();
+                    if (o.turned !== h > w) why.push(at + '畫面' + (o.turned ? '轉了' : '沒有轉') + ' 90°');
+                    if (!(await run('__g34.sandbox.label'))) why.push(at + '沒有標籤');
+                    if (zones.length) why.push(at + '標籤壓到 ' + zones.join('、'));
+                    if (over.length) why.push(at + '標籤疊到 ' + over.join('、'));
+                    lines.push(at + '第 ' + (await run('__g34.sandboxSpot()')) + ' 個位置 ' + JSON.stringify(await run('(r => [r.x0, r.y0, r.x1, r.y1].map(Math.round))(__g34.sandbox.rect)')) + '、字 ' + (await run('__g34.sandbox.font')) + ' 像素');
+                    await shotOf('單簧管標籤-' + w + 'x' + h);
+                }
+            } finally {
+                await size(WIDTH, HEIGHT, false);
+                await run('__g34.nav.show("camp")');
+                await sleep(300);
+            }
+            lines.forEach(x => say('      ' + x));
             if (why.length) return why.join('；');
         });
         await step('sandbox', '?debug&sandbox&camp2d：2D 營地也有標籤、擺設全有、不疊到點得到的東西和字', async () => {

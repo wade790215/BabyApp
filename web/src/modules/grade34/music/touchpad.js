@@ -12,6 +12,7 @@
 //   });
 //   pad.start() 開始聽（畫面 onEnable）、pad.stop() 不聽並全部放開（畫面 onDisable）
 //   pad.releaseAll(reason)、pad.fingers（Map：id → finger）、pad.count
+//   pad.eventTime：正在處理 DOM 的按下、移動、放開時，那個事件自己的 timeStamp（原封不動，時鐘對不對由呼叫端判斷）；其他時候（看不見的手指、全部放開）是 null
 //   pad.press(id, x, y) / move / release / cancel：看不見的手指（x、y 是畫面座標），走跟真的手指同一條路（除錯、測試用）
 //
 // finger：{ id, type, zone, x, y（呼叫端座標）, gx, gy（畫面座標）, startZone, data（呼叫端自己放東西） }
@@ -26,6 +27,7 @@ export function createTouchpad(opts) {
     const fingers = new Map();
     const stats = { downs: 0, ups: 0, cancels: 0, stale: 0, ignored: 0, allOffs: 0, lastAllOff: '' };
     let listening = false;
+    let eventTime = null;           // 正在處理的 DOM 事件的 timeStamp（見檔頭）
 
     const toLocal = g => (opts.toLocal ? opts.toLocal(g) : { x: g.x, y: g.y });
 
@@ -95,9 +97,11 @@ export function createTouchpad(opts) {
 
     // ----- DOM 事件 -----
     const where = e => ui.clientToGlobal(e);
-    const onDown = e => { down(e.pointerId, e.pointerType || '', !!e.isPrimary, where(e)); };
-    const onMove = e => { if (fingers.has(e.pointerId)) move(e.pointerId, where(e)); };
-    const onUp = e => { up(e.pointerId); };
+    /** 處理一個手指事件，處理的時候 pad.eventTime 是這個事件的時間（丟例外也會清掉）。 */
+    const timed = (e, fn) => { eventTime = e.timeStamp; try { fn(); } finally { eventTime = null; } };
+    const onDown = e => { timed(e, () => down(e.pointerId, e.pointerType || '', !!e.isPrimary, where(e))); };
+    const onMove = e => { if (fingers.has(e.pointerId)) timed(e, () => move(e.pointerId, where(e))); };
+    const onUp = e => { timed(e, () => up(e.pointerId)); };
     const onCancel = () => { stats.cancels++; releaseAll('cancel'); };
     const onBlur = () => { releaseAll('blur'); };
     const onVisibility = () => { if (document.hidden || document.visibilityState === 'hidden') releaseAll('hidden'); };
@@ -122,6 +126,7 @@ export function createTouchpad(opts) {
         get fingers() { return fingers; },
         get count() { return fingers.size; },
         get listening() { return listening; },
+        get eventTime() { return eventTime; },
         stats,
         // 看不見的手指：畫面座標，走跟真的手指同一條路（type 'virtual'，不會觸發防卡住）
         press(id, x, y) { return down(vid(id), 'virtual', false, { x, y }); },

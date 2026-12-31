@@ -482,7 +482,7 @@ export function create(parent, nav) {
     /** 曲子模式：落下音符那一塊（上緣到琴鍵）。 */
     function fallBox() {
         const a = board.toGlobal({ x: lane.x, y: lane.top }), c = board.toGlobal({ x: lane.x + lane.w, y: fit.y });
-        return { x0: a.x, y0: a.y, x1: c.x, y1: c.y };
+        return { x0: Math.min(a.x, c.x), y0: Math.min(a.y, c.y), x1: Math.max(a.x, c.x), y1: Math.max(a.y, c.y) };      // 直拿時根轉了 90°，左右會顛倒
     }
     /** 給擺設測試模式的標籤（boot.js）：琴鍵和落下那一塊不是 Pixi 的鈕，也不能壓；選曲面板、說明開著時工具列整條在面板底下，不用讓（彈完面板比較小，蓋不到）。 */
     screen.tagHints = () => ({ blocks: songs.active ? [keysBox(), fallBox()] : [keysBox()], skip: (helpOpen() || songs.debug.pickerOpen) && songs.tools ? [songs.tools] : [] });
