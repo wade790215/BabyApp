@@ -9601,6 +9601,50 @@ async function main() {
             why.push(...books.flatMap(bookWhy));
             if (why.length) return why.join('；');
         });
+        // 一直卡著（2027-01-01）：忙等 50 毫秒一次接一次，中間只讓事件迴圈轉一圈。App 看到「剛卡過」會多等，但同一串最多 2 次；沒有這個上限的話會等到不卡了才換。
+        // 數字寫死在這裡、不從 App 讀。正常＝第三次看到就換，最慢 3 ×（JAM_LONG ＋ JAM_BREAK）＝240 毫秒，所以 JAM_LATE 是 250；一次忙等被系統拖得更長就是前提不成立。
+        const JAM_MS = 50, JAM_SHORT = 45, JAM_LONG = 65, JAM_BREAK = 15;       // 忙等一次幾毫秒；量到的每一次要在 45～65 之間、兩次中間最多空 15
+        const JAM_AFTER = 600, JAM_LATE = 250, JAM_TRIALS = 6, JAM_MAX = 18;    // 手指處理到之後至少再卡多久、最慢多久要換、落下和放開各要幾次有效、各最多試幾次
+        await step('clarinet', '一直卡著（忙等 ' + JAM_MS + ' 毫秒一次接一次，真的觸控，D4 ↔ C4，落下、放開各 ' + JAM_TRIALS + ' 次）→ 多等有上限：處理到之後 ' + JAM_LATE + ' 毫秒內一定換、不早於 40、只換一次、沒有重新起音', async () => {
+            // 從現在卡到「第 n 個以後的手指事件處理到之後 after 毫秒」；一直沒有手指來的話 3 秒就停
+            await run(`(__cl.jam = (n, after) => new Promise(done => { const c = new MessageChannel(), t0 = performance.now();
+                c.port1.onmessage = () => { const e = __cl.ev[n], t = performance.now(); if (e ? t - e[3] >= after : t - t0 > 3000) { c.port1.close(); done(true); return; } __cl.block(${JAM_MS}); c.port2.postMessage(0); };
+                c.port2.postMessage(0); }), true)`);
+            /** 前提：剛好一個手指事件，而且從它發生之前到處理到之後 JAM_AFTER 毫秒一直卡著。只看輸入和卡頓，不看 App 換了幾次音。 */
+            const jamOff = r => {
+                if (r.ev.length !== 1) return '手指事件 ' + r.ev.length + ' 個（要 1）';
+                const [, , sent, seen] = r.ev[0], end = seen + JAM_AFTER, z = r.busy.filter(b => b[0] < end);
+                if (!z.length || z[0][0] > sent) return '手指送出的時候還沒開始卡';
+                if (z[z.length - 1][1] < end) return '處理到之後只卡了 ' + (z[z.length - 1][1] - seen).toFixed(0) + ' 毫秒（要 ' + JAM_AFTER + '）';
+                const long = z.map(b => b[1] - b[0]), gaps = z.slice(1).map((b, i) => b[0] - z[i][1]);
+                if (Math.min(...long) < JAM_SHORT || Math.max(...long) > JAM_LONG) return '一次忙等 ' + Math.min(...long).toFixed(0) + '～' + Math.max(...long).toFixed(0) + ' 毫秒（要 ' + JAM_SHORT + '～' + JAM_LONG + '）';
+                breaks.push(Math.max(...gaps));
+                if (Math.max(...gaps) > JAM_BREAK) return '忙等中斷了 ' + Math.max(...gaps).toFixed(1) + ' 毫秒（要 ≤ ' + JAM_BREAK + '）';
+                return '';
+            };
+            await quietAll();
+            const at = { T: await C('g.thumbCenter("T")'), L1: await C('g.zoneCenter("L1")'), L2: await C('g.zoneCenter("L2")'), L3: await C('g.zoneCenter("L3")'), blow: await C('g.blowCenter()') };
+            const why = [], late = [], breaks = [], books = [newBook('落下', JAM_TRIALS, JAM_MAX), newBook('放開', JAM_TRIALS, JAM_MAX)];
+            await tDown(1, at.T); await tDown(2, at.L1); await tDown(3, at.L2); await sleep(60); await tDown(4, at.blow); await sleep(200);
+            const start = await mark();
+            if (start.name !== 'D4' || !start.tone) why.push('一開始不是在吹 D4：' + JSON.stringify(start));
+            while (books.some(openBook) && books.every(b => b.tried < b.max) && why.length < 3) for (const down of [true, false]) {
+                const book = books[down ? 0 : 1], b = await mark();
+                const jam = run('__cl.jam(' + b.n + ', ' + JAM_AFTER + ')');
+                await sleep(120 + (book.tried * 9) % JAM_MS);       // 先卡起來再送；每次錯開一點，手指才不會老是落在忙等的同一個地方
+                await Promise.all([down ? tDown(5, at.L3) : tUp(5), jam]);
+                await sleep(150);
+                const r = await since(b);
+                if (!tally(book, jamOff(r))) continue;
+                const bad = wrongs(r, down ? 'D4' : 'C4', down ? 'C4' : 'D4');
+                if (r.k === 1) { const wait = r.log[0].at - r.ev[0][3]; late.push(wait); if (wait > JAM_LATE) bad.push('太久才換：處理到之後過了 ' + wait.toFixed(0) + ' 毫秒（要 ≤ ' + JAM_LATE + '，多等要有上限）' + evidence(r)); }
+                why.push(...bad.map(x => book.name + '第 ' + book.tried + ' 次：' + x));
+            }
+            await tAllUp(); await sleep(80); await quietAll();
+            say('      ' + books.map(bookText).join('｜') + (late.length ? '｜處理到之後多久換：' + statText(stats(late.map(Math.round))) : '') + (breaks.length ? '｜忙等中間最多空 ' + Math.max(...breaks).toFixed(1) + ' 毫秒' : ''));
+            why.push(...books.flatMap(bookWhy));
+            if (why.length) return why.join('；');
+        });
         // 防呆：事件的 timeStamp 不是 performance.now() 那種時鐘（舊版 Safari 可能從 1970 年算起）＝整個退回用現在的時間。
         // 真的觸控，只把 Event.prototype.timeStamp 換掉。這時候 App 用的是「處理到的時間」，所以這一步的前提也看處理到的時間。
         await step('clarinet', '事件的時鐘跟 performance.now() 不一樣（從 1970 年算起、早 5 秒、晚 5 秒；真的觸控）→ 退回用現在的時間：照樣只換一次、不早於 40 毫秒、不多等，跟看不見的手指混用也換得了', async () => {
