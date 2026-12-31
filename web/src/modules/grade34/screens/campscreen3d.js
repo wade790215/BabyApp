@@ -20,6 +20,9 @@ import { createGardenPanel } from './gardenpanel.js';
 import { planStarters } from '../starterplan.js';
 import { planEvictions, planIndoorEvictions, makeHutMap, HUT, INDOOR_MAX, indoorWhy, indoorFree } from '../hutplan.js';
 import { HUT_FULL, HUT_ALL_FULL, HUT_NO_ROOM, YARD_NO_ROOM, HUT_DOOR_HINT, hutMovedNote } from '../camphints.js';
+import { NATURE_BOOK, NATURE_BOOK_ON, natureLine } from '../camphints.js';      // 可以點的動植物（2026-12-31 N3）
+import { NATURE, natureVisible } from '../naturedata.js';
+import { fixedNature } from '../naturerules.js';
 import { ITEM_ACTS, ITEM_MODELS, ITEM_PLAYS } from '../itemacts.js';
 import { CAMP_MAP } from '../campmap.js';
 import { parseMap, GROUND_MAX, placeable, spotOfCell, cellOfSpot, nearestFree, nearestWalk, resolveItems, whyNot, findPath, standFor, footBlocked, keepsReach, clampCamera } from '../campgrid.js';
@@ -427,6 +430,8 @@ export function create(parent, nav) {
                 // 原本那件事不做了。小孩點了別的地方就是改主意了，跟著手指走比較合理，走到一半突然開出一張面板反而嚇人。
                 // （2026-12-25 獨立檢查回報 2D 會照樣走到固定物並做事；同一天用真的滑鼠在 camp2d 重試，2D 也是換成走到新點，沒有重現。）
                 else {
+                    const nat = area === 'yard' ? world.pick(e.global, ['nature']) : null;      // N3：擺設、固定物、隊員、花圃都沒點到才輪到動植物
+                    if (nat && tapNature(nat)) return;
                     const pt = world.pointAt(e.global);
                     // 營地小屋 S3：屋裡點室內的地板＝走過去；點屋外（含門外那一格）＝先走出去、再走到那一點
                     if (pt && area === 'hut' && !inHutCell(Math.floor(pt.x), Math.floor(pt.y))) leaveHut(pt);
@@ -560,6 +565,28 @@ export function create(parent, nav) {
                 panels.say({ title: find.name, text: shown ? find.fact : '（這一樣的小知識，等大人看過就會出現。）', action: { caption: '看圖鑑 ›', fn: () => nav.show('book', { find: find.id }) }, seconds: 12 });
             };
             if (at) walker.goTo(at, arrived, at.path); else arrived();
+        }
+        // 可以點的動植物（N3）：走到旁邊（naturerules 的 beside，左右兩側優先；四周都走不到就原地）→ 牠做個小動作、出一聲、冒泡泡、記成看過。
+        // 「看過」跟擺設記在同一個 Save.seen（id 是 nat- 開頭）；圖鑑的小紅點只看擺設，不受影響。
+        const natureLog = { taps: 0, last: null, stood: null };
+        function tapNature(id) {
+            const f = fixedNature(id), row = NATURE[id];
+            if (!f || !row || area !== 'yard') return false;
+            const t = { c: f.cell[0], r: f.cell[1] }, o = occ();
+            let at = null;
+            for (const s of f.beside) { const path = at ? null : findPath(map, o, walker, { c: s[0], r: s[1] }); if (path) at = { c: s[0], r: s[1], path }; }
+            if (!at) at = standFor(map, o, t, walker);
+            natureLog.stood = null;
+            const arrived = () => {
+                natureLog.taps++; natureLog.last = id; natureLog.stood = at ? { c: at.c, r: at.r } : null;
+                lookAt(t);
+                if (world.nature) world.nature.act(id);
+                VoiceService.playEffect(f.sfx[0], f.sfx[1]);
+                Save.markSeen(id);
+                panels.say({ title: row[0], text: natureLine(row, natureVisible(id, Daily.draft)), action: NATURE_BOOK_ON ? { caption: NATURE_BOOK, fn: () => nav.show('book', { find: id }) } : null, seconds: 12 });      // 鈕先不顯示，N4 放回來
+            };
+            if (at) walker.goTo(at, arrived, at.path); else arrived();
+            return true;
         }
         // 擺設的互動（S3a）：itemacts.js 的 tap 做動作、sfx 出聲（world 不出聲）。沒登記的、做不起來的回 false，由呼叫的人彈一下
         const pianoAt = {};
@@ -1441,6 +1468,11 @@ export function create(parent, nav) {
             decorate(on) { setMode(on ? 'decorate' : 'walk'); },
             tapCell(c, r) { panels.hush(); const pt = { x: c + 0.5, y: r + 0.5 }; if (area === 'hut' && !inHutCell(c, r)) leaveHut(pt); else walker.walkToPoint(pt); },
             tapThing(id) { const ok = id === 'hero' || !!itemOf(id) || !!map.places[id] || (id === 'door' && area === 'hut'); if (ok) tapThing(id); return ok; },
+            /** 可以點的動植物（N3）：畫在營地上的有哪幾種（?nonature 是空的）、點過幾次、最後一次是誰、那次站在哪一格（null＝走不到、原地做）、正在做小動作的。 */
+            get nature() { const n = world.nature; return { ids: n ? n.ids : [], taps: natureLog.taps, last: natureLog.last, stood: natureLog.stood, acting: n ? n.info.acting : [] }; },
+            /** 不用手指：跟手指點到牠同一條路。natureAt＝螢幕上這一點點到哪一種（沒有回 null）。 */
+            tapNature(id) { return !!world.nature && tapNature(id); },
+            natureAt(x, y) { return world.pick({ x, y }, ['nature']); },
             // ---- 營地小屋 S3 ----
             /** 'yard' | 'hut'（畫面管的；world.area 跟著走） */
             get area() { return area; },

@@ -21,6 +21,14 @@ export function greetings(ground, bag) {
     return ['今天想去哪一座島？', '走到帳篷可以換造型。', none ? '按「出發」過一關，就會帶一件東西回來擺。' : '按「佈置」，東西就可以搬去別的地方。', '告示板上寫著今天島上的事。', '卡住了就按提示，沒關係的！', '探險隊，出發！'];
 }
 
+// ---- 營地天空森林與動植物 N3：點了動植物冒出來的泡泡 ----
+export const NATURE_BOOK = '看圖鑑 ›';
+/** 動植物的泡泡要不要有「看圖鑑 ›」鈕。使用者 2026-12-31 決定：圖鑑還沒有動植物那一頁（N4），按了找不到牠，先不顯示。**N4 做完改回 true**（camp-check 的 nature 段會跟著查有沒有）。 */
+export const NATURE_BOOK_ON = false;
+export const NATURE_WAIT = '（這一種的小知識，等大人看過就會出現。）';
+/** row＝naturedata.js 的一筆；shown＝natureVisible。看過的念事實，有安全提醒就接在後面；還沒看過的只講等大人看，不漏一個字。 */
+export function natureLine(row, shown) { return shown ? row[2] + row[5].care : NATURE_WAIT; }
+
 /** 點到帳篷、告示板這些固定物（佈置時，點一下不是拖）：說它們不能搬。 */
 export const FIXED_HINT = '這個不能搬喔，能搬的是帶回來的東西。';
 

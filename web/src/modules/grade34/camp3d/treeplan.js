@@ -11,8 +11,10 @@ const INSIDE = {
     0: 'ttltlfttlflltlfttlfltlttfltt',
     1: 'ttl..ltlflft...............t'
 };
-/** 最西（c=0）、最東（c=27）兩欄，從 r=2 開始往南：不連續超過兩棵高樹。r=8 東邊是路口。 */
-const WEST = 'lttfttlttf', EAST = 'tltftt.ltt';
+/** 最西（c=0）、最東（c=27）兩欄，從 r=2 開始往南：不連續超過兩棵高樹。r=8 東邊是路口。
+ *  2026-12-31（N3）：可以點的蕨類 (0,6)、筆筒樹 (0,9)、台灣欒樹 (27,9) 前面（南邊）那一格改成矮灌木，不然從鏡頭看過去整棵被高樹擋住。
+ *  這三格和 (0,4)、(2,1) 平常畫的是牠們自己的模型（naturerules.js），這裡寫的只有 ?nonature 才畫。 */
+const WEST = 'lttftlttlf', EAST = 'tltftt.tlt';
 
 const KIND = { t: 'tall', l: 'low', f: 'fern' };
 /** 外圍畫到第幾圈（格）。 */

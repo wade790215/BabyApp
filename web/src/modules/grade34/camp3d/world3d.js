@@ -76,6 +76,7 @@
 // world.cellAt(global) → { c, r } | null     在地圖裡才回（手指在畫布外面回 null）
 // world.pick(global, kinds) → id | null       手指下面最前面的那一樣；kinds 是 ['item','fix','hero'] 的子集（省略＝全部）。樹和石頭不算
 //                                              擺設回 find.id、固定物回 'tent' 等、隊員回 'hero'。
+//                                              kinds 另外認 'nature'（N3 可以點的動植物，回 'nat-…'）：要明講才算，省略 kinds 不含牠們；佈置模式、屋裡點不到
 //                                              規則：先看螢幕框（擺設、盆栽、訪客的框補過 setMinItemBox）裡有誰；
 //                                              1. 手指那一點（和它那個像素裡的 4 個取樣點）真的畫著誰（射線打到它的形狀、擺設看表情符號的不透明處，不放寬）：
 //                                                 挑打到的裡面離鏡頭最近的那一個（＝跟畫出來的前後一致）
@@ -91,8 +92,9 @@
 // world.minItemBox                           現在補到多少【規格沒有】
 // world.pickInfo(global, kinds) → { pick, candidates: [{ id, center, pixel, ring, depth }] }   除錯：pick 那一點每個候選打到的距離【規格沒有】
 // ---- 其他 ----
-// world.faded → { tent: 透明度, sign, ruins, thin: { tent: 旗桿旗子自己的透明度 }, trees: { 第幾棵: 透明度 } }   遮擋：隊員走到帳篷、告示板、石頭迷宮後面、被樹擋住時那一樣變半透明（0.45）；
-//                                       樹看「畫面上」樹冠和樹幹蓋住隊員的框多少（而且樹冠最前面不在隊員後面），蓋最多的先挑，最多同時 TREE_SLOTS（5）棵【規格沒有】
+// world.faded → { tent: 透明度, sign, ruins, thin: { tent: 旗桿旗子自己的透明度 }, trees: { 第幾棵: 透明度 }, nature: { 筆筒樹、台灣欒樹: 透明度 } }   遮擋：隊員走到帳篷、告示板、石頭迷宮後面、被樹擋住時那一樣變半透明（0.45）；
+//                                       樹看「畫面上」樹冠和樹幹蓋住隊員的框多少（而且樹冠最前面不在隊員後面），蓋最多的先挑，最多同時 TREE_SLOTS（5）棵【規格沒有】；
+//                                       動植物裡跟樹一樣高的兩種（N3）用同一把尺、同一個透明度，不佔那 5 棵的位子（變淡的那一下多 1 個 draw call）
 //                                       帳篷、告示板、石頭迷宮：隊員的螢幕框裡 8×10 條射線打那樣東西真的形狀（比隊員的中心近才算），蓋住的比例平滑 0.25 秒，
 //                                       超過 15% 變半透明、降到 10% 以下才放回去（換過一次至少隔 0.4 秒才再換）；隊員、鏡頭、那樣東西都沒動就不重算，最多每 0.1 秒算一次；
 //                                       整組 mesh（旗桿、旗子也是）一起變；
@@ -126,12 +128,16 @@
 //                                      擋住隊員時淡掉（跟帳篷同一套量法，透明度交給 hut3d 套）。info＝{ triangles, visible, calls, open, fade }
 // world.sky → null | { info, eagle, eagleScreen(), setEagle(秒), move }   天空、遠山、遠林、大冠鷲（N1，sky3d.js；5 個 draw call、不能點）；?nosky 或建不起來時是 null，屋外只剩純色的底。
 //                                      屋裡、佈置鏡頭整組關掉（滑過去的那半秒還開著）。家長設定「會動的背景」關掉＝雲和大冠鷲停住。淡霧看下面的 FOG、網址 ?nofog
+// world.nature → null | { ids, info, act(id), boxes(id), vertices(id), group }   可以點的動植物（N3，nature3d.js；3 個 draw call）；?nonature 或建不起來時是 null，
+//                                      那幾格照原本畫樹。家長設定「會動的背景」關掉＝平常的小動作停住（被點還是會動）。screenOf／boxOf 也認牠們的 id
 // world.dispose()                      自己建的全部放掉（連舞台），之後不能再用
 import { createStage3d } from './stage3d.js';
 import { LOG, LOG_MAX, bendPoint } from './bend.js';
 import { createGround } from './ground3d.js';
 import { createProps, createPlaces, blobShadow, mergeTreeParts } from './props3d.js';
 import { createSky3d, SKY_COLORS } from './sky3d.js';
+import { createNature3d } from './nature3d.js';
+import { natureSkips } from '../naturerules.js';
 import { CAMS, DECOR_CAM, ROOM_CAM, ROOM_DECOR_CAM, HUT_CAM_TIME, createCameraRig } from './camera3d.js';
 import { createItems3d, LIGHT_DIM } from './items3d.js';
 import { createModels3d } from './models3d.js';
@@ -318,7 +324,7 @@ export function createWorld3d(opts) {
     // 營地小屋與種花（S0）：查問題用的退路旗子，先只記下來（S2 小屋、S7 花才會照它不建）。opts.hut／opts.flower === false 等於帶了網址參數
     const search = String(window.location.search);
     const flags = { nohut: opts.hut === false || /[?&]nohut(&|=|$)/.test(search), noflower: opts.flower === false || /[?&]noflower(&|=|$)/.test(search),
-        nosky: opts.sky === false || /[?&]nosky(&|=|$)/.test(search), nofog: !FOG.on || opts.fog === false || /[?&]nofog(&|=|$)/.test(search) };
+        nosky: opts.sky === false || /[?&]nosky(&|=|$)/.test(search), nonature: opts.nature === false || /[?&]nonature(&|=|$)/.test(search), nofog: !FOG.on || opts.fog === false || /[?&]nofog(&|=|$)/.test(search) };
     const stage = createStage3d({ pixi, report: opts.report });        // 建不起來會丟錯，原樣往外傳
     const built = [];               // 已經建好的零件（建到一半丟錯時要收掉的）
     try {
@@ -369,7 +375,16 @@ export function createWorld3d(opts) {
     const ground = createGround(map, def);
     built.push(() => ground.dispose());
     scene.add(ground.group);
-    const props = createProps(map, def);
+    // 可以點的動植物（2026-12-31 N3）：先建牠們、再建樹——建好了，那幾格原本的樹才不畫；?nonature 或建壞了，樹照原本畫（那一格走不過去，不能空著）
+    let nature = null;
+    if (!flags.nonature) {
+        try {
+            nature = createNature3d(kit);
+            scene.add(nature.group);
+            built.push(() => { if (nature) nature.dispose(); });
+        } catch (e) { fail(e, 'nature'); nature = null; }
+    }
+    const props = createProps(map, def, { skip: nature ? natureSkips() : null });
     built.push(() => props.dispose());
     scene.add(props.group);
     const places = createPlaces(map);
@@ -416,7 +431,7 @@ export function createWorld3d(opts) {
             built.push(() => { if (sky) sky.dispose(); });
         } catch (e) { fail(e, 'sky'); sky = null; }
     }
-    const readMove = () => { skyMove = AppSettings.ambientEnabled; };         // 家長設定「會動的背景」：關掉＝雲和大冠鷲停住，不消失
+    const readMove = () => { skyMove = AppSettings.ambientEnabled; };         // 家長設定「會動的背景」：關掉＝雲和大冠鷲停住，不消失；動植物平常的小動作也停
     readMove();
     built.push(AppSettings.onChanged(readMove));
     // 淡霧：遠處的樹淡一點。不要的話 FOG.on 改 false，或網址 ?nofog
@@ -495,6 +510,7 @@ export function createWorld3d(opts) {
             if (hut) { addTris(tris, hut.shell.geometry, hut.shell.matrixWorld.elements); addTris(tris, hut.lid.geometry, hut.lid.matrixWorld.elements); }
             for (const id of ['tent', 'sign', 'fire', 'plant', 'ruins']) if (things[id]) addObj(things[id]);
             if (props.treeParts) for (let i = 0; i < props.trees.length; i++) for (const p of props.treeParts(i)) addTris(tris, p.geometry, p.matrix.elements);
+            if (nature) { const p = nature.group.getObjectByName('naturePlants'); if (p) addTris(tris, p.geometry, p.matrixWorld.elements); }       // 筆筒樹、台灣欒樹跟樹一樣高
             ambient.setSolids(solidField(tris));
         } catch (e) { fail(e, 'ambient'); }
     }
@@ -711,6 +727,8 @@ export function createWorld3d(opts) {
     const treeGeos = {};           // 第幾棵 → 合成好的 geometry（第一次淡出時才合，留著重用）
     const treeGeo = i => treeGeos[i] || (treeGeos[i] = keep(mergeTreeParts(props.treeParts(i))));
     const treeList = props.trees || [];
+    // N3 筆筒樹、台灣欒樹跟樹一樣高：同一把尺（treeCover、TREE_MIN…）、一樣的透明度和快慢，不佔上面那幾個位子；換成半透明的 mesh 是 nature3d 自己做
+    const bigs = nature ? nature.talls.map(t => ({ t, alpha: 1, want: 1 })) : [];
 
     // ---------- 隊員 ----------
     // 卡通明暗（S1a）：補丁打不上（three 換版找不到原文）報一筆；隊員的卡通 shader 編不過就自動退回原本的 Lambert、再報一筆
@@ -873,20 +891,33 @@ export function createWorld3d(opts) {
         const s = FIXED_BOX[id], b = solidBox(f.x, f.z, s.w, s.h, s.d);
         return id === 'plant' ? padBox(b) : b;
     }
+    /** 可以點的動植物（N3）：點得到的方塊投影成的框（補到最小尺寸）；沒建、不認得的回 null。grown＝畫出來比最小尺寸小、有補過。 */
+    function natureBox(id) {
+        const list = nature ? nature.boxes(id) : [];
+        if (!list.length) return null;
+        const pts = [], m = list[0];
+        for (const q of list) for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (const y of [-1, 1]) pts.push([q.x + sx * q.w / 2, q.y + y * q.h / 2, q.z + sz * q.d / 2]);
+        const b = padBox(boxFromPoints(pts, -camDist(m.x, m.y, m.z)));
+        if (b) b.grown = b.w > b.drawn.w + 0.5 || b.h > b.drawn.h + 0.5;
+        return b;
+    }
     /** 營地小屋 S3：在屋裡時「門」的框（屋子合上、在屋外、沒有小屋時 null）。 */
     function doorBox() {
         return cam.area === 'hut' && doorAt ? solidBox(doorAt.x, doorAt.z, DOOR_BOX.w, DOOR_BOX.h, DOOR_BOX.d) : null;
     }
     /** 營地小屋 S3：這一件擺設現在點不點得到——在屋裡只有室內的、在屋外只有戶外的（合上時室內的本來就收起來了）。 */
     const itemPickable = id => (cam.area === 'hut' ? indoor.has(id) : !indoor.has(id));
+    const isNature = id => !!(nature && nature.picks(id));
     function boxOf(id) {
         if (id === 'hero') return padBox(heroBox(), false);
         if (id === 'door') return padBox(doorBox(), false);
+        if (isNature(id)) return natureBox(id);
         if (indoor.has(id) && items.stashed(id)) return null;      // 收在合上的小屋裡：螢幕上沒有它
         if (fixed[id]) return padBox(fixedBox(id), false);       // 盆栽、訪客在 fixedBox 裡已經補過
         if (typeof id === 'string' && id.charAt(0) === '#') return null;
         return padBox(itemBox(id));
     }
+    const natureOpen = () => cam.area === 'yard' && cam.mode === 'walk';
     function ray(global) {
         prepCamera();
         const v = stage.viewOf(global);
@@ -998,6 +1029,7 @@ export function createWorld3d(opts) {
             if (fades[id] && fades[id].alpha < 0.9) for (let j = 0; j < t.length; j++) t[j] += 1000;      // 變半透明的：後面看得到的東西優先
             return t;
         }
+        if (isNature(id)) return rayMeshes(nature.picks(id), o, dirs);        // N3：打牠那幾個沒畫出來的方塊
         if (isModel(id)) return rayMeshes(models.groupOf(id), o, dirs);       // S3b：立體的打模型本身
         return rayBoard(id, iconOf[id], o, dirs);
     }
@@ -1345,11 +1377,11 @@ export function createWorld3d(opts) {
         const ms = performance.now() - t0;
         fixState.frames++; fixState.totalMs += ms; if (ms > fixState.maxMs) fixState.maxMs = ms;
     }
-    // 一棵樹在螢幕上的樣子：樹冠當成一個橢圓（中心、橫的半徑、直的半徑），樹幹一個長方形；照 props3d 畫的大小估
+    // 一棵樹在螢幕上的樣子：樹冠當成一個橢圓（中心、橫的半徑、直的半徑），樹幹一個長方形；照 props3d 畫的大小估（動植物那兩棵自己帶 cy、rv、tw）
     function treeShape(t) {
-        const k = t.k, cy = t.pine ? 1.36 * k : 1.3 * k, rh = t.r, rv = t.pine ? 0.9 * k : 0.82 * k;
+        const k = t.k, cy = t.cy || (t.pine ? 1.36 * k : 1.3 * k), rh = t.r, rv = t.rv || (t.pine ? 0.9 * k : 0.82 * k);
         const c = toView(t.x, cy, t.z), sx = toView(t.x + rh, cy, t.z), sy = toView(t.x, cy + rv, t.z);
-        const base = toView(t.x, 0, t.z), tw = toView(t.x + 0.15 * k, 0, t.z);
+        const base = toView(t.x, 0, t.z), tw = toView(t.x + (t.tw || 0.15 * k), 0, t.z);
         if (!c || !sx || !sy || !base || !tw) return null;
         return { cx: c.x, cy: c.y, rx: Math.abs(sx.x - c.x), ry: Math.abs(c.y - sy.y), tx0: base.x - Math.abs(tw.x - base.x), tx1: base.x + Math.abs(tw.x - base.x), ty0: c.y, ty1: base.y,
             near: camDist(t.x, cy, t.z) - Math.max(rh, rv) };
@@ -1381,7 +1413,22 @@ export function createWorld3d(opts) {
         slot.tree = -1; slot.alpha = 1; slot.want = 1;
         slot.grp.visible = false;
     }
+    /** 隊員旁邊這一棵要不要量（太遠的不用投影）。 */
+    const treeNear = t => !(t.z - hs.y > TREE_NEAR || hs.y - t.z > t.r + 0.6 || Math.abs(t.x - hs.x) > t.r + 1.5);
+    function updateBigs(dt) {
+        const k = 1 - Math.exp(-dt * FADE_EASE);
+        for (const b of bigs) {
+            let cover = 0;
+            if (treeNear(b.t)) { const hb = heroBox(); if (hb) cover = treeCover(b.t, hb, camDist(hs.x, (hero.height || 1.25) / 2, hs.y)); }
+            b.want = cover > (b.want < 1 ? TREE_KEEP : TREE_MIN) ? FADE_TO : 1;
+            if (b.alpha === b.want) continue;
+            b.alpha = Math.abs(b.alpha - b.want) > 1e-3 ? lerp(b.alpha, b.want, k) : b.want;
+            if (b.want === 1 && b.alpha > 0.995) b.alpha = 1;
+            nature.fade(b.t.id, b.alpha);
+        }
+    }
     function updateTrees(dt) {
+        if (nature) updateBigs(dt);
         if (!treeList.length || !props.treeParts) return;
         // 挑「畫面上蓋住隊員最多」的那幾棵：樹冠的橢圓跟隊員的框重疊多少，而且樹冠最前面不比隊員後面（彎過之後離鏡頭的距離）
         const hb = heroBox();
@@ -1390,7 +1437,7 @@ export function createWorld3d(opts) {
             const hh = hero.height || 1.25, heroNear = camDist(hs.x, hh / 2, hs.y);
             for (let i = 0; i < treeList.length; i++) {
                 const t = treeList[i];
-                if (t.z - hs.y > TREE_NEAR || hs.y - t.z > t.r + 0.6 || Math.abs(t.x - hs.x) > t.r + 1.5) continue;
+                if (!treeNear(t)) continue;
                 const cover = treeCover(t, hb, heroNear);
                 const keepIt = treeSlots.some(s => s.tree === i && s.want < 1);
                 if (cover > TREE_MIN || (keepIt && cover > TREE_KEEP)) want.push({ i, d: cover });
@@ -1515,6 +1562,7 @@ export function createWorld3d(opts) {
         ['fixed', updateFixed],
         ['hut', dt => { stepHut(dt); if (hut) hut.update(dt); }],
         ['flowers', dt => { if (flowers) flowers.update(dt); }],
+        ['nature', dt => { if (nature) nature.update(dt, skyMove); }],
         ['fades', updateFades],
         ['trees', updateTrees],
         ['drag', updateDrag],
@@ -1892,6 +1940,8 @@ export function createWorld3d(opts) {
             if (has('fix') && cam.area !== 'hut') for (const id of FIXED_IDS) { const b = fixedBox(id); if (b && inBox(b)) { b.id = id; boxes.push(b); } }
             if (has('fix') && cam.area === 'hut') { const b = doorBox(); if (b && inBox(b)) { b.id = 'door'; boxes.push(b); } }
             if (has('hero')) { const b = heroBox(); if (b && inBox(b)) { b.id = 'hero'; boxes.push(b); } }
+            // N3 動植物：要明講 'nature' 才算；佈置模式、屋裡一律點不到
+            if (has('nature') && nature && natureOpen()) for (const id of nature.ids) { const b = natureBox(id); if (b && inBox(b)) { b.id = id; boxes.push(b); } }
             if (!boxes.length) return null;
             // 1. 手指那一點真的畫著誰（表情符號不放寬）：打到形狀的裡面挑最近的＝跟畫出來的前後一致
             // 2. 誰都沒畫在那一點（點在空白處）：表情符號放寬 2 像素再打一次，還是沒有就挑框（補過最小尺寸的）裡中心離鏡頭最近的
@@ -1902,7 +1952,8 @@ export function createWorld3d(opts) {
             const hit = hitOwner(ids, r.origin, dirsAt(v.x, v.y, SUBPIX), true);
             if (hit !== null) return hit;
             for (const ring of RINGS) { const h = hitOwner(ids, r.origin, dirsAt(v.x, v.y, ring), false); if (h !== null) return h; }
-            return pickBoxes(boxes, v.x, v.y);
+            // 動植物只有小到補過框的才放寬到整個框；筆筒樹那種大的，框裡空的地方是後面的地，要走得過去
+            return pickBoxes(boxes.filter(b => !isNature(b.id) || b.grown), v.x, v.y);
         },
         /** 除錯：pick 那一點的候選和每一個打到的距離（center＝手指那一點、pixel＝那個像素裡的取樣點、ring＝旁邊兩圈；沒打到是 null）。 */
         pickInfo(global, kinds) {
@@ -1914,6 +1965,7 @@ export function createWorld3d(opts) {
             if (want.indexOf('item') >= 0) itemIds.forEach(id => all.push([id, padBox(itemBox(id))]));
             if (want.indexOf('fix') >= 0) for (const id of FIXED_IDS) all.push([id, fixedBox(id)]);
             if (want.indexOf('hero') >= 0) all.push(['hero', heroBox()]);
+            if (want.indexOf('nature') >= 0 && nature && natureOpen()) for (const id of nature.ids) all.push([id, natureBox(id)]);
             const fin = t => (t < Infinity ? Math.round(t * 1000) / 1000 : null);
             for (const [id, b] of all) {
                 if (!b || v.x < b.x0 || v.x > b.x1 || v.y < b.y0 || v.y > b.y1) continue;
@@ -1944,6 +1996,8 @@ export function createWorld3d(opts) {
             for (const id of Object.keys(fades)) if (fades[id].thin) out.thin[id] = Math.round(fades[id].thin.alpha * 1000) / 1000;
             out.trees = {};
             for (const s of treeSlots) if (s.tree >= 0) out.trees[s.tree] = Math.round(s.alpha * 1000) / 1000;
+            out.nature = {};        // N3：筆筒樹、台灣欒樹
+            for (const b of bigs) out.nature[b.t.id] = Math.round(b.alpha * 1000) / 1000;
             return out;
         },
         /** 除錯：固定物遮擋最近一次量到的蓋住比例（cover）、平滑過拿去比門檻的（level）、重算了幾次；遮擋那一段跑了幾幀、一共和最久一幀花幾毫秒（resetFadeInfo() 歸零）。 */
@@ -1969,6 +2023,12 @@ export function createWorld3d(opts) {
             const k = sky;
             return { group: k.group, eagle: k.eagle, get info() { return k.info; }, eagleScreen: () => k.eagleScreen(), setEagle: t => k.setEagle(t), get move() { return skyMove; } };
         },
+        /** 可以點的動植物（N3，nature3d.js）；?nonature、建不起來、dispose 之後是 null。act(id)＝做一次被點的小動作（不出聲、不記）。 */
+        get nature() {
+            if (disposed || !nature) return null;
+            const n = nature;
+            return { group: n.group, get ids() { return n.ids; }, get info() { return n.info; }, act: id => n.act(id), boxes: id => n.boxes(id), vertices: id => n.vertices(id) };
+        },
         /** 立體擺設（S3b）；?nomodel、建不起來、dispose 之後是 null。 */
         get models() {
             if (disposed || !models) return null;
@@ -1991,6 +2051,7 @@ export function createWorld3d(opts) {
                 marks.dispose();
                 if (ambient) { ambient.dispose(); ambient = null; }
                 if (sky) { sky.dispose(); sky = null; }
+                if (nature) { nature.dispose(); nature = null; }
                 AppSettings.offChanged(readMove);
                 scene.background = null;
                 ground.dispose();

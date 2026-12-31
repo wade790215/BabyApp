@@ -4,10 +4,13 @@
 //     node tools/g34-camp-check.mjs                  走三輪；都好印「都過了。」結束碼 0，有一項不過列出來、結束碼 1
 //       --port N        用已經開著的伺服器（要能開 /src/modules/grade34/），不自己開
 //       --size 1024x768 螢幕大小（預設 1600x900）
-//       --only 段名     只走這幾段（逗號隔開）：輪名 3d,2d,nogl,gl1,noambient,nomodel,nohut,noflower,nosky,nofog,toon0,gl1all,toonbad；或段名 boot,fixed,panels,decorate,fingers,carry,nav,acts,models,full,hut,garden,sky,merge
+//       --only 段名     只走這幾段（逗號隔開）：輪名 3d,2d,nogl,gl1,noambient,nomodel,nohut,noflower,nosky,nofog,nonature,toon0,gl1all,toonbad；或段名 boot,fixed,panels,decorate,fingers,carry,nav,acts,models,full,hut,garden,sky,merge,nature
 //                       （sky＝營地天空與森林 N1（2026-12-30），在 3d、gl1 兩輪走：站在樹最密的地方的 draw call、天空佔畫面多少、走到四邊有沒有露出深藍、
 //                        進屋和佈置時關掉、大冠鷲盤旋一圈在不在天空裡看不看得到；自己會換 1600×900、1024×768 兩種大小；nosky 那一輪是 ?nosky 不建天空）
 //                       （merge＝固定物合併 N2（2026-12-30），在 3d、gl1 兩輪走：手指點五個固定物走得到、滿載 draw call ≤ 84、隊員在後面時只有那一樣變淡、營火的火會動；nofog 那一輪是 ?nofog 不要霧）
+//                       （nature＝可以點的動植物 N3（2026-12-31），在 3d、gl1 兩輪走：手指點八種走到旁邊、冒泡泡、記成看過；沒審過時畫面上一句草稿都找不到；跟擺設疊在一起時擺設優先；
+//                        四周擺滿照樣有反應；佈置和屋裡點不到；沒把旁邊的隊員蓋掉一半、筆筒樹和欒樹擋住隊員時會變淡；world 收掉時有釋放；開關 20 次不漏；滿載只多 3 個 draw call。nonature 那一輪是 ?nonature 不建，後面接一輪「建到一半壞掉」、
+//                        兩輪一般網址（沒有 ?debug、?draft；WebGL 2、WebGL 1）點八種確認沒審過的字不會出現）
 //                       （hut、garden＝營地小屋與種花，2026-12-27；S1 的 hut 是地圖、搬家、存檔那幾步，garden 還是空的；
 //                        S2 的 hut 在 3d、gl1 兩輪多看小屋畫出來、+2 draw call、會彎、擋住隊員時淡掉、點了走到門口；nohut 那一輪是 ?nohut 不建小屋；
 //                        S7 的 garden 在 3d、gl1 兩輪看花圃和花（draw call、像素、顏色、彎曲、存檔改了畫面跟著換、點花圃走到站位）；noflower 那一輪是 ?noflower 不建花）
@@ -45,6 +48,7 @@
 //   nomodel ?debug&nomodel  （S3b）七件立體擺設照舊畫看板：world.models 是 null、看板畫著、點得到
 //   nosky ?debug&nosky      （營地天空與森林 N1）不建天空和大冠鷲：world.sky 是 null、屋外的底是純色
 //   nofog ?debug&nofog      （營地天空與森林 N1）不要霧：scene.fog 是 null、天空照畫
+//   nonature ?debug&nonature （動植物 N3）不建可以點的動植物：world.nature 是 null、那五格照舊畫原本的樹、點不到
 //   nohut ?debug&nohut      （營地小屋 S2）不建小屋：world.hut 是 null、draw call 跟 3d 那一輪把小屋藏起來時一樣
 // 每一輪最後印「畫了多少」：draw call 最大值、三角形數、frameInfo.avgMs（不含畫圖的 JS 毫秒，headless 桌機）。只印；三角形超過 10 萬、avgMs 超過 4 標警告（不算失敗），draw call 照舊 ≤ 120。
 // 自己開一個本機伺服器（空的埠）和一個用完就丟設定檔的 Chrome／Edge，走完只關自己開的那兩個；不需要 npm，要 Node 22 以上。
@@ -4845,6 +4849,361 @@ async function main() {
             if (o.stillMoved > 100) return '石頭、木柴跟著動了（或鏡頭還在動）：' + JSON.stringify(o);
         });
     }
+    /** 可以點的動植物 N3（段名 nature）：八種各自的格子和站位從 naturerules 拿；隊員先站的地方離牠兩三格、牠在畫面裡。 */
+    const NATURE_FROM = { 'nat-aroid': [4.5, 3.5], 'nat-fungi': [2.5, 5.5], 'nat-fern': [2.5, 7.5], 'nat-treefern': [2.5, 10.5], 'nat-goldenrain': [24.5, 10.5], 'nat-snail': [3.5, 3.5], 'nat-spider': [23.5, 12.5], 'nat-dragonfly': [2.5, 8.5] };
+    const natureRules = () => run('import("/src/modules/grade34/naturerules.js").then(m => m.FIXED_NATURE)');
+    /** 畫面上現在看得到的每一個字（Pixi 的文字節點，一路到最上層都看得見的），空白和換行拿掉接成一串。 */
+    const screenText = () => run('(() => { const out = []; const walk = n => { if (!n || n.visible === false || n.renderable === false || n.alpha === 0) return; if (typeof n.text === "string") out.push(n.text); (n.children || []).forEach(walk); }; walk(__g34.pixi.stage); return out.join("|").replace(/\\s+/g, ""); })()');
+    /** 那五格上原本的樹有沒有畫：那一格正中間 0.2 格以內有沒有不透明、看得見的 InstancedMesh 的一片。 */
+    const treesAt = () => G(`(() => { const out = {}, T = g.world.THREE, m = new T.Matrix4(); for (const k of ["2,1", "0,4", "0,6", "0,9", "27,9"]) { const c = k.split(",").map(Number); let n = 0;
+        g.world.scene.traverse(o => { if (!o.isInstancedMesh || o.material.transparent || o.name.indexOf("nature") === 0) return; for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m); const e = m.elements; if (Math.hypot(e[12] - c[0] - 0.5, e[14] - c[1] - 0.5) < 0.2 && e[0] * e[0] + e[1] * e[1] + e[2] * e[2] > 1e-4) n++; } }); out[k] = n; } return out; })()`);
+    async function natureTapSteps() {
+        if (!is3d()) return;
+        if (!wanted('nature')) return;
+        const RULES = await natureRules(), J = JSON.stringify;
+        // 這一段把隊員帶到很多地方；做完放回原本的位置和鏡頭，後面的步驟看到的才跟沒有這一段時一樣（佈置時鏡頭看著隊員，隊員在哪會影響後面拖擺設的起點）
+        const at0 = await G('({ x: g.hero.x, y: g.hero.y, cam: g.world.camName, fov: g.world.camera.fov })');
+        /** 泡泡收掉、隊員放到那裡、鏡頭到位。 */
+        const stand = async (p, cam = 'mid') => { await run('__g34.screens.camp.open()'); await G('(g.tapCell(11, 8), true)'); await call('skyStand', p[0], p[1], cam, 1.5); await sleep(200); };
+        await step('nature', 'N3 真的手指點八種：點到的是牠、隊員走到牠左右旁邊、牠動一下、泡泡是名字和那一句、記成看過', async () => {
+            const why = [], line = [];
+            if ((await G('g.nature.ids.length')) !== 8) return '營地上的動植物是 ' + J(await G('g.nature.ids'));
+            for (const f of RULES) {
+                await stand(NATURE_FROM[f.id]);
+                const p = await G('g.center(' + J(f.id) + ')'), got = p && await G('({ nat: g.natureAt(' + p.x + ',' + p.y + '), other: g.pick(' + p.x + ',' + p.y + '), taps: g.nature.taps, seen: __g34.Save.seen(' + J(f.id) + ') })');
+                if (!p || got.nat !== f.id || got.other) { why.push(f.id + '：點正中央拿到 ' + J(got)); continue; }
+                if (got.seen) why.push(f.id + '：還沒點就已經是看過了');
+                await run('import("/src/core/audio.js").then(({ VoiceService: V }) => { if (!V.__n3) { V.__n3 = V.playEffect; V.playEffect = function (n, r) { (window.__n3sfx = window.__n3sfx || []).push([n, r]); return V.__n3.apply(this, arguments); }; } window.__n3sfx = []; return true; })');
+                await finger.tap(p);
+                if (!(await untilG('g.hero.walking || g.hero.path > 0', 1500))) { why.push(f.id + '：點了沒有開始走'); continue; }
+                await G('g.arrive()');
+                if (!(await untilG('g.nature.taps === ' + (got.taps + 1), 3000))) { why.push(f.id + '：走到了，牠沒有反應'); continue; }
+                const o = await run('Promise.all([import("/src/modules/grade34/naturedata.js"), import("/src/modules/grade34/camphints.js")]).then(([d, h]) => { const g = __g34.screens.camp.game, r = d.NATURE[' + J(f.id) + ']; return { last: g.nature.last, stood: g.nature.stood, acting: g.nature.acting, bubble: g.bubble && { title: g.bubble.title, text: g.bubble.text, action: g.bubble.action && g.bubble.action.caption }, name: r[0], want: h.natureLine(r, true), book: h.NATURE_BOOK_ON ? h.NATURE_BOOK : null, seen: __g34.Save.seen(' + J(f.id) + '), x: g.hero.x, y: g.hero.y }; })');
+                if (o.last !== f.id || !o.acting.includes(f.id)) why.push(f.id + '：動的是 ' + o.last + '／' + o.acting);
+                if (!o.stood || !f.beside.some(s => Math.hypot(o.x - s[0] - 0.5, o.y - s[1] - 0.5) < 0.35)) why.push(f.id + '：隊員站在 (' + o.x.toFixed(1) + ', ' + o.y.toFixed(1) + ')，要在 ' + J(f.beside));
+                if (!o.bubble || o.bubble.title !== o.name || o.bubble.text !== o.want || (o.bubble.action || null) !== o.book) why.push(f.id + '：泡泡是 ' + J(o.bubble));
+                if (!o.seen) why.push(f.id + '：沒有記成看過');
+                const heard = await run('window.__n3sfx || []'); if (!heard.some(h => h[0] === f.sfx[0] && h[1] === f.sfx[1])) why.push(f.id + '：沒有出牠的聲音（出了 ' + J(heard) + '）');
+                await sleep(300);
+                await shotOf('nature-點-' + f.id);
+                line.push(f.id.slice(4) + ' (' + o.stood.c + ',' + o.stood.r + ')');
+            }
+            await run('import("/src/core/audio.js").then(({ VoiceService: V }) => { if (V.__n3) { V.playEffect = V.__n3; delete V.__n3; } return true; })');
+            say('      走到：' + line.join('、'));
+            if (why.length) return why.join('；');
+        });
+        await step('nature', 'N3 還沒審過（不是草稿模式）：八種的泡泡都只說「等大人看過就會出現」，整個畫面找不到任何一句草稿；草稿模式找得到', async () => {
+            const why = [], rows = await run('import("/src/modules/grade34/naturedata.js").then(m => ({ N: m.NATURE, C: m.NATURE_CHECKED }))'), was = await run('__g34.Daily.draft');
+            const all = [], strip = t => t.replace(/\s+/g, '');
+            for (const id of Object.keys(rows.N)) { const r = rows.N[id]; if (!rows.C[id]) for (const t of [r[2], r[3], r[5].home, r[5].eats, r[5].when, r[5].care]) if (t) all.push(strip(t)); }
+            try {
+                for (const f of RULES) for (const draft of [false, true]) {
+                    if (rows.C[f.id]) continue;          // 大人看過的本來就看得到
+                    await run('(__g34.Daily.draft = ' + draft + ', true)');
+                    await stand(NATURE_FROM[f.id]);
+                    await G('(g.tapNature(' + J(f.id) + '), g.arrive(), true)');
+                    if (!(await untilG('g.bubble && g.bubble.title === ' + J(rows.N[f.id][0]), 2000))) { why.push(f.id + '：沒有泡泡'); continue; }
+                    await sleep(120);
+                    const text = await screenText(), leak = all.filter(t => text.includes(t));
+                    if (!draft && (leak.length || !text.includes('等大人看過就會出現'))) why.push(f.id + ' 沒審過：畫面上有 ' + J(leak) + '／' + text.slice(0, 80));
+                    if (draft && !text.includes(strip(rows.N[f.id][2]))) why.push(f.id + ' 草稿模式：畫面上找不到事實（這一步的掃字法沒有用）');
+                }
+            } finally { await run('(__g34.Daily.draft = ' + J(was) + ', true)'); }
+            if (why.length) return why.join('；');
+        });
+        await step('nature', 'N3 動植物的泡泡沒有「看圖鑑」鈕（八種、審過和沒審過都一樣；N4 把 NATURE_BOOK_ON 打開之後就要有）；擺設的泡泡照舊有', async () => {
+            const why = [], on = await run('import("/src/modules/grade34/camphints.js").then(h => h.NATURE_BOOK_ON)'), was = await run('__g34.Daily.draft');
+            const shown = async () => ({ text: (await screenText()).includes('看圖鑑'), action: await G('!!(g.bubble && g.bubble.action)') });
+            try {
+                for (const f of RULES) for (const draft of [false, true]) {
+                    await run('(__g34.Daily.draft = ' + draft + ', true)');
+                    await stand(NATURE_FROM[f.id]);
+                    await G('(g.tapNature(' + J(f.id) + '), g.arrive(), true)');
+                    if (!(await untilG('g.nature.last === ' + J(f.id) + ' && !!g.bubble', 2000))) { why.push(f.id + '：沒有泡泡'); continue; }
+                    await sleep(120);
+                    const o = await shown();
+                    if (o.text !== on || o.action !== on) why.push(f.id + (draft ? '（草稿）' : '') + '：鈕 ' + J(o) + '，要 ' + on);
+                }
+            } finally { await run('(__g34.Daily.draft = ' + was + ', true)'); }
+            const item = await G('(g.items.find(t => t.id.indexOf("camp-") !== 0) || {}).id');
+            await stand([11.5, 9.5]);
+            await G('(g.tapThing(' + J(item) + '), g.arrive(), true)');
+            await untilG('!!g.bubble', 2000); await sleep(120);
+            const o = await shown();
+            if (!o.text || !o.action) why.push('擺設 ' + item + ' 的泡泡：' + J(o) + '，要有「看圖鑑」');
+            say('      八種都' + (on ? '有' : '沒有') + '「看圖鑑」；擺設 ' + item + ' 有');
+            if (why.length) return why.join('；');
+        });
+        await step('nature', 'N3 牠前面擺一件擺設：兩個疊在一起的地方點下去還是擺設；四周擺滿走不到：點了原地照樣有反應', async () => {
+            const why = [], ids = await G('g.items.map(t => t.id).filter(id => id.indexOf("camp-") !== 0).slice(0, 2)');
+            if (ids.length < 2) return '地上沒有兩件可以搬的擺設';
+            const home = await G('[g.cellOf(' + J(ids[0]) + '), g.cellOf(' + J(ids[1]) + ')]');
+            const m0 = await G('g.moveItem(' + J(ids[0]) + ', 22, 12)');
+            await stand([20.5, 12.5], 'near');
+            await sleep(600);
+            const p = await G(`(() => { const w = g.world, b = w.boxOf(${J(ids[0])}); let best = null, n = 0, far = Infinity; const mid = w.stage.globalOf((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2); for (let i = 0; i <= 24; i++) for (let j = 0; j <= 24; j++) { const q = w.stage.globalOf(b.x0 + (b.x1 - b.x0) * i / 24, b.y0 + (b.y1 - b.y0) * j / 24); if (g.natureAt(q.x, q.y) !== 'nat-spider') continue; n++; if (g.pick(q.x, q.y) !== ${J(ids[0])}) return { bad: g.pick(q.x, q.y), x: q.x, y: q.y }; const d = Math.hypot(q.x - mid.x, q.y - mid.y); if (d < far) { far = d; best = { x: q.x, y: q.y }; } } return best && Object.assign(best, { n }); })()`);
+            if (!p) why.push('擺設在 ' + J(m0) + '，跟蜘蛛沒有疊到（這一步沒測到）');
+            else if (p.bad !== undefined) why.push('擺設的框裡、跟蜘蛛疊到的一點拿到 ' + p.bad);
+            else {
+                const t0 = await G('g.nature.taps'), name = await G('g.world && __g34.Finds.findById(' + J(ids[0]) + ').name');
+                await finger.tap(p); await sleep(150); await G('g.arrive()'); await sleep(400);
+                const o = await G('({ taps: g.nature.taps, title: g.bubble && g.bubble.title })');
+                if (o.taps !== t0 || o.title !== name) why.push('疊到的地方點下去：泡泡是 ' + o.title + '（要 ' + name + '）、動植物多反應了 ' + (o.taps - t0) + ' 次');
+                say('      疊到的取樣點 ' + p.n + ' 個，都拿到擺設');
+            }
+            await G('(g.moveItem(' + J(ids[0]) + ', ' + home[0].c + ', ' + home[0].r + '), true)');
+            // 倒木和香菇只有 (1,4) 一格站得到，擺一件就走不到了
+            const m1 = await G('g.moveItem(' + J(ids[1]) + ', 1, 4)');
+            await stand([2.5, 5.5]);
+            const b0 = await G('({ taps: g.nature.taps, x: g.hero.x, y: g.hero.y, at: g.cellOf(' + J(ids[1]) + ') })');
+            if (!b0.at || b0.at.c !== 1 || b0.at.r !== 4) why.push('擺設沒有放到 (1,4)：' + J(m1));
+            const q = await G(`(() => { const w = g.world, b = w.boxOf('nat-fungi'); let best = null, far = Infinity, c = g.center('nat-fungi'); for (let i = 0; i <= 24; i++) for (let j = 0; j <= 24; j++) { const q = w.stage.globalOf(b.x0 + (b.x1 - b.x0) * i / 24, b.y0 + (b.y1 - b.y0) * j / 24), d = Math.hypot(q.x - c.x, q.y - c.y); if (d < far && g.natureAt(q.x, q.y) === 'nat-fungi' && !g.pick(q.x, q.y)) { far = d; best = { x: q.x, y: q.y }; } } return best; })()`);
+            if (!q) why.push('倒木旁邊擺了東西之後，沒有一點點得到倒木');
+            else {
+                await finger.tap(q); await sleep(400);
+                const o = await G('({ taps: g.nature.taps, stood: g.nature.stood, x: g.hero.x, y: g.hero.y, title: g.bubble && g.bubble.title })');
+                if (o.taps !== b0.taps + 1 || o.stood !== null || o.title !== '倒木和香菇' || Math.hypot(o.x - b0.x, o.y - b0.y) > 0.05) why.push('走不到時點了：' + J(o));
+            }
+            await G('(g.moveItem(' + J(ids[1]) + ', ' + home[1].c + ', ' + home[1].r + '), true)');
+            if (why.length) return why.join('；');
+        });
+        await step('nature', 'N3 佈置模式、小屋裡面：同一個位置點不到牠；「會動的背景」關掉：平常的小動作停住、點了照樣動', async () => {
+            const why = [];
+            for (const f of RULES) {
+                await stand(NATURE_FROM[f.id]);
+                await G('(g.decorate(true), true)'); await sleep(700);
+                const p = await G('g.center(' + J(f.id) + ')'), t0 = await G('g.nature.taps');
+                if (p && await G('g.natureAt(' + p.x + ',' + p.y + ')')) why.push('佈置時點得到 ' + f.id);
+                if (p && p.x > 20 && p.y > 140 && p.x < WIDTH - 20 && p.y < HEIGHT - 20) { await finger.tap(p); await sleep(150); await G('g.arrive()'); if ((await G('g.nature.taps')) !== t0) why.push('佈置時手指點 ' + f.id + ' 有反應'); }
+                await G('(g.decorate(false), true)');
+            }
+            await G('(g.enterHut(), true)'); await sleep(900);
+            for (const f of RULES) { const p = await G('g.center(' + J(f.id) + ')'); if (p && await G('g.natureAt(' + p.x + ',' + p.y + ')')) why.push('屋裡點得到 ' + f.id); if (await G('g.tapNature(' + J(f.id) + ')')) why.push('屋裡 tapNature 有反應：' + f.id); }
+            await G('(g.exitHut(), true)'); await sleep(700);
+            const SET = 'import("/src/core/settings.js").then(m => { m.AppSettings.ambientEnabled = ';
+            const clock = () => G('g.world.nature.info.clock');
+            await run(SET + 'false; return true; })');
+            await sleep(200);
+            const c0 = await clock(); await G('(g.simulate(1), true)'); const c1 = await clock();
+            const act = await G('(() => { const n = g.world.nature, v = n.vertices("nat-snail"), a = Array.from(v.array.slice(v.start * 3, (v.start + v.count) * 3)); n.act("nat-snail"); g.simulate(0.6); let d = 0; for (let i = 0; i < a.length; i++) d = Math.max(d, Math.abs(a[i] - v.array[v.start * 3 + i])); return d; })()');
+            await run(SET + 'true; return true; })');
+            await sleep(200);
+            await G('(g.simulate(1), true)'); const c2 = await clock();
+            if (c1 !== c0) why.push('關掉之後還在動（' + (c1 - c0).toFixed(2) + ' 秒）');
+            if (!(act > 0.05)) why.push('關掉之後點蝸牛沒有動（' + act + '）');
+            if (!(c2 > c1 + 0.9)) why.push('打開之後沒有繼續動');
+            if (why.length) return why.join('；');
+        });
+        await step('nature', 'N3 隊員站在牠旁邊：牠沒把隊員蓋掉一半以上（近、中鏡頭）；隊員也沒擋住牠的正中央', async () => {
+            const why = [], line = [];
+            for (const f of RULES) for (const cam of ['near', 'mid']) {
+                const s = f.beside[0];
+                await stand([s[0] + 0.5, s[1] + 0.5], cam);
+                const o = await run(`(() => { const g = __g34.screens.camp.game, w = g.world, nat = w.nature.group, hr = w.hero.inner.root, under = (o, a) => { for (let p = o; p; p = p.parent) if (p === a) return true; return false; };
+                    const hero = o => under(o, hr) && o.renderOrder >= 0, s = __c.layerShots([() => false, hero, () => true, o => !under(o, nat)]).out, d = (a, b, i) => Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) + Math.abs(a[i + 3] - b[i + 3]);
+                    let body = 0, hid = 0; for (let i = 0; i < s[0].length; i += 4) if (d(s[1], s[0], i) > 40) { body++; if (d(s[2], s[3], i) > 40) hid++; }
+                    const c = g.center(${J(f.id)}); return { body, hid, at: c && g.pick(c.x, c.y) }; })()`);
+                const k = o.hid / Math.max(1, o.body);
+                if (o.body < 1500) why.push(f.id + ' ' + cam + '：隊員只有 ' + o.body + ' 個像素（沒量到）');
+                if (k > 0.5) why.push(f.id + ' ' + cam + '：隊員被蓋掉 ' + Math.round(k * 100) + '%');
+                if (o.at === 'hero') why.push(f.id + ' ' + cam + '：隊員擋在牠正中央前面');
+                line.push(f.id.slice(4) + ' ' + (cam === 'near' ? '近' : '中') + ' ' + Math.round(k * 100) + '%');
+                if (cam === 'mid') await shotOf('nature-旁邊-' + f.id);
+            }
+            say('      隊員被蓋掉：' + line.join('、'));
+            if (why.length) return why.join('；');
+        });
+        await step('nature', 'N3 隊員走到筆筒樹、台灣欒樹後面和旁邊每一個站得上去的格子：看得到的隊員 ≥ 50%（跟把動植物藏起來比；近、中鏡頭）；變淡時照樣點得到、走開就放回去', async () => {
+            const why = [], line = [];
+            const cells = await run(`import("/src/modules/grade34/campgrid.js").then(cg => { const m = __g34.screens.camp.game.map, out = []; for (const [id, c, r] of [["nat-treefern", 0, 9], ["nat-goldenrain", 27, 9]]) { const add = (cc, rr) => { if (!cg.isBlocked(m, cc, rr, {})) out.push({ id, c: cc, r: rr }); }; add(c - 1, r); add(c + 1, r); for (const dr of [1, 2, 3]) for (const dc of [-2, -1, 0, 1, 2]) add(c + dc, r - dr); } return out; })`);
+            for (const id of ['nat-treefern', 'nat-goldenrain']) if (cells.filter(k => k.id === id).length < 5) why.push(id + ' 旁邊站得上去的格子只有 ' + J(cells));
+            if (!cells.some(k => k.c === 27 && k.r === 8)) why.push('沒有量到 (27,8)');
+            for (const k of cells) for (const cam of ['near', 'mid']) {
+                await stand([k.c + 0.5, k.r + 0.5], cam);
+                // 只畫隊員的那張描出隊員的樣子；同一個像素「有隊員」跟「沒有隊員」差多少＝那裡看得到多少隊員，再跟動植物藏起來時比。
+                //   seen＝看得出有隊員的像素剩幾成（驗收用的算法）；strong＝那個差剩幾成（整個不透明＝0、透明度 0.45 蓋滿約 0.55，樹冠疊兩層的地方再少一點，所以要 0.4）
+                const o = await run(`(() => { const g = __g34.screens.camp.game, w = g.world, nat = w.nature.group, hr = w.hero.inner.root, under = (o, a) => { for (let p = o; p; p = p.parent) if (p === a) return true; return false; };
+                    const N = o => under(o, nat), H = o => under(o, hr), body = o => H(o) && o.renderOrder >= 0, s = __c.layerShots([() => false, body, () => true, o => !H(o), o => !N(o), o => !N(o) && !H(o)]).out;
+                    const d = (a, b, i) => Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]); let n = 0, all = 0, sum = 0, sum0 = 0;
+                    for (let i = 0; i < s[0].length; i += 4) { if (d(s[1], s[0], i) <= 12 && s[1][i + 3] === s[0][i + 3]) continue; const b = d(s[4], s[5], i), a = d(s[2], s[3], i); if (b <= 12) continue; n++; if (a > 12) all++; sum0 += b; sum += Math.min(a, b); }
+                    return { n, seen: all / Math.max(1, n), strong: sum / Math.max(1, sum0), a: w.faded.nature[${J(k.id)}] }; })()`), at = k.id.slice(4) + ' (' + k.c + ',' + k.r + ') ' + (cam === 'near' ? '近' : '中');
+                if (o.n < 1500) why.push(at + '：隊員只有 ' + o.n + ' 個像素（沒量到）');
+                if (!(o.seen >= 0.5)) why.push(at + '：隊員只看得到 ' + Math.round(o.seen * 100) + '%');
+                if (!(o.strong >= 0.4)) why.push(at + '：隊員的顏色只透出 ' + Math.round(o.strong * 100) + '%（變得不夠淡）');
+                line.push(at + ' ' + Math.round(o.seen * 100) + '%／' + Math.round(o.strong * 100) + '%' + (o.a < 1 ? '〔淡 ' + o.a + '〕' : ''));
+                if (k.c === 27 && k.r === 8) await shotOf('nature-欒樹後面-' + cam);
+            }
+            say('      看得到幾成／顏色透出幾成：' + line.join('、'));
+            // 變淡的那一下多幾個 draw call；變淡時點得到（跟沒變淡時一樣）；走開放回去、draw call 也放回去
+            for (const cam of ['near', 'mid']) {
+                await stand([27.5, 8.5], cam);
+                const c = await G('(() => { const w = g.world, n = w.nature.group, on = () => { w.frame(0, { render: true }); return g.view3d.calls; }, all = on(); try { n.visible = false; return { all, own: all - on(), a: w.faded.nature["nat-goldenrain"], trees: Object.keys(w.faded.trees).length }; } finally { n.visible = true; } })()');
+                say('      隊員站 (27,8) ' + (cam === 'near' ? '近' : '中') + '鏡頭：draw call ' + c.all + '，動植物 ' + c.own + ' 個（平常 3 個）、欒樹透明度 ' + c.a + '、另外淡出 ' + c.trees + ' 棵樹');
+                if (!(c.a < 0.5)) why.push('隊員在 (27,8) ' + cam + '，欒樹沒有變淡（' + c.a + '）');
+                if (!(c.own <= 4) || !(c.all <= 120)) why.push('變淡時 draw call ' + J(c));
+            }
+            const p = await G(`(() => { const w = g.world, b = w.boxOf('nat-goldenrain'), c = g.center('nat-goldenrain'); let best = null, far = Infinity; for (let i = 0; i <= 24; i++) for (let j = 0; j <= 24; j++) { const q = w.stage.globalOf(b.x0 + (b.x1 - b.x0) * i / 24, b.y0 + (b.y1 - b.y0) * j / 24), d = Math.hypot(q.x - c.x, q.y - c.y); if (d < far && g.natureAt(q.x, q.y) === 'nat-goldenrain' && !g.pick(q.x, q.y)) { far = d; best = { x: q.x, y: q.y }; } } return best; })()`), t0 = await G('g.nature.taps');
+            if (!p) why.push('變淡時沒有一點點得到欒樹');
+            else { await finger.tap(p); await sleep(150); await G('g.arrive()'); if (!(await untilG('g.nature.taps === ' + (t0 + 1) + ' && g.nature.last === "nat-goldenrain"', 3000))) why.push('變淡時點欒樹沒有反應'); }
+            await stand([20.5, 9.5]);
+            const back = await G('({ a: g.world.faded.nature, n: g.world.nature.info.calls })');
+            if (Object.values(back.a).some(a => a !== 1) || back.n !== 3) why.push('走開之後沒有放回去：' + J(back));
+            if (why.length) return why.join('；');
+        });
+        await step('nature', 'N3 world 收掉（dispose）、建到一半壞掉收拾：兩條路都有叫動植物自己的 dispose（點擊用的方塊、影子那一批也放掉）', async () => {
+            // 真的叫 createWorld3d 另外建一個（不碰現在開著的營地）：一次建好再收、一次讓後面的隊員建不起來。看動植物自己的東西有沒有放掉。
+            // stage3d 收掉時會把還在場景裡的 geometry 和材質都放掉，所以光看畫得出來的那三個分不出 nature.dispose() 有沒有叫；沒進場景的點擊方塊（natureHits）和 InstancedMesh 自己的 dispose（natureShadows#）只有它會放
+            const o = await run(`(async () => { const g = __g34.screens.camp.game, T = g.world.THREE, { createWorld3d } = await import("/src/modules/grade34/camp3d/world3d.js"), P = T.BufferGeometry.prototype, was = P.dispose, I = T.InstancedMesh.prototype, wasI = I.dispose, out = {}; let gone = [];
+                P.dispose = function () { if (this.name && this.name.indexOf('nature') === 0) gone.push(this.name); return was.apply(this, arguments); };
+                I.dispose = function () { if (this.name.indexOf('nature') === 0) gone.push(this.name + '#'); return wasI.apply(this, arguments); };
+                try {
+                    const w = createWorld3d({ map: g.map, pixi: __g34.nav.pixi || __g34.pixi, report: m => { out.report = String(m).slice(0, 120); } });
+                    out.built = !!w.nature; w.dispose(); out.closed = gone; gone = [];
+                    try { createWorld3d({ map: g.map, pixi: __g34.nav.pixi || __g34.pixi, report: () => null, get look() { throw new Error('故意建不起隊員'); } }); out.threw = ''; } catch (e) { out.threw = e.message; }
+                    out.half = gone;
+                } finally { P.dispose = was; I.dispose = wasI; }
+                return out; })()`), WANT = ['natureAnimals', 'natureHits', 'naturePlants', 'natureShadows', 'natureShadows#'], same = a => J(Array.from(new Set(a)).sort()) === J(WANT);
+            say('      ' + J(o));
+            const why = [];
+            if (!o.built || o.report) why.push('另外建的那一個不對：' + J(o));
+            if (!same(o.closed)) why.push('world.dispose() 沒有釋放動植物：' + J(o.closed));
+            if (o.threw !== '故意建不起隊員') why.push('沒有測到建到一半壞掉：' + o.threw);
+            if (!same(o.half)) why.push('建到一半壞掉時沒有釋放動植物：' + J(o.half));
+            if (why.length) return why.join('；');
+        });
+        await step('nature', 'N3 開關營地 20 次：geometry、texture 沒有一直變多；動植物每幀 ≤ 0.4 毫秒', async () => {
+            const mem = () => G('(() => { const m = g.world.stage.renderer.info.memory; return { g: m.geometries, t: m.textures }; })()'), flip = async () => { await run('__g34.nav.show("hub")'); await sleep(60); await run('__g34.nav.show("camp")'); await sleep(120); };
+            await stand([11.5, 9.5]);
+            for (let i = 0; i < 2; i++) await flip();
+            await sleep(500);
+            const a = await mem();
+            for (let i = 0; i < 20; i++) await flip();
+            await sleep(500);
+            const b = await mem(), ms = await G('(() => { const w = g.world; for (let i = 0; i < 240; i++) w.frame(1 / 60, { render: false }); return w.frameInfo.steps.nature; })()');
+            say('      geometry ' + a.g + ' → ' + b.g + '、texture ' + a.t + ' → ' + b.t + '｜每幀 ' + (ms === undefined ? '?' : ms.toFixed(3)) + ' 毫秒（最近 120 幀平均）');
+            if (b.g > a.g || b.t > a.t) return '開關 20 次之後變多了：' + J({ a, b });
+            if (!(ms <= 0.4)) return '每幀 ' + ms + ' 毫秒，超過 0.4';
+        });
+        await stand([at0.x, at0.y], at0.cam || 'mid');
+        // 視角也要一模一樣：拉到「近」再回來，camera3d 差不到 0.01 度就不再更新（留在 28.007 之類），畫面看不出來，
+        // 但 acts 那一步照螢幕座標挑拖去哪一格，(8,7) 剛好在線上（0.62），差這一點就換一格拖
+        await G('(g.world.camera.fov = ' + at0.fov + ', g.world.camera.updateProjectionMatrix(), true)');
+        await run('__g34.screens.camp.open()');
+    }
+    /** 可以點的動植物 N3：滿載時多幾個 draw call（N2 做完是 79～80，要多 3 個以內）。 */
+    async function natureFullStep() {
+        if (!is3d()) return;
+        const N2_FULL = 80, MORE = 3; const at0 = await G('({ x: g.hero.x, y: g.hero.y })');      // 站在原本站得住的地方量（固定一格的話，擺滿時那一格可能有擺設）
+        await step('nature', 'N3 滿載（80 件＋小屋＋30 朵花）：draw call ≤ ' + (N2_FULL + MORE) + '（N2 是 79～80，多 ' + MORE + ' 個以內）、動植物自己用 3 個', async () => {
+            await gardenPrepFull();
+            await call('seedGarden', 'all');
+            await call('skyStand', at0.x, at0.y, 'mid', 1.5);
+            await sleep(1500);
+            let calls = 0, tri = 0;
+            for (let i = 0; i < 6; i++) { const m = await sampleNow(); calls = Math.max(calls, m.calls); tri = Math.max(tri, m.triangles); await sleep(150); }
+            const own = await G('(() => { const w = g.world, n = w.nature.group, on = () => { w.frame(0, { render: true }); return { c: g.view3d.calls, t: g.view3d.triangles }; }, a = on(); try { n.visible = false; const b = on(); return { c: a.c - b.c, t: a.t - b.t }; } finally { n.visible = true; } })()');
+            const n = await G('g.items.length'), flowers = await G('g.world.flowers && g.world.flowers.info.plants');
+            say('      地上 ' + n + ' 件、花 ' + flowers + ' 朵：draw call 最多 ' + calls + '｜三角形 ' + tri + '｜動植物 ' + own.c + ' 個 draw call、' + own.t + ' 個三角形');
+            const why = [];
+            if (n < 60 || flowers !== 30) why.push('沒有擺滿：' + n + ' 件、' + flowers + ' 朵花');
+            if (!(calls > 0 && calls <= N2_FULL + MORE)) why.push('滿載 draw call ' + calls);
+            if (!(own.c > 0 && own.c <= MORE)) why.push('動植物用了 ' + own.c + ' 個 draw call');
+            if (why.length) return why.join('；');
+        });
+    }
+    /** N3：?nonature 一輪——不建動植物，那五格照舊畫原本的樹，點那裡是走過去。 */
+    async function noNatureRound() {
+        if (!(await openRound('nonature', '?debug&nonature', '不要動植物（?nonature）'))) return;
+        await step('boot', '開機：renderer 是 3d、world.nature 是 null、場景裡沒有 nature、那五格畫著原本的樹、errors 空', async () => {
+            const s = await call('state');
+            if (s.renderer !== '3d') return 'renderer 是 ' + s.renderer;
+            if (await G('g.world.nature !== null || !!g.world.scene.getObjectByName("nature")')) return '?nonature 時還有動植物';
+            const t = await treesAt();
+            if (Object.keys(t).some(k => !t[k])) return '有格子是空的：' + JSON.stringify(t);
+        }, { always: true });
+        if (seenRounds[seenRounds.length - 1].fail) return;
+        await seedAndOpen();
+        await step('nature', '?nonature：手指點那八格都不會跳出動植物、沒有記成看過、errors 空', async () => {
+            const why = [];
+            for (const f of await natureRules()) {
+                await run('__g34.screens.camp.open()'); await G('(g.tapCell(11, 8), true)');
+                await call('skyStand', NATURE_FROM[f.id][0], NATURE_FROM[f.id][1], 'mid', 1.5);
+                const p = await G('g.world.screenOfPoint(' + (f.cell[0] + 0.5) + ', ' + (f.cell[1] + 0.5) + ', 0.5)');
+                if (!p) { why.push(f.id + ' 那一格不在畫面裡'); continue; }
+                await finger.tap(p); await sleep(120); await G('g.arrive()'); await sleep(120);
+                const o = await G('({ at: g.natureAt(' + p.x + ',' + p.y + '), tap: g.tapNature(' + JSON.stringify(f.id) + '), taps: g.nature.taps, n: g.nature.ids.length, seen: __g34.Save.seen(' + JSON.stringify(f.id) + ') })');
+                if (o.at || o.tap || o.taps || o.n || o.seen) why.push(f.id + '：' + JSON.stringify(o));
+            }
+            const m = await sampleNow();
+            say('      ?nonature：draw call ' + m.calls + '、三角形 ' + m.triangles);
+            if (why.length) return why.join('；');
+        });
+    }
+    /** N3：動植物建到一半丟例外（nature3d.js 換成一建就壞的那一份，硬碟上的檔不動）——報一筆、營地照開、那五格畫回原本的樹。跟著 nonature 那一輪走。 */
+    async function natureBadRound() {
+        const src = await (await fetch(site + PATH + 'camp3d/nature3d.js')).text();
+        const body = src.replace("group.name = 'nature';", "throw new Error('故意壞掉的動植物');");
+        fetchSwap = { tail: '/camp3d/nature3d.js', body, hits: 0 };
+        await send('Network.setCacheDisabled', { cacheDisabled: true });
+        await send('Fetch.enable', { patterns: [{ urlPattern: '*nature3d.js*' }] });
+        try {
+            if (!(await openRound('naturebad', '?debug', '動植物建到一半壞掉'))) return;
+            await step('boot', '開機：renderer 是 3d、剛好報一筆 nature、world.nature 是 null、那五格畫著原本的樹', async () => {
+                const s = await call('state'), errs = await run('__g34.errors.map(e => String(e).split("\\n")[0])'), t = await treesAt();
+                await swallowErrors();
+                say('      換掉的 nature3d.js 回了 ' + fetchSwap.hits + ' 次｜errors：' + JSON.stringify(errs));
+                if (body === src || !fetchSwap.hits) return '沒有換到 nature3d.js（這一輪沒測到）';
+                if (s.renderer !== '3d') return 'renderer 是 ' + s.renderer;
+                if (errs.length !== 1 || !/故意壞掉的動植物/.test(errs[0])) return '要剛好一筆：' + JSON.stringify(errs);
+                if (await G('g.world.nature !== null')) return 'world.nature 不是 null';
+                if (Object.keys(t).some(k => !t[k])) return '有格子是空的：' + JSON.stringify(t);
+            }, { always: true });
+        } finally {
+            fetchSwap = null;
+            await send('Fetch.disable').catch(() => null);
+            await send('Network.setCacheDisabled', { cacheDisabled: false }).catch(() => null);
+        }
+    }
+    /** N3：一般網址（沒有 ?debug、沒有 ?draft，小孩開的就是這一種）——真的點八種，沒審過的字一句都不能出現。跟著 nonature 那一輪走，WebGL 2、WebGL 1 各一次。
+     *  Daily.draft 是網址決定的，這裡不碰它；看得到的 Pixi 文字、整個 DOM（文字、標題、每個屬性）、打開圖鑑那一頁（泡泡上的「看圖鑑」鈕先不顯示，直接叫 nav.show）都掃。 */
+    async function naturePlainRound(name, query) {
+        if (!(await openRound(name, query, '一般網址，沒有 ?debug／?draft'))) return;
+        await step('nature', '一般網址真的點八種：泡泡只有名字和「等大人看過就會出現」，畫面、DOM、圖鑑都找不到任何一句沒審過的字', async () => {
+            const J = JSON.stringify, why = [], RULES = await natureRules(), strip = t => t.replace(/\s+/g, '');
+            const env = await run('({ search: location.search, draft: __g34.Daily.draft })');
+            if (/debug|draft/.test(env.search) || env.draft) return '這一輪不是一般網址：' + J(env);
+            await run('__g34.nav.show("camp")'); await sleep(1500);
+            const s = await call('state');
+            if (s.renderer !== '3d' || (name === 'natplain1' && s.webgl2 !== false)) return 'renderer ' + s.renderer + '、webgl2 ' + s.webgl2;
+            const D = await run('Promise.all([import("/src/modules/grade34/naturedata.js"), import("/src/modules/grade34/camphints.js")]).then(([d, h]) => ({ N: d.NATURE, C: d.NATURE_CHECKED, wait: h.NATURE_WAIT, book: h.NATURE_BOOK_ON, open: Object.keys(d.NATURE).map(id => [id, h.natureLine(d.NATURE[id], true)]) }))');
+            const dom = () => run('document.title + "|" + document.documentElement.textContent + "|" + Array.from(document.querySelectorAll("*")).map(e => Array.from(e.attributes).map(a => a.value).join(" ")).join(" ")').then(strip);
+            const secret = [];
+            for (const id of Object.keys(D.N)) if (!D.C[id]) { const r = D.N[id], x = r[5]; for (const t of [r[2], r[3], x.home, x.eats, x.when, x.care]) if (t) secret.push(strip(t)); }
+            const leaks = async () => { const t = (await screenText()) + '|' + (await dom()); return secret.filter(q => t.includes(q)); };
+            let clicked = 0;
+            for (const f of RULES) {
+                await run('(__g34.nav.show("camp"), __g34.screens.camp.open(), true)'); await sleep(200);
+                await G('(g.tapCell(11, 8), true)'); await call('skyStand', NATURE_FROM[f.id][0], NATURE_FROM[f.id][1], 'mid', 1.5); await sleep(200);
+                const p = await G('g.center(' + J(f.id) + ')'), taps = await G('g.nature.taps');
+                if (!p) { why.push(f.id + '：不在畫面裡'); continue; }
+                await finger.tap(p); await sleep(150); await G('g.arrive()');
+                if (!(await untilG('g.nature.taps === ' + (taps + 1) + ' && g.nature.last === ' + J(f.id) + ' && !!g.bubble', 3000))) { why.push(f.id + '：點了沒有反應'); continue; }
+                await sleep(300);
+                clicked++;
+                const b = await G('({ title: g.bubble.title, text: g.bubble.text })'), want = D.C[f.id] ? D.open.find(o => o[0] === f.id)[1] : D.wait;
+                if (b.title !== D.N[f.id][0] || b.text !== want) why.push(f.id + '：泡泡是 ' + J(b));
+                if (!D.C[f.id] && !(await screenText()).includes('等大人看過就會出現')) why.push(f.id + '：畫面上沒有「等大人看過就會出現」（掃字法沒有用？）');
+                const l1 = await leaks(); if (l1.length) why.push(f.id + '：漏出 ' + J(l1));
+                if ((await screenText()).includes('看圖鑑') !== D.book) why.push(f.id + '：泡泡上' + (D.book ? '沒有' : '有') + '「看圖鑑」鈕');
+                await run('(__g34.nav.show("book", { find: ' + J(f.id) + ' }), true)'); await sleep(400);
+                const l2 = await leaks(); if (l2.length) why.push(f.id + ' 看圖鑑：漏出 ' + J(l2));
+            }
+            say('      ' + J(env) + '｜webgl2 ' + s.webgl2 + '｜點了 ' + clicked + ' 種、比對 ' + secret.length + ' 句沒審過的字');
+            await run('__g34.nav.show("camp")'); await sleep(200);
+            if (clicked !== RULES.length) why.push('只點到 ' + clicked + ' 種');
+            if (why.length) return why.join('；');
+        }, { always: true });
+    }
     /** 營地天空與森林 N1：?nofog 一輪——scene.fog 是 null，天空照畫。 */
     async function noFogRound() {
         if (!(await openRound('nofog', '?debug&nofog', '不要霧（?nofog）'))) return;
@@ -4992,7 +5351,7 @@ async function main() {
     }
 
     // 有點名輪（3d,2d,nogl）就只走那幾輪；只點段名（fingers…）就每一輪都進去、只跑那一段
-    const runs = n => !ONLY || !ONLY.some(g => ['3d', '2d', 'nogl', 'gl1', 'noambient', 'nomodel', 'nohut', 'noflower', 'nosky', 'nofog', 'toon0', 'gl1all', 'toonbad', 'music', 'piano', 'clarinet', 'sandbox'].includes(g)) || ONLY.includes(n);
+    const runs = n => !ONLY || !ONLY.some(g => ['3d', '2d', 'nogl', 'gl1', 'noambient', 'nomodel', 'nohut', 'noflower', 'nosky', 'nofog', 'nonature', 'toon0', 'gl1all', 'toonbad', 'music', 'piano', 'clarinet', 'sandbox'].includes(g)) || ONLY.includes(n);
     // ---------- 會動的小東西（S4）：3d 和 gl1 兩輪各走一次；?noambient 另外一輪 ----------
     async function ambientStep() {
         await step('ambient', '小東西：6 個 draw call、蝴蝶會動、連跑 60 秒不壞、三角形和每幀毫秒在預算裡', async () => {
@@ -5230,6 +5589,7 @@ async function main() {
             await commonSteps()();
             await fingerSteps();
             await mergeTapStep();       // 固定物合併 N2：手指點五個固定物（擺滿之前，前面沒有擺設擋著）
+            await natureTapSteps();     // 可以點的動植物 N3（擺滿之前）
             await carrySteps();
             await navSteps();
             await actsSteps();
@@ -5247,6 +5607,7 @@ async function main() {
             await skyDenseStep();       // 營地天空與森林 N1
             await skySteps();
             await mergeSteps();         // 固定物合併 N2（在 sky 段後面：一樣要擺滿的營地）
+            await natureFullStep();     // 可以點的動植物 N3：滿載多幾個 draw call
             await playsSteps();         // 營地樂器 S5
         } else {
             say('  （開機那一步沒過，這一輪後面不走）');
@@ -5662,6 +6023,7 @@ async function main() {
     if (runs('noflower')) await noFlowerRound();
     if (runs('nosky')) { await noSkyRound(); await skyBadRound(); }
     if (runs('nofog')) await noFogRound();
+    if (runs('nonature')) { await noNatureRound(); await natureBadRound(); await naturePlainRound('natplain', ''); await naturePlainRound('natplain1', '?webgl1'); }
     await toonRounds();
     if (!ONLY || ONLY.includes('music')) await musicRound();       // 營地樂器 S1：試聽頁（只點別的段名的時候不走）
     if (!ONLY || ONLY.includes('piano')) await pianoRound();       // 營地樂器 S3：鋼琴（只點別的段名的時候不走）

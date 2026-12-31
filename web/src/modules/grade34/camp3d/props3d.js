@@ -18,10 +18,10 @@ export function blobShadow(rx, rz) {
     return m;
 }
 
-/** 樹、灌木、石頭和它們的影子。 */
-export function createProps(map, CAMP_MAP) {
-    const group = new THREE.Group();
-    const props = treePlan(CAMP_MAP).slice();
+/** 樹、灌木、石頭和它們的影子。opts.skip＝{ 'c,r': true }：那幾格不畫（換成可以點的動植物自己的模型，nature3d.js；2026-12-31 N3）。 */
+export function createProps(map, CAMP_MAP, opts) {
+    const group = new THREE.Group(), skip = (opts && opts.skip) || {};
+    const props = treePlan(CAMP_MAP).filter((p) => !(p.inMap && skip[p.c + ',' + p.r]));
     for (let r = 0; r < map.rows; r++) for (let c = 0; c < map.cols; c++) {
         const ch = CAMP_MAP.rows[r][c];
         if (ch === 'B') props.push({ kind: 'bush', c, r });

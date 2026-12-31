@@ -50,6 +50,10 @@ import { treePlan } from '../camp3d/treeplan.js';                    // 營地�
 import { mergeTreeParts } from '../camp3d/props3d.js';
 import { createSky3d, skyLine, eagleAt, EAGLE } from '../camp3d/sky3d.js';
 import { CAMS as CAM_SETS } from '../camp3d/camera3d.js';
+import { NATURE, NATURE_CHECKED, natureVisible } from '../naturedata.js';     // 可以點的動植物 N3
+import { FIXED_NATURE, fixedNature, natureSkips } from '../naturerules.js';
+import { createNature3d } from '../camp3d/nature3d.js';
+import { natureLine, NATURE_WAIT } from '../camphints.js';
 
 let failed = 0, checks = 0;
 function check(ok, message) {
@@ -1557,6 +1561,150 @@ console.log('營地天空與森林 N1（treeplan、props3d、sky3d）');
     step({}, 5);
     check(s1 === s2 && sky.info.eagleOn && JSON.stringify([sky.eagleScreen(), sky.sky.position.x]) !== s2, '「會動的背景」關掉：雲和大冠鷲停在原地、沒有消失；再打開就繼續');
     sky.dispose();
+}
+
+console.log('營地可以點的動植物 N3（naturedata、naturerules、nature3d）');
+{
+    const ids = Object.keys(NATURE), others = {}, len = t => Array.from(t).length;
+    for (const f of FINDS.concat(STARTERS)) others[f.id] = true;
+    check(FIXED_NATURE.length === 8 && JSON.stringify(FIXED_NATURE.map(f => f.id).sort()) === JSON.stringify(ids.slice().sort()), '固定的八種（七種＋蜻蜓）跟資料的八種一一對得上');
+    for (const id of ids) {
+        const row = NATURE[id], x = row[5] || {}, why = [];
+        if (!/^nat-[a-z0-9-]{1,28}$/.test(id)) why.push('id 不合存檔的規則');
+        if (others[id]) why.push('id 跟擺設撞到');
+        if (row.length !== 6 || !row[0] || len(row[0]) > FIND_LIMITS.name) why.push('名字要 1～6 字');
+        if (typeof row[1] !== 'string') why.push('圖');
+        if (!row[2] || len(row[2]) > FIND_LIMITS.fact) why.push('事實要 1～40 字（' + len(row[2] || '') + '）');
+        if (!row[3] || len(row[3]) > FIND_LIMITS.ask) why.push('問的話要 1～30 字（' + len(row[3] || '') + '）');
+        if (row[4] !== null) why.push('這一版考考你要是 null');
+        for (const k of ['home', 'eats', 'when', 'care', 'group', 'clue', 'src']) if (typeof x[k] !== 'string') why.push('少了 ' + k);
+        if (['forest', 'garden', 'sky'].indexOf(x.group) < 0) why.push('分類 ' + x.group);
+        if (!x.src) why.push('沒有出處');
+        if (!Object.prototype.hasOwnProperty.call(NATURE_CHECKED, id)) why.push('NATURE_CHECKED 沒有這一筆');
+        const day = NATURE_CHECKED[id];
+        if (day && !/^20\d\d-\d\d-\d\d$/.test(day)) why.push('審稿日期的寫法不對：' + day);
+        if (day && /^未查證/.test(x.src || '')) why.push('出處寫未查證，不能填審稿日期');
+        if (natureVisible(id, false) !== !!day || natureVisible(id, true) !== true) why.push('natureVisible 不對');
+        const words = [row[2], row[3], x.home, x.eats, x.when, x.care].filter(Boolean), shut = natureLine(row, false);
+        if (shut !== NATURE_WAIT || words.some(w => shut.indexOf(w) >= 0)) why.push('沒審過的那一句漏出草稿');
+        if (natureLine(row, true) !== row[2] + x.care) why.push('看過的那一句要是事實＋安全提醒');
+        if (words.some(w => x.clue && x.clue.indexOf(w) >= 0)) why.push('線索夾帶了草稿的字');
+        check(!why.length, id + ' ' + row[0] + '：欄位、字數、審稿、沒審過不漏字' + (why.length ? '；' + why.join('；') : ''));
+    }
+    check(Object.keys(NATURE_CHECKED).every(id => NATURE[id]) && natureVisible('nat-nobody', true) === false && fixedNature('nat-nobody') === null && fixedNature('constructor') === null, '不認得的 id：看不到、沒有站位');
+    // 會有危險的四種一定帶安全提醒（卡片上跟事實一起出來）
+    for (const [id, re] of [['nat-aroid', /不要摸.*不要折/], ['nat-fungi', /不要採.*不要吃/], ['nat-snail', /不要用手摸/], ['nat-spider', /不要抓/]]) check(re.test(natureLine(NATURE[id], true)), id + '：安全提醒跟著那一句一起說');
+
+    // 站位
+    const m = Grid.parseMap(CAMP_MAP), home = { x: m.home.c + 0.5, y: m.home.r + 0.5 }, used = {}, bad = [];
+    for (const f of FIXED_NATURE) {
+        const [c, r] = f.cell, ch = CAMP_MAP.rows[r].charAt(c), key = c + ',' + r;
+        if (used[key]) bad.push(f.id + ' 跟 ' + used[key] + ' 同一格');
+        used[key] = f.id;
+        if (Grid.placeable(m, c, r) || !m.solid[key]) bad.push(f.id + ' 的格子可以擺東西');
+        if (ch !== (f.instead ? 'T' : 'B')) bad.push(f.id + ' 站的是 ' + ch);
+        if (!f.beside.length) bad.push(f.id + ' 沒寫站位');
+        for (const s of f.beside) {
+            if (Math.abs(s[0] - c) !== 1 || s[1] !== r) bad.push(f.id + ' 的站位 ' + s + ' 不在左右隔壁');
+            if (!Grid.findPath(m, {}, home, { c: s[0], r: s[1] })) bad.push(f.id + ' 的站位 ' + s + ' 從營火旁走不到');
+        }
+        if (SFX_NAMES.indexOf(f.sfx[0]) < 0 || !(f.sfx[1] > 0.4 && f.sfx[1] < 2.5)) bad.push(f.id + ' 的聲音 ' + f.sfx);
+    }
+    check(!bad.length, '八種站的都是不能擺的格子、不同格、左右站位在空院子從營火旁走得到、聲音是現有的' + (bad.length ? '；' + bad.join('；') : ''));
+
+    // 模型
+    const kit = { THREE: THREE_ITEMS, basic: itemBasic, lambert: itemLambert, bend: itemBend }, nat = createNature3d(kit), info = nat.info, meshes = [];
+    nat.group.traverse(o => { if (o.isMesh) meshes.push(o); });
+    const sum = Object.values(info.per).reduce((a, p) => a + p.triangles, 0), over = Object.keys(info.per).filter(id => !(info.per[id].triangles > 40 && info.per[id].triangles <= 400));
+    check(!over.length && sum <= 8000, '每種 ≤ 400 個三角形、合計 ' + sum + '（≤ 8,000）：' + Object.keys(info.per).map(id => id.slice(4) + ' ' + info.per[id].triangles).join('、'));
+    check(info.animalVertices > 0 && info.animalVertices <= 3000, '動物合計 ' + info.animalVertices + ' 個頂點（≤ 3,000）');
+    check(meshes.length === 3 && info.calls === 3 && meshes.every(o => o.frustumCulled === false && /uLogZ/.test(String(o.material.onBeforeCompile))), '一共 3 個 mesh、都不裁切、材質都跟著地面彎');
+    const boxOf = id => { const v = nat.vertices(id), b = new THREE_ITEMS.Box3(), p = new THREE_ITEMS.Vector3(); let nan = 0; for (let i = v.start; i < v.start + v.count; i++) { p.fromArray(v.array, i * 3); if (!isFinite(p.x + p.y + p.z)) nan++; b.expandByPoint(p); } return { b, nan }; };
+    const snap = id => { const v = nat.vertices(id); return Array.from(v.array.slice(v.start * 3, (v.start + v.count) * 3)); };
+    const move = (a, b) => { let d = 0; for (let i = 0; i < a.length; i++) d = Math.max(d, Math.abs(a[i] - b[i])); return d; };
+    const off = [];
+    for (const f of FIXED_NATURE) {
+        const { b, nan } = boxOf(f.id), x = f.cell[0] + 0.5, z = f.cell[1] + 0.5, hit = new THREE_ITEMS.Box3();
+        if (nan || Math.abs((b.min.x + b.max.x) / 2 - x) > 0.35 || Math.abs((b.min.z + b.max.z) / 2 - z) > 0.35 || b.max.x - b.min.x > 1.9 || b.min.y < -0.05) off.push(f.id + ' 的位置不對 ' + b.min.toArray().map(n => n.toFixed(2)) + '～' + b.max.toArray().map(n => n.toFixed(2)));
+        if (f.instead ? b.min.y > 0.05 : b.min.y < 0.5) off.push(f.id + ' 的腳底在 ' + b.min.y.toFixed(2));
+        for (const q of nat.boxes(f.id)) hit.union(new THREE_ITEMS.Box3(new THREE_ITEMS.Vector3(q.x - q.w / 2, q.y - q.h / 2, q.z - q.d / 2), new THREE_ITEMS.Vector3(q.x + q.w / 2, q.y + q.h / 2, q.z + q.d / 2)));
+        const c = b.getCenter(new THREE_ITEMS.Vector3());
+        if (!hit.containsPoint(c)) off.push(f.id + ' 的正中間不在點得到的方塊裡');
+        if (nat.picks(f.id).parent) off.push(f.id + ' 的點擊方塊被加進場景了');
+    }
+    check(!off.length, '八種都畫在自己那一格（植物從地面長出來、動物在灌木上面）、點擊的方塊包得住牠們、沒有加進場景' + (off.length ? '；' + off.join('；') : ''));
+
+    // 動：關掉「會動的背景」就停、被點照樣動、做完放回原樣；沒在動的不重算
+    const rest = {}; for (const id of ids) rest[id] = snap(id);
+    const n0 = nat.info.baked;
+    for (let i = 0; i < 60; i++) nat.update(1 / 60, false);
+    check(nat.info.baked - n0 <= ids.length && ids.every(id => move(rest[id], snap(id)) < 1e-6), '「會動的背景」關掉：一秒裡都沒有動、頂點不用一直算（算了 ' + (nat.info.baked - n0) + ' 次）');
+    for (const id of ids) {
+        nat.act(id);
+        let far = 0; const n1 = nat.info.baked;
+        for (let i = 0; i < 40; i++) { nat.update(1 / 60, false); far = Math.max(far, move(rest[id], snap(id))); }
+        const quiet = ids.filter(o => o !== id).every(o => move(rest[o], snap(o)) < 1e-6), n2 = nat.info.baked - n1;
+        for (let i = 0; i < 120; i++) nat.update(1 / 60, false);
+        check(far > 0.02 && quiet && n2 <= 41 && move(rest[id], snap(id)) < 1e-5 && !nat.info.acting.length, id + '：點了會動（最多 ' + far.toFixed(2) + ' 格）、別的不動也不重算、做完放回原樣');
+    }
+    let wild = 0, dart = 0, follow = 0, size = 0;
+    const seenMove = {}; for (const id of ids) seenMove[id] = 0;
+    for (let i = 0; i < 60 * 24; i++) {
+        nat.update(1 / 60, true);
+        const { b, nan } = boxOf('nat-dragonfly'), q = nat.boxes('nat-dragonfly')[0], cx = (b.min.x + b.max.x) / 2;
+        if (nan || b.min.y < 1.1 || b.max.y > 2.2) wild++;
+        dart = Math.max(dart, cx - 3.5); follow = Math.max(follow, Math.abs(cx - q.x)); size = Math.max(size, b.max.x - b.min.x);
+        if (i % 20 === 0) for (const id of ids) seenMove[id] = Math.max(seenMove[id], move(rest[id], snap(id)));
+    }
+    check(!wild && dart > 0.3 && dart < 0.8 && follow < 0.25 && size < 1.4 && nat.vertices('nat-dragonfly').count === info.per['nat-dragonfly'].vertices, '蜻蜓拍翅 24 秒：一直在灌木上面、偶爾移開 ' + dart.toFixed(2) + ' 格、點擊的方塊跟著走（差 ' + follow.toFixed(2) + '）、頂點數不變');
+    check(ids.every(id => seenMove[id] > 0.01), '平常八種都有小動作：' + ids.map(id => id.slice(4) + ' ' + seenMove[id].toFixed(2)).join('、'));
+    // 筆筒樹、台灣欒樹擋住隊員時變淡：從合好的那一批拿出來、換成單獨一個半透明的 mesh；放回去要跟原本一模一樣
+    const tall = nat.talls, wrongVeil = [];
+    for (const t of tall) {
+        const v = nat.vertices(t.id), p = new THREE_ITEMS.Vector3(), b = new THREE_ITEMS.Box3();
+        for (let i = v.start; i < v.start + v.count; i++) { p.fromArray(v.array, i * 3); if (p.y > t.cy - t.rv * 1.5 && Math.hypot(p.x - t.x, p.z - t.z) > t.tw * 1.6) b.expandByPoint(p); }
+        const off = { x: (b.min.x + b.max.x) / 2 - t.x, y: (b.min.y + b.max.y) / 2 - t.cy, r: (b.max.x - b.min.x) / 2 - t.r, rv: (b.max.y - b.min.y) / 2 - t.rv };
+        if (Object.values(off).some(n => !(Math.abs(n) < 0.15))) wrongVeil.push(t.id + ' ' + JSON.stringify(off));
+    }
+    check(tall.map(t => t.id).join() === 'nat-treefern,nat-goldenrain' && !wrongVeil.length, '會變淡的是筆筒樹和台灣欒樹，量遮擋用的樹冠跟畫出來的差不到 0.15 格' + (wrongVeil.length ? '；' + wrongVeil.join('；') : ''));
+    const main = nat.group.getObjectByName('naturePlants').geometry, whole = Array.from(main.index.array), wrongFade = [], ghosts = [], ghostFreed = [];
+    const drawn = arr => { let n = 0; for (let i = 0; i < arr.length; i += 3) if (arr[i] !== arr[i + 1] && arr[i + 1] !== arr[i + 2] && arr[i] !== arr[i + 2]) n++; return n; };
+    for (const t of tall) {
+        const n = info.per[t.id].triangles, full = drawn(whole);
+        nat.fade(t.id, 0.45);
+        const g = nat.group.getObjectByName('natureFade-' + t.id);
+        if (!g || !g.visible || g.material.opacity !== 0.45 || !g.material.transparent || !g.material.forceSinglePass || g.frustumCulled !== false || !/uLogZ/.test(String(g.material.onBeforeCompile))) wrongFade.push(t.id + ' 半透明的那一個不對');
+        else if (g.geometry.index.count !== n * 3 || g.geometry.attributes.position !== main.attributes.position) wrongFade.push(t.id + ' 半透明的那一個畫的不是牠');
+        if (full - drawn(main.index.array) !== n || nat.info.calls !== 4) wrongFade.push(t.id + ' 合好的那一批少了 ' + (full - drawn(main.index.array)) + ' 個三角形（要 ' + n + '）、draw call ' + nat.info.calls);
+        nat.fade(t.id, 1);
+        if (g.visible || nat.info.calls !== 3 || whole.some((v, i) => v !== main.index.array[i])) wrongFade.push(t.id + ' 沒有放回原樣');
+        ghosts.push(g);
+    }
+    check(!wrongFade.length && nat.fade('nat-aroid', 0.45) === false && nat.info.calls === 3, '變淡時換成單獨一個半透明的 mesh（多 1 個 draw call）、放回去跟原本一模一樣；矮的不會變淡' + (wrongFade.length ? '；' + wrongFade.join('；') : ''));
+    for (const m of ghosts) { m.geometry.addEventListener('dispose', () => ghostFreed.push(m.name)); m.material.addEventListener('dispose', () => ghostFreed.push(m.name)); }
+    const freed = []; for (const m of meshes) { m.geometry.addEventListener('dispose', () => freed.push(m.name)); m.material.addEventListener('dispose', () => freed.push(m.name + ' 材質')); }
+    nat.dispose();
+    check(meshes.length === 3 && freed.length === 6 && !nat.group.parent, '收掉時三個 mesh 的 geometry 和材質都有釋放（' + freed.join('、') + '）');
+    check(ghosts.length === 2 && ghostFreed.length === 4, '收掉時變淡用的那兩個也有釋放');
+    let threw = ''; try { createNature3d(kit, { list: [{ id: 'nat-nobody', cell: [1, 1], kind: 'plant' }] }); } catch (e) { threw = e.message; }
+    check(/nat-nobody/.test(threw), '不知道怎麼畫的會丟錯、講是哪一種');
+
+    // 原本的樹：帶 skip 時那五格不畫、少的剛好是那五格；不帶 skip（?nonature）跟以前一樣
+    const spots = skip => { const p = createProps(m, CAMP_MAP, skip ? { skip } : undefined), out = [], M = new THREE_ITEMS.Matrix4(); p.group.children.forEach((o, n) => { if (!o.isInstancedMesh) return; for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, M); out.push({ x: M.elements[12], z: M.elements[14], key: n + '|' + M.elements.map(v => v.toFixed(4)).join() }); } }); p.dispose(); return out; };
+    const skips = natureSkips(), cells = Object.keys(skips), full = spots(null), cut = spots(skips), kept = {}, near = (o, k, d) => Math.hypot(o.x - +k.split(',')[0] - 0.5, o.z - +k.split(',')[1] - 0.5) < d;
+    for (const o of cut) kept[o.key] = true;
+    const gone = full.filter(o => !kept[o.key]);
+    check(cells.length === 5 && cells.every(k => gone.some(o => near(o, k, 0.2)) && !cut.some(o => near(o, k, 0.2))) && gone.every(o => cells.some(k => near(o, k, 0.9))) && full.length - gone.length === cut.length, '換成動植物的五格：原本的樹連影子都不畫（少了 ' + gone.length + ' 片，都在那五格上），別格一片都沒動');
+    // 實際畫出來的高樹：換成動植物的五格裡，(0,4)、(0,9)、(27,9)、(0,6) 哪幾格原本是高樹照 treePlan 算。這個數字比 N1 定的 55～70 少，
+    // 2026-12-31 先不補、等使用者看畫面決定；改了樹的配置或換了格子，這裡會紅，要一起想
+    const planned = treePlan(CAMP_MAP).filter(t => t.kind === 'tall'), lost = planned.filter(t => t.inMap && skips[t.c + ',' + t.r]).map(t => t.c + ',' + t.r);
+    const shown = createProps(m, CAMP_MAP, { skip: skips }), tallShown = shown.trees.length; shown.dispose();
+    check(planned.length === 55 && tallShown === 51 && planned.length - lost.length === tallShown, '有動植物時實際畫出來的高樹 ' + tallShown + ' 棵（表上 ' + planned.length + '；少了 ' + lost.join('、') + '），加上筆筒樹和台灣欒樹直立的有 ' + (tallShown + tall.length) + ' 棵');
+
+    // 存檔：nat-… 記在 world.seen，洗過、合併過都在，誰先誰後都一樣
+    const a = { progress: {}, world: { seen: ids.slice(0, 5).concat('make-1') } }, b = { progress: {}, world: { seen: ids.slice(3) } }, ab = mergeBundles(a, b);
+    check(ids.every(id => ab.world.seen.indexOf(id) >= 0) && ab.world.seen.indexOf('make-1') >= 0 && ab.world.seen.length === ids.length + 1, '兩台合併：八種看過的都在、沒有重複');
+    check(sameBundle(ab, mergeBundles(b, a)) && sameBundle(mergeBundles(ab, ab), ab) && sameBundle(cleanBundle(ab), ab), '合併順序對調、再合一次、洗一次結果都一樣');
 }
 
 console.log('營地固定物合併 N2（props3d 的 createPlaces）');
