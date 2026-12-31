@@ -42,6 +42,12 @@ export function parseBeats(text) {
 // ───── 讀音符 ─────
 const PITCH = /^[A-G](#|b|♯|♭)?\d$/;
 const nameOf = midi => noteName(midi, 'abc', true);
+/** 打成全形的符號 → 該用的半形和它是做什麼的。 */
+const FULL_WIDTH = { '，': ['換氣', ','], '｜': ['小節線', '|'], '／': ['拍數', '/'], '：': ['分數拍', ':'], '～': ['連起來', '~'], '〜': ['連起來', '~'], '＃': ['升記號', '#'] };
+function fullWidthHint(token) {
+    for (const c in FULL_WIDTH) if (token.indexOf(c) >= 0) return FULL_WIDTH[c][0] + '要用半形的 ' + FULL_WIDTH[c][1] + '，不是全形的 ' + c;
+    return '';
+}
 const whereText = (measure, index) => '第 ' + measure + ' 小節第 ' + index + ' 個音';
 
 /**
@@ -69,9 +75,15 @@ export function parseNotes(text) {
         }
         let count = 0;                      // 這一小節到現在幾個音
         tokens.forEach(token => {
+            const place = count ? whereText(number, count) + '後面' : '第 ' + number + ' 小節最前面', wide = fullWidthHint(token);
+            if (token === '，' || token === '｜') {         // 自己一個的符號：不算一個音
+                if (token === '｜') { measure.bad = true; prev = undefined; }      // 兩小節黏在一起了，拍數不可信
+                errors.push({ measure: number, index: count, text: place + '的「' + token + '」：' + wide });
+                return;
+            }
             if (token === ',') {
                 const why = prev === null ? '前面沒有音' : prev && prev.midi === null ? '前面是休止，本來就可以換氣' : prev && prev.breath ? '連續寫了兩個' : '';
-                if (why) errors.push({ measure: number, index: count, text: (count ? whereText(number, count) + '後面' : '第 ' + number + ' 小節最前面') + '的換氣「,」：' + why });
+                if (why) errors.push({ measure: number, index: count, text: place + '的換氣「,」：' + why });
                 else if (prev) prev.breath = true;
                 return;
             }
@@ -81,6 +93,7 @@ export function parseNotes(text) {
                 prev = undefined;
                 errors.push({ measure: number, index, text: whereText(number, index) + '「' + token + '」：' + why });
             };
+            if (wide) { fail(wide); return; }
             if (token.indexOf(',') >= 0) { fail('換氣的 , 要用空白跟音分開'); return; }
             const tie = token.charAt(0) === '~', body = tie ? token.slice(1) : token;
             const slash = body.indexOf('/'), pitch = slash < 0 ? body : body.slice(0, slash);
@@ -172,7 +185,7 @@ export function buildTune(song, opts) {
 /** 跟 savemerge.js 的 ID 同一條（那邊沒有 export；song-test 拿 cleanBundle 對過兩邊一不一樣）。 */
 const ID = /^[a-z0-9-]{1,32}$/;
 const PREFIX = 'song-';
-const FIELDS = ['id', 'title', 'composer', 'order', 'meter', 'pickup', 'key', 'bpm', 'start', 'notes', 'parts', 'clarinet', 'range', 'moved', 'source', 'onlySource', 'differences', 'fact'];
+const FIELDS = ['id', 'title', 'composer', 'order', 'meter', 'pickup', 'key', 'bpm', 'start', 'notes', 'parts', 'clarinet', 'range', 'moved', 'source', 'onlySource', 'differences', 'caveat', 'fact'];
 const SOURCE_FIELDS = ['what', 'publisher', 'year', 'url', 'bars'];
 /** 單簧管譜上的音域：簡單檔 E3～C6、正式檔 E3～B♭4，正式檔超過 G4 提醒。 */
 export const CLARINET_RANGE = { low: parseNote('E3'), simple: parseNote('C6'), formal: parseNote('Bb4'), warn: parseNote('G4') };
@@ -277,8 +290,8 @@ function differenceProblem(d, parsed) {
     if (extra.length) return '有不認得的欄位「' + extra.join('、') + '」';
     if (!isInt(d.measure) || d.measure < 1 || d.measure > parsed.measures.length) return 'measure 是 ' + d.measure + '，可是只有 ' + parsed.measures.length + ' 小節';
     if (has(d, 'index')) {
-        const count = parsed.events.filter(e => e.measure === d.measure).length;
-        if (!isInt(d.index) || d.index < 1 || d.index > count) return 'index 是 ' + d.index + '，可是第 ' + d.measure + ' 小節只有 ' + count + ' 個音（整個小節就不要寫 index）';
+        const count = joined(parsed.events).filter(e => e.measure === d.measure).length;
+        if (!isInt(d.index) || d.index < 1 || d.index > count) return 'index 是 ' + d.index + '，可是第 ' + d.measure + ' 小節只有 ' + count + ' 個音（~ 連起來的算一個；整個小節就不要寫 index）';
     }
     return isText(d.why) ? '' : '沒有寫原因（why）';
 }
@@ -303,7 +316,7 @@ export function validateSong(song) {
     if (typeof song.id !== 'string' || !ID.test(song.id) || song.id.indexOf(PREFIX) !== 0 || song.id === PREFIX) err('id 要是 ' + PREFIX + ' 開頭，只有小寫英文、數字、-，最長 32 個字');
     unknownFields(song, FIELDS).forEach(k => err('有不認得的欄位「' + k + '」（不放歌詞；打錯字也會到這裡）'));
     ['title', 'composer', 'key'].forEach(k => { if (!isText(song[k])) err('少了 ' + k); });
-    ['range', 'moved', 'fact'].forEach(k => { if (has(song, k) && !isText(song[k])) err(k + ' 要是字，沒有就整個不要寫'); });
+    ['range', 'moved', 'caveat', 'fact'].forEach(k => { if (has(song, k) && !isText(song[k])) err(k + ' 要是字，沒有就整個不要寫'); });
     if (!isInt(song.order) || song.order < 1) err('order 要是 1 以上的整數');
     if (typeof song.bpm !== 'number' || !(song.bpm >= 20 && song.bpm <= 400)) err('bpm 要在 20～400 之間');
     if (!has(song, 'clarinet')) err('少了 clarinet（不給單簧管彈就寫 null）');
@@ -317,6 +330,7 @@ export function validateSong(song) {
     }
     checkDifferences(song, parsed, err);
     checkSources(song, err, warn);
+    if (isText(song.caveat)) warn(song.caveat);
     return { errors, warnings };
 }
 
@@ -341,6 +355,8 @@ export function validateSongs(songs, checked) {
 }
 
 // ───── 兩份譜比對 ─────
+/** 想寫 shift 卻寫成註解：# 後面第一個字就是 shift，接著是冒號、等號或數字。「# shifted by hand」「# shift 是什麼」這種句子不算。 */
+const SHIFT_COMMENT = /^\s*#[#\s]*shift\s*(?:[:：=＝]|[+\-−－]?\s*\d)/i;
 /**
  * 第二份的檔案內容 → { notes: 音符字串, shift, errors }。# 開頭的整行是註解。
  * 自己一行的「shift: -3」＝這一份是照出處原來的調打的，比對前整份移幾個半音（正的往高）；沒寫是 0。
@@ -349,7 +365,7 @@ export function readSheet(raw) {
     const notes = [], errors = [];
     let shift = 0, seen = 0;
     String(raw).replace(/^\uFEFF/, '').split(/\r?\n/).forEach(line => {
-        if (/^\s*#\s*shift\s*[:：]/i.test(line)) { errors.push('「' + line.trim() + '」：shift 那一行前面不要加 #（會變成註解）'); return; }
+        if (SHIFT_COMMENT.test(line)) { errors.push('「' + line.trim() + '」：shift 那一行前面不要加 #（會變成註解）'); return; }
         if (/^\s*#/.test(line)) return;
         if (!/^\s*shift/i.test(line)) { notes.push(line); return; }
         const m = /^\s*shift:\s*([+-]?\d{1,2})\s*$/.exec(line);
@@ -360,10 +376,26 @@ export function readSheet(raw) {
     if (seen > 1) errors.push('shift 寫了 ' + seen + ' 次，只能一次');
     return { notes: notes.join('\n').trim(), shift, errors };
 }
+/**
+ * 比對用：把「聽起來的樣子」一樣的記法變成同一種——同一小節裡用 ~ 連起來的併成一個音、相鄰的休止併成一個（時值相加），index 重新數。
+ * 跨小節的 ~ 不併（留在小節第一個音的 tie 上）。只給比對和 differences 用；parseNotes、buildTune 的 index 還是照寫的一個一個數。
+ */
+function joined(events) {
+    const list = [];
+    let last = null;
+    events.forEach(e => {
+        const here = last && last.measure === e.measure;
+        if (here && (e.tie || (e.midi === null && last.midi === null))) { last.beats = addFrac(last.beats, e.beats); return; }
+        last = Object.assign({}, e, { index: here ? last.index + 1 : 1 });
+        list.push(last);
+    });
+    return list;
+}
 const eventText = e => (e.midi === null ? '休止' : (e.tie ? '~' : '') + nameOf(e.midi)) + ' ' + beatText(e.beats) + ' 拍';
 
 /**
- * 逐音比（音高、時值、是不是 ~ 連起來的）。D#4 和 Eb4 是同一個鍵，算一樣；C4/2 和「C4 ~C4」寫法不同，算不一樣。
+ * 逐音比（音高、時值、跨小節的 ~）。比的是聽起來的樣子：D#4 和 Eb4、C4/2 和「C4 ~C4」、R 和「R/1:2 R/1:2」都算一樣（見上面的 joined）；
+ * 「C4 C4」是彈兩次，跟「C4 ~C4」不一樣。第幾個音＝併完之後的第幾個（連起來的算一個，休止也算）。
  * 一小節一小節對，所以某一小節多打一個音不會害後面全部錯位；同一小節裡音的個數不同時，只講第一個不一樣的地方。
  * shift：第二份先整份移幾個半音再比（不給＝0）。換氣的 , 不比。
  * 回 { same, errors（看不懂的）, differences: [{ measure, index, text, kind }] }。
@@ -374,7 +406,8 @@ export function compareNotes(first, second, shift) {
     const errors = a.errors.map(e => '第一份' + e.text).concat(b.errors.map(e => '第二份' + e.text));
     if (errors.length) return { same: false, errors, differences };
     const moved = shift || 0, secondName = moved ? '第二份（移 ' + moved + ' 個半音之後）' : '第二份';
-    b.events = transpose(b.events, moved);
+    a.events = joined(a.events);
+    b.events = joined(transpose(b.events, moved));
     const inBar = (p, n) => p.events.filter(e => e.measure === n);
     const bars = Math.min(a.measures.length, b.measures.length);
     for (let n = 1; n <= bars; n++) {
@@ -399,13 +432,15 @@ export function compareNotes(first, second, shift) {
 
 /**
  * 真的不一樣的地方，跟曲子上列的已知差異（song.differences）對一遍。回 { known: [{ d, found }], stale: [d], unknown: [difference] }。
- * 有 index 的只管那一個音，而且那一小節兩份的個數要一樣；沒 index 的管整個小節。整份的小節數不同不能列成已知（後面整段都沒比到）。
+ * 有 index 的只管那一個音，而且那一小節兩份的個數要一樣；沒 index 的管整個小節。整份的小節數不同不能列成已知（後面整段都沒比到）；
+ * 沒比到的那幾小節列的也不算過期（stale）。
  */
 export function matchDifferences(differences, listed) {
     const covers = (d, x) => x.kind !== 'length' && d.measure === x.measure && (!has(d, 'index') || (x.kind === 'note' && d.index === x.index));
+    const cut = differences.filter(x => x.kind === 'length')[0], compared = d => !cut || d.measure < cut.measure;
     const all = listed.map(d => ({ d, found: differences.filter(x => covers(d, x)) }));
     return {
-        known: all.filter(k => k.found.length), stale: all.filter(k => !k.found.length).map(k => k.d),
+        known: all.filter(k => k.found.length), stale: all.filter(k => !k.found.length && compared(k.d)).map(k => k.d),
         unknown: differences.filter(x => !listed.some(d => covers(d, x)))
     };
 }
@@ -426,7 +461,7 @@ export function checkSongs(songs, checked, sheetOf) {
         sheet.errors.forEach(t => bad('第二份的' + t));
         if (sheet.errors.length) return;
         const r = compareNotes(s.notes, sheet.notes, sheet.shift);
-        r.errors.forEach(bad);
+        r.errors.filter(t => t.indexOf('第一份') !== 0).forEach(bad);       // 第一份的錯，上面檢查的時候已經印過了
         if (r.errors.length) return;
         const parsed = parseNotes(s.notes);
         const m = matchDifferences(r.differences, (Array.isArray(s.differences) ? s.differences : []).filter(d => !differenceProblem(d, parsed)));

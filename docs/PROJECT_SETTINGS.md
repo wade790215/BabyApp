@@ -27,6 +27,10 @@
 - Claude 還驗得到：檔案存在、尺寸正確、去背正確；「畫面上有哪些東西、在哪裡」（讀 `app.screens` 的 Node 與各畫面的除錯物件，例如 `layout().problems`）。
 - **只有人能驗的**（永遠 NOT_RUN，要寫成「在哪一頁、按什麼、應該看到／聽到什麼」）：畫面長這樣、聲音聽起來對、動起來順不順；實機（iPad、Android）上的行為沒有實機就是 NOT_RUN。
 - **Evaluator 可以跑的命令**：`git`、`grep`、`node --check`（寫法見下面「語法檢查」）、唯讀的 `node -e`／`python -B` 小腳本（產生 `tools/__pycache__` 的話刪掉）。`python tools/web-manifest.py` 可以跑——它會重寫 `web/assets/manifest.json`，素材沒變的話內容不會變；跑完用 `git status --porcelain web/assets/manifest.json` 確認，有變就照實回報（代表實作者改了素材卻沒跑它）。**雲端同步的測試也可以跑**：`node tools/sync-test.mjs`（`crypto` 加密和家庭代碼、`--worker` 後端那支 `web/_worker.js` 配記憶體裡的假 R2；兩組都不寫任何檔、不連網路），最後一行要是「全部通過」。`node tools/sync-test.mjs --api http://localhost:埠` 是對本機的假後端跑同一套 API 測試——它會讓那支 `web-serve.py` 在假後端的資料夾裡寫檔（測試自己建的家庭跑完會刪掉，只留下當天的計數），所以只有實作者已經把假後端開在一個測試用的資料夾時才跑；**不要對線上的網址跑**（那要使用者同意，而且會用掉當天建立家庭的次數）。
+- **三四年級（`grade34`）的測試**（純 Node，不寫檔、不連網，Evaluator 可以跑；三支的結束碼都要是 0）：
+  - `node web/src/modules/grade34/test/logic-test.mjs`：遊戲規則和存檔的邏輯；最後一行要是「全部通過（…項）」。
+  - `node web/src/modules/grade34/test/song-test.mjs`：音樂遊戲的曲譜、播放、跟彈規則；最後一行要是「全部通過（…項）」。
+  - `node tools/song-check.mjs`：每首曲子跟 `tools/songs/` 的第二份逐音比；最後一行要是「沒有問題（…首）」、沒有打 ✗ 的（「提醒：」開頭的不算錯）。
 - **自動走一遍**：`node tools/web-check.mjs` 最後印「都過了。」（走哪些寫在那支檔開頭）；改共用的程式要先 `--save`、改完 `--against` 比對。它會開本機伺服器和看不到視窗的瀏覽器、在 `Builds/` 放暫存檔，所以 Evaluator 不跑，由實作者跑、附上輸出。
 - **語法檢查**：`node --check --input-type=module - < web/src/…/檔.js`（用 Bash）。**不要寫 `node --check 檔.js`**：這個專案的檔是 ES module，那樣寫語法錯了也回 0、什麼都不印（2026-12-23 發現的；在那之前的「node --check 全過」都不算數）。
 - **新東西要接幾處**：新畫面三處——`web/src/modules/age2-4/screens/xxx.js`（export `create(parent, app)`）、`web/src/modules/age2-4/index.js` 的 `screens`、入口（首頁某一個房間的場景裡的一樣東西：`web/src/modules/age2-4/homerooms.js` 那一間的 `things` 加一筆 `go`，圖要用 `python tools/paper-scenes.py home 房間` 畫；卡片類的是選主題頁的書櫃，自動多一本書。**沒有格子選單頁了**，2026-12-14 拿掉的）。回家鈕叫 `app.goHome()`。少一處就是「有程式但進不去」。自由玩的畫面還要在同一支 `index.js` 的 `freePlay` 加一行。

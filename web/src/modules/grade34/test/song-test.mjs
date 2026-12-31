@@ -1,6 +1,6 @@
 // 音樂遊戲的測試（純 Node，不連網、不寫檔；規格 docs/specs/2026-12-31-音樂遊戲與收集獎勵.md 7.1）：
 //   node web/src/modules/grade34/test/song-test.mjs
-// 最後一行要是「全部通過」。這裡的旋律全部是亂編的（音階、重複的音），不是任何曲子。
+// 最後一行要是「全部通過」。前面測規則用的旋律全部是亂編的（音階、重複的音），不是任何曲子；最後一段才查 songdata.js 裡真的曲子。
 import fs from 'node:fs';
 import { SONGS, SONG_CHECKED, songVisible } from '../music/songdata.js';
 import * as S from '../music/songs.js';
@@ -166,6 +166,16 @@ const clean = (more, label) => { const e = errorsOf(more); check(e.length === 0,
     bad('C4 | D4, E4', '第 2 小節第 1 個音「D4,」：換氣的 , 要用空白跟音分開');
     bad('C4 , ~C4', '第 1 小節第 2 個音「~C4」：前面有換氣的 ,，不能再用 ~ 連');
     bad('C4 | , | D4', '第 2 小節是空的（整小節休息要寫 R）');
+    // 打成全形
+    bad('C4 | D4 ， E4', '第 2 小節第 1 個音後面的「，」：換氣要用半形的 ,，不是全形的 ，');
+    bad('C4 | D4， E4', '第 2 小節第 1 個音「D4，」：換氣要用半形的 ,，不是全形的 ，');
+    bad('C4 D4 ｜ E4', '第 1 小節第 2 個音後面的「｜」：小節線要用半形的 |，不是全形的 ｜');
+    bad('C4 D4｜E4', '第 1 小節第 2 個音「D4｜E4」：小節線要用半形的 |，不是全形的 ｜');
+    bad('C4／2', '第 1 小節第 1 個音「C4／2」：拍數要用半形的 /，不是全形的 ／');
+    bad('C4/1：2', '第 1 小節第 1 個音「C4/1：2」：分數拍要用半形的 :，不是全形的 ：');
+    bad('C4 ～C4', '第 1 小節第 2 個音「～C4」：連起來要用半形的 ~，不是全形的 ～');
+    bad('C4 〜C4', '第 1 小節第 2 個音「〜C4」：連起來要用半形的 ~，不是全形的 〜');
+    bad('F＃4', '第 1 小節第 1 個音「F＃4」：升記號要用半形的 #，不是全形的 ＃');
     onlyError({ notes: 'C4 D4 E4 F4 | G4 , , A4 B4 C5 | C5 B4 A4 G4 | F4 E4 D4 C4' }, [/第 2 小節第 1 個音後面的換氣「,」：連續寫了兩個/], '檢查曲譜也抓得到，而且不會多報拍數');
     clean({ notes: 'C4 D4 E4 F4 , | G4 A4 , B4 C5 | C5 B4 A4 G4 | F4 E4 D4 C4 ,' }, '有換氣的曲子');
     const strip = t => JSON.stringify(t, (k, v) => (k === 'breath' ? undefined : v));
@@ -334,6 +344,13 @@ const tuneOf = (notes, more, opts) => S.buildTune(fake(Object.assign({ notes, pa
     f.tone('stop', null, 200);
     check(f.tone('start', 60, 300).type === 'next' && f.tone('change', 62, 400).completed, '正式檔：重新吹就算，之後照樣可以連著吹');
 
+    for (const [label, end] of [['stop', g => g.tone('stop', null, 100)], ['allUp', g => g.allUp()]]) {
+        const g = createFollow(cl('C4 D4/3'), 'formal', 0);
+        g.tone('start', 60, 0); end(g);
+        check(g.tone('change', 62, 200) === null && g.state.index === 1, '正式檔：' + label + ' 之後這口氣就結束了，沒有新的 start，change 到對的音不算');
+        check(g.tone('start', 62, 300).completed, '正式檔：' + label + ' 之後重新吹就算');
+    }
+
     // 接真的 settle 和指法表走一次：C4 → D4 連著吹，D4 再吹一次；替代指法也算
     const settle = createSettle();
     f = createFollow(cl('C4 D4 D4 Eb4'), 'formal', 0);
@@ -453,7 +470,23 @@ const tuneOf = (notes, more, opts) => S.buildTune(fake(Object.assign({ notes, pa
     d = diff('C4 C4 F#4 E4 F4 | G4/3:2 A4/1:2 B4 D5');
     check(d.length === 2 && /第 1 小節第 2 個音/.test(d[0]) && /第 2 小節第 4 個音/.test(d[1]), '多打一個音，下一小節還是對得準（' + d.join('；') + '）');
     check(/小節數不一樣/.test(diff(first + ' | C4').join()), '小節數不一樣');
-    check(/連起來/.test(S.compareNotes('C4 C4', 'C4 ~C4').differences[0].text), '~ 不一樣');
+    const cmp = (a, b) => { const r = S.compareNotes(a, b); return r.errors.concat(r.differences.map(x => x.text)).join('；'); };
+    const alike = (a, b, label) => { const t = cmp(a, b) + cmp(b, a); check(t === '', label + '：算一樣（得到：' + t + '）'); };
+    alike('C4/2 D4', 'C4 ~C4 D4', '只是記法不同（一個長音、兩個連起來）');
+    alike('C4/2 D4', 'C4 ~C4/1:2 ~C4/1:2 D4', '同一小節連兩次');
+    alike('C4 ~C4/1:2 ~C4/1:2', 'C4/3:2 ~C4/1:2', '兩份都有 ~、切的地方不同');
+    alike('C4 R D4', 'C4 R/1:2 R/1:2 D4', '相鄰的休止');
+    alike('C4/2 | ~C4/2 D4', 'C4 ~C4 | ~C4 ~C4 D4', '跨小節的 ~ 都有，小節裡面切法不同');
+    const unlike = (a, b, pattern, label) => { const t = cmp(a, b); check(pattern.test(t), label + '（得到：' + (t || '一樣') + '）'); };
+    unlike('C4 C4', 'C4 ~C4', /^第 1 小節第 1 個音：時值不一樣，第一份是 C4 1 拍，第二份是 C4 2 拍$/, '重新發音的兩個音跟連起來的不一樣');
+    unlike('C4 ~C4', 'C4 C4', /^第 1 小節第 1 個音：時值不一樣/, '反過來也是');
+    unlike('G4 G4 | A4', 'G4 A4/1:2 ~A4/1:2 | A4', /^第 1 小節第 2 個音：音高不一樣，第一份是 G4 1 拍，第二份是 A4 1 拍$/, '有連結線的那一拍打錯音抓得到');
+    unlike('G4 G4 | A4', 'G4 G4/1:2 ~G4/1:4 | A4', /^第 1 小節第 2 個音：時值不一樣，第一份是 G4 1 拍，第二份是 G4 3\/4 拍$/, '有連結線的那一拍打錯時值抓得到');
+    unlike('C4 R', 'C4 R/1:2 R/1:4', /^第 1 小節第 2 個音：時值不一樣/, '休止加起來不一樣長抓得到');
+    unlike('C4/2 E4 F4', 'C4 ~C4 E4 G4', /^第 1 小節第 3 個音：音高不一樣/, '第幾個音：連起來的算一個');
+    unlike('C4/2 | ~C4/2', 'C4/2 | C4/2', /^第 2 小節第 1 個音：連起來不一樣/, '跨小節的 ~ 只有一份有：不一樣');
+    unlike('C4/2 | R D4', 'C4/2 R | D4', /第 1 小節第 2 個音：個數/, '休止不會跨小節併');
+    same(S.parseNotes('C4 ~C4 R R').events.map(e => e.index), [1, 2, 3, 4], 'parseNotes 照舊一個一個數');
     check(/個數不一樣/.test(S.compareNotes('C4', 'C4 R').differences[0].text), '少一個休止');
     check(/第二份第 1 小節第 2 個音「Z4」/.test(S.compareNotes('C4 D4', 'C4 Z4').errors.join()), '第二份看不懂');
 
@@ -483,10 +516,28 @@ const tuneOf = (notes, more, opts) => S.buildTune(fake(Object.assign({ notes, pa
     r = go([{ measure: 3, why: '過期' }], fake().notes);
     check(!r.ok && /第 3 小節，兩份其實一樣，這一筆要拿掉/.test(r.lines.join()) && r.summary === '有問題，看上面打 ✗ 的', '兩份已經一樣：註記要拿掉');
     const tied = 'C4 D4 E4 F4 | G4 A4 B4 C5/1:2 ~C5/1:2 | C5 B4 A4 G4 | F4 E4 D4 C4';
-    check(go([{ measure: 2, why: '記法不同' }], tied).ok, '個數不一樣（記法不同）：記整個小節');
-    r = go([{ measure: 2, index: 4, why: '記法不同' }], tied);
+    check(go(null, tied).ok, '只是記法不同：不用記就一樣');
+    r = go([{ measure: 2, why: '記法不同' }], tied);
+    check(!r.ok && /第 2 小節，兩份其實一樣，這一筆要拿掉/.test(r.lines.join()), '只是記法不同還記了：過期');
+    const twice = tied.replace('~C5', 'C5');
+    check(go([{ measure: 2, why: '出處二彈兩次' }], twice).ok, '個數不一樣：記整個小節');
+    r = go([{ measure: 2, index: 4, why: '出處二彈兩次' }], twice);
     check(!r.ok && /要記整個小節/.test(r.lines.join()), '個數不一樣時寫 index 不行，會講怎麼改');
     check(!go([{ measure: 4, why: '少一小節' }], 'C4 D4 E4 F4 | G4 A4 B4 C5 | C5 B4 A4 G4').ok, '整份的小節數不一樣不能用已知差異蓋過去');
+    // 小節數不同：沒比到的那幾小節列的不算過期，比到的照舊
+    const short = 'C4 D4 E4 F4 | G4 A4 B4 C5 | C5 B4 A4 G4';
+    r = go([{ measure: 4, why: '有' }], short);
+    same(r.lines, ['✗ song-fake：小節數不一樣：第一份 4 小節，第二份 3 小節'], '第二份少一小節、那一小節又列在 differences：只講小節數');
+    check(!r.ok, '小節數不一樣還是不能過');
+    r = go([{ measure: 4, why: '有' }], short.replace(/ \| C5 B4 A4 G4$/, ''));
+    check(r.lines.length === 1 && /第二份 2 小節/.test(r.lines[0]), '少兩小節也一樣');
+    r = go([{ measure: 3, why: '有' }], short);
+    check(r.lines.length === 2 && /第 3 小節，兩份其實一樣/.test(r.lines[0]) && /小節數不一樣/.test(r.lines[1]), '比得到的那幾小節，過期的照樣要講');
+    r = go([{ measure: 4, why: '有' }], fake().notes + ' | C4/4');
+    check(r.lines.length === 2 && /第 4 小節，兩份其實一樣/.test(r.lines[0]), '第二份多一小節：第一份每一小節都比得到，過期的照樣要講');
+    // 曲譜本身有錯：只印一次；第二份的錯照印
+    r = S.checkSongs([fake({ notes: fake().notes.replace('A4 B4', 'X4 B4') })], {}, () => fake().notes.replace('D4 C4', 'Y4 C4'));
+    check(!r.ok && r.lines.filter(t => /X4/.test(t)).length === 1 && r.lines.filter(t => /第二份.*Y4/.test(t)).length === 1 && r.lines.length === 2, '曲譜本身的錯只印一次（' + r.lines.join('；') + '）');
     check(go([{ measure: 3, index: 2, why: '甲' }, { measure: 4, index: 4, why: '乙' }], wrong3.replace(/C4$/, 'D4')).ok, '可以列好幾個');
     const list = (d, pattern, label) => onlyError({ differences: d }, [pattern], label);
     list([{ measure: 3, why: ' ' }], /第 1 筆：沒有寫原因/, 'why 是空的');
@@ -494,14 +545,24 @@ const tuneOf = (notes, more, opts) => S.buildTune(fake(Object.assign({ notes, pa
     list([{ measure: 5, why: '有' }], /measure 是 5，可是只有 4 小節/, 'measure 太大');
     list([{ measure: 0, why: '有' }], /measure 是 0/, 'measure 是 0');
     list([{ measure: 1, index: 5, why: '有' }], /index 是 5，可是第 1 小節只有 4 個音/, 'index 太大');
+    onlyError({ notes: fake().notes.replace('C4 D4 E4 F4', 'C4 ~C4 E4 F4'), differences: [{ measure: 1, index: 4, why: '有' }] }, [/index 是 4，可是第 1 小節只有 3 個音/], 'index 照併完之後的個數');
     list([{ measure: 1, bar: 2, why: '有' }], /不認得的欄位「bar」/, '打錯欄位');
     list([{ measure: 1, why: '有' }, { measure: 1, index: 2, why: '有' }], /第 2 筆：第 1 小節的同一個地方列了兩次/, '同一個地方列兩次');
     list([], /沒有就整個不要寫/, '空的');
     list([null], /第 1 筆：要是/, '不是物件');
     check(!go([{ measure: 3, index: 2, why: '' }], wrong3).ok, '原因是空的，比對也不會放過');
 
+    console.log('但書（caveat）');
+    clean({ caveat: '時值只有一份' }, '寫了 caveat');
+    onlyError({ caveat: ' ' }, [/caveat 要是字/], 'caveat 是空的');
+    onlyError({ caveat: 3 }, [/caveat 要是字/], 'caveat 不是字');
+    r = S.checkSongs([fake({ caveat: '時值只有一份' })], {}, () => fake().notes);
+    same([r.ok, r.lines, r.summary], [true, ['提醒：song-fake：時值只有一份', 'song-fake：一樣'], '沒有問題（1 首）'], 'song-check 多印一行提醒，不算錯');
+
     console.log('第二份的移調指示（shift:）');
     same(S.readSheet('# 註解\nshift: -2\nD4 E4\n| F#4'), { notes: 'D4 E4\n| F#4', shift: -2, errors: [] }, '讀得出來，不會當成註解也不會當成音符');
+    same(['shift: 12', 'shift: -12', 'shift: +12'].map(t => S.readSheet(t + '\nC4')).map(x => [x.shift, x.errors.length]), [[12, 0], [-12, 0], [12, 0]], '兩位數（移一個八度）也可以');
+    check(S.compareNotes('C4', 'C5', -12).same, '移一個八度再比');
     check(S.readSheet('C4').shift === 0 && S.readSheet('shift: +3\r\nC4').shift === 3, '沒寫是 0；+3 也可以');
     const upTwo = 'D4 E4 F#4 G4 | A4 B4 C#5 D5 | D5 C#5 B4 A4 | G4 F#4 E4 D4';
     r = go(null, 'shift: -2\n' + upTwo);
@@ -510,9 +571,13 @@ const tuneOf = (notes, more, opts) => S.buildTune(fake(Object.assign({ notes, pa
     r = go(null, 'shift: -2\n' + upTwo.replace('B4 A4', 'Bb4 A4'));
     check(!r.ok && r.lines.length === 1 && /第 3 小節第 3 個音：音高不一樣，第一份是 A4 1 拍，第二份（移 -2 個半音之後）是 G♯4 1 拍/.test(r.lines[0]), '移過之後還是比實際音高（' + r.lines.join('；') + '）');
     check(S.compareNotes('C4 R', 'D4 R', -2).same, '休止不受移調影響');
-    for (const line of ['shift: 1.5', 'shift: 兩個', 'shift:', 'shift -2', 'shift：-2', 'Shift: -2', '# shift: -2', 'shift: -2 # 註解']) {
+    for (const line of ['shift: 1.5', 'shift: 兩個', 'shift:', 'shift -2', 'shift：-2', 'Shift: -2', '# shift: -2', '# shift -2', '## shift: -2', '#shift 2', '# # shift=2', '# Shift：-2', '# shift - 2', 'shift: -2 # 註解']) {
         r = go(null, line + '\n' + upTwo);
         check(!r.ok && r.lines.length === 1 && /第二份的「/.test(r.lines[0]), '「' + line + '」要報錯（' + r.lines.join('；') + '）');
+    }
+    for (const line of ['# 第二份，照 1894 年版', '# shifted by hand', '# shift 是什麼：看 README', '# 這一份要 shift: -2', '# shift by ear', '#']) {
+        const s = S.readSheet(line + '\nC4');
+        check(!s.errors.length && s.shift === 0 && s.notes === 'C4', '「' + line + '」是一般的註解');
     }
     r = go(null, 'shift: -2\nshift: -2\n' + upTwo);
     check(!r.ok && /shift 寫了 2 次/.test(r.lines.join()), '出現兩次要報錯');
@@ -524,6 +589,31 @@ const tuneOf = (notes, more, opts) => S.buildTune(fake(Object.assign({ notes, pa
     v.errors.forEach(t => console.log('    ' + t));
     v.warnings.forEach(t => console.log('    提醒：' + t));
     check(v.errors.length === 0, 'SONGS 每一首都過（' + SONGS.length + ' 首）');
+    const IDS = ['song-joy', 'song-chime', 'song-twinkle', 'song-surprise', 'song-minuet'];
+    IDS.forEach(id => check(SONGS.some(s => s.id === id), id + ' 在 SONGS 裡（id 不能改、不能刪）'));
+    const sheetOf = id => {
+        const file = new URL('../../../../../tools/songs/' + id + '.txt', import.meta.url);
+        return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
+    };
+    const pc = midi => ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'][midi % 12] + (Math.floor(midi / 12) - 1);
+    ['song-chime', 'song-minuet'].forEach(id => check(SONGS.some(s => s.id === id && s.caveat), id + ' 的出處有但書，寫在 caveat'));
+    for (const song of SONGS) {
+        const raw = sheetOf(song.id);
+        check(raw !== null, song.id + ' 有第二份 tools/songs/' + song.id + '.txt');
+        const r = S.checkSongs([song], SONG_CHECKED, sheetOf);
+        check(r.ok, song.id + ' 跟第二份逐音比是一樣的（得到：' + r.lines.join('；') + '）');
+        same(songVisible(song.id, false), !!SONG_CHECKED[song.id], song.id + ' 沒聽過（SONG_CHECKED 沒日期）就看不到');
+        check(songVisible(song.id, true), song.id + ' 草稿模式看得到');
+        const built = (instrument, part) => { try { return S.buildTune(song, { instrument, part }); } catch (e) { return String(e); } };
+        const modes = ['piano', 'simple', 'formal'].filter(m => S.hasMode(song, m));
+        for (const instrument of modes.length > 1 ? ['piano', 'clarinet'] : ['piano'])
+            for (let part = 0; part <= S.partsOf(song).length; part++) {
+                const tune = built(instrument, part);
+                check(tune.notes && tune.notes.length > 0, song.id + ' ' + instrument + (part ? ' 第 ' + part + ' 段' : ' 整首') + '建得起來（得到：' + (tune.notes ? tune.notes.length + ' 個音' : tune) + '）');
+            }
+        const pitches = built('piano', 0).notes.map(n => n.midi);
+        same(song.range, pc(Math.min(...pitches)) + '–' + pc(Math.max(...pitches)), song.id + ' 寫的音域跟音對得上');
+    }
     const strip = name => fs.readFileSync(new URL('../music/' + name, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '');
     /** 這段程式引用了哪些檔：import … from、export … from、只有 import '…'、動態 import(…)（不管引號裡是什麼都記成 import()）。 */
     const specifiers = code => {
