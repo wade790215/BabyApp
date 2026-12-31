@@ -4,7 +4,9 @@
 //     node tools/g34-camp-check.mjs                  走三輪；都好印「都過了。」結束碼 0，有一項不過列出來、結束碼 1
 //       --port N        用已經開著的伺服器（要能開 /src/modules/grade34/），不自己開
 //       --size 1024x768 螢幕大小（預設 1600x900）
-//       --only 段名     只走這幾段（逗號隔開）：輪名 3d,2d,nogl,gl1,noambient,nomodel,nohut,noflower,toon0,gl1all,toonbad；或段名 boot,fixed,panels,decorate,fingers,carry,nav,acts,models,full,hut,garden
+//       --only 段名     只走這幾段（逗號隔開）：輪名 3d,2d,nogl,gl1,noambient,nomodel,nohut,noflower,nosky,toon0,gl1all,toonbad；或段名 boot,fixed,panels,decorate,fingers,carry,nav,acts,models,full,hut,garden,sky
+//                       （sky＝營地天空與森林 N1（2026-12-30），在 3d、gl1 兩輪走：站在樹最密的地方的 draw call、天空佔畫面多少、走到四邊有沒有露出深藍、
+//                        進屋和佈置時關掉、大冠鷲盤旋一圈在不在天空裡看不看得到；自己會換 1600×900、1024×768 兩種大小；nosky 那一輪是 ?nosky 不建天空）
 //                       （hut、garden＝營地小屋與種花，2026-12-27；S1 的 hut 是地圖、搬家、存檔那幾步，garden 還是空的；
 //                        S2 的 hut 在 3d、gl1 兩輪多看小屋畫出來、+2 draw call、會彎、擋住隊員時淡掉、點了走到門口；nohut 那一輪是 ?nohut 不建小屋；
 //                        S7 的 garden 在 3d、gl1 兩輪看花圃和花（draw call、像素、顏色、彎曲、存檔改了畫面跟著換、點花圃走到站位）；noflower 那一輪是 ?noflower 不建花）
@@ -40,6 +42,7 @@
 //   nogl  ?debug&nogl     假裝建不起 WebGL：要退回 2D、fallback 有寫原因、告示板走得到
 //   gl1   ?debug&webgl1   強制 WebGL 1（舊 iPad 的寫法要在這裡編得過）：renderer 要是 3d、view3d.webgl2 要是 false、errors 空，走跟 3d 那一輪一樣的步驟
 //   nomodel ?debug&nomodel  （S3b）七件立體擺設照舊畫看板：world.models 是 null、看板畫著、點得到
+//   nosky ?debug&nosky      （營地天空與森林 N1）不建天空和大冠鷲：world.sky 是 null、屋外的底是純色
 //   nohut ?debug&nohut      （營地小屋 S2）不建小屋：world.hut 是 null、draw call 跟 3d 那一輪把小屋藏起來時一樣
 // 每一輪最後印「畫了多少」：draw call 最大值、三角形數、frameInfo.avgMs（不含畫圖的 JS 毫秒，headless 桌機）。只印；三角形超過 10 萬、avgMs 超過 4 標警告（不算失敗），draw call 照舊 ≤ 120。
 // 自己開一個本機伺服器（空的埠）和一個用完就丟設定檔的 Chrome／Edge，走完只關自己開的那兩個；不需要 npm，要 Node 22 以上。
@@ -863,6 +866,65 @@ function pageTools() {
             }
             out.slots = [0, 1].map(k => { const m = w.scene.getObjectByName('dragItem' + k); return !!(m && m.visible); });
             return out;
+        },
+        // ---------- 營地天空與森林 N1（段名 sky） ----------
+        /** 隊員站到 (x, y)、選近中遠、鏡頭馬上到位（推 sec 秒讓淡出、鏡頭都定下來）。 */
+        skyStand(x, y, cam, sec) { const g = game(); g.placeHero(x, y); g.world.setCam(cam); g.world.follow(null, null, { snap: true }); g.simulate(sec || 1.5); return { x: g.hero.x, y: g.hero.y, cam: g.world.camName }; },
+        /** 現在畫面最上面 5% 裡，看得到的是天空、雲、大冠鷲、遠山（不含遠林剪影、院子裡的東西）的佔幾成。只畫天空那一組跟整張比，一樣的像素才算。 */
+        skyTop() {
+            const w = game().world, sk = w.sky;
+            if (!sk) return null;
+            const inSky = o => { for (let p = o; p; p = p.parent) if (p === sk.group) return true; return false; };
+            const s = this.layerShots([() => true, inSky, o => inSky(o) && o.name !== 'skyWood']), A = s.out[0], B = s.out[1], C = s.out[2], rows = Math.max(1, Math.round(s.h * 0.05));
+            let n = 0;
+            const same = (p, q, i) => Math.abs(p[i] - q[i]) + Math.abs(p[i + 1] - q[i + 1]) + Math.abs(p[i + 2] - q[i + 2]) < 9;
+            for (let i = 0; i < rows * s.w * 4; i += 4) if (same(A, B, i) && same(B, C, i)) n++;
+            return n / (rows * s.w);
+        },
+        /** 有沒有露出底下的深藍（#1B2540）：整張 3D 的不透明度都是滿的；再把純色的底拿掉、只畫天空那一組，也要每個像素都蓋得到（純色的底只是保險，不能靠它）。 */
+        skyHoles() {
+            const w = game().world, sk = w.sky, cv = w.stage.canvas, R = w.stage.renderer, list = [], keep = [];
+            const read = () => { const t = document.createElement('canvas'); t.width = cv.width; t.height = cv.height; const x = t.getContext('2d', { willReadFrequently: true }); x.drawImage(cv, 0, 0); return x.getImageData(0, 0, t.width, t.height).data; };
+            const count = d => { let clear = 0, navy = 0; for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 255) clear++; else if (Math.abs(d[i] - 27) + Math.abs(d[i + 1] - 37) + Math.abs(d[i + 2] - 64) < 6) navy++; } return { clear, navy }; };
+            w.frame(0, { render: true });
+            const full = count(read());
+            if (!sk) return { full, only: null };
+            const inSky = o => { for (let p = o; p; p = p.parent) if (p === sk.group) return true; return false; };
+            w.scene.traverse(o => { if (o.isMesh || o.isPoints || o.isLine || o.isSprite) { list.push(o); keep.push(o.layers.mask); o.layers.set(inSky(o) ? 0 : 1); } });
+            const bg = w.scene.background;
+            let only = null;
+            try { w.scene.background = null; R.render(w.scene, w.camera); only = count(read()); } finally { w.scene.background = bg; list.forEach((o, i) => { o.layers.mask = keep[i]; }); }
+            return { full, only };
+        },
+        /** 大冠鷲盤旋一圈（每 0.25 秒一點）：中心在畫面高度的哪裡（自己用鏡頭投影，不問 sky3d）、地平線在哪（地面投影到最高的那一點）、
+         *  有幾成時間沒被院子裡的東西擋住（牠的頂點落在「看得到天空」的像素上的過半才算；會飛的小東西不算擋）。 */
+        eagleRun() {
+            const g = game(), w = g.world, sk = w.sky, T = w.THREE, amb = w.ambient;
+            if (!sk || !sk.info.eagleOn) return null;
+            const under = (o, a) => { for (let p = o; p; p = p.parent) if (p === a) return true; return false; };
+            const sky = o => under(o, sk.group) && o !== sk.eagle;
+            const s = this.layerShots([o => o !== sk.eagle && !(amb && under(o, amb.group)), sky]), A = s.out[0], B = s.out[1], W = s.w, H = s.h;
+            const open = (x, y) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= W || y >= H) return false; const i = (y * W + x) * 4; return Math.abs(A[i] - B[i]) + Math.abs(A[i + 1] - B[i + 1]) + Math.abs(A[i + 2] - B[i + 2]) < 9; };
+            let horizon = 1e9;
+            for (let d = 3; d < 14; d += 0.1) { const p = w.screenOfPoint(w.rig.target.x, w.rig.target.z - d, 0); if (p) horizon = Math.min(horizon, p.y / innerHeight); }
+            const v = new T.Vector3(), pos = sk.eagle.geometry.attributes.position, start = sk.info.eagleT, r = { n: 0, seen: 0, vMin: 9, vMax: -9, uMin: 9, uMax: -9, span: 0, horizon };
+            for (let t = 0; t < 24; t += 0.25) {
+                sk.setEagle(t);
+                w.frame(0, { render: false });
+                w.scene.updateMatrixWorld(true);
+                v.setFromMatrixPosition(sk.eagle.matrixWorld).project(w.camera);
+                const cu = (v.x + 1) / 2, cv = (1 - v.y) / 2;
+                r.vMin = Math.min(r.vMin, cv); r.vMax = Math.max(r.vMax, cv); r.uMin = Math.min(r.uMin, cu); r.uMax = Math.max(r.uMax, cu);
+                let ok = 0, x0 = 1e9, x1 = -1e9;
+                for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(sk.eagle.matrixWorld).project(w.camera); const x = (v.x + 1) / 2 * W, y = (1 - v.y) / 2 * H; x0 = Math.min(x0, x); x1 = Math.max(x1, x); if (open(x, y)) ok++; }
+                r.span = Math.max(r.span, (x1 - x0) / s.k);
+                r.n++;
+                if (ok > pos.count / 2) r.seen++;
+            }
+            sk.setEagle(start);
+            w.frame(0, { render: false });
+            r.seen /= r.n;
+            return r;
         },
         /** S3b 修正：用 layers 把不要畫的東西藏起來（不動 visible：updateModels 每幀會重設模型的 visible），每個 pred 各畫一幀、各讀一份像素；
          *  回 { out: [ImageData.data…], w, h, k }（k＝畫布像素／CSS 像素）。畫完把 layers 還原。3D 的畫布要在畫完的同一個工作裡才讀得到。 */
@@ -4527,6 +4589,192 @@ async function main() {
             }
         });
     }
+    /** 營地天空與森林 N1（段名 sky）：滿載時站在樹最密的地方（(26.5, 1.5)，東北角的小路），近、中鏡頭各量一次。淡出的樹每棵都多 draw call，擺滿的最壞值看不到這一塊。 */
+    async function skyDenseStep() {
+        if (!is3d()) return;
+        const DENSE_BASE = { near: 119, mid: 115 };      // N1 改畫面之前量的（2026-12-30；近鏡頭淡出 5 棵、中鏡頭 4 棵）
+        await step('sky', 'N1 站在樹最密的地方（滿載：80 件＋小屋＋30 朵花，隊員在 (26.5, 1.5)）：近、中鏡頭 draw call ≤ 120、而且比 N1 之前少', async () => {
+            await gardenPrepFull();
+            await call('seedGarden', 'all');
+            await sleep(1500);
+            const was = await G('({ x: g.hero.x, y: g.hero.y, cam: g.world.camName })');
+            const out = {}, why = [];
+            for (const cam of ['near', 'mid']) {
+                await G('(g.placeHero(26.5, 1.5), g.world.setCam(' + JSON.stringify(cam) + '), g.world.follow(null, null, { snap: true }), true)');
+                await sleep(300);
+                await G('(g.simulate(2), true)');
+                await sleep(1200);
+                let calls = 0, faded = 0, tri = 0;
+                for (let i = 0; i < 6; i++) { const m = await sampleNow(), f = await G('Object.keys(g.world.faded.trees).length'); if (m.calls > calls) calls = m.calls; if (m.triangles > tri) tri = m.triangles; if (f > faded) faded = f; await sleep(120); }
+                out[cam] = { calls, faded, tri };
+                say('      ' + (cam === 'near' ? '近' : '中') + '鏡頭：draw call ' + calls + '｜淡出 ' + faded + ' 棵｜三角形 ' + tri);
+                await shotOf('sky-樹最密的地方-' + cam);
+                if (calls > 120) why.push(cam + ' draw call ' + calls + ' 超過 120');
+                if (calls >= DENSE_BASE[cam]) why.push(cam + ' draw call ' + calls + '，沒有比 N1 之前（' + DENSE_BASE[cam] + '）少');
+            }
+            round.dense = out;
+            await G('(g.placeHero(' + was.x + ', ' + was.y + '), g.world.setCam("mid"), g.world.follow(null, null, { snap: true }), true)');
+            await sleep(1200);
+            if (why.length) return why.join('；');
+        });
+    }
+    /** 營地天空與森林 N1：天空、遠山、大冠鷲（3d、gl1 兩輪；1600×900 和 1024×768）。 */
+    async function skySteps() {
+        if (!is3d()) return;
+        const SPOTS = [['家門口', 11.5, 9.5, 0.3], ['北邊', 14.5, 1.5, 0.5], ['西邊', 1.5, 8.5, 0.5], ['沙灘', 13.5, 15.5, 0.5]];
+        const SIZES = [[1600, 900], [1024, 768]];
+        const size = async (w, h) => { await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false }); await until(() => run('innerWidth === ' + w + ' && innerHeight === ' + h), 3000); await sleep(400); };
+        const at0 = await G('({ x: g.hero.x, y: g.hero.y })');       // 量完站回原本的地方（擺滿時家門口那幾格都有東西）
+        const home = async () => { await call('skyStand', at0.x, at0.y, 'mid', 1.5); await sleep(300); };
+        await step('sky', 'N1 天空：五個 mesh 以內、1,500 個三角形以內、每幀 ≤ 0.05 毫秒（只印）；滿載三角形 ≤ 75,000', async () => {
+            await gardenPrepFull();
+            await call('seedGarden', 'all');
+            await home();
+            await sleep(1500);
+            const i = await G('g.world.sky && g.world.sky.info'), m = await sampleNow();
+            if (!i) return 'world.sky 是 null（沒加 ?nosky 不該這樣）';
+            const hut = await G('(() => { const w = g.world, on = w.sky.info.meshes; w.frame(0, { render: true }); const a = g.view3d.calls; w.sky.group.traverse(o => o.isMesh && o.layers.set(1)); w.frame(0, { render: true }); const b = g.view3d.calls; w.sky.group.traverse(o => o.isMesh && o.layers.set(0)); return a - b; })()');
+            say('      天空 ' + i.meshes + ' 個 mesh（畫出來多 ' + hut + ' 個 draw call）、' + i.triangles + ' 個三角形（大冠鷲 ' + i.eagle + '）｜每幀 sky ' + m.steps.sky.toFixed(3) + ' 毫秒、整體 ' + m.avgMs.toFixed(2) + '｜滿載三角形 ' + m.triangles + '、draw call ' + m.calls);
+            const why = [];
+            if (!(i.meshes <= 5 && hut === i.meshes)) why.push('天空 ' + i.meshes + ' 個 mesh、多 ' + hut + ' 個 draw call（要 ≤ 5、兩個一樣）');
+            if (i.triangles > 1500) why.push('天空 ' + i.triangles + ' 個三角形');
+            if (m.triangles > 75000) why.push('滿載三角形 ' + m.triangles + ' 超過 75,000');
+            if (why.length) return why.join('；');
+        });
+        await step('sky', 'N1 四個地方、中鏡頭、兩種螢幕：畫面最上面 5% 是天空或遠山的 ≥ 一半（家門口 ≥ 三成）', async () => {
+            const why = [];
+            for (const [w, h] of SIZES) {
+                await size(w, h);
+                const line = [];
+                for (const [name, x, y, min] of SPOTS) {
+                    await call('skyStand', x, y, 'mid', 1.5);
+                    const k = await call('skyTop');
+                    line.push(name + ' ' + (k * 100).toFixed(0) + '%');
+                    if (!(k >= min)) why.push(w + '×' + h + ' ' + name + ' 只有 ' + (k * 100).toFixed(1) + '%（要 ≥ ' + min * 100 + '%）');
+                }
+                say('      ' + w + '×' + h + '：' + line.join('、'));
+            }
+            await size(WIDTH, HEIGHT); await home();
+            if (why.length) return why.join('；');
+        });
+        if (SHOTS) for (const [name, x, y] of SPOTS) for (const cam of ['near', 'mid', 'far']) { await call('skyStand', x, y, cam, 1.5); await sleep(400); await shotOf('sky-' + name + '-' + cam); }
+        await step('sky', 'N1 走到最西、最東、最南、最北，近中遠鏡頭、三種螢幕（含很寬的手機）：沒有露出底下的深藍，天空那一組自己就蓋得滿', async () => {
+            const why = [];
+            let n = 0;
+            for (const [w, h] of SIZES.concat([[1950, 900]])) {
+                await size(w, h);
+                for (const [name, x, y] of [['最西', 1.5, 8.5], ['最東', 26.5, 8.5], ['最南', 13.5, 15.5], ['最北', 14.5, 1.5], ['東北角', 26.5, 1.5]]) for (const cam of ['near', 'mid', 'far']) {
+                    await call('skyStand', x, y, cam, 1.2);
+                    const o = await call('skyHoles');
+                    n++;
+                    if (o.full.clear || o.full.navy > w * h * 0.0005 || !o.only || o.only.clear) why.push(w + '×' + h + ' ' + name + ' ' + cam + '：' + JSON.stringify(o));
+                }
+            }
+            await size(WIDTH, HEIGHT); await home();
+            say('      看了 ' + n + ' 個畫面');
+            if (why.length) return why.join('；');
+        });
+        await step('sky', 'N1 進屋、開佈置：天空整組關掉、底和霧跟著換；出來又開', async () => {
+            const look = () => G('({ on: g.world.sky.info.visible, eagle: g.world.sky.info.eagleOn, bg: g.world.scene.background ? g.world.scene.background.getHexString() : null, fog: g.world.scene.fog ? g.world.scene.fog.near : null })');
+            const seen = {}, why = [];
+            await home(); seen.yard = await look();
+            await G('(g.decorate(true), g.simulate(1), true)'); seen.decor = await look();
+            await G('(g.decorate(false), g.simulate(1), true)'); seen.back = await look();
+            await G('(g.enterHut(), g.simulate(1), true)'); seen.hut = await look();
+            await G('(g.exitHut(), g.simulate(1), true)'); seen.out = await look();
+            await home();
+            say('      ' + JSON.stringify(seen));
+            for (const k of ['yard', 'back', 'out']) if (!seen[k].on || !seen[k].eagle || seen[k].bg !== 'bfe8ff' || (seen[k].fog !== null && seen[k].fog > 30)) why.push(k + '：' + JSON.stringify(seen[k]));
+            for (const k of ['decor', 'hut']) if (seen[k].on || seen[k].eagle || (seen[k].fog !== null && seen[k].fog < 500)) why.push(k + '：' + JSON.stringify(seen[k]));
+            if (seen.hut.bg !== null) why.push('屋裡的底變成 ' + seen.hut.bg + '（要維持原本的）');
+            if (why.length) return why.join('；');
+        });
+        await step('sky', 'N1 大冠鷲盤旋一圈：四個地方 × 近中鏡頭 × 兩種螢幕，中心在按鈕列下面、地平線上面；中鏡頭至少四成時間沒被擋住；遠鏡頭收起來', async () => {
+            const why = [];
+            for (const [w, h] of SIZES) {
+                await size(w, h);
+                for (const cam of ['mid', 'near']) {
+                    const line = [];
+                    for (const [name, x, y] of SPOTS) {
+                        await call('skyStand', x, y, cam, 1.5);
+                        const r = await call('eagleRun');
+                        if (!r) { why.push(name + ' ' + cam + '：大冠鷲沒在畫'); continue; }
+                        line.push(name + ' 看得到 ' + Math.round(r.seen * 100) + '%、高 ' + (r.vMin * 100).toFixed(1) + '～' + (r.vMax * 100).toFixed(1) + '%');
+                        if (!(r.vMin > 0.13 && r.vMax < r.horizon)) why.push(w + '×' + h + ' ' + name + ' ' + cam + ' 中心在 ' + r.vMin.toFixed(3) + '～' + r.vMax.toFixed(3) + '（要在 0.13～地平線 ' + r.horizon.toFixed(3) + ' 之間）');
+                        if (!(r.uMin > 0 && r.uMax < 1)) why.push(w + '×' + h + ' ' + name + ' ' + cam + ' 飛出畫面左右：' + r.uMin.toFixed(2) + '～' + r.uMax.toFixed(2));
+                        if (cam === 'mid' && r.seen < 0.4) why.push(w + '×' + h + ' ' + name + ' 只有 ' + Math.round(r.seen * 100) + '% 時間看得到');
+                    }
+                    say('      ' + w + '×' + h + ' ' + (cam === 'mid' ? '中' : '近') + '鏡頭：' + line.join('｜'));
+                }
+            }
+            await size(WIDTH, HEIGHT);
+            await call('skyStand', 11.5, 9.5, 'far', 1.5);
+            const far = await G('g.world.sky.info');
+            if (!far.visible || far.eagleOn) why.push('遠鏡頭：' + JSON.stringify(far));
+            await home();
+            if (why.length) return why.join('；');
+        });
+        await step('sky', 'N1 家長設定「會動的背景」關掉：雲和大冠鷲停住、還在畫面上；打開又動', async () => {
+            const o = await run(`(async () => {
+                const { AppSettings } = await import('/src/core/settings.js'), g = __g34.screens.camp.game, was = AppSettings.ambientEnabled;
+                const t = () => { const i = g.world.sky.info; return [i.cloudT, i.eagleT]; }, move = () => { const a = t(); g.simulate(1); const b = t(); return b[0] - a[0] + b[1] - a[1]; };
+                try { AppSettings.ambientEnabled = true; const on = move(); AppSettings.ambientEnabled = false; const off = move(), i = g.world.sky.info; const shown = i.visible && i.eagleOn; AppSettings.ambientEnabled = true; return { on, off, shown, again: move() }; }
+                finally { AppSettings.ambientEnabled = was; }
+            })()`);
+            if (!(o.on > 1.5 && o.off === 0 && o.shown && o.again > 1.5)) return JSON.stringify(o);
+        });
+    }
+    /** 營地天空與森林 N1：?nosky 一輪——不建天空和大冠鷲、屋外的底是純色、其他照常。 */
+    async function noSkyRound() {
+        if (!(await openRound('nosky', '?debug&nosky', '不要天空（?nosky）'))) return;
+        await step('boot', '開機：renderer 是 3d、world.sky 是 null、場景裡沒有 sky、底是純色 #BFE8FF、沒有露出深藍、errors 空', async () => {
+            const s = await call('state');
+            if (s.renderer !== '3d') return 'renderer 是 ' + s.renderer;
+            await sleep(500);
+            if (await G('g.world.sky !== null')) return '?nosky 時 world.sky 不是 null';
+            if (await G('!!g.world.scene.getObjectByName("sky")')) return '?nosky 時場景裡還有叫 sky 的東西';
+            const bg = await G('g.world.scene.background ? g.world.scene.background.getHexString() : null');
+            if (bg !== 'bfe8ff') return '底是 ' + bg + '（要 bfe8ff）';
+            const o = await call('skyHoles');
+            if (o.full.clear) return '有 ' + o.full.clear + ' 個像素沒蓋滿';
+        }, { always: true });
+        if (seenRounds[seenRounds.length - 1].fail === 0) {
+            await seedAndOpen();
+            await step('sky', '?nosky：進出小屋、開關佈置都正常、errors 空；屋裡的底是原本的', async () => {
+                const bg = () => G('g.world.scene.background ? g.world.scene.background.getHexString() : null');
+                await G('(g.enterHut(), g.simulate(1), true)'); const hut = await bg();
+                await G('(g.exitHut(), g.simulate(1), true)'); await G('(g.decorate(true), g.simulate(1), true)'); const decor = await bg();
+                await G('(g.decorate(false), g.simulate(1), true)'); const yard = await bg(), m = await sampleNow();
+                say('      ?nosky：draw call ' + m.calls + '、三角形 ' + m.triangles + '｜底：屋裡 ' + hut + '、佈置 ' + decor + '、屋外 ' + yard);
+                if (hut !== null || decor !== 'bfe8ff' || yard !== 'bfe8ff') return '底：屋裡 ' + hut + '、佈置 ' + decor + '、屋外 ' + yard;
+            });
+        }
+    }
+    /** N1：天空建到一半丟例外（sky3d.js 用 Fetch 換成一建就壞的那一份，硬碟上的檔不動）——報一筆、營地照開、走跟 ?nosky 一樣的純色。跟著 nosky 那一輪走。 */
+    async function skyBadRound() {
+        const src = await (await fetch(site + PATH + 'camp3d/sky3d.js')).text();
+        const body = src.replace("group.name = 'sky';", "throw new Error('故意壞掉的天空');");
+        fetchSwap = { tail: '/camp3d/sky3d.js', body, hits: 0 };
+        await send('Network.setCacheDisabled', { cacheDisabled: true });
+        await send('Fetch.enable', { patterns: [{ urlPattern: '*sky3d.js*' }] });
+        try {
+            if (!(await openRound('skybad', '?debug', '天空建到一半壞掉'))) return;
+            await step('boot', '開機：renderer 是 3d、剛好報一筆 sky、world.sky 是 null、底是純色', async () => {
+                const s = await call('state'), errs = await run('__g34.errors.map(e => String(e).split("\\n")[0])');
+                await swallowErrors();
+                const bg = await G('g.world.scene.background ? g.world.scene.background.getHexString() : null');
+                say('      換掉的 sky3d.js 回了 ' + fetchSwap.hits + ' 次｜errors：' + JSON.stringify(errs));
+                if (body === src || !fetchSwap.hits) return '沒有換到 sky3d.js（這一輪沒測到）';
+                if (s.renderer !== '3d') return 'renderer 是 ' + s.renderer;
+                if (errs.length !== 1 || !/故意壞掉的天空/.test(errs[0])) return '要剛好一筆：' + JSON.stringify(errs);
+                if (await G('g.world.sky !== null') || bg !== 'bfe8ff') return 'sky 或底不對：' + bg;
+            }, { always: true });
+        } finally {
+            fetchSwap = null;
+            await send('Fetch.disable').catch(() => null);
+            await send('Network.setCacheDisabled', { cacheDisabled: false }).catch(() => null);
+        }
+    }
     /** 營地小屋與種花 S7：?noflower 一輪——不建花（world.flowers 是 null），花圃照樣畫；draw call 跟 3d 那一輪剛開營地（沒有花）時一樣，種滿也不變。 */
     async function noFlowerRound() {
         if (!(await openRound('noflower', '?debug&noflower', '不要花（?noflower）'))) return;
@@ -4610,7 +4858,7 @@ async function main() {
     }
 
     // 有點名輪（3d,2d,nogl）就只走那幾輪；只點段名（fingers…）就每一輪都進去、只跑那一段
-    const runs = n => !ONLY || !ONLY.some(g => ['3d', '2d', 'nogl', 'gl1', 'noambient', 'nomodel', 'nohut', 'noflower', 'toon0', 'gl1all', 'toonbad', 'music', 'piano', 'clarinet', 'sandbox'].includes(g)) || ONLY.includes(n);
+    const runs = n => !ONLY || !ONLY.some(g => ['3d', '2d', 'nogl', 'gl1', 'noambient', 'nomodel', 'nohut', 'noflower', 'nosky', 'toon0', 'gl1all', 'toonbad', 'music', 'piano', 'clarinet', 'sandbox'].includes(g)) || ONLY.includes(n);
     // ---------- 會動的小東西（S4）：3d 和 gl1 兩輪各走一次；?noambient 另外一輪 ----------
     async function ambientStep() {
         await step('ambient', '小東西：6 個 draw call、蝴蝶會動、連跑 60 秒不壞、三角形和每幀毫秒在預算裡', async () => {
@@ -4861,6 +5109,8 @@ async function main() {
             await fullStep();
             await gardenFullStep();
             await gardenS8FullStep();
+            await skyDenseStep();       // 營地天空與森林 N1
+            await skySteps();
             await playsSteps();         // 營地樂器 S5
         } else {
             say('  （開機那一步沒過，這一輪後面不走）');
@@ -5274,6 +5524,7 @@ async function main() {
     if (runs('nomodel')) await noModelRound();
     if (runs('nohut')) await noHutRound();
     if (runs('noflower')) await noFlowerRound();
+    if (runs('nosky')) { await noSkyRound(); await skyBadRound(); }
     await toonRounds();
     if (!ONLY || ONLY.includes('music')) await musicRound();       // 營地樂器 S1：試聽頁（只點別的段名的時候不走）
     if (!ONLY || ONLY.includes('piano')) await pianoRound();       // 營地樂器 S3：鋼琴（只點別的段名的時候不走）

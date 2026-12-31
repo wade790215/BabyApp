@@ -15,7 +15,7 @@ export function createMarks3d(kit) {
     const keep = (x) => { own.push(x); return x; };
     const show = (m, on) => { m.visible = !!on; };
     const ready = (m, order) => { m.frustumCulled = false; m.renderOrder = order; group.add(m); return m; };
-    const flat = (color, opacity) => keep(basic(color, { transparent: true, depthWrite: false, opacity, side: THREE.FrontSide }));
+    const flat = (color, opacity) => keep(basic(color, { transparent: true, depthWrite: false, opacity, side: THREE.FrontSide, fog: false }));       // 提示用的記號不吃霧（N1）
 
     // ---- 5×5 格線：12 條細帶（橫 6、直 6）合成一個 geometry，每條帶沿長邊切成 20 段 ----
     const W = 0.035, STEPS = 20, LINES = 6;

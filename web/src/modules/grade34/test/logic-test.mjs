@@ -46,6 +46,10 @@ import * as Lay from '../music/layouts.js';
 import { createHut } from '../camp3d/hut3d.js';                     // S9：小鳥、落葉不穿過小屋（Node 裡建真的小屋量）
 import { createProps, createPlaces } from '../camp3d/props3d.js';   // S9
 import { createFlowers } from '../camp3d/flowers3d.js';             // S9：蝴蝶停花（Node 裡建真的花）
+import { treePlan } from '../camp3d/treeplan.js';                    // 營地天空與森林 N1
+import { mergeTreeParts } from '../camp3d/props3d.js';
+import { createSky3d, skyLine, eagleAt, EAGLE } from '../camp3d/sky3d.js';
+import { CAMS as CAM_SETS } from '../camp3d/camera3d.js';
 
 let failed = 0, checks = 0;
 function check(ok, message) {
@@ -1439,6 +1443,120 @@ console.log('營地的小東西（ambient3d）');
         fl.dispose(); hut.dispose(); props.dispose(); places.dispose();
         if (!hadDoc9) delete globalThis.document;
     }
+}
+
+console.log('營地天空與森林 N1（treeplan、props3d、sky3d）');
+{
+    // 地圖三樣一個字都不能變：關卡、存檔、擺設的位置都靠它
+    const FROZEN = {
+        rows: [
+            'TTTTTTTTTTTTTTTTTTTTTTTTTTTT',
+            'TTT..TTTTTTTT........######T',
+            'TT..B................######T',
+            'T....................######T',
+            'T...B..................=...T',
+            'T......................=...T',
+            'T..B...................=..BT',
+            'T........=========.....=...T',
+            'T...,,...===================',
+            'T...,,...=========.........T',
+            'T.B..........=.............T',
+            'T............=........B....T',
+            'R............=.............R',
+            '::...........=..........::::',
+            '::::::::::::::::::::::::::::',
+            ':::::~~:::::::::::::::::~~::',
+            '~~~:::~~~~~~~~~~~~~~~~::~~~~',
+            '~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
+            '~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
+            '~~~~~~~~~~~~~~~~~~~~~~~~~~~~'
+        ],
+        yard: {c:1,r:1,cols:26,rows:15},
+        places: {
+            tent: {cells:[11,5,3,2],stand:[12,7],face:'up',label:'換造型'},
+            sign: {cells:[14,6,1,1],stand:[14,7],face:'up',label:'今天的事'},
+            fire: {cells:[13,8,1,1],stand:[12,8],face:'right',label:'大人聊聊'},
+            plant: {cells:[4,7,1,1],stand:[4,8],face:'up',label:'小盆栽'},
+            bottle: {cells:[19,14,1,1],stand:[19,13],face:'down',label:'瓶中信',optional:true},
+            visitor: {cells:[22,9,1,1],stand:[21,9],face:'right',label:'訪客',optional:true},
+            ruins: {cells:[23,2,3,2],stand:[24,4],face:'up',label:'自己出一關'},
+            hut: {cells:[16,2,6,6],stand:[18,8],face:'up',label:'小屋',hut:true},
+            bedA: {cells:[5,2,5,2],stand:[10,3],face:'left',label:'花圃',bed:true},
+            bedB: {cells:[16,10,5,2],stand:[15,11],face:'right',label:'花圃',bed:true},
+            bedC: {cells:[4,5,5,2],stand:[9,6],face:'left',label:'花圃',bed:true}
+        }
+    };
+    for (const k of ['rows', 'yard', 'places']) check(JSON.stringify(CAMP_MAP[k]) === JSON.stringify(FROZEN[k]), 'CAMP_MAP.' + k + ' 跟寫死的那一份一模一樣');
+
+    const plan = treePlan(CAMP_MAP), at = {}, wrong = [];
+    for (const p of plan) { const k = p.c + ',' + p.r; at[k] = (at[k] || []).concat(p); }
+    let cells = 0;
+    CAMP_MAP.rows.forEach((line, r) => line.split('').forEach((ch, c) => {
+        const got = at[c + ',' + r] || [];
+        if (ch === 'T') { cells++; if (got.length !== 1 || !got[0].inMap || ['tall', 'low', 'fern'].indexOf(got[0].kind) < 0) wrong.push(c + ',' + r); }
+        else if (got.length) wrong.push(c + ',' + r + '（不是 T 卻有東西）');
+    }));
+    const n = kind => plan.filter(p => p.kind === kind).length;
+    check(!wrong.length && plan.filter(p => p.inMap).length === cells, 'treePlan：地圖裡 ' + cells + ' 個 T 格每一格剛好一筆' + (wrong.length ? '；不對的：' + wrong.join(' ') : ''));
+    check(n('tall') >= 55 && n('tall') <= 70, '高樹 ' + n('tall') + ' 棵（要 55～70）、矮灌木 ' + n('low') + '、蕨叢 ' + n('fern'));
+    check(plan.every(p => p.inMap || p.kind === 'tall') && !plan.some(p => p.r < 0 && p.c >= 0 && p.c < CAMP_MAP.rows[0].length), '地圖外：北邊中間不畫（看得到遠山），只畫東西兩側和角落');
+    check(JSON.stringify(plan) === JSON.stringify(treePlan(CAMP_MAP)), 'treePlan 兩次算出來一樣（不用亂數）');
+    for (const c of [0, 27]) {
+        let run = 0, max = 0;
+        for (let r = 2; r <= 11; r++) { const p = (at[c + ',' + r] || [])[0]; run = p && p.kind === 'tall' ? run + 1 : 0; max = Math.max(max, run); }
+        check(max <= 2, '第 ' + c + ' 欄（r 2～11）連續的高樹最多 ' + max + ' 棵（不能三棵）');
+    }
+
+    // props3d 真的照表畫：trees 只有高樹；每個 T 格 0.5 格以內真的有一顆球、錐或樹幹
+    const amap = Grid.parseMap(CAMP_MAP), props = createProps(amap, CAMP_MAP);
+    check(props.trees.length === n('tall'), 'createProps().trees 只有高樹（' + props.trees.length + ' 棵）');
+    {
+        const T3 = THREE_ITEMS, m = new T3.Matrix4(), v = new T3.Vector3(), q = new T3.Quaternion(), s = new T3.Vector3(), pts = [];
+        props.group.children.forEach(o => { if (!o.isInstancedMesh || o.material.transparent) return; for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m); m.decompose(v, q, s); pts.push([v.x, v.z, s.x]); } });
+        const bare = plan.filter(p => p.inMap && !pts.some(k => k[2] > 0.01 && Math.hypot(k[0] - p.c - 0.5, k[1] - p.r - 0.5) < 0.5));
+        check(!bare.length, '每一個 T 格上都真的畫著東西' + (bare.length ? '；空的：' + bare.map(p => p.c + ',' + p.r).join(' ') : ''));
+        const parts = props.treeParts(0), g = mergeTreeParts(parts), box = new T3.Box3(), one = new T3.Box3();
+        parts.forEach(p => { one.setFromBufferAttribute(p.geometry.attributes.position).applyMatrix4(p.matrix); box.union(one); });
+        g.computeBoundingBox(); box.expandByScalar(1e-3);
+        const tri = parts.reduce((a, p) => a + p.geometry.index.count, 0);
+        check(g.index.count === tri && box.containsBox(g.boundingBox) && g.boundingBox.min.y < 0.1 && g.boundingBox.max.y > props.trees[0].top - 0.1, '淡出用的合成樹：三角形跟原本四片一樣多（' + tri / 3 + '）、位置在原本的地方');
+        const c0 = new T3.Color().fromBufferAttribute(g.attributes.color, 0), cz = new T3.Color().fromBufferAttribute(g.attributes.color, g.attributes.color.count - 1), near = (a, b) => Math.abs(a.r - b.r) + Math.abs(a.g - b.g) + Math.abs(a.b - b.b) < 1e-5;
+        check(near(c0, parts[0].color) && near(cz, parts[parts.length - 1].color), '合成樹的頂點顏色跟原本每一片的顏色一樣');
+        g.dispose();
+    }
+    props.dispose();
+
+    const kit = { THREE: THREE_ITEMS, basic: itemBasic, lambert: itemLambert, bend: itemBend };
+    const sky = createSky3d(kit, { cols: amap.cols }), meshes = [];
+    sky.group.traverse(o => { if (o.isMesh) meshes.push(o); });
+    const tris = o => o.geometry.index.count / 3, total = meshes.reduce((a, m) => a + tris(m), 0);
+    check(meshes.length <= 5 && total <= 1500 && sky.info.meshes === meshes.length && sky.info.triangles === total, '天空含大冠鷲 ' + meshes.length + ' 個 mesh（≤ 5）、' + total + ' 個三角形（≤ 1,500）');
+    check(meshes.every(m => !m.material.depthWrite && !m.material.depthTest && m.material.fog === false && m.frustumCulled === false && m.renderOrder < 0), '天空的材質都不讀寫深度、不吃霧、不裁切、最先畫');
+    check(tris(sky.eagle) <= 60, '大冠鷲 ' + tris(sky.eagle) + ' 個三角形（≤ 60）');
+    let jump = 0, prev = eagleAt(0);
+    for (let i = 1; i <= EAGLE.turn * 60; i++) { const e = eagleAt(i / 60); jump = Math.max(jump, Math.hypot(e.u - prev.u, e.dv - prev.dv)); prev = e; }
+    const e0 = eagleAt(0);
+    check(jump < 0.002 && Math.hypot(prev.u - e0.u, prev.dv - e0.dv) < 1e-9, '大冠鷲盤旋一圈（' + EAGLE.turn + ' 秒）：每 1/60 秒最多移動 ' + (jump * 900).toFixed(2) + ' 像素（900 高）、繞回原點');
+    check([0, 3.3, 17, 240.5].every(t => JSON.stringify(eagleAt(t)) === JSON.stringify(eagleAt(t))) && eagleAt(5).u !== eagleAt(6).u, '同一個時間算出來的位置一樣');
+    // 近、中鏡頭一整圈：中心在按鈕列（到 13%）下面、地平線上面；遠鏡頭收起來；show 關掉整組不畫；move 關掉就停住
+    for (const name of ['near', 'mid']) {
+        const tune = Object.assign({ radius: 15 }, CAM_SETS[name]), line = skyLine(tune);
+        let lo = 9, hi = -9;
+        for (let i = 0; i < 240; i++) { sky.update(0.1, { target: { x: 14, z: 8 }, tune, show: true, move: true }); const p = sky.eagleScreen(); lo = Math.min(lo, p.v); hi = Math.max(hi, p.v); }
+        check(lo > 0.13 && hi < line.v, name + ' 鏡頭：大冠鷲的中心在畫面高度 ' + (lo * 100).toFixed(1) + '～' + (hi * 100).toFixed(1) + '%（按鈕列到 13%、地平線 ' + (line.v * 100).toFixed(1) + '%）');
+    }
+    const tuneMid = Object.assign({ radius: 15 }, CAM_SETS.mid), step = (o, dt) => sky.update(dt, Object.assign({ target: { x: 14, z: 8 }, tune: tuneMid, show: true, move: true }, o));
+    step({ tune: Object.assign({ radius: 15 }, CAM_SETS.far) }, 0.1);
+    check(sky.info.visible && !sky.info.eagleOn, '遠鏡頭：天空照畫、大冠鷲收起來');
+    step({ show: false }, 0.1);
+    check(!sky.info.visible && sky.eagleScreen() === null, 'show 是 false：整組不畫');
+    step({}, 0.1);
+    const s1 = JSON.stringify([sky.eagleScreen(), sky.sky.position.x]);
+    step({ move: false }, 5);
+    const s2 = JSON.stringify([sky.eagleScreen(), sky.sky.position.x]);
+    step({}, 5);
+    check(s1 === s2 && sky.info.eagleOn && JSON.stringify([sky.eagleScreen(), sky.sky.position.x]) !== s2, '「會動的背景」關掉：雲和大冠鷲停在原地、沒有消失；再打開就繼續');
+    sky.dispose();
 }
 
 console.log('擺設互動（itemacts、items3d）');

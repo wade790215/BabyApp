@@ -1,9 +1,11 @@
 // 營地 3D 的東西：樹、灌木、石頭（InstancedMesh）和固定的幾樣（帳篷、告示板、營火、盆栽、石頭迷宮）。
+// 每個樹格畫高樹、矮灌木還是蕨叢照 treeplan.js（2026-12-30 N1）；矮灌木用樹葉球、蕨叢用針葉錐的同一個 InstancedMesh，不多 draw call。
 // createProps 另外回 trees／treeParts(i)／hideTree(i, on)／hiddenTrees：給 world3d 把擋住隊員的那一兩棵樹換成單獨的半透明 mesh（不叫就跟原本一樣）。
 import * as THREE from '../../../../vendor/three.module.min.js';
 import { hash2 } from '../campgrid.js';
 import { lambert, basic } from './bend.js';
-import { MARGIN, disposeGroup } from './ground3d.js';
+import { disposeGroup } from './ground3d.js';
+import { treePlan } from './treeplan.js';
 
 const mesh = (geo, mat, x, y, z, parent) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); if (parent) parent.add(m); return m; };
 
@@ -17,15 +19,13 @@ export function blobShadow(rx, rz) {
 /** 樹、灌木、石頭和它們的影子。 */
 export function createProps(map, CAMP_MAP) {
     const group = new THREE.Group();
-    const charAt = (c, r) => CAMP_MAP.rows[Math.max(0, Math.min(map.rows - 1, r))][Math.max(0, Math.min(map.cols - 1, c))];
-    const props = [];
-    for (let r = -MARGIN; r < map.rows + MARGIN; r++) for (let c = -MARGIN; c < map.cols + MARGIN; c++) {
-        const ch = charAt(c, r), inside = c >= 0 && r >= 0 && c < map.cols && r < map.rows;
-        if (ch === 'T' && c >= -2 && r >= -2 && c < map.cols + 2) props.push({ kind: 'tree', c, r });
-        else if (inside && ch === 'B') props.push({ kind: 'bush', c, r });
-        else if (inside && ch === 'R') props.push({ kind: 'rock', c, r });
+    const props = treePlan(CAMP_MAP).slice();
+    for (let r = 0; r < map.rows; r++) for (let c = 0; c < map.cols; c++) {
+        const ch = CAMP_MAP.rows[r][c];
+        if (ch === 'B') props.push({ kind: 'bush', c, r });
+        else if (ch === 'R') props.push({ kind: 'rock', c, r });
     }
-    const trees = props.filter((p) => p.kind === 'tree'), bushes = props.filter((p) => p.kind === 'bush'), rocks = props.filter((p) => p.kind === 'rock');
+    const trees = props.filter((p) => p.kind === 'tall'), lows = props.filter((p) => p.kind === 'low'), ferns = props.filter((p) => p.kind === 'fern'), bushes = props.filter((p) => p.kind === 'bush'), rocks = props.filter((p) => p.kind === 'rock');
     const round = trees.filter((p) => hash2(p.c, p.r, 7) >= 0.34), pine = trees.filter((p) => hash2(p.c, p.r, 7) < 0.34);
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(), col = new THREE.Color();
     const put = (mesh, i, x, y, z, sx, sy, sz, color, ry) => {
@@ -33,10 +33,11 @@ export function createProps(map, CAMP_MAP) {
         mesh.setMatrixAt(i, m4.compose(v.set(x, y, z), q, s.set(sx, sy, sz)));
         if (color !== undefined) mesh.setColorAt(i, col.set(color));
     };
+    const FERN_LEAVES = 7;
     const GREENS = [0x4FAE5B, 0x5DBB63, 0x44A257, 0x6BC46D];
     const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.11, 0.17, 1, 8), lambert(0x9A6B43), trees.length);
-    const leaf = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 12, 8), lambert(0xffffff), round.length * 3 + bushes.length * 2);
-    const cone = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 9), lambert(0xffffff), pine.length * 3);
+    const leaf = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 12, 8), lambert(0xffffff), round.length * 3 + bushes.length * 2 + lows.length * 3);
+    const cone = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 9), lambert(0xffffff), pine.length * 3 + ferns.length * FERN_LEAVES);
     const rock = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), lambert(0xffffff, { flatShading: true }), rocks.length * 2);
     const shadow = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 14).rotateX(-Math.PI / 2), basic(0x1f3a1a, { transparent: true, opacity: 0.2, depthWrite: false }), props.length);
     let li = 0, ci = 0, si = 0;
@@ -68,6 +69,28 @@ export function createProps(map, CAMP_MAP) {
         put(leaf, li++, x - 0.14, 0.28, z, 0.4, 0.34, 0.38, 0x5DBB63);
         put(leaf, li++, x + 0.18, 0.24, z + 0.06, 0.32, 0.28, 0.32, 0x6BC46D);
         put(shadow, si++, x, 0.02, z + 0.05, 0.52, 1, 0.3);
+    });
+    // 樹格裡的矮灌木叢：三顆球，比院子裡的灌木高一點、寬滿一格（那一格走不過去）
+    lows.forEach((p) => {
+        const x = p.c + 0.5 + (hash2(p.c, p.r, 1) - 0.5) * 0.12, z = p.r + 0.5 + (hash2(p.c, p.r, 2) - 0.5) * 0.12, k = 0.95 + hash2(p.c, p.r, 3) * 0.3, side = hash2(p.c, p.r, 5) < 0.5 ? -1 : 1;
+        const g = Math.floor(hash2(p.c, p.r, 4) * GREENS.length);
+        put(leaf, li++, x + 0.04 * side, 0.4 * k, z - 0.08, 0.4 * k, 0.38 * k, 0.36 * k, GREENS[g]);
+        put(leaf, li++, x - 0.26 * side, 0.25 * k, z + 0.06, 0.33 * k, 0.28 * k, 0.31 * k, GREENS[(g + 1) % 4]);
+        put(leaf, li++, x + 0.29 * side, 0.22 * k, z + 0.09, 0.29 * k, 0.25 * k, 0.28 * k, GREENS[(g + 3) % 4]);
+        put(shadow, si++, x, 0.02, z + 0.05, 0.6 * k, 1, 0.38 * k);
+    });
+    // 蕨叢：壓扁的長錐從中間往外斜出去一圈，中間再一根直的
+    const FERNS = [0x2F8F5B, 0x38A067, 0x45B274], up = new THREE.Vector3(0, 1, 0), lean = new THREE.Vector3(), q2 = new THREE.Quaternion();
+    ferns.forEach((p) => {
+        const x = p.c + 0.5, z = p.r + 0.5, k = 0.95 + hash2(p.c, p.r, 3) * 0.25, a0 = hash2(p.c, p.r, 5) * 6;
+        for (let j = 0; j < FERN_LEAVES; j++) {
+            const mid = j === FERN_LEAVES - 1, a = a0 + j * Math.PI * 2 / (FERN_LEAVES - 1), tilt = mid ? 0.08 : 0.72 + 0.16 * (j % 2), h = (mid ? 0.72 : 0.86) * k;
+            q.setFromAxisAngle(up, a).multiply(q2.setFromAxisAngle(lean.set(1, 0, 0), tilt));
+            v.set(0, h / 2, 0).applyQuaternion(q);
+            cone.setMatrixAt(ci, m4.compose(v.set(v.x + x, v.y + 0.02, v.z + z), q, s.set(0.17 * k, h, 0.07 * k)));
+            cone.setColorAt(ci++, col.set(FERNS[j % 3]));
+        }
+        put(shadow, si++, x, 0.02, z + 0.05, 0.6 * k, 1, 0.38 * k);
     });
     rocks.forEach((p, i) => {
         const x = p.c + 0.5, z = p.r + 0.5;
@@ -107,6 +130,34 @@ export function createProps(map, CAMP_MAP) {
         get hiddenTrees() { return Array.from(hidden); },
         dispose() { disposeGroup(group); }
     };
+}
+
+/**
+ * 把 treeParts(i) 那幾片合成一個 geometry（位置已經擺好、顏色寫在頂點上）：擋住隊員的樹變半透明時一棵只要一個 mesh、一個 draw call。
+ * 回新的 BufferGeometry，叫的人自己 dispose；原本共用的 geometry 不動。
+ */
+export function mergeTreeParts(parts) {
+    let nv = 0, ni = 0;
+    for (const p of parts) { nv += p.geometry.attributes.position.count; ni += p.geometry.index.count; }
+    const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), color = new Float32Array(nv * 3), index = new Uint16Array(ni);
+    const v = new THREE.Vector3(), nm = new THREE.Matrix3();
+    let at = 0, ii = 0;
+    for (const p of parts) {
+        const gp = p.geometry.attributes.position, gn = p.geometry.attributes.normal, gi = p.geometry.index;
+        nm.getNormalMatrix(p.matrix);
+        for (let i = 0; i < gi.count; i++) index[ii++] = gi.getX(i) + at;
+        for (let i = 0; i < gp.count; i++, at++) {
+            v.fromBufferAttribute(gp, i).applyMatrix4(p.matrix).toArray(pos, at * 3);
+            v.fromBufferAttribute(gn, i).applyMatrix3(nm).normalize().toArray(nor, at * 3);
+            p.color.toArray(color, at * 3);
+        }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(color, 3));
+    g.setIndex(new THREE.BufferAttribute(index, 1));
+    return g;
 }
 
 /** 固定的東西：帳篷、告示板、營火、盆栽、石頭迷宮。各自一個 Group（位置在地圖上，影子在自己裡面）。

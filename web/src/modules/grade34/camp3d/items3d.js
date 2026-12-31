@@ -262,7 +262,7 @@ export function createItems3d(kit, { capacity = 96, cell = 96, atlas = 1024 } = 
         c.fillStyle = gr; c.fillRect(0, 0, 64, 64);
         const tex = new THREE.CanvasTexture(cv);
         tex.colorSpace = THREE.SRGBColorSpace;
-        const hmat = kit.basic(0xffffff, { map: tex, transparent: true, depthWrite: false });
+        const hmat = kit.basic(0xffffff, { map: tex, transparent: true, depthWrite: false, fog: false });
         const hgeo = new THREE.PlaneGeometry(1, 1);
         const hmesh = new THREE.InstancedMesh(hgeo, hmat, HALO_MAX);
         hmesh.count = 0; hmesh.visible = false; hmesh.frustumCulled = false; hmesh.renderOrder = 0.5; hmesh.name = 'itemHalo';

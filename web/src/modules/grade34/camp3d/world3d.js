@@ -124,11 +124,14 @@
 //                                      ?noflower 或建不起來時是 null；花圃（world.beds）照樣畫。bedA／bedB／bedC 是固定物：點了走到那一塊的站位
 //                                      營地小屋（S2，hut3d.js）；?nohut 或建不起來時是 null。'hut' 也是固定物（FIXED_IDS／FADES）：點得到（走到門口 (18,8)）、
 //                                      擋住隊員時淡掉（跟帳篷同一套量法，透明度交給 hut3d 套）。info＝{ triangles, visible, calls, open, fade }
+// world.sky → null | { info, eagle, eagleScreen(), setEagle(秒), move }   天空、遠山、遠林、大冠鷲（N1，sky3d.js；5 個 draw call、不能點）；?nosky 或建不起來時是 null，屋外只剩純色的底。
+//                                      屋裡、佈置鏡頭整組關掉（滑過去的那半秒還開著）。家長設定「會動的背景」關掉＝雲和大冠鷲停住。淡霧看下面的 FOG、網址 ?nofog
 // world.dispose()                      自己建的全部放掉（連舞台），之後不能再用
 import { createStage3d } from './stage3d.js';
 import { LOG, LOG_MAX, bendPoint } from './bend.js';
 import { createGround } from './ground3d.js';
-import { createProps, createPlaces, blobShadow } from './props3d.js';
+import { createProps, createPlaces, blobShadow, mergeTreeParts } from './props3d.js';
+import { createSky3d, SKY_COLORS } from './sky3d.js';
 import { CAMS, DECOR_CAM, ROOM_CAM, ROOM_DECOR_CAM, HUT_CAM_TIME, createCameraRig } from './camera3d.js';
 import { createItems3d, LIGHT_DIM } from './items3d.js';
 import { createModels3d } from './models3d.js';
@@ -141,6 +144,7 @@ import { FLOWERS, bedLayout, plantsOf } from '../garden.js';
 import { createHero } from './hero3d.js';
 import { groundFromRay, groundFromRayAt, pickBoxes, clampTarget } from './pick3d.js';
 import { CAMP_MAP } from '../campmap.js';
+import { AppSettings } from '../../../core/settings.js';
 
 const ITEM_Z = 0.55;            // 擺設站在格子裡多下面（0＝上緣、1＝下緣；2D 是 0.72，3D 的看板往後仰，0.55 看起來就在格子中間）
 const ITEM_SIZE = 0.9;          // 擺設看板多大（格）
@@ -154,12 +158,16 @@ const HERO_W = 0.62;            // 隊員點得到的框多寬（格）
 const LEAD = 0.6;               // 鏡頭往走路的方向多看幾格
 const CAM_MARGIN = 3;           // 鏡頭看的點離地圖邊至少幾格
 const MODE_TIME = 0.4;          // 平常↔佈置的鏡頭滑多久
+// 淡霧（N1）：從鏡頭離隊員的距離 +near 格開始變淡、+far 格完全變成 color。on: false＝整個不要（跟網址 ?nofog 一樣）
+// far 方案寫 14：站在沙灘時最北邊的樹剛好整棵變成霧色，疊在遠山前面像白色的破洞，所以拉遠到 26（最遠的樹大約淡一半）
+const FOG = { on: true, near: 3, far: 26, color: 0xDDF2FF };
+const FOG_OFF = 1000;            // 屋裡、佈置時把霧推到這麼遠＝沒有霧
 const HUT_LID_TIME = 0.35;      // 營地小屋 S3：進出時屋頂（＋前牆）淡掉／淡回來多久（鏡頭另外照 camera3d 的 HUT_CAM_TIME 滑）
 const DOOR_BOX = { w: 1.2, h: 1.7, d: 0.5 };      // 營地小屋 S3：在屋裡時「門」點得到的框（中心在門外那一格 stand 的 x、前牆的 z）
 const EDGE_SPEED = 7;           // 佈置時靠邊捲動，每秒幾格
 const FADE_TO = 0.45;           // 擋住隊員時變多透明
 const FADE_EASE = 10;
-const TREE_SLOTS = 5;           // 最多同時幾棵樹變半透明（每棵多 4 個 draw call）
+const TREE_SLOTS = 5;           // 最多同時幾棵樹變半透明（每棵多 1 個 draw call；N1 之前是 4 個，一棵的零件合成一個 mesh 了）
 const TREE_NEAR = 4;            // 只看隊員前面幾格以內的樹（後面的只看樹冠伸得到的那一兩格）
 const TREE_MIN = 0.02;          // 樹在螢幕上蓋住隊員的框多少（比例）才算擋住；已經半透明的降到 TREE_KEEP 才放回去（不閃）
 const TREE_KEEP = 0.008;
@@ -309,7 +317,8 @@ export function createWorld3d(opts) {
 
     // 營地小屋與種花（S0）：查問題用的退路旗子，先只記下來（S2 小屋、S7 花才會照它不建）。opts.hut／opts.flower === false 等於帶了網址參數
     const search = String(window.location.search);
-    const flags = { nohut: opts.hut === false || /[?&]nohut(&|=|$)/.test(search), noflower: opts.flower === false || /[?&]noflower(&|=|$)/.test(search) };
+    const flags = { nohut: opts.hut === false || /[?&]nohut(&|=|$)/.test(search), noflower: opts.flower === false || /[?&]noflower(&|=|$)/.test(search),
+        nosky: opts.sky === false || /[?&]nosky(&|=|$)/.test(search), nofog: !FOG.on || opts.fog === false || /[?&]nofog(&|=|$)/.test(search) };
     const stage = createStage3d({ pixi, report: opts.report });        // 建不起來會丟錯，原樣往外傳
     const built = [];               // 已經建好的零件（建到一半丟錯時要收掉的）
     try {
@@ -395,6 +404,32 @@ export function createWorld3d(opts) {
             scene.add(ambient.group);
             built.push(() => { if (ambient) ambient.dispose(); });
         } catch (e) { fail(e, 'ambient'); ambient = null; }
+    }
+
+    // 天空和遠景（2026-12-30 N1）：純裝飾、不能點。網址 ?nosky（或 opts.sky === false）不建，屋外只剩純色的底；建的時候壞了也一樣，報一筆、世界照開
+    let sky = null, skyMove = true;
+    const skyColor = new THREE.Color(SKY_COLORS.top), skyTell = { target: rig.target, tune: rig.tune, show: false, move: true };
+    if (!flags.nosky) {
+        try {
+            sky = createSky3d(kit, { cols: map.cols });
+            scene.add(sky.group);
+            built.push(() => { if (sky) sky.dispose(); });
+        } catch (e) { fail(e, 'sky'); sky = null; }
+    }
+    const readMove = () => { skyMove = AppSettings.ambientEnabled; };         // 家長設定「會動的背景」：關掉＝雲和大冠鷲停住，不消失
+    readMove();
+    built.push(AppSettings.onChanged(readMove));
+    // 淡霧：遠處的樹淡一點。不要的話 FOG.on 改 false，或網址 ?nofog
+    if (!flags.nofog) scene.fog = new THREE.Fog(FOG.color, FOG_OFF, FOG_OFF * 2);
+    /** 屋外（不是佈置、不在屋裡，或正在滑過去的那半秒）：天空打開、底是天空色、霧照鏡頭距離；其他時候整組關掉、霧推到很遠（不設 null，免得材質重編頓一下）。 */
+    function updateSky(dt) {
+        const walk = cam.area === 'yard' && cam.mode === 'walk', out = walk || !!cam.tween;
+        const bg = cam.area === 'yard' || cam.tween ? skyColor : null;
+        if (scene.background !== bg) scene.background = bg;
+        if (scene.fog) { scene.fog.near = walk ? rig.tune.dist + FOG.near : FOG_OFF; scene.fog.far = walk ? rig.tune.dist + FOG.far : FOG_OFF * 2; }
+        if (!sky) return;
+        skyTell.show = out; skyTell.move = skyMove;
+        sky.update(dt, skyTell);
     }
 
     // 瓶子：props3d 沒有，用幾個基本形狀組（材質一律走 kit，才會跟著彎）
@@ -665,18 +700,16 @@ export function createWorld3d(opts) {
         const grp = new THREE.Group();
         grp.name = 'treeFade' + s;
         grp.visible = false;
-        const meshes = [];
-        for (let j = 0; j < 4; j++) {
-            const m = new THREE.Mesh(undefined, keep(kit.lambert(0xffffff, { transparent: true, opacity: 1 })));
-            m.matrixAutoUpdate = false;
-            m.frustumCulled = false;
-            m.visible = false;
-            grp.add(m);
-            meshes.push(m);
-        }
+        // 一棵只用一個 mesh（2026-12-30 N1；以前樹幹和三片樹冠各一個，五棵同時淡出就多 20 個 draw call）
+        const m = new THREE.Mesh(undefined, keep(kit.lambert(0xffffff, { vertexColors: true, transparent: true, opacity: 1 })));
+        m.matrixAutoUpdate = false;
+        m.frustumCulled = false;
+        grp.add(m);
         scene.add(grp);
-        treeSlots.push({ grp, meshes, tree: -1, alpha: 1, want: 1 });
+        treeSlots.push({ grp, mesh: m, tree: -1, alpha: 1, want: 1 });
     }
+    const treeGeos = {};           // 第幾棵 → 合成好的 geometry（第一次淡出時才合，留著重用）
+    const treeGeo = i => treeGeos[i] || (treeGeos[i] = keep(mergeTreeParts(props.treeParts(i))));
     const treeList = props.trees || [];
 
     // ---------- 隊員 ----------
@@ -709,7 +742,7 @@ export function createWorld3d(opts) {
         tex.minFilter = THREE.LinearFilter;
         tex.magFilter = THREE.LinearFilter;
         tex.colorSpace = THREE.SRGBColorSpace;
-        const mesh = new THREE.Mesh(dragGeo, keep(kit.basic(0xffffff, { map: tex, alphaTest: 0.5, side: THREE.DoubleSide, transparent: true, depthTest: false, depthWrite: false })));
+        const mesh = new THREE.Mesh(dragGeo, keep(kit.basic(0xffffff, { fog: false, map: tex, alphaTest: 0.5, side: THREE.DoubleSide, transparent: true, depthTest: false, depthWrite: false })));
         mesh.matrixAutoUpdate = false;
         mesh.frustumCulled = false;
         mesh.renderOrder = 1000 + s;
@@ -1337,18 +1370,9 @@ export function createWorld3d(opts) {
         return n / 80;
     }
     function slotTake(slot, i) {
-        const parts = props.treeParts(i);
         slot.tree = i; slot.alpha = 1;
-        slot.meshes.forEach((m, j) => {
-            const p = parts[j];
-            m.visible = !!p;
-            if (!p) return;
-            m.geometry = p.geometry;
-            m.matrix.copy(p.matrix);
-            m.matrixWorldNeedsUpdate = true;
-            m.material.color.copy(p.color);
-            m.material.opacity = 1;
-        });
+        slot.mesh.geometry = treeGeo(i);
+        slot.mesh.material.opacity = 1;
         slot.grp.visible = true;
         props.hideTree(i, true);
     }
@@ -1356,7 +1380,6 @@ export function createWorld3d(opts) {
         if (slot.tree >= 0) props.hideTree(slot.tree, false);
         slot.tree = -1; slot.alpha = 1; slot.want = 1;
         slot.grp.visible = false;
-        for (const m of slot.meshes) m.visible = false;
     }
     function updateTrees(dt) {
         if (!treeList.length || !props.treeParts) return;
@@ -1390,7 +1413,7 @@ export function createWorld3d(opts) {
             if (s.tree < 0) continue;
             s.alpha = Math.abs(s.alpha - s.want) > 1e-3 ? lerp(s.alpha, s.want, k) : s.want;
             if (s.want === 1 && s.alpha > 0.995) { slotFree(s); continue; }
-            for (const m of s.meshes) m.material.opacity = s.alpha;
+            s.mesh.material.opacity = s.alpha;
         }
     }
     // 頂在頭上的那一件（k > 0.01）就算已經放手、lift 落到底了也當成浮著：不然放手時會從頭上啪一下跳回格子
@@ -1479,6 +1502,7 @@ export function createWorld3d(opts) {
     function dragDrop(id) { for (const s of dragSlots) if (s.id === id) dragFree(s); }
     const steps = [
         ['camera', dt => { updateCamera(dt); camera.updateMatrixWorld(true); }],
+        ['sky', updateSky],
         ['hero', updateHero],
         ['items', dt => { items.update(dt, clock); deco.update(dt, clock); }],
         ['marks', () => marks.update(clock)],
@@ -1939,6 +1963,12 @@ export function createWorld3d(opts) {
             hero.root.traverse(o => { if (o.isMesh && o.visible) heroMeshes++; });
             return Object.assign({}, stage.info, { items: items.info, heroMeshes, mode: cam.mode, fallback: null, models: models ? models.info : null });
         },
+        /** 天空和遠景（N1）；?nosky、建不起來、dispose 之後是 null。info：{ meshes, triangles, eagle, visible, eagleOn }；eagleScreen() 大冠鷲在畫面哪裡；除錯、自動檢查用。 */
+        get sky() {
+            if (disposed || !sky) return null;
+            const k = sky;
+            return { group: k.group, eagle: k.eagle, get info() { return k.info; }, eagleScreen: () => k.eagleScreen(), setEagle: t => k.setEagle(t), get move() { return skyMove; } };
+        },
         /** 立體擺設（S3b）；?nomodel、建不起來、dispose 之後是 null。 */
         get models() {
             if (disposed || !models) return null;
@@ -1960,6 +1990,9 @@ export function createWorld3d(opts) {
                 deco.dispose();
                 marks.dispose();
                 if (ambient) { ambient.dispose(); ambient = null; }
+                if (sky) { sky.dispose(); sky = null; }
+                AppSettings.offChanged(readMove);
+                scene.background = null;
                 ground.dispose();
                 props.dispose();
                 places.dispose();
