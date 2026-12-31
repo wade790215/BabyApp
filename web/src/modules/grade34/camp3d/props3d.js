@@ -9,9 +9,11 @@ import { treePlan } from './treeplan.js';
 
 const mesh = (geo, mat, x, y, z, parent) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); if (parent) parent.add(m); return m; };
 
+const shadeMat = () => basic(0x1f3a1a, { transparent: true, opacity: 0.2, depthWrite: false });
+
 /** 腳下一片淡淡的圓影子。回一個 Mesh，由呼叫的人加進場景、放位置（y 先放在 0.02）。 */
 export function blobShadow(rx, rz) {
-    const m = mesh(new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2), basic(0x1f3a1a, { transparent: true, opacity: 0.2, depthWrite: false }), 0, 0.02, 0);
+    const m = mesh(new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2), shadeMat(), 0, 0.02, 0);
     m.scale.set(rx, 1, rz);
     return m;
 }
@@ -133,19 +135,20 @@ export function createProps(map, CAMP_MAP) {
 }
 
 /**
- * 把 treeParts(i) 那幾片合成一個 geometry（位置已經擺好、顏色寫在頂點上）：擋住隊員的樹變半透明時一棵只要一個 mesh、一個 draw call。
+ * 把幾片（[{ geometry, matrix, color }]）合成一個 geometry（位置已經擺好、顏色寫在頂點上）：很多零件只要一個 mesh、一個 draw call。
+ * 用在擋住隊員的樹（treeParts(i) 那幾片）和不會動的固定物（下面的 fuse）。沒有 index 的（IcosahedronGeometry）照頂點順序接。
  * 回新的 BufferGeometry，叫的人自己 dispose；原本共用的 geometry 不動。
  */
-export function mergeTreeParts(parts) {
+export function mergeParts(parts) {
     let nv = 0, ni = 0;
-    for (const p of parts) { nv += p.geometry.attributes.position.count; ni += p.geometry.index.count; }
+    for (const p of parts) { const n = p.geometry.attributes.position.count; nv += n; ni += p.geometry.index ? p.geometry.index.count : n; }
     const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), color = new Float32Array(nv * 3), index = new Uint16Array(ni);
     const v = new THREE.Vector3(), nm = new THREE.Matrix3();
     let at = 0, ii = 0;
     for (const p of parts) {
         const gp = p.geometry.attributes.position, gn = p.geometry.attributes.normal, gi = p.geometry.index;
         nm.getNormalMatrix(p.matrix);
-        for (let i = 0; i < gi.count; i++) index[ii++] = gi.getX(i) + at;
+        for (let i = 0, n = gi ? gi.count : gp.count; i < n; i++) index[ii++] = (gi ? gi.getX(i) : i) + at;
         for (let i = 0; i < gp.count; i++, at++) {
             v.fromBufferAttribute(gp, i).applyMatrix4(p.matrix).toArray(pos, at * 3);
             v.fromBufferAttribute(gn, i).applyMatrix3(nm).normalize().toArray(nor, at * 3);
@@ -160,7 +163,25 @@ export function mergeTreeParts(parts) {
     return g;
 }
 
+export const mergeTreeParts = mergeParts;
+
+/**
+ * 把 parent 底下這幾個不會動的 mesh 換成合好的一個（2026-12-30 N2）。mat 是合好的那一個自己的材質：
+ * 每一樣東西各自一份，因為 world3d 的淡出是照材質改透明度的。
+ * 標了 userData.thin 的不能丟進來（它們單獨變淡），丟進來會直接丟例外。
+ * 三角形照 meshes 的順序畫：淡出（半透明）時沒有人再替零件排先後，所以要由遠到近給，看起來才跟分開畫的時候一樣。
+ */
+function fuse(parent, meshes, mat) {
+    if (meshes.some((m) => m.userData.thin)) throw new Error('fuse：標了 thin 的零件不能合進來');
+    const parts = meshes.map((m) => { m.updateMatrix(); return { geometry: m.geometry, matrix: m.matrix, color: m.material.color }; });
+    mesh(mergeParts(parts), mat, 0, 0, 0, parent);
+    for (const m of meshes) { parent.remove(m); m.geometry.dispose(); m.material.dispose(); }
+}
+/** 合起來之後的材質：顏色在頂點上。 */
+const fused = (extra) => lambert(0xffffff, Object.assign({ vertexColors: true }, extra));
+
 /** 固定的東西：帳篷、告示板、營火、盆栽、石頭迷宮。各自一個 Group（位置在地圖上，影子在自己裡面）。
+ *  告示板、營火、石頭迷宮不會動的零件合成一兩個 mesh（2026-12-30 N2；33 個 → 9 個）；帳篷、盆栽、火焰沒有合。
  *  很細的零件（帳篷的旗桿、旗子）的 mesh 標了 userData.thin = true，world3d 的遮擋拿它們另外算。 */
 export function createPlaces(map) {
     const group = new THREE.Group();
@@ -185,18 +206,24 @@ export function createPlaces(map) {
     const s = centerOf('sign'), sign = new THREE.Group();
     sign.position.set(s.x, 0, s.z);
     group.add(sign);
-    mesh(new THREE.BoxGeometry(0.1, 1.1, 0.1), lambert(0x9A6B43), -0.3, 0.55, 0, sign);
-    mesh(new THREE.BoxGeometry(0.1, 1.1, 0.1), lambert(0x9A6B43), 0.3, 0.55, 0, sign);
-    mesh(new THREE.BoxGeometry(0.95, 0.62, 0.08), lambert(0xC99862), 0, 0.92, 0.02, sign);
-    mesh(new THREE.BoxGeometry(0.3, 0.38, 0.02), lambert(0xFFFDF5), -0.2, 0.93, 0.07, sign);
-    mesh(new THREE.BoxGeometry(0.3, 0.38, 0.02), lambert(0xFFF1B8), 0.2, 0.93, 0.07, sign);
+    fuse(sign, [        // 由後往前：兩根柱子、板子、兩張紙
+        mesh(new THREE.BoxGeometry(0.1, 1.1, 0.1), lambert(0x9A6B43), -0.3, 0.55, 0, sign),
+        mesh(new THREE.BoxGeometry(0.1, 1.1, 0.1), lambert(0x9A6B43), 0.3, 0.55, 0, sign),
+        mesh(new THREE.BoxGeometry(0.95, 0.62, 0.08), lambert(0xC99862), 0, 0.92, 0.02, sign),
+        mesh(new THREE.BoxGeometry(0.3, 0.38, 0.02), lambert(0xFFFDF5), -0.2, 0.93, 0.07, sign),
+        mesh(new THREE.BoxGeometry(0.3, 0.38, 0.02), lambert(0xFFF1B8), 0.2, 0.93, 0.07, sign)
+    ], fused());
     shade(sign, 0, 0.05, 0.55, 0.22);
 
     const f = centerOf('fire'), fire = new THREE.Group();
     fire.position.set(f.x, 0, f.z);
     group.add(fire);
-    for (let i = 0; i < 7; i++) mesh(new THREE.IcosahedronGeometry(0.1, 0), lambert(0xAEB4C2, { flatShading: true }), Math.cos(i * 0.9) * 0.38, 0.06, Math.sin(i * 0.9) * 0.38, fire);
-    for (let i = 0; i < 3; i++) { const log = mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.55, 7), lambert(0x7C5334), 0, 0.1, 0, fire); log.rotation.set(Math.PI / 2, 0, 0); log.rotation.z = i * 1.05; }
+    // 石頭是平的面（flatShading）、木柴是圓的，明暗算法不一樣，所以各合一個
+    const pebbles = [], logs = [];
+    for (let i = 0; i < 7; i++) pebbles.push(mesh(new THREE.IcosahedronGeometry(0.1, 0), lambert(0xAEB4C2, { flatShading: true }), Math.cos(i * 0.9) * 0.38, 0.06, Math.sin(i * 0.9) * 0.38, fire));
+    for (let i = 0; i < 3; i++) { const log = mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.55, 7), lambert(0x7C5334), 0, 0.1, 0, fire); log.rotation.set(Math.PI / 2, 0, 0); log.rotation.z = i * 1.05; logs.push(log); }
+    fuse(fire, pebbles, fused({ flatShading: true }));
+    fuse(fire, logs, fused());
     const flame = new THREE.Group();
     fire.add(flame);
     mesh(new THREE.ConeGeometry(0.2, 0.55, 8), basic(0xFF8A3D), 0, 0.42, 0, flame);
@@ -212,14 +239,19 @@ export function createPlaces(map) {
     const l2 = mesh(new THREE.SphereGeometry(0.14, 10, 8), lambert(0x6BC46D), 0.1, 0.56, 0, plant); l2.scale.set(1, 0.45, 0.7); l2.rotation.z = -0.5;
     shade(plant, 0, 0.03, 0.26, 0.17);
 
-    const u = map.places.ruins.cells, stone = lambert(0xB6AECB, { flatShading: true }), ruins = new THREE.Group();
+    const u = map.places.ruins.cells, stone = 0xB6AECB, ruins = new THREE.Group();
     ruins.position.set(u[0], 0, u[1]);
     group.add(ruins);
+    const blocks = [], shadows = [];
     [[0.3, 0.3, 0.5, 0.9], [0.95, 0.35, 0.5, 0.5], [1.6, 0.3, 0.5, 1.2], [2.3, 0.4, 0.55, 0.7], [0.4, 1.3, 0.55, 0.6], [2.4, 1.35, 0.5, 1.0], [1.5, 0.25, 0.9, 0.25]].forEach((b, i) => {
-        const m = mesh(new THREE.BoxGeometry(b[2], b[3], 0.5), stone, b[0], (i === 6 ? 1.33 : b[3] / 2), b[1], ruins);
+        const m = mesh(new THREE.BoxGeometry(b[2], b[3], 0.5), lambert(stone), b[0], (i === 6 ? 1.33 : b[3] / 2), b[1], ruins);
         m.rotation.y = (hash2(i, 3, 9) - 0.5) * 0.3;
-        shade(ruins, b[0], b[1] + 0.08, b[2] * 0.7, 0.3);
+        blocks.push(m);
+        shadows.push(shade(ruins, b[0], b[1] + 0.08, b[2] * 0.7, 0.3));
     });
+    // 由遠到近（三段鏡頭往下看 30～56 度，畫面上會互相蓋到的那幾塊先後都是這樣）
+    fuse(ruins, [1, 0, 3, 2, 6, 4, 5].map((i) => blocks[i]), fused({ flatShading: true }));
+    fuse(ruins, shadows, shadeMat());
 
     group.traverse((o) => { o.frustumCulled = false; });
     return {

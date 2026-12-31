@@ -4,9 +4,10 @@
 //     node tools/g34-camp-check.mjs                  走三輪；都好印「都過了。」結束碼 0，有一項不過列出來、結束碼 1
 //       --port N        用已經開著的伺服器（要能開 /src/modules/grade34/），不自己開
 //       --size 1024x768 螢幕大小（預設 1600x900）
-//       --only 段名     只走這幾段（逗號隔開）：輪名 3d,2d,nogl,gl1,noambient,nomodel,nohut,noflower,nosky,toon0,gl1all,toonbad；或段名 boot,fixed,panels,decorate,fingers,carry,nav,acts,models,full,hut,garden,sky
+//       --only 段名     只走這幾段（逗號隔開）：輪名 3d,2d,nogl,gl1,noambient,nomodel,nohut,noflower,nosky,nofog,toon0,gl1all,toonbad；或段名 boot,fixed,panels,decorate,fingers,carry,nav,acts,models,full,hut,garden,sky,merge
 //                       （sky＝營地天空與森林 N1（2026-12-30），在 3d、gl1 兩輪走：站在樹最密的地方的 draw call、天空佔畫面多少、走到四邊有沒有露出深藍、
 //                        進屋和佈置時關掉、大冠鷲盤旋一圈在不在天空裡看不看得到；自己會換 1600×900、1024×768 兩種大小；nosky 那一輪是 ?nosky 不建天空）
+//                       （merge＝固定物合併 N2（2026-12-30），在 3d、gl1 兩輪走：手指點五個固定物走得到、滿載 draw call ≤ 84、隊員在後面時只有那一樣變淡、營火的火會動；nofog 那一輪是 ?nofog 不要霧）
 //                       （hut、garden＝營地小屋與種花，2026-12-27；S1 的 hut 是地圖、搬家、存檔那幾步，garden 還是空的；
 //                        S2 的 hut 在 3d、gl1 兩輪多看小屋畫出來、+2 draw call、會彎、擋住隊員時淡掉、點了走到門口；nohut 那一輪是 ?nohut 不建小屋；
 //                        S7 的 garden 在 3d、gl1 兩輪看花圃和花（draw call、像素、顏色、彎曲、存檔改了畫面跟著換、點花圃走到站位）；noflower 那一輪是 ?noflower 不建花）
@@ -43,6 +44,7 @@
 //   gl1   ?debug&webgl1   強制 WebGL 1（舊 iPad 的寫法要在這裡編得過）：renderer 要是 3d、view3d.webgl2 要是 false、errors 空，走跟 3d 那一輪一樣的步驟
 //   nomodel ?debug&nomodel  （S3b）七件立體擺設照舊畫看板：world.models 是 null、看板畫著、點得到
 //   nosky ?debug&nosky      （營地天空與森林 N1）不建天空和大冠鷲：world.sky 是 null、屋外的底是純色
+//   nofog ?debug&nofog      （營地天空與森林 N1）不要霧：scene.fog 是 null、天空照畫
 //   nohut ?debug&nohut      （營地小屋 S2）不建小屋：world.hut 是 null、draw call 跟 3d 那一輪把小屋藏起來時一樣
 // 每一輪最後印「畫了多少」：draw call 最大值、三角形數、frameInfo.avgMs（不含畫圖的 JS 毫秒，headless 桌機）。只印；三角形超過 10 萬、avgMs 超過 4 標警告（不算失敗），draw call 照舊 ≤ 120。
 // 自己開一個本機伺服器（空的埠）和一個用完就丟設定檔的 Chrome／Edge，走完只關自己開的那兩個；不需要 npm，要 Node 22 以上。
@@ -4714,6 +4716,24 @@ async function main() {
             await home();
             if (why.length) return why.join('；');
         });
+        await step('sky', 'N1 提示用的東西不吃霧：燈的光圈、地上的標記、天空、拖著的擺設的材質 fog 都是關的；營地有霧、一般的東西照樣吃霧', async () => {
+            const o = await G(`(() => {
+                const w = g.world, seen = {}, take = (k, m) => { const a = seen[k] = seen[k] || { n: 0, bad: 0 }; a.n++; if (m.fog !== false) a.bad++; };
+                const all = (k, root) => root.traverse(o => { if (o.isMesh) take(k, o.material); });
+                const M = w.parts.marks;
+                try { for (const ok of [true, false]) { M.decor({ focus: { c: 12, r: 9 }, cell: { c: 12, r: 9, ok }, selected: { c: 12, r: 9 } }); all('marks', M.group); } } finally { M.decor({}); }
+                all('sky', w.sky.group);
+                w.scene.traverse(o => { if (o.name === 'itemHalo') take('halo', o.material); if (/^dragItem/.test(o.name)) take('drag', o.material); });
+                all('sign', w.parts.places.things.sign);
+                return { seen, fog: !!w.scene.fog };
+            })()`);
+            say('      ' + Object.keys(o.seen).map(k => k + ' ' + o.seen[k].n + ' 個（吃霧 ' + o.seen[k].bad + '）').join('、'));
+            const why = [];
+            for (const [k, min] of [['halo', 1], ['marks', 8], ['sky', 5], ['drag', 2]]) { const a = o.seen[k]; if (!a || a.n < min) why.push(k + ' 只找到 ' + (a ? a.n : 0) + ' 個材質（要 ≥ ' + min + '）'); else if (a.bad) why.push(k + ' 有 ' + a.bad + ' 個會吃霧'); }
+            if (!o.fog) why.push('沒加 ?nofog，scene.fog 卻是 null');
+            if (!o.seen.sign || o.seen.sign.bad !== o.seen.sign.n) why.push('告示板應該要吃霧（對照用）');
+            if (why.length) return why.join('；');
+        });
         await step('sky', 'N1 家長設定「會動的背景」關掉：雲和大冠鷲停住、還在畫面上；打開又動', async () => {
             const o = await run(`(async () => {
                 const { AppSettings } = await import('/src/core/settings.js'), g = __g34.screens.camp.game, was = AppSettings.ambientEnabled;
@@ -4723,6 +4743,120 @@ async function main() {
             })()`);
             if (!(o.on > 1.5 && o.off === 0 && o.shown && o.again > 1.5)) return JSON.stringify(o);
         });
+    }
+    /** 固定物合併 N2（段名 merge）：真的手指點五個固定物 → 走到站位、做它自己的事。擺滿之前走。 */
+    async function mergeTapStep() {
+        if (!is3d()) return;
+        const FIVE = [      // 隊員先站哪裡（離它幾格、在畫面裡、走得過去的地方）、到了之後怎麼知道有做它的事
+            ['sign', 11.5, 9.5, () => untilG('g.sheets.today', 3000)],
+            ['fire', 10.5, 9.5, () => untilG('g.sheets.fire', 3000)],
+            ['plant', 7.5, 8.5, () => untilG('g.bubble && /小盆栽/.test(g.bubble.title)', 3000)],
+            ['tent', 10.5, 9.5, () => until(async () => (await call('state')).current === 'dressup', 3000)],
+            ['ruins', 22.5, 6.5, () => until(async () => (await call('state')).current === 'build', 3000)]
+        ];
+        // near＝中心沒畫到它時，可以改點它的框裡最近的有畫到的一點。只給盆栽用（見下面）；別的四樣一律點正中央，沒畫到就讓這一步紅
+        const TAP_AT = (id, near) => '(() => { const w = g.world, c = g.center("' + id + '"), b = w.boxOf("' + id + '"); if (!c || !b) return c;'
+            + ' const drawn = q => { const i = w.pickInfo(q), m = i && i.candidates.find(o => o.id === "' + id + '"); return !!m && m.pixel !== null; };'
+            + ' if (' + (near ? 'false' : 'true') + ' || drawn(c)) return { x: c.x, y: c.y, moved: 0 }; let best = null, far = Infinity;'
+            + ' for (let i = 1; i < 12; i++) for (let j = 1; j < 12; j++) { const q = w.stage.globalOf(b.x0 + (b.x1 - b.x0) * i / 12, b.y0 + (b.y1 - b.y0) * j / 12), d = Math.hypot(q.x - c.x, q.y - c.y); if (d < far && drawn(q)) { far = d; best = { x: q.x, y: q.y, moved: Math.round(d) }; } }'
+            + ' return best || { x: c.x, y: c.y, moved: 0 }; })()';
+        await step('merge', 'N2 真的手指點五個固定物（告示板、營火、盆栽、帳篷、石頭迷宮）：點到的是它、隊員走到它的站位、做它自己的事', async () => {
+            const why = [], shifted = [];
+            for (const [id, x, y, done] of FIVE) {
+                await run('__g34.screens.camp.open()');
+                await call('skyStand', x, y, 'mid', 1.5);
+                if (id === 'plant') await G('g.world.setFixedIcon("plant", "🌿")');     // 固定用最難點的那一階，單獨跑和整份跑才測到一樣的東西
+                await sleep(200);
+                // 盆栽是表情符號，長到 🌿 那一階中心剛好是葉子中間的空隙（合併之前就這樣）：中心沒畫到它，才在它的框裡找最近的有畫到的一點；畫到了卻點到別的照樣算錯。
+                // 這條退路只給盆栽：別的四樣中心沒畫到就是壞了。有沒有挪、挪幾個像素每次都印出來
+                const p = await G(TAP_AT(id, id === 'plant')), got = p && await G('g.pick(' + p.x + ',' + p.y + ')'), stand = await G('g.map.places[' + JSON.stringify(id) + '].stand');
+                if (p && p.moved) shifted.push(id + ' 挪 ' + p.moved + ' 像素');
+                if (got !== id) { why.push(id + '：點它拿到 ' + got); continue; }
+                await finger.tap(p);
+                if (!(await untilG('g.hero.walking || g.hero.path > 0', 1500))) { why.push(id + '：點了沒有開始走'); continue; }
+                await G('g.arrive()');
+                if (!(await until(async () => (await call('heroDist', stand[0], stand[1])) < 0.8, 3000))) why.push(id + '：沒走到站位 ' + stand);
+                if (!(await done())) why.push(id + '：走到了，沒有做它的事');
+                if ((await run('__g34.nav.current')) !== 'camp') { await run('__g34.nav.show("camp")'); await sleep(900); }
+            }
+            await G('g.world.setFixedIcon("plant", g.fixed.plant.info.icon)');
+            await run('__g34.screens.camp.open()');
+            say('      沒有點正中央的：' + (shifted.join('、') || '沒有') + '（只有盆栽可以挪）');
+            if (why.length) return why.join('；');
+        });
+    }
+    /** 固定物合併 N2（段名 merge）：滿載省了多少、隊員在後面時只有那一樣變淡、營火的火照樣會動。 */
+    async function mergeSteps() {
+        if (!is3d()) return;
+        const N1_FULL = 104, SAVE = 20;         // 104＝N1 做完、N2 之前量的（2026-12-30，1600×900；同一個站位、同一份滿載的存檔）
+        const at0 = await G('({ x: g.hero.x, y: g.hero.y })'), home = async () => { await call('skyStand', at0.x, at0.y, 'mid', 1.5); await sleep(300); };
+        await step('merge', 'N2 滿載（80 件＋小屋＋30 朵花）draw call ≤ ' + (N1_FULL - SAVE) + '（N1 是 ' + N1_FULL + '，要少 ' + SAVE + ' 個以上）；三樣畫出來的 draw call ≤ 13', async () => {
+            await gardenPrepFull();
+            await call('seedGarden', 'all');
+            await home();
+            await sleep(1500);
+            let calls = 0, tri = 0;
+            for (let i = 0; i < 6; i++) { const m = await sampleNow(); calls = Math.max(calls, m.calls); tri = Math.max(tri, m.triangles); await sleep(150); }
+            const n = await G('g.items.length'), flowers = await G('g.world.flowers && g.world.flowers.info.plants');
+            // 同一刻把三樣藏起來再畫一次：差的就是它們真的用掉幾個 draw call
+            const three = await G('(() => { const w = g.world, T = w.parts.places.things, ids = ["sign", "fire", "ruins"], on = () => { w.frame(0, { render: true }); return g.view3d.calls; }, a = on(); try { ids.forEach(k => { T[k].visible = false; }); return a - on(); } finally { ids.forEach(k => { T[k].visible = true; }); } })()');
+            say('      地上 ' + n + ' 件、花 ' + flowers + ' 朵：draw call 最多 ' + calls + '（比 N1 少 ' + (N1_FULL - calls) + '）｜三角形 ' + tri + '｜告示板＋營火＋遺跡 ' + three + ' 個 draw call');
+            const why = [];
+            if (n < 60 || flowers !== 30) why.push('沒有擺滿：' + n + ' 件、' + flowers + ' 朵花');
+            if (!(calls > 0 && calls <= N1_FULL - SAVE)) why.push('滿載 draw call ' + calls + '，沒有比 N1 少 ' + SAVE + ' 個以上');
+            if (!(three > 0 && three <= 13)) why.push('三樣用了 ' + three + ' 個 draw call');
+            if (why.length) return why.join('；');
+        });
+        await step('merge', 'N2 隊員走到帳篷、告示板、石頭迷宮後面：只有那一樣變淡（每一個不是影子的零件都淡、別樣的零件不動）；走開 → 放回去', async () => {
+            const look = () => G(`(() => { const T = g.world.parts.places.things, out = { faded: {}, mats: {} };
+                for (const id of Object.keys(T)) { const l = []; T[id].traverse(o => { if (o.isMesh && o.visible && o.material.depthWrite) l.push(o.material.transparent ? Math.round(o.material.opacity * 1000) / 1000 : 1); }); out.mats[id] = l; }
+                for (const id of ['tent', 'sign', 'ruins']) out.faded[id] = g.world.faded[id];
+                return out; })()`);
+            const why = [], line = [];
+            for (const [id, x, y] of [['tent', 12.5, 4.5], ['sign', 14.5, 5.5], ['ruins', 24.5, 1.5]]) {
+                await call('skyStand', x, y, 'mid', 3);
+                const a = await look();
+                line.push(id + ' ' + a.faded[id] + '［' + a.mats[id].join(' ') + '］');
+                if (!(a.faded[id] < 0.9)) why.push('隊員在 ' + id + ' 後面，faded 還是 ' + a.faded[id]);
+                if (!a.mats[id].length || a.mats[id].some(o => !(o < 0.9))) why.push(id + ' 有零件沒變淡：' + a.mats[id]);
+                for (const k of Object.keys(a.mats)) if (k !== id && !(a.faded[k] < 0.999) && a.mats[k].some(o => o !== 1)) why.push(id + ' 變淡時 ' + k + ' 的零件也變了：' + a.mats[k]);
+                await call('skyStand', 13.5, 12.5, 'mid', 3);
+                const b = await look();
+                if (Object.keys(b.mats).some(k => b.mats[k].some(o => o !== 1))) why.push('走開之後沒放回去：' + JSON.stringify(b.mats));
+            }
+            say('      ' + line.join('｜'));
+            await home();
+            if (why.length) return why.join('；');
+        });
+        await step('merge', 'N2 營火：火焰照樣會動（同一個鏡頭隔 0.2 秒各畫一張，火的像素有變、石頭和木柴沒變）', async () => {
+            await call('skyStand', 11.5, 9.5, 'near', 4);
+            const o = await run(`(() => {
+                const g = __g34.screens.camp.game, fire = g.world.parts.places.things.fire, flame = fire.children.find(k => k.isGroup);
+                const under = (o, root) => { for (let p = o; p; p = p.parent) if (p === root) return true; return false; };
+                const preds = [o => under(o, flame), o => under(o, fire) && !under(o, flame), () => false];
+                const a = __c.layerShots(preds).out; g.simulate(0.2); const b = __c.layerShots(preds).out;
+                const diff = (p, q) => { let n = 0; for (let i = 0; i < p.length; i += 4) if (Math.abs(p[i] - q[i]) + Math.abs(p[i + 1] - q[i + 1]) + Math.abs(p[i + 2] - q[i + 2]) > 24) n++; return n; };
+                return { flame: diff(a[0], a[2]), still: diff(a[1], a[2]), flameMoved: diff(a[0], b[0]), stillMoved: diff(a[1], b[1]) };
+            })()`);
+            say('      火焰 ' + o.flame + ' 個像素、0.2 秒後變了 ' + o.flameMoved + '｜石頭、木柴、影子 ' + o.still + ' 個像素、變了 ' + o.stillMoved);
+            await home();
+            if (!(o.flame > 500 && o.still > 500)) return '火或石頭沒有畫出來：' + JSON.stringify(o);
+            if (!(o.flameMoved > 100)) return '火沒有動：' + JSON.stringify(o);
+            if (o.stillMoved > 100) return '石頭、木柴跟著動了（或鏡頭還在動）：' + JSON.stringify(o);
+        });
+    }
+    /** 營地天空與森林 N1：?nofog 一輪——scene.fog 是 null，天空照畫。 */
+    async function noFogRound() {
+        if (!(await openRound('nofog', '?debug&nofog', '不要霧（?nofog）'))) return;
+        await step('boot', '開機：renderer 是 3d、scene.fog 是 null、天空照畫、走幾步還是 null', async () => {
+            const s = await call('state');
+            if (s.renderer !== '3d') return 'renderer 是 ' + s.renderer;
+            const fog = () => G('g.world.scene.fog === null');
+            if (!(await fog())) return '?nofog 時 scene.fog 不是 null';
+            await call('skyStand', 11.5, 9.5, 'mid', 1);
+            if (!(await fog())) return '走了一秒之後 scene.fog 又有了';
+            if (!(await G('!!g.world.sky && g.world.sky.info.visible'))) return '天空沒有畫';
+        }, { always: true });
     }
     /** 營地天空與森林 N1：?nosky 一輪——不建天空和大冠鷲、屋外的底是純色、其他照常。 */
     async function noSkyRound() {
@@ -4858,7 +4992,7 @@ async function main() {
     }
 
     // 有點名輪（3d,2d,nogl）就只走那幾輪；只點段名（fingers…）就每一輪都進去、只跑那一段
-    const runs = n => !ONLY || !ONLY.some(g => ['3d', '2d', 'nogl', 'gl1', 'noambient', 'nomodel', 'nohut', 'noflower', 'nosky', 'toon0', 'gl1all', 'toonbad', 'music', 'piano', 'clarinet', 'sandbox'].includes(g)) || ONLY.includes(n);
+    const runs = n => !ONLY || !ONLY.some(g => ['3d', '2d', 'nogl', 'gl1', 'noambient', 'nomodel', 'nohut', 'noflower', 'nosky', 'nofog', 'toon0', 'gl1all', 'toonbad', 'music', 'piano', 'clarinet', 'sandbox'].includes(g)) || ONLY.includes(n);
     // ---------- 會動的小東西（S4）：3d 和 gl1 兩輪各走一次；?noambient 另外一輪 ----------
     async function ambientStep() {
         await step('ambient', '小東西：6 個 draw call、蝴蝶會動、連跑 60 秒不壞、三角形和每幀毫秒在預算裡', async () => {
@@ -5095,6 +5229,7 @@ async function main() {
             await ambientStep();
             await commonSteps()();
             await fingerSteps();
+            await mergeTapStep();       // 固定物合併 N2：手指點五個固定物（擺滿之前，前面沒有擺設擋著）
             await carrySteps();
             await navSteps();
             await actsSteps();
@@ -5111,6 +5246,7 @@ async function main() {
             await gardenS8FullStep();
             await skyDenseStep();       // 營地天空與森林 N1
             await skySteps();
+            await mergeSteps();         // 固定物合併 N2（在 sky 段後面：一樣要擺滿的營地）
             await playsSteps();         // 營地樂器 S5
         } else {
             say('  （開機那一步沒過，這一輪後面不走）');
@@ -5525,6 +5661,7 @@ async function main() {
     if (runs('nohut')) await noHutRound();
     if (runs('noflower')) await noFlowerRound();
     if (runs('nosky')) { await noSkyRound(); await skyBadRound(); }
+    if (runs('nofog')) await noFogRound();
     await toonRounds();
     if (!ONLY || ONLY.includes('music')) await musicRound();       // 營地樂器 S1：試聽頁（只點別的段名的時候不走）
     if (!ONLY || ONLY.includes('piano')) await pianoRound();       // 營地樂器 S3：鋼琴（只點別的段名的時候不走）

@@ -1559,6 +1559,51 @@ console.log('營地天空與森林 N1（treeplan、props3d、sky3d）');
     sky.dispose();
 }
 
+console.log('營地固定物合併 N2（props3d 的 createPlaces）');
+{
+    // 合併前的樣子：2026-12-30 動 createPlaces 之前，在 Node 裡用當時的 props3d.js 建一次，逐個 mesh 數三角形、逐個頂點量世界座標的外框（取到小數 5 位）。
+    // 樣子真的要改的時候（不是合併）才重量這張表。
+    const BEFORE = {
+        sign: { meshes: 6, tris: 84, min: [13.95, 0, 6.33], max: [15.05, 1.23, 6.77] },
+        fire: { meshes: 13, tris: 296, min: [13, -0.02507, 8.04347], max: [14, 0.695, 8.95513] },
+        ruins: { meshes: 14, tris: 252, min: [22.95, 0, 1.97366], max: [25.75, 1.455, 3.73] },
+        tent: { meshes: 5, tris: 62, min: [11, 0, 5.00398], max: [14, 2.75, 7.4] },
+        plant: { meshes: 5, tris: 368, min: [4.24, 0, 7.3], max: [4.76, 0.64656, 7.7] }
+    };
+    const T3 = THREE_ITEMS, places = createPlaces(Grid.parseMap(CAMP_MAP)), now = {};
+    places.group.updateMatrixWorld(true);
+    check(JSON.stringify(Object.keys(places.things).sort()) === JSON.stringify(['fire', 'plant', 'ruins', 'sign', 'tent']) && Object.values(places.things).every(g => g.isGroup), 'things 的五個 id 都還在、各自是 Group');
+    for (const id of Object.keys(BEFORE)) {
+        const list = [], box = new T3.Box3(), v = new T3.Vector3();
+        places.things[id].traverse(o => { if (o.isMesh) list.push(o); });
+        let tris = 0;
+        for (const m of list) { const g = m.geometry, p = g.attributes.position; tris += (g.index ? g.index.count : p.count) / 3; for (let i = 0; i < p.count; i++) box.expandByPoint(v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld)); }
+        const b = BEFORE[id], off = Math.max(...box.min.toArray().map((x, i) => Math.abs(x - b.min[i])), ...box.max.toArray().map((x, i) => Math.abs(x - b.max[i])));
+        now[id] = list;
+        check(tris === b.tris && off < 0.001, id + '：三角形 ' + tris + '（合併前 ' + b.tris + '）、外框差 ' + off.toFixed(5) + '（< 0.001）');
+    }
+    const three = ['sign', 'fire', 'ruins'], count = three.reduce((a, id) => a + now[id].length, 0);
+    check(count <= 13, '告示板＋營火＋遺跡 ' + three.map(id => now[id].length).join('＋') + '＝' + count + ' 個 mesh（≤ 13；合併前 33）');
+    // 只查「合計 ≤ 13」的話，漏合一塊石頭（遺跡 2 → 3）不會紅，所以每一樣現在幾個也釘住；零件真的要增減時才改這三個數
+    check(now.sign.length === 2 && now.fire.length === 5 && now.ruins.length === 2, '三樣各自的 mesh 數：告示板 ' + now.sign.length + '（2）、營火 ' + now.fire.length + '（5）、遺跡 ' + now.ruins.length + '（2）');
+    check(now.tent.length === BEFORE.tent.meshes && now.plant.length === BEFORE.plant.meshes, '帳篷、盆栽沒有合（還是各 5 個 mesh）');
+    const owner = new Map(), shared = [];
+    for (const id of Object.keys(now)) for (const m of now[id]) { if (owner.has(m.material) && owner.get(m.material) !== id) shared.push(owner.get(m.material) + '、' + id); owner.set(m.material, id); }
+    check(!shared.length, '每一樣有自己的材質（淡出照材質改透明度，共用會一起變淡）' + (shared.length ? '；共用的：' + shared.join('；') : ''));
+    const thin = []; places.group.traverse(o => { if (o.isMesh && o.userData.thin) thin.push(o); });
+    const triOf = m => (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3;
+    check(thin.length === 2 && thin.every(m => now.tent.includes(m)) && thin.map(triOf).sort((a, b) => a - b).join() === '1,24', '標了 thin 的還是帳篷的旗子（1 個三角形）和旗桿（24 個），沒有跟別的合在一起（' + thin.map(triOf).join('、') + '）');
+    check([].concat(...Object.values(now)).every(m => m.frustumCulled === false && /uLogZ/.test(String(m.material.onBeforeCompile))), '每一個 mesh 都不裁切、材質都會跟著地面彎');
+    // 營火的火焰沒有合進去：update 之後真的動
+    const flame = places.things.fire.children.find(o => o.isGroup), look = () => [flame.scale.x, flame.scale.y, flame.rotation.y].join();
+    places.update(1); const f1 = look(); places.update(1.1);
+    check(flame && flame.children.length === 2 && look() !== f1, '營火的兩片火焰還是分開的一組、會動');
+    // 頂點上的顏色剛好就是原本那幾種
+    const hexes = id => { const set = new Set(), c = new T3.Color(); for (const m of now[id]) if (m.material.vertexColors) for (let i = 0, a = m.geometry.attributes.color; i < a.count; i++) set.add(c.fromBufferAttribute(a, i).getHexString()); return Array.from(set).sort().join(); };
+    check(hexes('sign') === '9a6b43,c99862,fff1b8,fffdf5' && hexes('fire') === '7c5334,aeb4c2' && hexes('ruins') === 'b6aecb', '合併後頂點上的顏色跟原本的零件一樣（告示板 ' + hexes('sign') + '｜營火 ' + hexes('fire') + '｜遺跡 ' + hexes('ruins') + '）');
+    places.dispose();
+}
+
 console.log('擺設互動（itemacts、items3d）');
 {
     const ids = Object.keys(ITEM_ACTS);
