@@ -1585,6 +1585,14 @@ console.log('營地可以點的動植物 N3（naturedata、naturerules、nature3
         if (day && !/^20\d\d-\d\d-\d\d$/.test(day)) why.push('審稿日期的寫法不對：' + day);
         if (day && /^未查證/.test(x.src || '')) why.push('出處寫未查證，不能填審稿日期');
         if (natureVisible(id, false) !== !!day || natureVisible(id, true) !== true) why.push('natureVisible 不對');
+        // 兩個方向都守：不管真的日期填了沒，暫時換成「沒審過」「審過」各走一次營地用的那條路（跟 FLOWER_CHECKED 的檢查同一種做法，做完放回去）
+        for (const date of ['', '2026-12-31']) {
+            NATURE_CHECKED[id] = date;
+            const plain = natureLine(row, natureVisible(id, false)), draft = natureLine(row, natureVisible(id, true));
+            if (plain !== (date ? row[2] + x.care : NATURE_WAIT)) why.push((date ? '審過了，' : '沒審過，') + '一般網址說的是「' + plain + '」');
+            if (draft !== row[2] + x.care) why.push('草稿模式說的是「' + draft + '」');
+        }
+        NATURE_CHECKED[id] = day;
         const words = [row[2], row[3], x.home, x.eats, x.when, x.care].filter(Boolean), shut = natureLine(row, false);
         if (shut !== NATURE_WAIT || words.some(w => shut.indexOf(w) >= 0)) why.push('沒審過的那一句漏出草稿');
         if (natureLine(row, true) !== row[2] + x.care) why.push('看過的那一句要是事實＋安全提醒');
@@ -1592,6 +1600,20 @@ console.log('營地可以點的動植物 N3（naturedata、naturerules、nature3
         check(!why.length, id + ' ' + row[0] + '：欄位、字數、審稿、沒審過不漏字' + (why.length ? '；' + why.join('；') : ''));
     }
     check(Object.keys(NATURE_CHECKED).every(id => NATURE[id]) && natureVisible('nat-nobody', true) === false && fixedNature('nat-nobody') === null && fixedNature('constructor') === null, '不認得的 id：看不到、沒有站位');
+    // 泡泡只用三個欄位：名字、事實、安全提醒。NATURE_CHECKED 的日期只管這幾個；圖鑑的欄位（問的話、住哪裡、吃什麼、什麼時候）使用者還沒審
+    {
+        const used = [], spy = (o, tag) => new Proxy(o, { get(t, k) { used.push(tag + String(k)); return t[k]; } });
+        const fake = spy(['〔名〕', '〔圖〕', '〔事實〕', '〔問〕', null, spy({ home: '〔住〕', eats: '〔吃〕', when: '〔時〕', care: '〔提醒〕', group: '〔類〕', clue: '〔線索〕', src: '〔出處〕' }, '5.')], '');
+        const line = natureLine(fake, true), read = Array.from(new Set(used)).sort().join(), shut = natureLine(fake, false);
+        check(line === '〔事實〕〔提醒〕' && read === '2,5,5.care' && shut === NATURE_WAIT, '泡泡那一句只讀事實和安全提醒（讀了 ' + read + '：' + line + '）');
+        const strip = u => fs.readFileSync(u, 'utf8').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, ''), root = new URL('../', import.meta.url), users = [];
+        const walk = dir => { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { const u = new URL(encodeURIComponent(e.name) + (e.isDirectory() ? '/' : ''), dir); if (e.isDirectory()) { if (e.name !== 'test') walk(u); } else if (/\.js$/.test(e.name) && /naturedata/.test(strip(u))) users.push(u.href.slice(root.href.length)); } };
+        walk(root);
+        check(users.join() === 'screens/campscreen3d.js', '用到動植物資料的只有營地的泡泡（' + users.join('、') + '）；圖鑑（N4）要用之前先給沒審過的欄位設審稿閘，再改這一條');
+        const cam = strip(new URL('../screens/campscreen3d.js', import.meta.url)), from = cam.indexOf('row = NATURE[id]'), body = cam.slice(from, cam.indexOf('return true;', from));
+        const refs = (cam.match(/\bNATURE\b/g) || []).length, uses = body.replace('row = NATURE[id]', '').replace('!row', '').replace('natureLine(row,', '').match(/\brow\b(\[[^\]]*\]|\.\w+)?/g) || [];
+        check(from > 0 && refs === 2 && uses.join('｜') === 'row[0]' && body.indexOf('natureLine(row, natureVisible(id, Daily.draft))') > 0, '營地的泡泡自己只拿名字，其他的字都從 natureLine 來、看 natureVisible 開不開（自己拿 ' + uses.join('｜') + '、NATURE 出現 ' + refs + ' 次）');
+    }
     // 會有危險的四種一定帶安全提醒（卡片上跟事實一起出來）
     for (const [id, re] of [['nat-aroid', /不要摸.*不要折/], ['nat-fungi', /不要採.*不要吃/], ['nat-snail', /不要用手摸/], ['nat-spider', /不要抓/]]) check(re.test(natureLine(NATURE[id], true)), id + '：安全提醒跟著那一句一起說');
 

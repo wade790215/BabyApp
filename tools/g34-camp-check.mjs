@@ -8,9 +8,9 @@
 //                       （sky＝營地天空與森林 N1（2026-12-30），在 3d、gl1 兩輪走：站在樹最密的地方的 draw call、天空佔畫面多少、走到四邊有沒有露出深藍、
 //                        進屋和佈置時關掉、大冠鷲盤旋一圈在不在天空裡看不看得到；自己會換 1600×900、1024×768 兩種大小；nosky 那一輪是 ?nosky 不建天空）
 //                       （merge＝固定物合併 N2（2026-12-30），在 3d、gl1 兩輪走：手指點五個固定物走得到、滿載 draw call ≤ 84、隊員在後面時只有那一樣變淡、營火的火會動；nofog 那一輪是 ?nofog 不要霧）
-//                       （nature＝可以點的動植物 N3（2026-12-31），在 3d、gl1 兩輪走：手指點八種走到旁邊、冒泡泡、記成看過；沒審過時畫面上一句草稿都找不到；跟擺設疊在一起時擺設優先；
+//                       （nature＝可以點的動植物 N3（2026-12-31），在 3d、gl1 兩輪走：手指點八種走到旁邊、冒泡泡、記成看過；審過的（NATURE_CHECKED 有日期）看得到事實和安全提醒、把日期暫時拿掉就一句都找不到、圖鑑的欄位怎樣都不出現；跟擺設疊在一起時擺設優先；
 //                        四周擺滿照樣有反應；佈置和屋裡點不到；沒把旁邊的隊員蓋掉一半、筆筒樹和欒樹擋住隊員時會變淡；world 收掉時有釋放；開關 20 次不漏；滿載只多 3 個 draw call。nonature 那一輪是 ?nonature 不建，後面接一輪「建到一半壞掉」、
-//                        兩輪一般網址（沒有 ?debug、?draft；WebGL 2、WebGL 1）點八種確認沒審過的字不會出現）
+//                        兩輪一般網址（沒有 ?debug、?draft；WebGL 2、WebGL 1）點八種：先照真的日期，再把八種的日期在網頁的記憶體裡拿掉，確認沒審過的字不會出現）
 //                       （hut、garden＝營地小屋與種花，2026-12-27；S1 的 hut 是地圖、搬家、存檔那幾步，garden 還是空的；
 //                        S2 的 hut 在 3d、gl1 兩輪多看小屋畫出來、+2 draw call、會彎、擋住隊員時淡掉、點了走到門口；nohut 那一輪是 ?nohut 不建小屋；
 //                        S7 的 garden 在 3d、gl1 兩輪看花圃和花（draw call、像素、顏色、彎曲、存檔改了畫面跟著換、點花圃走到站位）；noflower 那一輪是 ?noflower 不建花）
@@ -4854,6 +4854,18 @@ async function main() {
     const natureRules = () => run('import("/src/modules/grade34/naturerules.js").then(m => m.FIXED_NATURE)');
     /** 畫面上現在看得到的每一個字（Pixi 的文字節點，一路到最上層都看得見的），空白和換行拿掉接成一串。 */
     const screenText = () => run('(() => { const out = []; const walk = n => { if (!n || n.visible === false || n.renderable === false || n.alpha === 0) return; if (typeof n.text === "string") out.push(n.text); (n.children || []).forEach(walk); }; walk(__g34.pixi.stage); return out.join("|").replace(/\\s+/g, ""); })()');
+    /** 動植物資料裡會變成字的那幾格（空白拿掉）：bubble＝泡泡上的（事實、安全提醒；NATURE_CHECKED 的日期管的是這兩樣），book＝圖鑑才會用到的（問的話、住哪裡、吃什麼、什麼時候；還沒審，現在哪裡都不能出現）。 */
+    const natureWords = async () => {
+        const o = await run('Promise.all([import("/src/modules/grade34/naturedata.js"), import("/src/modules/grade34/camphints.js")]).then(([d, h]) => ({ N: d.NATURE, C: d.NATURE_CHECKED, wait: h.NATURE_WAIT, book: h.NATURE_BOOK_ON }))');
+        const strip = t => t.replace(/\s+/g, ''), ids = Object.keys(o.N), pick = (id, l) => l.filter(Boolean).map(t => ({ id, t: strip(t) }));
+        o.bubble = [].concat(...ids.map(id => pick(id, [o.N[id][2], o.N[id][5].care])));
+        o.books = [].concat(...ids.map(id => pick(id, [o.N[id][3], o.N[id][5].home, o.N[id][5].eats, o.N[id][5].when])));
+        /** 現在畫面上點的是 id、那兩樣可以顯示（shown）時，哪些字不能出現：圖鑑的全部，加上不是牠的、或還不能顯示的泡泡字。 */
+        o.secret = (id, shown) => o.books.concat(o.bubble.filter(w => !(shown && w.id === id))).map(w => w.t);
+        return o;
+    };
+    /** 把這幾種的審稿日期在「這個網頁的記憶體裡」換掉（模組匯出的是同一個物件；跟 logic-test 對 FLOWER_CHECKED 的做法一樣）。硬碟上的檔不動、重新整理就沒了，不是 App 的開關。用完要用原本的日期放回去。 */
+    const setChecked = dates => run('import("/src/modules/grade34/naturedata.js").then(m => (Object.assign(m.NATURE_CHECKED, ' + JSON.stringify(dates) + '), true))');
     /** 那五格上原本的樹有沒有畫：那一格正中間 0.2 格以內有沒有不透明、看得見的 InstancedMesh 的一片。 */
     const treesAt = () => G(`(() => { const out = {}, T = g.world.THREE, m = new T.Matrix4(); for (const k of ["2,1", "0,4", "0,6", "0,9", "27,9"]) { const c = k.split(",").map(Number); let n = 0;
         g.world.scene.traverse(o => { if (!o.isInstancedMesh || o.material.transparent || o.name.indexOf("nature") === 0) return; for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m); const e = m.elements; if (Math.hypot(e[12] - c[0] - 0.5, e[14] - c[1] - 0.5) < 0.2 && e[0] * e[0] + e[1] * e[1] + e[2] * e[2] > 1e-4) n++; } }); out[k] = n; } return out; })()`);
@@ -4878,7 +4890,7 @@ async function main() {
                 if (!(await untilG('g.hero.walking || g.hero.path > 0', 1500))) { why.push(f.id + '：點了沒有開始走'); continue; }
                 await G('g.arrive()');
                 if (!(await untilG('g.nature.taps === ' + (got.taps + 1), 3000))) { why.push(f.id + '：走到了，牠沒有反應'); continue; }
-                const o = await run('Promise.all([import("/src/modules/grade34/naturedata.js"), import("/src/modules/grade34/camphints.js")]).then(([d, h]) => { const g = __g34.screens.camp.game, r = d.NATURE[' + J(f.id) + ']; return { last: g.nature.last, stood: g.nature.stood, acting: g.nature.acting, bubble: g.bubble && { title: g.bubble.title, text: g.bubble.text, action: g.bubble.action && g.bubble.action.caption }, name: r[0], want: h.natureLine(r, true), book: h.NATURE_BOOK_ON ? h.NATURE_BOOK : null, seen: __g34.Save.seen(' + J(f.id) + '), x: g.hero.x, y: g.hero.y }; })');
+                const o = await run('Promise.all([import("/src/modules/grade34/naturedata.js"), import("/src/modules/grade34/camphints.js")]).then(([d, h]) => { const g = __g34.screens.camp.game, r = d.NATURE[' + J(f.id) + ']; return { last: g.nature.last, stood: g.nature.stood, acting: g.nature.acting, bubble: g.bubble && { title: g.bubble.title, text: g.bubble.text, action: g.bubble.action && g.bubble.action.caption }, name: r[0], want: r[2] + r[5].care, book: h.NATURE_BOOK_ON ? h.NATURE_BOOK : null, seen: __g34.Save.seen(' + J(f.id) + '), x: g.hero.x, y: g.hero.y }; })');
                 if (o.last !== f.id || !o.acting.includes(f.id)) why.push(f.id + '：動的是 ' + o.last + '／' + o.acting);
                 if (!o.stood || !f.beside.some(s => Math.hypot(o.x - s[0] - 0.5, o.y - s[1] - 0.5) < 0.35)) why.push(f.id + '：隊員站在 (' + o.x.toFixed(1) + ', ' + o.y.toFixed(1) + ')，要在 ' + J(f.beside));
                 if (!o.bubble || o.bubble.title !== o.name || o.bubble.text !== o.want || (o.bubble.action || null) !== o.book) why.push(f.id + '：泡泡是 ' + J(o.bubble));
@@ -4892,39 +4904,43 @@ async function main() {
             say('      走到：' + line.join('、'));
             if (why.length) return why.join('；');
         });
-        await step('nature', 'N3 還沒審過（不是草稿模式）：八種的泡泡都只說「等大人看過就會出現」，整個畫面找不到任何一句草稿；草稿模式找得到', async () => {
-            const why = [], rows = await run('import("/src/modules/grade34/naturedata.js").then(m => ({ N: m.NATURE, C: m.NATURE_CHECKED }))'), was = await run('__g34.Daily.draft');
-            const all = [], strip = t => t.replace(/\s+/g, '');
-            for (const id of Object.keys(rows.N)) { const r = rows.N[id]; if (!rows.C[id]) for (const t of [r[2], r[3], r[5].home, r[5].eats, r[5].when, r[5].care]) if (t) all.push(strip(t)); }
+        await step('nature', 'N3 審稿：八種各試「沒審過／審過」×「一般／草稿模式」——審過或草稿就看得到牠的事實和安全提醒、沒審過只說「等大人看過就會出現」；圖鑑的欄位怎樣都不出現', async () => {
+            const why = [], W = await natureWords(), was = await run('__g34.Daily.draft'), strip = t => t.replace(/\s+/g, '');
+            let looked = 0;
             try {
-                for (const f of RULES) for (const draft of [false, true]) {
-                    if (rows.C[f.id]) continue;          // 大人看過的本來就看得到
+                for (const f of RULES) for (const date of ['', '2026-12-31']) for (const draft of [false, true]) {
+                    const shown = !!date || draft, what = f.id + (date ? '（審過' : '（沒審過') + (draft ? '、草稿模式）' : '）'), r = W.N[f.id], said = shown ? r[2] + r[5].care : W.wait;
+                    await setChecked({ [f.id]: date });
                     await run('(__g34.Daily.draft = ' + draft + ', true)');
                     await stand(NATURE_FROM[f.id]);
                     await G('(g.tapNature(' + J(f.id) + '), g.arrive(), true)');
-                    if (!(await untilG('g.bubble && g.bubble.title === ' + J(rows.N[f.id][0]), 2000))) { why.push(f.id + '：沒有泡泡'); continue; }
+                    if (!(await untilG('g.bubble && g.bubble.title === ' + J(r[0]), 2000))) { why.push(what + '：沒有泡泡'); continue; }
                     await sleep(120);
-                    const text = await screenText(), leak = all.filter(t => text.includes(t));
-                    if (!draft && (leak.length || !text.includes('等大人看過就會出現'))) why.push(f.id + ' 沒審過：畫面上有 ' + J(leak) + '／' + text.slice(0, 80));
-                    if (draft && !text.includes(strip(rows.N[f.id][2]))) why.push(f.id + ' 草稿模式：畫面上找不到事實（這一步的掃字法沒有用）');
+                    const text = await screenText(), b = await G('g.bubble.text'), leak = W.secret(f.id, shown).filter(t => text.includes(t));
+                    looked++;
+                    if (b !== said || !text.includes(strip(said))) why.push(what + '：泡泡是「' + b + '」，要「' + said + '」（畫面上' + (text.includes(strip(said)) ? '有' : '沒有') + '）');
+                    if (leak.length) why.push(what + '：畫面上有 ' + J(leak));
                 }
-            } finally { await run('(__g34.Daily.draft = ' + J(was) + ', true)'); }
+            } finally { await setChecked(W.C); await run('(__g34.Daily.draft = ' + J(was) + ', true)'); }
+            say('      看了 ' + looked + ' 個泡泡；泡泡的字 ' + W.bubble.length + ' 句、圖鑑的字 ' + W.books.length + ' 句');
+            if (looked !== RULES.length * 4) why.push('只看到 ' + looked + ' 個泡泡');
             if (why.length) return why.join('；');
         });
         await step('nature', 'N3 動植物的泡泡沒有「看圖鑑」鈕（八種、審過和沒審過都一樣；N4 把 NATURE_BOOK_ON 打開之後就要有）；擺設的泡泡照舊有', async () => {
-            const why = [], on = await run('import("/src/modules/grade34/camphints.js").then(h => h.NATURE_BOOK_ON)'), was = await run('__g34.Daily.draft');
+            const why = [], on = await run('import("/src/modules/grade34/camphints.js").then(h => h.NATURE_BOOK_ON)'), was = await run('__g34.Daily.draft'), dates = (await natureWords()).C;
             const shown = async () => ({ text: (await screenText()).includes('看圖鑑'), action: await G('!!(g.bubble && g.bubble.action)') });
             try {
-                for (const f of RULES) for (const draft of [false, true]) {
+                for (const f of RULES) for (const [date, draft] of [['', false], ['', true], ['2026-12-31', false]]) {
+                    await setChecked({ [f.id]: date });
                     await run('(__g34.Daily.draft = ' + draft + ', true)');
                     await stand(NATURE_FROM[f.id]);
                     await G('(g.tapNature(' + J(f.id) + '), g.arrive(), true)');
                     if (!(await untilG('g.nature.last === ' + J(f.id) + ' && !!g.bubble', 2000))) { why.push(f.id + '：沒有泡泡'); continue; }
                     await sleep(120);
                     const o = await shown();
-                    if (o.text !== on || o.action !== on) why.push(f.id + (draft ? '（草稿）' : '') + '：鈕 ' + J(o) + '，要 ' + on);
+                    if (o.text !== on || o.action !== on) why.push(f.id + (date ? '（審過）' : draft ? '（草稿）' : '（沒審過）') + '：鈕 ' + J(o) + '，要 ' + on);
                 }
-            } finally { await run('(__g34.Daily.draft = ' + was + ', true)'); }
+            } finally { await setChecked(dates); await run('(__g34.Daily.draft = ' + was + ', true)'); }
             const item = await G('(g.items.find(t => t.id.indexOf("camp-") !== 0) || {}).id');
             await stand([11.5, 9.5]);
             await G('(g.tapThing(' + J(item) + '), g.arrive(), true)');
@@ -5164,43 +5180,54 @@ async function main() {
             await send('Network.setCacheDisabled', { cacheDisabled: false }).catch(() => null);
         }
     }
-    /** N3：一般網址（沒有 ?debug、沒有 ?draft，小孩開的就是這一種）——真的點八種，沒審過的字一句都不能出現。跟著 nonature 那一輪走，WebGL 2、WebGL 1 各一次。
+    /** N3：一般網址（沒有 ?debug、沒有 ?draft，小孩開的就是這一種）——真的點八種，走兩遍。跟著 nonature 那一輪走，WebGL 2、WebGL 1 各一次。
+     *  第一遍照檔案裡真的日期：審過的看得到事實和安全提醒，沒審過的只說等大人看過。第二遍把八種的日期在網頁的記憶體裡全部拿掉（setChecked）：
+     *  走的是同一個 App、同一段程式、同一根手指，只有日期不一樣，所以八種都審過了之後「沒審過的字不會漏出來」還是有東西守著。圖鑑的欄位兩遍都不能出現。
      *  Daily.draft 是網址決定的，這裡不碰它；看得到的 Pixi 文字、整個 DOM（文字、標題、每個屬性）、打開圖鑑那一頁（泡泡上的「看圖鑑」鈕先不顯示，直接叫 nav.show）都掃。 */
     async function naturePlainRound(name, query) {
         if (!(await openRound(name, query, '一般網址，沒有 ?debug／?draft'))) return;
-        await step('nature', '一般網址真的點八種：泡泡只有名字和「等大人看過就會出現」，畫面、DOM、圖鑑都找不到任何一句沒審過的字', async () => {
-            const J = JSON.stringify, why = [], RULES = await natureRules(), strip = t => t.replace(/\s+/g, '');
+        await step('nature', '一般網址真的點八種，走兩遍（真的日期／日期全拿掉）：審過的說事實和安全提醒，沒審過的只說「等大人看過就會出現」；畫面、DOM、圖鑑都找不到不該出現的字', async () => {
+            const J = JSON.stringify, why = [], RULES = await natureRules(), strip = t => t.replace(/\s+/g, ''), W = await natureWords();
             const env = await run('({ search: location.search, draft: __g34.Daily.draft })');
             if (/debug|draft/.test(env.search) || env.draft) return '這一輪不是一般網址：' + J(env);
             await run('__g34.nav.show("camp")'); await sleep(1500);
             const s = await call('state');
             if (s.renderer !== '3d' || (name === 'natplain1' && s.webgl2 !== false)) return 'renderer ' + s.renderer + '、webgl2 ' + s.webgl2;
-            const D = await run('Promise.all([import("/src/modules/grade34/naturedata.js"), import("/src/modules/grade34/camphints.js")]).then(([d, h]) => ({ N: d.NATURE, C: d.NATURE_CHECKED, wait: h.NATURE_WAIT, book: h.NATURE_BOOK_ON, open: Object.keys(d.NATURE).map(id => [id, h.natureLine(d.NATURE[id], true)]) }))');
             const dom = () => run('document.title + "|" + document.documentElement.textContent + "|" + Array.from(document.querySelectorAll("*")).map(e => Array.from(e.attributes).map(a => a.value).join(" ")).join(" ")').then(strip);
-            const secret = [];
-            for (const id of Object.keys(D.N)) if (!D.C[id]) { const r = D.N[id], x = r[5]; for (const t of [r[2], r[3], x.home, x.eats, x.when, x.care]) if (t) secret.push(strip(t)); }
-            const leaks = async () => { const t = (await screenText()) + '|' + (await dom()); return secret.filter(q => t.includes(q)); };
+            const leaks = async secret => { const t = (await screenText()) + '|' + (await dom()); return secret.filter(q => t.includes(q)); };
             let clicked = 0;
-            for (const f of RULES) {
-                await run('(__g34.nav.show("camp"), __g34.screens.camp.open(), true)'); await sleep(200);
-                await G('(g.tapCell(11, 8), true)'); await call('skyStand', NATURE_FROM[f.id][0], NATURE_FROM[f.id][1], 'mid', 1.5); await sleep(200);
-                const p = await G('g.center(' + J(f.id) + ')'), taps = await G('g.nature.taps');
-                if (!p) { why.push(f.id + '：不在畫面裡'); continue; }
-                await finger.tap(p); await sleep(150); await G('g.arrive()');
-                if (!(await untilG('g.nature.taps === ' + (taps + 1) + ' && g.nature.last === ' + J(f.id) + ' && !!g.bubble', 3000))) { why.push(f.id + '：點了沒有反應'); continue; }
-                await sleep(300);
-                clicked++;
-                const b = await G('({ title: g.bubble.title, text: g.bubble.text })'), want = D.C[f.id] ? D.open.find(o => o[0] === f.id)[1] : D.wait;
-                if (b.title !== D.N[f.id][0] || b.text !== want) why.push(f.id + '：泡泡是 ' + J(b));
-                if (!D.C[f.id] && !(await screenText()).includes('等大人看過就會出現')) why.push(f.id + '：畫面上沒有「等大人看過就會出現」（掃字法沒有用？）');
-                const l1 = await leaks(); if (l1.length) why.push(f.id + '：漏出 ' + J(l1));
-                if ((await screenText()).includes('看圖鑑') !== D.book) why.push(f.id + '：泡泡上' + (D.book ? '沒有' : '有') + '「看圖鑑」鈕');
-                await run('(__g34.nav.show("book", { find: ' + J(f.id) + ' }), true)'); await sleep(400);
-                const l2 = await leaks(); if (l2.length) why.push(f.id + ' 看圖鑑：漏出 ' + J(l2));
-            }
-            say('      ' + J(env) + '｜webgl2 ' + s.webgl2 + '｜點了 ' + clicked + ' 種、比對 ' + secret.length + ' 句沒審過的字');
+            say('      ' + J(env) + '｜webgl2 ' + s.webgl2);
+            try {
+                for (const blank of [false, true]) {
+                    const dates = {}, counts = []; for (const id of Object.keys(W.N)) dates[id] = blank ? '' : W.C[id];
+                    await setChecked(dates);
+                    say('      ' + (blank ? '第二遍，日期全部拿掉：' : '第一遍，照檔案裡的日期：'));
+                    for (const f of RULES) {
+                        const shown = !!dates[f.id], what = f.id + (blank ? '（拿掉日期）' : shown ? '（審過）' : '（沒審過）'), r = W.N[f.id], want = shown ? r[2] + r[5].care : W.wait;
+                        await run('(__g34.nav.show("camp"), __g34.screens.camp.open(), true)'); await sleep(200);
+                        await G('(g.tapCell(11, 8), true)'); await call('skyStand', NATURE_FROM[f.id][0], NATURE_FROM[f.id][1], 'mid', 1.5); await sleep(200);
+                        const p = await G('g.center(' + J(f.id) + ')'), taps = await G('g.nature.taps');
+                        if (!p) { why.push(what + '：不在畫面裡'); continue; }
+                        await finger.tap(p); await sleep(150); await G('g.arrive()');
+                        if (!(await untilG('g.nature.taps === ' + (taps + 1) + ' && g.nature.last === ' + J(f.id) + ' && !!g.bubble', 3000))) { why.push(what + '：點了沒有反應'); continue; }
+                        await sleep(300);
+                        clicked++;
+                        const b = await G('({ title: g.bubble.title, text: g.bubble.text })'), text = await screenText();
+                        say('        ' + f.id + '｜' + b.title + '｜' + b.text);
+                        if (b.title !== r[0] || b.text !== want) why.push(what + '：泡泡是 ' + J(b));
+                        if (!text.includes(strip(r[0])) || !text.includes(strip(want))) why.push(what + '：畫面上找不到「' + want + '」（掃字法沒有用？）');
+                        const secret = W.secret(f.id, shown), l1 = await leaks(secret); if (l1.length) why.push(what + '：漏出 ' + J(l1));
+                        counts.push(secret.length);
+                        if (text.includes('看圖鑑') !== W.book) why.push(what + '：泡泡上' + (W.book ? '沒有' : '有') + '「看圖鑑」鈕');
+                        await shotOf(name + (blank ? '-沒審過-' : '-') + f.id);
+                        await run('(__g34.nav.show("book", { find: ' + J(f.id) + ' }), true)'); await sleep(400);
+                        const l2 = await leaks(W.secret(f.id, false)); if (l2.length) why.push(what + ' 看圖鑑：漏出 ' + J(l2));      // 圖鑑還沒有動植物，審過的事實也不該在那裡
+                    }
+                    say('      每一種比對 ' + Math.min(...counts) + '～' + Math.max(...counts) + ' 句不該出現的字');
+                }
+            } finally { await setChecked(W.C); }
             await run('__g34.nav.show("camp")'); await sleep(200);
-            if (clicked !== RULES.length) why.push('只點到 ' + clicked + ' 種');
+            if (clicked !== RULES.length * 2) why.push('兩遍一共只點到 ' + clicked + ' 種');
             if (why.length) return why.join('；');
         }, { always: true });
     }
