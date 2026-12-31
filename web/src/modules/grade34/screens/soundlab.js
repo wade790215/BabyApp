@@ -3,6 +3,7 @@
 //   左邊：鋼琴（每個 C 一顆、和弦、琶音）和單簧管（鈕上是譜上的音，聽到的低一個全音）
 //   中間：觸控探針——直接聽 DOM 的 pointer 事件（window、capture），整個畫面的手指都算，每根手指畫一個圈
 //   右邊：手指的數字、歸零、聲音的資訊
+//   右上角「曲子試聽」（2026-12-31，網址有 ?draft 或 ?debug、或有審過的曲子才有）：大人聽曲譜抄得對不對，畫面在 songtrialui.js
 // 除錯：__g34.screens.soundlab.game（play、touches、maxTouches、cancels、selfTest()…，寫在最下面）。
 import * as ui from '../../../core/ui.js';
 import { Graphics, Text, TextStyle } from '../../../../vendor/pixi.min.mjs';
@@ -10,6 +11,7 @@ import { T, background, button } from '../theme.js';
 import { openBus, createBus, topBar, isMuted, MUTE_NOTE, busCount } from './instrumentui.js';
 import { createVoice } from '../music/synth.js';
 import { noteName, parseNote, writtenToSounding, midiToFreq } from '../music/notes.js';
+import { addSongTrial } from './songtrialui.js';
 
 const PIANO_CS = [36, 48, 60, 72, 84, 96];          // C2～C7
 const CHORD = [60, 64, 67];                          // C 大三和弦（C4 E4 G4）
@@ -279,6 +281,7 @@ export function create(parent, nav) {
         showSound();
     });
     screen.onDisable(() => {
+        if (songs) songs.close();       // 不關的話下次進來面板還開著
         listen(false);
         clearTimers();
         if (piano) { piano.allOff(true); piano.dispose(); }
@@ -288,6 +291,13 @@ export function create(parent, nav) {
         bus = null;
     });
     screen.open = () => { sounding('點一顆鈕試聽'); };
+
+    // ----- 曲子試聽：一首都看不到時是 null，這一頁跟以前一模一樣 -----
+    const songs = addSongTrial(screen, {
+        voices: () => (piano ? { piano, clarinet } : null),
+        onOpen: () => { clearTimers(); if (piano) piano.allOff(true); if (clarinet) clarinet.allOff(true); }      // 還在響的示範先收掉
+    });
+    if (songs) buttons.SongTrial = songs.button;
 
     // ----- 版面檢查：鈕都在畫面裡、彼此不疊 -----
     function worldBox(node) {
@@ -337,6 +347,8 @@ export function create(parent, nav) {
         get buses() { return busCount(); },
         get sound() { return soundInfo(); },
         get muted() { return isMuted(); },
+        /** 曲子試聽（songtrialui.js 的 debug）；一首都看不到時是 null */
+        songs: songs ? songs.debug : null,
         center(name) { const b = buttons[name]; return b ? b.toWorld(0, 0) : null; },
         padCenter() { return pad.toWorld(0, 0); },
         layout,

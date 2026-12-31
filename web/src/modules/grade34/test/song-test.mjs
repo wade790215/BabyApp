@@ -11,6 +11,7 @@ import { pianoKeys, WHITES } from '../music/layouts.js';
 import { fingeringsFor, fingeringOf } from '../music/clarinetdata.js';
 import { createSettle } from '../music/settle.js';
 import { cleanBundle } from '../savemerge.js';
+import { trialList, measureStarts, measureAt, noteTimes, clarinetNote, createSongTrial, TRIAL_TEMPO } from '../music/songtrial.js';
 
 let failed = 0, checks = 0;
 function check(ok, message) {
@@ -584,6 +585,100 @@ const tuneOf = (notes, more, opts) => S.buildTune(fake(Object.assign({ notes, pa
 }
 
 {
+    console.log('曲子試聽（songtrial.js）');
+    const songs = [fake({ id: 'song-b', order: 2, clarinet: null, caveat: '只有一份' }), fake({ id: 'song-a', order: 1 })];
+    same(trialList(songs, false, {}), [], '沒有草稿模式、都沒審過：一首都不列');
+    same(trialList(songs, true, {}).map(x => [x.id, x.unheard, x.measures, x.parts.length, x.caveat, x.clarinet]), [['song-a', true, 4, 2, '', true], ['song-b', true, 4, 2, '只有一份', false]], '草稿模式：照 order 列，標沒審過');
+    same(trialList(songs, false, { 'song-b': '2027-01-05' }).map(x => [x.id, x.unheard]), [['song-b', false]], '審過的平常就看得到，不標草稿');
+    same(trialList(songs, true, { 'song-b': '2027-01-05' }).map(x => x.unheard), [true, false], '草稿模式下審過的不標草稿');
+    same(trialList(SONGS, true).length, SONGS.length, '真的資料：草稿模式全部列出來');
+    same(trialList(SONGS, false).length, SONGS.filter(s => SONG_CHECKED[s.id]).length, '真的資料：平常只列審過的');
+
+    const weak = fake({ notes: 'C4/1:2 | D4 E4 F4 G4 | A4 ~A4 B4 C5 | C5/7:2', pickup: '1:2', parts: [1, 3] });
+    same(measureStarts(weak, 0), [{ measure: 1, at: 0 }, { measure: 2, at: 0.5 }, { measure: 3, at: 4.5 }, { measure: 4, at: 8.5 }], '弱起：第 2 小節從半拍開始');
+    same(measureStarts(weak, 2), [{ measure: 3, at: 0 }, { measure: 4, at: 4 }], '分段：從 0 拍算、小節還是原本的號碼');
+    const starts = measureStarts(weak, 0);
+    same([0, 0.49, 0.5, 0.5 - 1e-9, 4.4, 4.5, 99].map(b => measureAt(starts, b)), [1, 1, 2, 2, 2, 3, 4], '第幾拍在第幾小節');
+
+    /** 試聽器接假時鐘、假聲音。 */
+    function rig(list) {
+        const r = { t: 1000, calls: [], changes: 0 };
+        r.trial = createSongTrial(trialList(list || songs, true, {}), { now: () => r.t, noteOn: (m, k) => r.calls.push(['on', k, m]), noteOff: k => r.calls.push(['off', k]), onChange: () => { r.changes++; } });
+        r.count = kind => r.calls.filter(c => c[0] === kind).length;
+        r.silent = () => r.calls.length === 0 || r.calls[r.calls.length - 1][0] === 'off';
+        return r;
+    }
+    let r = rig();
+    check(!r.trial.playing && r.trial.measure === 0 && r.trial.tempo === TRIAL_TEMPO && TEMPO_STEPS.indexOf(TRIAL_TEMPO) >= 0 && r.trial.instrument === 'piano' && r.trial.part === 0, '一開始：沒在播、原速、鋼琴、整首');
+    r.trial.playSong('song-a');
+    check(r.trial.playing && r.count('on') === 1 && r.trial.measure === 1, '按播放：第一個音馬上出來');
+    const seen = [];
+    while (r.trial.playing) { const m = r.trial.measure; if (seen[seen.length - 1] !== m) seen.push(m); r.trial.advance(16); }
+    same(seen, [1, 2, 3, 4], '小節一小節一小節走');
+    check(r.trial.log.length === 16 && r.trial.total === 16 && r.count('on') === 16 && r.count('off') === 16 && r.trial.finished && r.trial.measure === 0, '播完：起 16 個、收 16 個');
+
+    r.trial.playSong('song-a'); r.trial.advance(1500);
+    check(r.trial.playSong('song-a') && !r.trial.playing && r.silent() && !r.trial.finished, '再按同一首＝停，音收掉，不算播完');
+    const quiet = r.calls.length;
+    r.t += 60000; r.trial.tick(); r.trial.advance(5000);
+    check(r.calls.length === quiet && r.trial.stop() === false, '停了之後不再出聲');
+    r.trial.playSong('song-a'); r.trial.playPart(2); r.trial.advance(100);
+    check(r.trial.part === 2 && r.trial.measure === 3 && r.trial.total === 8 && r.count('on') - r.count('off') === 1, '選一段：馬上從那一段播，前面那個音收了');
+    r.trial.playSong('song-b');
+    check(r.trial.item.id === 'song-b' && r.trial.part === 0 && r.count('on') - r.count('off') === 1, '換一首：只有一首在響、回到整首');
+    check(!r.trial.playSong('song-none') && !r.trial.playPart(3) && !r.trial.setInstrument('clarinet') && !r.trial.setInstrument('violin') && r.trial.playing, '沒有的曲子、段、樂器：不理');
+    r.trial.stop();
+
+    // 換速度：每個音的時間照比例
+    const timesAt = p => { const x = rig(); x.trial.setTempo(p); x.trial.playSong('song-a'); x.trial.advance(1e6); return x.trial; };
+    const base = timesAt(100);
+    TEMPO_STEPS.forEach(p => {
+        const x = timesAt(p);
+        check(x.log.length === 16 && x.log.every((n, i) => n.ms >= x.plan[i] - 1e-6 && n.ms - x.plan[i] <= 16) && x.plan.every((ms, i) => Math.abs(ms - base.plan[i] * 100 / p) < 1e-6), p + '%：每個音都在該響的那一格，時間是原速的 100/' + p);
+    });
+    r = rig(); r.trial.playSong('song-a'); r.trial.advance(500); r.trial.setTempo(50); r.trial.advance(4000);
+    same(r.trial.log.slice(0, 3).map(n => Math.floor(n.ms / 100) * 100), [0, 1000, 3000], '播到一半換速度：從下一個音開始生效，不重播');
+    same(noteTimes(S.buildTune(fake({})), 50).slice(0, 3), [0, 2000, 4000], 'noteTimes');
+
+    // 單簧管：連著的音不先收（讓合成自己斷），休止和最後才收
+    const cl = fake({ id: 'song-c', notes: 'C4 C4 R D4 | E4/4', parts: [1], clarinet: { shift: 5, formal: true } });
+    r = rig([cl]); r.trial.setInstrument('clarinet'); r.trial.playSong('song-c'); r.trial.advance(1e6);
+    same(r.calls.map(c => c[0] + (c[2] || '')), ['on63', 'on63', 'off', 'on65', 'on67', 'off'], '單簧管：發的是低一個全音的音，連著的音直接重新起');
+    r.trial.playSong('song-c'); r.trial.advance(300); r.trial.setInstrument('piano');
+    same(r.calls.slice(-2), [['off', 'clarinet'], ['on', 'piano', 60]], '播到一半換樂器：舊的收掉、從頭用新的播');
+    r.trial.setInstrument('clarinet'); r.trial.stop();
+    same(r.calls[r.calls.length - 1], ['off', 'clarinet'], '單簧管停得乾淨');
+    r = rig([cl, songs[0]]); r.trial.setInstrument('clarinet'); r.trial.playSong('song-b');
+    check(r.trial.instrument === 'piano' && r.calls[0][1] === 'piano', '選了單簧管，換到沒有單簧管版的曲子：用鋼琴');
+
+    r.trial.setInstrument('piano'); r = rig();
+    r.trial.setTempo(50); r.trial.playSong('song-a'); r.trial.setInstrument('clarinet'); r.trial.playPart(2); r.trial.reset();
+    check(!r.trial.playing && r.silent() && r.trial.tempo === TRIAL_TEMPO && r.trial.instrument === 'piano' && r.trial.part === 0 && r.trial.item.id === 'song-a', 'reset：停、原速、鋼琴、整首，選到的曲子不動');
+    r.trial.setTempo(60); r.trial.setInstrument('clarinet'); r.trial.playSong('song-b'); r.trial.playSong('song-a');
+    check(r.trial.tempo === 60 && r.trial.instrument === 'clarinet', '開著的時候換一首：速度和樂器照舊');
+    const noteFor = clarinet => clarinetNote(trialList([fake({ clarinet })], true, {})[0]);
+    same([noteFor({ shift: 0, formal: true }), noteFor({ shift: 5, formal: false }), noteFor({ shift: 2, formal: true }), noteFor(null)], ['單簧管版聽起來比鋼琴版低 2 個半音，是移了調，旋律一樣', '單簧管版聽起來比鋼琴版高 3 個半音，是移了調，旋律一樣', '單簧管版聽起來跟鋼琴版一樣高', ''], '單簧管那一句：幾個半音從資料算');
+    same([trialList([fake({ moved: '原調 D' })], true, {})[0].moved, trialList([fake({})], true, {})[0].moved], ['原調 D', ''], 'moved 給畫面看');
+
+    // 真的曲子：每一首、每一段、每種樂器都播得完，起的音跟 buildTune 一樣
+    trialList(SONGS, true).forEach(x => (x.clarinet ? ['piano', 'clarinet'] : ['piano']).forEach(kind => {
+        let wrong = 0;
+        for (let part = 0; part <= x.parts.length; part++) {
+            const g = rig(SONGS), want = S.buildTune(x.song, { instrument: kind, part }).notes;
+            g.trial.playSong(x.id); g.trial.stop(); g.calls.length = 0;
+            g.trial.setInstrument(kind); g.trial.playPart(part); g.trial.advance(1e6);
+            if (g.trial.playing || !g.silent() || JSON.stringify(g.calls.filter(c => c[0] === 'on').map(c => c[2])) !== JSON.stringify(want.map(n => n.sound))) wrong++;
+            if (g.trial.log.some((n, i) => n.measure !== want[i].measure)) wrong++;
+        }
+        check(wrong === 0, x.id + ' ' + kind + '：整首和每一段都播得完，起的音跟 buildTune 一樣');
+    }));
+
+    const ui = fs.readFileSync(new URL('../screens/songtrialui.js', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '');
+    check(!/\?\.(?!\d)|\?\?|\.at\(|structuredClone|replaceAll|hasOwn\(|randomUUID|\bawait\b|(^|[\s.{;])#[a-zA-Z_]\w*\s*[=(;]/m.test(ui), 'songtrialui.js 沒有舊 iPad 不能用的寫法');
+    check(!/localStorage|prefs|Save\b|setTimeout|setInterval|createOscillator/.test(ui), 'songtrialui.js 不存東西、不留計時器、不自己合成');
+}
+
+{
     console.log('真的資料（songdata.js）和程式的寫法');
     const v = S.validateSongs(SONGS, SONG_CHECKED);
     v.errors.forEach(t => console.log('    ' + t));
@@ -623,7 +718,7 @@ const tuneOf = (notes, more, opts) => S.buildTune(fake(Object.assign({ notes, pa
     };
     same(specifiers("import { a } from './a.js';\nexport { b } from '../../../core/b.js';\nexport * from './c.js';\nimport {\n  d\n} from './d.js';\nimport './e.js';\nconst f = () => import('../../../core/f.js');\nexport const g = 1;"),
         ['./a.js', '../../../core/b.js', './c.js', './d.js', './e.js', 'import()'], '掃引用的那一段自己抓得到每一種寫法');
-    const imports = { 'songdata.js': [], 'songs.js': ['./notes.js', './layouts.js', './clarinetdata.js'], 'follow.js': [], 'player.js': ['./songs.js'] };
+    const imports = { 'songdata.js': [], 'songs.js': ['./notes.js', './layouts.js', './clarinetdata.js'], 'follow.js': [], 'player.js': ['./songs.js'], 'songtrial.js': ['./songs.js', './player.js', './songdata.js'] };
     for (const name of Object.keys(imports)) {
         const code = strip(name);
         check(!/\?\.(?!\d)|\?\?|\.at\(|structuredClone|replaceAll|hasOwn\(|randomUUID|\bawait\b|(^|[\s.{;])#[a-zA-Z_]\w*\s*[=(;]/m.test(code), name + ' 沒有舊 iPad 不能用的寫法');
