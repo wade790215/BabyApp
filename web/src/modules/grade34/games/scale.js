@@ -36,7 +36,7 @@ function drawSide(keep, figure, side, cx, y, perRow) {
 function drawFigure(q, figure, keep) {
     const count = q.scales.length;
     q.scales.forEach((scale, i) => {
-        const x0 = i / count, x1 = (i + 1) / count, mid = (x0 + x1) / 2, reach = (x1 - x0) * 0.25, y = 0.3;
+        const x0 = i / count, x1 = (i + 1) / count, mid = (x0 + x1) / 2, reach = (x1 - x0) * 0.25, y = 0.34;
         // 兩個天平並排的時候盤子窄一點，才不會碰在一起
         const perRow = count === 1 ? 5 : 3;
         drawSide(keep, figure, scale.left, mid - reach, y, perRow);

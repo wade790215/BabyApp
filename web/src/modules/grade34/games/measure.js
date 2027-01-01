@@ -3,7 +3,7 @@
 // 答錯沒有紅叉：錯的那一格晃一下清掉、講一句提示；同一題第二次還錯，就把答案亮出來（藍色），看完按「下一題」。
 import * as ui from '../../../core/ui.js';
 import { VoiceService } from '../../../core/audio.js';
-import { T, background, button, header, toast, shake, celebrate, resultPanel } from '../theme.js';
+import { T, background, button, header, toast, shake, celebrate, resultPanel, keepUnits } from '../theme.js';
 import { MEASURE_LEVELS, MEASURE_ROUND, makeRound, checkFill, measureStars } from './measurelogic.js';
 import { Save } from '../save.js';
 
@@ -220,7 +220,7 @@ export function create(parent, nav) {
         ui.anchor(figure, [0.12, 0.52], [0.88, tall ? 0.78 : 0.7]);
         // 四選一沒有數字鍵，選項那一排可以放寬到提示鈕旁邊
         ui.anchor(answerRow, [0.03, 0.27], [q.mode === 'choice' ? 0.86 : 0.63, 0.5]);
-        prompt.setText(q.prompt);
+        prompt.setText(keepUnits(q.prompt));
         drawFigure(q.figure);
         buildAnswer(q);
         refresh();

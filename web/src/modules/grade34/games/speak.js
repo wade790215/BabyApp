@@ -110,7 +110,7 @@ export function create(parent, nav) {
             state.passed = true;
             tip.say(match.score === 1 ? '每個字都聽得很清楚！' : '聽懂了！橘色的字可以再唸清楚一點。', T.mint, 5);
         } else {
-            state.misses++;
+            if (!state.passed) state.misses++;      // 已經過了還想再唸幾次：多練習不扣星星
             VoiceService.playBloop(0.8);
             const missing = match.words.filter(w => !w.ok).map(w => w.text.replace(/[.,!?]/g, '')).join('、');
             tip.say('橘色的字沒聽清楚：' + missing + '。按「慢慢唸」聽一次，再說說看。', T.yellow, 7);

@@ -3,12 +3,28 @@
 // 只用 core（ui、runtime、audio），不碰別的模組。
 import * as ui from '../../core/ui.js';
 import * as rt from '../../core/runtime.js';
-import { Sprite, Texture, Assets } from '../../../vendor/pixi.min.mjs';
+import { Sprite, Texture, Assets, CanvasTextMetrics } from '../../../vendor/pixi.min.mjs';
 import { VoiceService } from '../../core/audio.js';
 import { paintedNode } from './avatar/painted.js';
 import { myLook } from './avatar/mylook.js';
 import { Save } from './save.js';
 import { Daily } from './daily.js';
+
+// ----- 中文折行（避頭尾） -----
+// Pixi 的折行是一個字一個字斷，會把「。」「；」斷到下一行開頭、「『」留在行尾、數字從中間切開。
+// 這裡改掉它問「這兩個字中間能不能斷」的那一支；只有載入這個年齡組的時候才會換（一次只載一組）。
+const NO_START = '，。、；：？！）」』》】〉…～％·,.;:?!)]}%”’';
+const NO_END = '（「『《【〈([{“‘＋';
+const JOIN = /[0-9A-Za-z.'’\-]/;
+const NBSP = '\u00a0';
+CanvasTextMetrics.canBreakChars = (char, next) => {
+    if (!next) return true;
+    if (char === NBSP || next === NBSP) return false;
+    if (NO_START.indexOf(next) >= 0 || NO_END.indexOf(char) >= 0) return false;
+    return !(JOIN.test(char) && JOIN.test(next));
+};
+/** 數字和後面的單位不要拆成兩行（「0.9 公尺」）：中間的空白換成不換行的。題目和提示要折行的那幾行用。 */
+export const keepUnits = s => String(s).replace(/([0-9]) (?=[\u3400-\u9fff])/g, '$1' + NBSP);
 
 // 過關面板要回營地時用（boot.js 開機時塞進來；面板建的時候還沒有 nav）
 let navRef = null;
@@ -108,7 +124,7 @@ export function toast(parent, min, max) {
     node.alpha = 0;
     let routine = null;
     node.say = (message, color = T.yellow, seconds = 2.4) => {
-        node.setText(message);
+        node.setText(keepUnits(message));
         node.setColor(color);
         node.alpha = 1;
         if (routine) node.stop(routine);
@@ -141,9 +157,15 @@ export function shake(node) {
 /** 過關時從中間噴出一圈星星。parent 通常是畫面。 */
 export function celebrate(parent, at = [0.5, 0.55]) {
     const colors = [T.yellow, T.coral, T.mint, T.sky, T.ink];
+    // 噴到一半就離開這一頁的話協程會停，星星要自己收掉，不然回來的時候還停在半空中
+    if (!parent.sparks) {
+        parent.sparks = new Set();
+        parent.onDisable(() => { for (const s of parent.sparks) s.remove(); parent.sparks.clear(); });
+    }
     for (let i = 0; i < 16; i++) {
         const star = ui.text('Spark', parent, '★', 54, colors[i % colors.length]);
         ui.place(star, at, at, [0, 0], [80, 80]);
+        parent.sparks.add(star);
         const angle = (i / 16) * Math.PI * 2 + Math.random() * 0.3;
         const reach = 260 + Math.random() * 220;
         parent.start(function* () {
@@ -157,6 +179,7 @@ export function celebrate(parent, at = [0.5, 0.55]) {
                 star.alpha = 1 - p * p;
                 yield;
             }
+            parent.sparks.delete(star);
             star.remove();
         });
     }

@@ -8,6 +8,7 @@ import { prefs } from '../../../core/settings.js';
 import { Daily } from '../daily.js';
 import { T, background, button, header, toast, shake, celebrate, resultPanel } from '../theme.js';
 import { GLYPH_LEVELS } from '../games/glyphdata.js';
+import { mountLayer } from '../textlayer.js';
 import { parseWords, buildQuestion, weekStars, WEEK_MAX } from '../games/weekwords.js';
 
 const KEY = 'babyapp.g34.words';
@@ -174,11 +175,11 @@ export function create(parent, nav) {
         };
         const font = 'font-family: system-ui, "PingFang TC", "Microsoft JhengHei", sans-serif;';
         editor = el('div', 'position:fixed;inset:0;z-index:10;background:rgba(10,14,28,.82);display:flex;align-items:center;justify-content:center;touch-action:auto;');
-        const box = el('div', 'width:min(92vw,640px);max-height:92vh;background:#2A3760;border-radius:28px;padding:22px;box-sizing:border-box;display:flex;flex-direction:column;gap:12px;color:#fff;' + font);
+        const box = el('div', 'width:min(92vw,640px);max-height:96%;background:#2A3760;border-radius:28px;padding:22px;box-sizing:border-box;display:flex;flex-direction:column;gap:12px;color:#fff;' + font);
         box.appendChild(el('div', 'font-size:24px;font-weight:700;', '這週的生字'));
         box.appendChild(el('div', 'font-size:17px;line-height:1.6;color:#A9B4D6;white-space:pre-line;',
             '一行一個：字　詞　意思（意思可以不寫），用空白隔開。只寫一個詞就是考第一個字。最多 ' + WEEK_MAX + ' 個。'));
-        const area = el('textarea', 'flex:1;min-height:38vh;font-size:22px;line-height:1.6;padding:12px;border-radius:16px;border:none;outline:none;resize:none;background:#FFF3D6;color:#141B30;-webkit-user-select:text;user-select:text;touch-action:auto;' + font);
+        const area = el('textarea', 'flex:1 1 38vh;min-height:4.4em;font-size:22px;line-height:1.6;padding:12px;border-radius:16px;border:none;outline:none;resize:none;background:#FFF3D6;color:#141B30;-webkit-user-select:text;user-select:text;touch-action:auto;' + font);
         area.value = prefs.getString(KEY, '');
         area.placeholder = EXAMPLE;
         area.setAttribute('autocapitalize', 'off');
@@ -194,7 +195,7 @@ export function create(parent, nav) {
         row.appendChild(save);
         box.appendChild(row);
         editor.appendChild(box);
-        document.body.appendChild(editor);
+        mountLayer(editor);
         const preview = () => {
             const parsed = parseWords(area.value);
             problems.style.color = parsed.problems.length ? '#FF7B6B' : '#5ED6A8';

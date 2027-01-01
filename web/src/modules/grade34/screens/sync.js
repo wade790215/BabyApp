@@ -7,6 +7,7 @@ import { Sync } from '../../../core/sync.js';
 import { T, background, button, header, toast } from '../theme.js';
 import { Save } from '../save.js';
 import { exportText, importText, totalStars } from '../savemerge.js';
+import { mountLayer } from '../textlayer.js';
 import { Sandbox } from '../sandbox.js';
 
 const encode = text => btoa(unescape(encodeURIComponent(text)));
@@ -137,10 +138,10 @@ export function create(parent, nav) {
         const el = (tag, css, text) => { const n = document.createElement(tag); n.style.cssText = css; if (text) n.textContent = text; return n; };
         const font = 'font-family: system-ui, "PingFang TC", "Microsoft JhengHei", sans-serif;';
         editor = el('div', 'position:fixed;inset:0;z-index:10;background:rgba(10,14,28,.82);display:flex;align-items:center;justify-content:center;touch-action:auto;');
-        const box = el('div', 'width:min(92vw,640px);max-height:92vh;background:#2A3760;border-radius:28px;padding:22px;box-sizing:border-box;display:flex;flex-direction:column;gap:12px;color:#fff;' + font);
+        const box = el('div', 'width:min(92vw,640px);max-height:96%;background:#2A3760;border-radius:28px;padding:22px;box-sizing:border-box;display:flex;flex-direction:column;gap:12px;color:#fff;' + font);
         box.appendChild(el('div', 'font-size:24px;font-weight:700;', options.title));
         box.appendChild(el('div', 'font-size:17px;line-height:1.6;color:#A9B4D6;white-space:pre-line;', options.help));
-        const area = el('textarea', 'min-height:' + (options.tall ? '30vh' : '4.2em') + ';font-size:22px;line-height:1.6;padding:12px;border-radius:16px;border:none;outline:none;resize:none;background:#FFF3D6;color:#141B30;-webkit-user-select:text;user-select:text;touch-action:auto;word-break:break-all;' + font);
+        const area = el('textarea', (options.tall ? 'flex:1 1 30vh;min-height:3.4em' : 'min-height:4.2em') + ';font-size:22px;line-height:1.6;padding:12px;border-radius:16px;border:none;outline:none;resize:none;background:#FFF3D6;color:#141B30;-webkit-user-select:text;user-select:text;touch-action:auto;word-break:break-all;' + font);
         area.value = options.value || '';
         area.readOnly = !!options.readOnly;
         for (const [k, v] of [['autocapitalize', options.upper ? 'characters' : 'off'], ['autocomplete', 'off'], ['autocorrect', 'off'], ['spellcheck', 'false']]) area.setAttribute(k, v);
@@ -155,7 +156,7 @@ export function create(parent, nav) {
         line.appendChild(ok);
         box.appendChild(line);
         editor.appendChild(box);
-        document.body.appendChild(editor);
+        mountLayer(editor);
         cancel.addEventListener('click', closeEditor);
         let working = false;
         ok.addEventListener('click', async () => {

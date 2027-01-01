@@ -337,14 +337,15 @@ function kilometers(r) {
 }
 
 function time24(r) {
+    const part = h => h >= 6 ? '晚上' : '下午';
     const kind = int(r, 0, 4);
     if (kind === 0) {
         const h = int(r, 1, 11);
-        return fillQ('下午 ' + h + ' 時，用 24 時制來說是幾時？', [B(0), '時'], [h + 12], { hint: '中午 12 時之後，下午的時數加 12。' });
+        return fillQ(part(h) + ' ' + h + ' 時，用 24 時制來說是幾時？', [B(0), '時'], [h + 12], { hint: '中午 12 時之後，下午和晚上的時數加 12。' });
     }
     if (kind === 1) {
         const h = int(r, 13, 23);
-        return fillQ('24 時制的 ' + h + ' 時，是下午幾時？', ['下午', B(0), '時'], [h - 12], { hint: '超過 12 的時數減 12，就是下午幾時。' });
+        return fillQ('24 時制的 ' + h + ' 時，是' + part(h - 12) + '幾時？', [part(h - 12), B(0), '時'], [h - 12], { hint: '超過 12 的時數減 12，就是下午或晚上的時數。' });
     }
     if (kind === 2) {
         const a = int(r, 8, 11), b = int(r, 5, 8);
