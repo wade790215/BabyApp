@@ -31,6 +31,7 @@
   - `node web/src/modules/grade34/test/logic-test.mjs`：遊戲規則和存檔的邏輯；最後一行要是「全部通過（…項）」。
   - `node web/src/modules/grade34/test/song-test.mjs`：音樂遊戲的曲譜、播放、跟彈規則；最後一行要是「全部通過（…項）」。
   - `node tools/song-check.mjs`：每首曲子跟 `tools/songs/` 的第二份逐音比；最後一行要是「沒有問題（…首）」、沒有打 ✗ 的（「提醒：」開頭的不算錯）。
+- **三四年級的營地檢查**：`node tools/g34-camp-check.mjs` 最後印「都過了。」、結束碼 0（走哪些寫在那支檔開頭；整份約 35 分鐘，`--only 段名` 只走幾段，`--size 1024x768` 換螢幕，`--shots` 只能給相對路徑）。它會開看不到視窗的瀏覽器、自己開本機伺服器，在它自己那一份的 `Builds/` 放暫存檔。**Evaluator 可以跑**（2027-01-01 使用者同意），條件：在乾淨的副本上跑（它用的是自己所在那一份的 `web/`，不是專案資料夾的），不要在專案資料夾裡跑；一次只開一個瀏覽器，上一個結束才開下一個；只停自己開的行程；副本和記錄放暫存資料夾，回報裡寫出放在哪、多大。實作者一樣可以跑、附上輸出。
 - **自動走一遍**：`node tools/web-check.mjs` 最後印「都過了。」（走哪些寫在那支檔開頭）；改共用的程式要先 `--save`、改完 `--against` 比對。它會開本機伺服器和看不到視窗的瀏覽器、在 `Builds/` 放暫存檔，所以 Evaluator 不跑，由實作者跑、附上輸出。
 - **語法檢查**：`node --check --input-type=module - < web/src/…/檔.js`（用 Bash）。**不要寫 `node --check 檔.js`**：這個專案的檔是 ES module，那樣寫語法錯了也回 0、什麼都不印（2026-12-23 發現的；在那之前的「node --check 全過」都不算數）。
 - **新東西要接幾處**：新畫面三處——`web/src/modules/age2-4/screens/xxx.js`（export `create(parent, app)`）、`web/src/modules/age2-4/index.js` 的 `screens`、入口（首頁某一個房間的場景裡的一樣東西：`web/src/modules/age2-4/homerooms.js` 那一間的 `things` 加一筆 `go`，圖要用 `python tools/paper-scenes.py home 房間` 畫；卡片類的是選主題頁的書櫃，自動多一本書。**沒有格子選單頁了**，2026-12-14 拿掉的）。回家鈕叫 `app.goHome()`。少一處就是「有程式但進不去」。自由玩的畫面還要在同一支 `index.js` 的 `freePlay` 加一行。

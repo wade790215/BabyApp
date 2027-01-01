@@ -1,6 +1,7 @@
 // 音樂遊戲的曲譜（2026-12-31 M1，規格 docs/specs/2026-12-31-音樂遊戲與收集獎勵.md 4.1）。純資料，不 import 任何東西。
 // 第一批五首（2026-12-31 M2）：音是照舊譜抄的，出處在每首的 source 和 docs/素材授權.md；第二份在 tools/songs/，node tools/song-check.mjs 逐音比。
-// 不要憑印象改音。還沒走完 tools/songs/README.md 的五個步驟（使用者還沒聽過）。
+// 不要憑印象改音。五首都走完 tools/songs/README.md 的五個步驟了：2027-01-01 使用者在試聽頁聽過、說都對，五句 fact 也審過。
+// fact 是審過的原文，一個字都不要改；要改就先把那一首在 SONG_CHECKED 的日期清掉、重新請使用者審（song-test.mjs 有把字釘住）。
 //
 // 三條規矩：
 //   1. id 永遠不改、不刪（彈完記在存檔的 seen 裡，改了等於小孩沒彈過）。
@@ -51,6 +52,7 @@ export const SONGS = [
         clarinet: { shift: 0, formal: true },
         range: 'G3–G4',
         moved: '原調 D 大調（A2–A3），移到 C 大調（整首高 10 個半音）',
+        fact: '貝多芬寫這首曲子的時候，耳朵已經幾乎聽不見了。',
         source: [
             { what: '第九號交響曲第一版總譜，終樂章的大提琴那一行',
               publisher: 'B. Schott’s Söhne（Mainz、Paris）', year: 1826,
@@ -72,6 +74,7 @@ export const SONGS = [
         clarinet: { shift: 0, formal: true },
         range: 'G3–E4',
         moved: '1912 年那份印在降 B 大調（譜上只印一個降記號，F4–D5），移到 C 大調（整首低 10 個半音）；真正的鐘是 E 大調（1858 年那份）',
+        fact: '這段鐘聲最早是英國劍橋一座教堂的鐘在敲的，後來倫敦的大鐘也跟著用。',
         source: [
             { what: '鑄鐘廠型錄〈Westminster or Cambridge Chimes〉附的譜',
               publisher: 'Meneely & Co.（Watervliet, N.Y.）', year: 1912,
@@ -95,6 +98,7 @@ export const SONGS = [
         clarinet: { shift: -5, formal: true },
         range: 'C4–A4',
         moved: '原調 D 大調（1911 年那份，D4–B4），移到 C 大調（整首低 2 個半音）',
+        fact: '這個曲調兩百多年前就有了，沒有人知道是誰寫的。莫札特用它寫過 12 段變奏。',
         source: [
             { what: 'John Graham 編《Traditional Nursery Rhymes, with their Old Tunes and New Accompaniments》第 20 首 Twinkle, Twinkle, Little Star，VOICE 那一行',
               publisher: 'J. Curwen & Sons（London）', year: 1911,
@@ -117,6 +121,7 @@ export const SONGS = [
         parts: [1, 9],
         clarinet: { shift: 0, formal: false },
         range: 'G3–G5',
+        fact: '安安靜靜的音樂忽然很大聲「砰」一下，所以叫「驚愕」。',
         source: [
             { what: '第 94 號交響曲第二樂章，Muzio Clementi 改編的鋼琴譜，右手最上面的音',
               publisher: 'Clementi & Co.（London）', year: '約 1823',
@@ -139,6 +144,7 @@ export const SONGS = [
         parts: [1, 9],
         clarinet: { shift: -12, formal: true },
         range: 'F#4–G5',
+        fact: '很多人以為這首是巴哈寫的，其實是佩措爾德寫的。它被抄在巴哈太太的音樂筆記本裡。',
         source: [
             { what: '巴哈全集第 43 年度第 2 冊〈安娜·瑪格達蓮娜的樂譜本〉第 IV 首，右手（Paul Graf Waldersee 編）',
               publisher: 'Bach-Gesellschaft（Leipzig, Breitkopf）', year: 1894,
@@ -154,7 +160,13 @@ export const SONGS = [
 ];
 
 /** 使用者聽過、說對了才填：{ 'song-demo': '2027-01-05' }。 */
-export const SONG_CHECKED = {};
+export const SONG_CHECKED = {
+    'song-joy': '2027-01-01',
+    'song-chime': '2027-01-01',
+    'song-twinkle': '2027-01-01',
+    'song-surprise': '2027-01-01',
+    'song-minuet': '2027-01-01'
+};
 
 /** 這一首可不可以給小孩看：聽過（有日期）才可以；draft＝「草稿也顯示」（?draft、?debug）。checked 平常不用給（測試用）。 */
 export function songVisible(id, draft, checked) {

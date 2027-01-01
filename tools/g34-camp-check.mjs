@@ -26,7 +26,7 @@
 //                       song＝音樂遊戲 M3 的鋼琴曲子模式（2026-12-31）：跟在 piano 後面走，--only song 只走這一段。五個小輪：?debug、?draft、一般網址（一首都沒審過、有審過的各一頁，檔案裡現在不是的那一種在開頁時把日期換掉，所以 SONG_CHECKED 填幾首都跑得完；沒有審過的曲子時
 //                        版面跟做曲子模式之前逐個數字一樣）、?sandbox。選曲面板、五首從頭彈到尾（亮的鍵、落下的長條、合成器收到的音都跟 buildTune 比）、彈錯 20 次、
 //                        6 秒沒彈對、滑過去不算、先聽一次逐音比（五檔速度、每一段）、分段、只有審過的整首自己彈完才記、速度和提示檔重新整理還在、
-//                        兩種大小的版面、靜音和沒有 Web Audio、離開後總線 0、回營地站回鋼琴旁邊、亮著的鍵上的音名、?sandbox 的標籤在每個狀態都不壓琴鍵和落下那一塊、彈一整首不換位置
+//                        兩種大小的版面、彈完面板的小事實（審過、整首自己彈完才有，一字不差；五首 × 兩種大小的字都放得下）、靜音和沒有 Web Audio、離開後總線 0、回營地站回鋼琴旁邊、亮著的鍵上的音名、?sandbox 的標籤在每個狀態都不壓琴鍵和落下那一塊、彈一整首不換位置
 //                       clarinet＝營地樂器 S4 的單簧管（2026-12-29）：自己一輪 ?debug&show=clarinet，不開營地；33 個基本指法逐一出聲（譜上的音、實際頻率低兩個半音）、
 //                        左右小指、喉音 B♭4→中音 B4 九根手指 60 毫秒內落下只換一次（真的觸控和看不見的手指各一次）、點一下出聲、沒吹不出聲但顯示音名、
 //                        換音等多久（真的觸控一根手指、九根手指各 20 次，印最小／中位／最大）、主執行緒卡 100 毫秒也只換一次、事件的時鐘不一樣時退回用現在的時間、
@@ -8686,6 +8686,23 @@ async function main() {
         /** 日期換成剛好 dates 這一份（{} ＝全部是草稿；只在這個網頁的記憶體裡），做完 fn 一定換回檔案裡的那一份。 */
         K.checked = async (dates, fn) => { const keep = Object.assign({}, K.CHECKED); Object.keys(K.CHECKED).forEach(k => { delete K.CHECKED[k]; }); Object.assign(K.CHECKED, dates); __g34.nav.show('hub'); __g34.nav.show('piano');
             try { return await fn(); } finally { Object.keys(K.CHECKED).forEach(k => { delete K.CHECKED[k]; }); Object.assign(K.CHECKED, keep); __g34.nav.show('hub'); __g34.nav.show('piano'); } };
+        const factNode = () => all(scr, []).filter(x => x.label === 'OverFact')[0];
+        /** 彈完面板上小事實那一行現在真的畫出來的字；看不到就是空的。 */
+        K.factLine = () => { const n = factNode(); return n && shown(n) && n._g.obj.visible ? n._g.obj.text : ''; };
+        /** 畫面上任何一個地方看得到的小事實（哪一首的都算）。 */
+        K.facts = () => K.texts().filter(t => K.SONGS.some(x => x.fact && t.indexOf(x.fact) >= 0));
+        /** 小事實真的畫出來的方框：有沒有超出它的框、面板，有沒有蓋到面板上別的字、鈕（容許 2 像素）。 */
+        K.factFit = () => { const n = factNode(), panel = n.parent, bad = [], o = n._g.obj, T = b => ({ x0: b.x, y0: b.y, x1: b.x + b.width, y1: b.y + b.height }), t = T(o.getBounds());
+            const frame = q => { const r = q.rect, a = q.toWorld(r.xMin, r.yMin), b = q.toWorld(r.xMax, r.yMax); return { x0: Math.min(a.x, b.x), y0: Math.min(a.y, b.y), x1: Math.max(a.x, b.x), y1: Math.max(a.y, b.y) }; };
+            const out = b => Math.max(b.x0 - t.x0, b.y0 - t.y0, t.x1 - b.x1, t.y1 - b.y1), hit = b => Math.min(t.x1, b.x1) - Math.max(t.x0, b.x0) > 2 && Math.min(t.y1, b.y1) - Math.max(t.y0, b.y0) > 2;
+            if (!(t.x1 - t.x0 > 20 && t.y1 - t.y0 > 8)) bad.push('沒有畫出字');
+            [['自己的框', n], ['面板', panel]].forEach(([name, q]) => { const by = out(frame(q)); if (by > 2) bad.push('超出' + name + ' ' + by.toFixed(1) + ' 像素'); });
+            let near = 0;
+            all(panel, []).forEach(x => { if (x === n || x === panel || !shown(x)) return;
+                if (x._g && x._g.kind === 'text' && x._g.text) { near++; if (hit(T(x._g.obj.getBounds()))) bad.push('蓋到字「' + x._g.text + '」'); }
+                if (x._listening && x.eventMode !== 'none') { near++; if (hit(frame(x))) bad.push('蓋到鈕 ' + x.label); } });
+            if (near < 9) bad.push('面板上只找到 ' + near + ' 樣別的字和鈕（要 9 樣以上）');
+            return { bad, px: o.style.fontSize * Math.abs(o.worldTransform.a), lines: Math.round((t.y1 - t.y0) / (o.style.lineHeight * Math.abs(o.worldTransform.d))) }; };
         K.seen = () => K.SONGS.filter(x => __g34.Save.seen(x.id)).map(x => x.id);
         /** 選曲單上那一列該寫什麼：沒有日期的後面寫（草稿）。 */
         K.title = x => x.title + (K.CHECKED[x.id] ? '' : '（草稿）');
@@ -8927,7 +8944,7 @@ async function main() {
                 for (const [i, tempo] of [50, 60, 75, 90, 100].entries()) { const song = K.SONGS[i], notes = K.build(song, { instrument: 'piano' }).notes; K.enter(song.id); K.tempo(tempo);
                     K.still(() => { notes.forEach((x, k) => { if (k === notes.length - 1 && K.seen().indexOf(song.id) >= 0) bad.push('還沒彈完就記了'); if (k === 3) { K.hit(x.midi + 1); K.need('Listen'); K.go(2000); K.need('Listen'); K.need(tempo === 100 ? 'TempoDown' : 'TempoUp'); } K.hit(x.midi); }); K.go(1200); });
                     if (!__g34.Save.seen(song.id)) bad.push(song.id + '：審過的整首彈完沒有記'); if (K.seen().length !== i + 1) bad.push('記的是 ' + K.seen());
-                    overs.push(K.texts().slice(-8).filter(x => x !== song.title && !/%|♪/.test(x)).join('|')); K.need('Another'); if (K.texts().filter(x => x === '♪').length !== i + 1) bad.push('選曲單的 ♪ 不是 ' + (i + 1) + ' 個'); K.need('Row' + i); K.need('Start'); K.need('Free'); }
+                    overs.push(K.texts().slice(-8).filter(x => x !== song.title && x !== song.fact && !/%|♪/.test(x)).join('|')); K.need('Another'); if (K.texts().filter(x => x === '♪').length !== i + 1) bad.push('選曲單的 ♪ 不是 ' + (i + 1) + ' 個'); K.need('Row' + i); K.need('Start'); K.need('Free'); }
                 if (overs.some(x => x !== overs[0]) || overs[0].indexOf('彈完了！') < 0) bad.push('五檔速度的面板不一樣：' + overs.join('／'));
                 K.need('Pick'); if (K.texts().some(x => x.indexOf('草稿') >= 0)) bad.push('審過的還寫草稿'); });
             out.seen = K.seen(); __g34.Save.reset(); if (K.seen().length) bad.push('清不掉')`)));
@@ -9090,6 +9107,13 @@ async function main() {
             for (const song of K.SONGS) { K.enter(song.id); K.still(() => K.playAll(song.id)); if (K.texts().indexOf('彈完了！') < 0) bad.push(song.id + ' 彈不完'); if (__g34.Save.seen(song.id) !== !!K.CHECKED[song.id]) bad.push(what + song.id + (K.CHECKED[song.id] ? '：審過的沒記' : '：沒審過的記了')); K.need('Again'); K.need('Free'); }
                 return K.seen(); };
             out.none = await K.checked({}, async () => pass('全部當草稿：')); out.real = pass('照檔案：')`)));
+        await step('song', '小事實，只靠 ?draft 看得到的曲子：每一首各拿掉自己的日期（別首都有），整首彈完那一行是空的；日期放回去再彈完就有', async () => verdict(await inPage(`
+            const dates = {}; K.SONGS.forEach(x => { dates[x.id] = '2026-12-31'; }); out.lines = 0;
+            for (const song of K.SONGS) for (const has of [false, true]) { const d = Object.assign({}, dates); if (!has) delete d[song.id];
+                await K.checked(d, async () => { K.enter(song.id); K.still(() => K.playAll(song.id)); const no = song.id + (has ? '（有日期）：' : '（沒有日期）：'); out.lines++;
+                    if (K.texts().indexOf('彈完了！') < 0) bad.push(no + '彈不完');
+                    if (has ? !song.fact || K.factLine() !== song.fact : K.factLine() !== '' || K.facts().length) bad.push(no + '那一行是「' + K.factLine() + '」'); K.need('Again'); K.need('Free'); }); }
+            __g34.Save.reset()`)));
         // 一般網址走兩頁：一首都沒審過、有審過的。檔案裡現在是哪一種就直接開，另一種把 songdata.js 的日期用 Fetch 換掉再開（硬碟上的檔不動），
         // 所以不管日期填了幾首，兩頁都真的走得到，而且都是「一開機就是那樣」。
         const songSrc = await (await fetch(site + PATH + 'music/songdata.js')).text(), DATES = /export const SONG_CHECKED = \{[^}]*\};/;
@@ -9162,6 +9186,45 @@ async function main() {
             ok.forEach((x, i) => { K.enter(x.id, true); K.still(() => { while (s.listening) K.go(16); }); K.part(1); K.still(() => K.playAll(x.id, 1)); if (K.seen().length !== i) bad.push(x.id + '：只先聽、只彈一段就記了');
                 K.need('Whole'); K.still(() => K.playAll(x.id)); if (K.seen().length !== i + 1 || !__g34.Save.seen(x.id)) bad.push(x.id + '：整首彈完記的是 ' + K.seen()); K.need('Again'); K.need('Free'); });
             __g34.Save.reset()`)));
+        await step('song', '小事實，一般網址、審過的每一首：每一段彈完那一行是空的；整首自己彈完就是那一首的 fact，一字不差、只出現一次；接著先聽一次聽完，哪裡都沒有', async () => verdict(await inPage(`
+            const dates = {}; K.SONGS.forEach(x => { dates[x.id] = '2026-12-31'; }); out.seen = 0; out.parts = 0;
+            await K.checked(dates, async () => { for (const song of K.SONGS) { const no = song.id + '：', n = K.parts(song); K.enter(song.id); K.part(1);
+                if (typeof song.fact !== 'string' || !song.fact) bad.push(no + '資料裡沒有 fact');
+                for (let p = 1; p <= n; p++) { K.still(() => K.playAll(song.id, p)); out.parts++; if (K.texts().indexOf('第 ' + p + ' 段彈完了！') < 0) bad.push(no + '第 ' + p + ' 段彈不完');
+                    if (K.factLine() !== '' || K.facts().length) bad.push(no + '只彈第 ' + p + ' 段，那一行是「' + K.factLine() + '」'); K.need(p < n ? 'PartNext' : 'Whole'); }
+                K.still(() => K.playAll(song.id)); if (K.texts().indexOf('彈完了！') < 0) bad.push(no + '整首彈不完');
+                if (K.factLine() !== song.fact) bad.push(no + '那一行是「' + K.factLine() + '」（要「' + song.fact + '」）'); else out.seen++;
+                if (K.facts().length !== 1) bad.push(no + '畫面上有 ' + K.facts().length + ' 句小事實');
+                K.enter(song.id, true); if (!s.listening) bad.push(no + '沒在播'); K.still(() => { let k = 0; while (s.listening && k++ < 20000) K.go(16); K.go(1500); });
+                if (s.listening) bad.push(no + '播不完'); if (s.overOpen || K.factLine() !== '' || K.facts().length) bad.push(no + '只先聽一次，出現「' + (K.factLine() || K.facts().join()) + '」');
+                K.need('Free'); await new Promise(r => setTimeout(r, 0)); } });
+            __g34.Save.reset()`)));
+        await step('song', '小事實放得下：五首 × 1600×900、1024×768 的彈完面板，真的畫出來的字不超出自己的框和面板、不蓋到別的字和鈕、不小於 10 像素', async () => {
+            const why = [], lines = [];
+            // 日期五首都有，拿著不放（中間要換大小、拍照），最後一定換回去
+            await run(`(() => { const d = {}; __sg.SONGS.forEach(x => { d[x.id] = '2026-12-31'; }); window.__sgWait = __sg.checked(d, () => new Promise(r => { window.__sgDone = r; })); return true; })()`);
+            try {
+                for (const [w, h] of [[1600, 900], [1024, 768]]) {
+                    await songSize(w, h);
+                    for (const id of await P('K.SONGS.map(x => x.id)')) {
+                        await run('(__sg.enter("' + id + '"), __sg.still(() => __sg.playAll("' + id + '")), true)');
+                        await rafTwice();
+                        const r = await P('({ f: K.factFit(), p: g.layout().problems, line: K.factLine(), want: K.SONGS.find(x => x.id === "' + id + '").fact })'), at = w + '×' + h + ' ' + id + '：';
+                        lines.push(at + r.f.px.toFixed(1) + ' 像素 ' + r.f.lines + ' 行');
+                        if (!r.want || r.line !== r.want) why.push(at + '那一行是「' + r.line + '」');
+                        why.push(...r.f.bad.concat(r.p).map(x => at + x));
+                        if (!(r.f.px >= 10)) why.push(at + '字只有 ' + r.f.px.toFixed(1) + ' 像素');
+                        await shotOf('小事實-' + id + '-' + w + 'x' + h);
+                        await P('(K.need("Again"), K.need("Free"), true)');
+                    }
+                }
+            } finally {
+                await run('(__sgDone(), __sgWait.then(() => { __g34.Save.reset(); return true; }))');
+                await songSize(WIDTH, HEIGHT);
+            }
+            say('      ' + lines.join('｜'));
+            if (why.length) return why.length + ' 處：' + why.slice(0, 6).join('；');
+        });
         if (!(await openRound('piano', '?debug&sandbox&show=piano', '鋼琴曲子模式：?sandbox'))) return;
         await run(SONG_KIT);
         await step('song', '?sandbox：整首彈完、換速度，localStorage 一個字都沒變', async () => verdict(await inPage(`

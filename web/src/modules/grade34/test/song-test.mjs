@@ -774,6 +774,21 @@ const tuneOf = (notes, more, opts) => S.buildTune(fake(Object.assign({ notes, pa
         const pitches = built('piano', 0).notes.map(n => n.midi);
         same(song.range, pc(Math.min(...pitches)) + '–' + pc(Math.max(...pitches)), song.id + ' 寫的音域跟音對得上');
     }
+    // 使用者審過的小事實，一字不差（2027-01-01）。日期還在、字卻變了就是有人改了沒重審。日期清掉的那一首不比。
+    const FACTS = {
+        'song-joy': '貝多芬寫這首曲子的時候，耳朵已經幾乎聽不見了。',
+        'song-chime': '這段鐘聲最早是英國劍橋一座教堂的鐘在敲的，後來倫敦的大鐘也跟著用。',
+        'song-twinkle': '這個曲調兩百多年前就有了，沒有人知道是誰寫的。莫札特用它寫過 12 段變奏。',
+        'song-surprise': '安安靜靜的音樂忽然很大聲「砰」一下，所以叫「驚愕」。',
+        'song-minuet': '很多人以為這首是巴哈寫的，其實是佩措爾德寫的。它被抄在巴哈太太的音樂筆記本裡。'
+    };
+    for (const id of Object.keys(SONG_CHECKED)) {
+        const date = SONG_CHECKED[id], song = SONGS.filter(s => s.id === id)[0], day = /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(date + 'T00:00:00Z') : null;
+        check(day && !isNaN(day) && day.toISOString().slice(0, 10) === date, id + ' 的審稿日期是真的日期（得到「' + date + '」）');
+        check(!!song, 'SONG_CHECKED 的 ' + id + ' 在 SONGS 裡');
+        if (!song) continue;
+        check(song.fact === FACTS[id], id + ' 的小事實跟使用者審過的不一樣。要改字就先把那一首在 SONG_CHECKED 的日期清掉、重新請使用者審，審過再改這裡的原文（現在是「' + song.fact + '」，審過的是「' + FACTS[id] + '」）');
+    }
     const strip = name => fs.readFileSync(new URL('../music/' + name, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '');
     /** 這段程式引用了哪些檔：import … from、export … from、只有 import '…'、動態 import(…)（不管引號裡是什麼都記成 import()）。 */
     const specifiers = code => {

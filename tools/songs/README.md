@@ -46,6 +46,8 @@ powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tools/songs/
 4. **使用者聽過**，說對了，才在 `SONG_CHECKED` 填日期。
 5. 沒走完的，遊戲裡看不到。
 
+**聽過的**：`song-joy`、`song-chime`、`song-twinkle`、`song-surprise`、`song-minuet` 五首，2027-01-01 使用者在試聽頁聽過、說都對；五句小事實（`fact`）同一天審過。之後要改音或改 `fact` 的字，先把那一首的日期清掉、重新請使用者聽過或審過。
+
 只找到一份出處時，照樣兩個人各打一次，在 `onlySource` 寫明，由使用者決定要不要放。
 
 下載的譜和兩個人照印的原樣（`transcription.txt`、看譜紀錄 `transcription.log.md`）放 `Builds/downloads/scores/<id>/` 底下 `a/`、`b/`…（一份出處一個），不進版控。
