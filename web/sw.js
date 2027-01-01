@@ -19,18 +19,46 @@ const FILES = /*__FILES__*/{}/*__END__*/;
 const CACHE = 'babyapp-files';
 // 安裝時一定要抓到的：素材（assets/ 底下）以外的全部，加上素材清單
 const isCore = path => !path.startsWith('assets/') || path === 'assets/manifest.json';
-// Cloudflare 會把 /index.html 轉址到 /，轉址來的回應不能拿來回答「開網頁」的請求，所以首頁直接抓 ./
-const addressOf = path => new URL(path === 'index.html' ? './' : path, self.registration.scope).href;
+const listed = path => Object.prototype.hasOwnProperty.call(FILES, path);
+const INDEX = 'index.html';
+const isIndex = path => path === INDEX || path.slice(-(INDEX.length + 1)) === '/' + INDEX;
+
+// Cloudflare Pages 的網址規則（2026-12-26 查官方文件、線上看過）：
+//   任何一層的 xxx/index.html → 308 轉到 xxx/；xxx/yyy.html → 308 轉到 xxx/yyy（不帶副檔名才是它送檔的網址）。
+// 所以 index.html 一律直接抓資料夾的網址（兩邊的伺服器都是直接給、不轉址）；
+// 其他 .html 照原本的路徑抓，允許「轉到不帶 .html 的同一個網址」這一種轉址（見 download）。
+const folderOf = path => path.slice(0, path.length - INDEX.length) || './';
+const addressOf = path => new URL(isIndex(path) ? folderOf(path) : path, self.registration.scope).href;
 const keyOf = path => new URL(path + '?h=' + FILES[path], self.registration.scope).href;
 
-/** 請求的網址 → 清單裡的路徑；不是這個網站的、不在清單裡的回 null。 */
+/** 抓這個檔時「預期中」的轉址會轉到哪裡（Cloudflare 的那種）；不該轉址的回 null。 */
+function expectedRedirect(path) {
+    if (isIndex(path)) return addressOf(path);
+    if (path.slice(-5) === '.html') return new URL(path.slice(0, -5), self.registration.scope).href;
+    return null;
+}
+
+/** 轉址之後最後拿到的網址是不是預期中那一個：同一個網站、同一條路徑（查詢字串不管）。 */
+function redirectOk(path, finalAddress) {
+    const expected = expectedRedirect(path);
+    if (!expected || !finalAddress) return false;
+    const want = new URL(expected), got = new URL(finalAddress);
+    return got.origin === want.origin && got.pathname === want.pathname;
+}
+
+/**
+ * 請求的網址 → 清單裡的路徑；不是這個網站的、不在清單裡的回 null。
+ * 資料夾的網址（xxx/）算 xxx/index.html；不帶副檔名的 xxx/yyy 清單裡沒有、但有 xxx/yyy.html 的，算那一個
+ * （Cloudflare 上這兩種才是網址列真的會出現的樣子，離線時也要接得住）。
+ */
 function pathOf(address) {
     const url = new URL(address);
     const scope = new URL(self.registration.scope);
     if (url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return null;
     let path = decodeURIComponent(url.pathname.slice(scope.pathname.length));
-    if (path === '') path = 'index.html';
-    return Object.prototype.hasOwnProperty.call(FILES, path) ? path : null;
+    if (path === '' || path.slice(-1) === '/') path += INDEX;
+    else if (!listed(path) && listed(path + '.html')) path += '.html';
+    return listed(path) ? path : null;
 }
 
 /** 內容的指紋：SHA-1 的前 12 個十六進位字（跟 tools/web-pack.py 算的一樣）。 */
@@ -41,16 +69,27 @@ async function fingerprint(buffer) {
 
 /**
  * 上網抓一個檔。內容的指紋跟清單對得上才存進快取（對不上＝伺服器上是別的版本，存了會一直用到錯的）。
- * 回傳 { response, stored }；抓不到（沒網路、404）回 null。
+ * 回傳 { response, stored }；抓不到（沒網路、404、不該有的轉址）回 null。
  * 用 cache: 'reload' 跳過瀏覽器自己的 HTTP 快取：會走到這裡就是快取裡沒有這個版本，一定要拿伺服器上現在的。
+ *
+ * 轉址（2026-12-26 改）：以前一律不收，有兩個理由，現在都還在：
+ *   1. 瀏覽器規定「轉址過的回應」（response.redirected）不能拿來回答開網頁的請求（導覽），會直接變成網路錯誤；
+ *      存進快取的回應也帶著這個記號，離線時一樣開不起來。
+ *   2. 轉到哪裡是伺服器決定的，可能是別的檔、登入頁、錯誤頁，存起來就會一直用錯的。
+ * 但 Cloudflare 把 xxx/yyy.html 一律 308 轉到 xxx/yyy，一律不收的話這種檔永遠抓不到、核心抓不齊、新版永遠裝不起來。
+ * 所以現在：只收「同一個網站、轉到預期中那個網址」的轉址（redirectOk），內容照樣要跟清單的指紋一樣（擋住理由 2），
+ * 而且不管有沒有轉址，存進快取、交出去的都是照內容重新做的一個乾淨的回應（沒有轉址的記號，擋住理由 1）。
  */
 async function download(cache, path) {
     try {
         const response = await fetch(addressOf(path), { cache: 'reload' });
-        if (!response.ok || response.redirected) return null;
-        const stored = (await fingerprint(await response.clone().arrayBuffer())) === FILES[path];
-        if (stored) await cache.put(keyOf(path), response.clone());
-        return { response, stored };
+        if (!response.ok) return null;
+        if (response.redirected && !redirectOk(path, response.url)) return null;
+        const buffer = await response.arrayBuffer();
+        const stored = (await fingerprint(buffer)) === FILES[path];
+        const clean = new Response(buffer, { status: response.status, statusText: response.statusText, headers: response.headers });
+        if (stored) await cache.put(keyOf(path), clean.clone());
+        return { response: clean, stored };
     } catch (e) {
         return null;
     }

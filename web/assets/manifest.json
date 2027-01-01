@@ -2340,6 +2340,9 @@
  },
  "sfx": {
   "sfx_bloop": "audio/sfx/sfx_bloop.wav",
+  "sfx_camp_place": "audio/sfx/sfx_camp_place.wav",
+  "sfx_camp_plant": "audio/sfx/sfx_camp_plant.wav",
+  "sfx_camp_pull": "audio/sfx/sfx_camp_pull.wav",
   "sfx_chew": "audio/sfx/sfx_chew.wav",
   "sfx_correct": "audio/sfx/sfx_correct.wav",
   "sfx_door": "audio/sfx/sfx_door.wav",

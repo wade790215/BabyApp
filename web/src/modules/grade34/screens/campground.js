@@ -133,7 +133,9 @@ const SPECS = {
     rock: { w: 140, h: 110, foot: 16, hit: [120, 90] },
     tent: { w: 360, h: 290, foot: 24, hit: [320, 230] },
     sign: { w: 130, h: 170, foot: 16, hit: [120, 160] },
-    ruins: { w: 340, h: 250, foot: 26, hit: [310, 200] }
+    ruins: { w: 340, h: 250, foot: 26, hit: [310, 200] },
+    // 營地小屋與種花 S10：合上的小屋（2D 只看、不進去）。佔 6×6 格＝600×480；腳底在前牆那條線上，屋頂往後蓋到後牆、煙囪再高一點。
+    hut: { w: 640, h: 590, foot: 20, hit: [600, 500] }
 };
 const TREE_GREENS = [['#5FAE5B', '#4A9950', '#7CC46C'], ['#6DB85A', '#559F48', '#8CCB6E'], ['#58A871', '#458F5F', '#77C08A']];
 const cache = {};
@@ -185,6 +187,42 @@ function drawProp(kind, variant) {
         block(-150, 0, 100, 38, '#CFCABD'); block(52, 0, 100, 38, '#C9C4B8');
         block(-70, 60, 46, 60, '#D8D3C6'); block(26, 60, 46, 60, '#C4BFB2');
         oval(cx, base - 72, 12, 12, '#FFD166');
+    } else if (kind === 'hut') {
+        // 斜著往下看的小木屋：前面一面木牆（門在 c18 那一格、兩扇窗），上面是紅屋頂的前後兩片（屋脊左右走）、後面那片上一根煙囪。
+        // 地圖上一格 100×80：腳底（base）在前牆那條線往上 0.12 格（camp2d 的 addFixed），所以前牆的底＝base＋10；後牆＝前牆往上 6 格＝480。
+        // 門的中心＝c18.5，小屋中心＝c19，所以門在 cx−50；窗在 c16.5、c20.5。
+        const front = base + 10, back = front - 480, wallTop = front - 170, ridge = back + 150;
+        const rect = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
+        const round = (x, y, w, h, r, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r); ctx.lineTo(x + w, y + h); ctx.lineTo(x, y + h); ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y); ctx.closePath(); ctx.fill(); };
+        // 前牆（木板）
+        rect(cx - 296, wallTop, 592, front - wallTop, '#C99A62');
+        ctx.fillStyle = '#B48550';
+        for (let y = wallTop + 34; y < front; y += 34) ctx.fillRect(cx - 296, y, 592, 5);
+        rect(cx - 296, front - 14, 592, 14, '#9A6B43');
+        rect(cx - 296, wallTop, 18, front - wallTop, '#9A6B43'); rect(cx + 278, wallTop, 18, front - wallTop, '#9A6B43');
+        // 窗
+        for (const wx of [cx - 250, cx + 150]) {
+            round(wx - 44, wallTop + 44, 88, 72, 10, '#FFF3D6');
+            rect(wx - 34, wallTop + 54, 68, 52, '#9FD8EA');
+            rect(wx - 3, wallTop + 54, 6, 52, '#FFF3D6'); rect(wx - 34, wallTop + 77, 68, 6, '#FFF3D6');
+            rect(wx - 52, wallTop + 116, 104, 12, '#9A6B43');
+        }
+        // 門（上面圓的）＋門前的石階
+        round(cx - 92, front - 138, 84, 138, 40, '#7F5534');
+        round(cx - 84, front - 128, 68, 128, 34, '#6F4A2E');
+        oval(cx - 26, front - 64, 7, 7, '#FFD166');
+        round(cx - 104, front - 6, 108, 16, 6, '#CFCABD');
+        // 屋頂：後面那片（暗一點）、前面那片（亮一點），屋簷比牆多出 14
+        poly([cx - 300, back, cx + 300, back, cx + 310, ridge, cx - 310, ridge], '#C94C48');
+        poly([cx - 310, ridge, cx + 310, ridge, cx + 310, wallTop + 18, cx - 310, wallTop + 18], '#E8605A');
+        ctx.fillStyle = 'rgba(27,37,64,0.12)';
+        for (let y = ridge + 44; y < wallTop + 10; y += 44) ctx.fillRect(cx - 310, y, 620, 6);
+        for (let y = back + 38; y < ridge - 6; y += 38) ctx.fillRect(cx - 300, y, 600, 5);
+        rect(cx - 310, ridge - 6, 620, 12, '#F58A7E');                    // 屋脊
+        rect(cx - 310, wallTop + 10, 620, 10, '#B8403D');                  // 屋簷的邊
+        // 煙囪（後面那片上）
+        rect(cx + 120, back - 34, 56, 96, '#A9A496');
+        rect(cx + 112, back - 46, 72, 16, '#C9C4B8');
     }
     return canvas;
 }
