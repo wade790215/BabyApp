@@ -339,7 +339,7 @@ async function main() {
                 await goRoom(id);
                 continue;
             }
-            if (!names.includes(go)) {       // 還沒有的畫面：點了只彈一下，人還在這一間
+            if (!(await run('__babyapp.app.ready(' + JSON.stringify(go) + ')'))) {       // 還沒有的畫面、或它自己說還不能玩（語音還沒做）：點了只彈一下，人還在這一間
                 await sleep(900);
                 const s = await call('state');
                 out.entrances[thing] = go + '（還沒有）';

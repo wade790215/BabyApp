@@ -6,7 +6,8 @@
 #                                       # 2026-12-13 試過，背景畫出來的小熊跟版控裡的不一樣（位置差 1 像素、PNG 大小差很多），原因還沒查；
 #                                       # 用了的話跑完先看 git diff --stat，不對就 git checkout 還原
 #   python tools/bear-rig.py --tiles    # 只畫「出去玩」的入口圖（web/assets/ui/tile_*.png）；小熊的拆片、身體卡、位置表都不動
-#   python tools/bear-rig.py --play     # 只畫「排一排」的圖卡（web/assets/play/seq_*.png，畫法在 tools/paper-scenes/play-cards.js）；其他都不動。
+#   python tools/bear-rig.py --play     # 只畫「排一排」的圖卡和「心情」的臉（web/assets/play/{seq,feel}_*.png，
+#                                       # 畫法在 tools/paper-scenes/play-cards.js、feel-faces.js）；其他都不動。
 #                                       # 這一種可以加 --quiet（整組一起換，不用跟版控裡的比）
 #   python tools/bear-rig.py --serve    # 只開伺服器（Claude 的內建瀏覽器用），自己去開 http://localhost:8141/bear-rig.html
 #
@@ -111,7 +112,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             with open(os.path.join(UI, m.group(1)), 'wb') as f:
                 f.write(data)
             return self.reply(200, m.group(1))
-        m = re.match(r'^/play/(seq_[a-z0-9_]{1,60}\.png)$', self.path)          # 排一排的圖卡
+        m = re.match(r'^/play/((?:seq|feel)_[a-z0-9_]{1,60}\.png)$', self.path)   # 排一排的圖卡、心情的臉
         if m:
             if data[:8] != b'\x89PNG\r\n\x1a\n':
                 return self.reply(400, 'not png')

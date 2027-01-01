@@ -170,15 +170,31 @@ export function drawMouth(ctx, C, kind = 'idle') {
     } else if (kind === 'sad') {                    // 有一點點難過：嘴角往下的小弧（不哭）
         stem(454);
         stroke(ctx, C.ink, 8, () => { ctx.moveTo(492, 472); ctx.quadraticCurveTo(512, 454, 532, 472); });
+    } else if (kind === 'angry') {                  // 生氣（只有「心情」的臉用）：嘴角往下的一條寬弧，閉著、不露牙
+        stem(454);
+        stroke(ctx, C.ink, 10, () => { ctx.moveTo(474, 486); ctx.quadraticCurveTo(512, 450, 550, 486); });
+    } else if (kind === 'scared') {                 // 害怕（只有「心情」的臉用）：抖抖的一條波浪
+        stem(454);
+        stroke(ctx, C.ink, 10, () => {
+            ctx.moveTo(466, 480);
+            ctx.quadraticCurveTo(477, 462, 489, 474); ctx.quadraticCurveTo(500, 488, 512, 474);
+            ctx.quadraticCurveTo(524, 460, 535, 474); ctx.quadraticCurveTo(547, 488, 558, 470);
+        });
     } else {
         stem(456);
         stroke(ctx, C.ink, 8, () => { ctx.moveTo(497, 458); ctx.quadraticCurveTo(512, 470, 527, 458); });
     }
 }
 
-/** 眉毛：只有難過的臉有——兩道往外垂的短線。 */
-export function drawBrows(ctx, C) {
-    both(ctx, () => stroke(ctx, C.ink, 9, () => { ctx.moveTo(EYE.x - 30, EYE.y - 46); ctx.lineTo(EYE.x + 14, EYE.y - 60); }));
+/** 眉毛。kind：sad 兩道往外垂的短線（場景裡難過的臉）；angry 往中間壓下來、worried 抬得高高的往外垂（這兩種只有「心情」的臉用）。 */
+export function drawBrows(ctx, C, kind = 'sad') {
+    if (kind === 'angry') {
+        both(ctx, () => stroke(ctx, C.ink, 15, () => { ctx.moveTo(EYE.x - 40, EYE.y - 70); ctx.lineTo(EYE.x + 36, EYE.y - 36); }));
+    } else if (kind === 'worried') {
+        both(ctx, () => stroke(ctx, C.ink, 10, () => { ctx.moveTo(EYE.x - 34, EYE.y - 62); ctx.quadraticCurveTo(EYE.x + 4, EYE.y - 74, EYE.x + 26, EYE.y - 96); }));
+    } else {
+        both(ctx, () => stroke(ctx, C.ink, 9, () => { ctx.moveTo(EYE.x - 30, EYE.y - 46); ctx.lineTo(EYE.x + 14, EYE.y - 60); }));
+    }
 }
 
 export function torsoPath(ctx) {
