@@ -18,7 +18,8 @@ const FILES = /*__FILES__*/{}/*__END__*/;
 
 const CACHE = 'babyapp-files';
 // 安裝時一定要抓到的：素材（assets/ 底下）以外的全部，加上素材清單
-const isCore = path => !path.startsWith('assets/') || path === 'assets/manifest.json';
+// （年齡組自己資料夾裡的 art/ 也是圖，跟素材一樣在背景慢慢存，不要讓每一台安裝時都先抓它）
+const isCore = path => (!path.startsWith('assets/') && path.indexOf('/art/') < 0) || path === 'assets/manifest.json';
 const listed = path => Object.prototype.hasOwnProperty.call(FILES, path);
 const INDEX = 'index.html';
 const isIndex = path => path === INDEX || path.slice(-(INDEX.length + 1)) === '/' + INDEX;

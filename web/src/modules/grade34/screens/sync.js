@@ -30,6 +30,20 @@ export function create(parent, nav) {
     background(screen);
     const head = header(screen, () => nav.show('hub'));
     head.title.setText('進度同步（給大人）');
+    ui.anchor(head.title, [0.18, 0.88], [0.75, 0.985]);
+
+    // 換到別的年齡組（整頁重新開，所以要按兩次）。單獨開的那一份沒有別組，這顆不出現
+    const swap = button('Group', screen, '', T.panelLight, { fontSize: 30, textColor: T.ink });
+    ui.anchor(swap, [0.77, 0.885], [0.98, 0.98]);
+    const otherGroup = () => (nav.host ? nav.host.groups.find(g => g.id !== nav.host.current) : null);
+    swap.onPress(() => {
+        const other = otherGroup();
+        if (!other) return;
+        if (state.groupArmed) { nav.host.choose(other.id); return; }
+        state.groupArmed = true;
+        refresh();
+        tip.say('會換成「' + other.title + '」的遊戲。這裡的進度都留著，之後在那邊的設定頁左上角可以換回來。', T.dim, 7);
+    });
 
     const panel = ui.rounded('Panel', screen, T.panel, 1, 44);
     ui.anchor(panel, [0.05, 0.34], [0.95, 0.86]);
@@ -63,7 +77,7 @@ export function create(parent, nav) {
     ui.anchor(importButton, [0.75, 0.2], [0.95, 0.31]);
     const tip = toast(screen, [0.05, 0.03], [0.95, 0.17]);
 
-    const state = { mode: 'idle', draft: null, showCode: false, busy: false, offArmed: false };
+    const state = { mode: 'idle', draft: null, showCode: false, busy: false, offArmed: false, groupArmed: false };
 
     function layout(ids) {
         for (const id of Object.keys(buttons)) buttons[id].setActive(ids.includes(id));
@@ -73,7 +87,9 @@ export function create(parent, nav) {
     }
 
     function refresh() {
-        const s = Sync.state;
+        const s = Sync.state, other = otherGroup();
+        swap.setActive(!!other);
+        if (other) swap.setCaption(state.groupArmed ? '再按一次就換' : '換到' + other.title + ' ›');
         backupTitle.setText('這台現在有 ' + totalStars(Save.bundle()) + ' 顆星。\n匯出：把進度變成一段文字，換裝置時貼過去。');
         if (Sandbox.on) {       // 擺設測試模式：不同步（鈕都收起來；匯出、匯入照樣能用，匯入的也只在記憶體裡）
             status.setText('現在是擺設測試模式（網址有 ?sandbox）：不會存檔，也不會同步。');
@@ -229,7 +245,7 @@ export function create(parent, nav) {
     const watch = () => { if (screen.active) refresh(); };
     Sync.onChanged(watch);
     screen.open = () => {
-        state.mode = 'idle'; state.offArmed = false; state.showCode = false;
+        state.mode = 'idle'; state.offArmed = false; state.groupArmed = false; state.showCode = false;
         refresh();
         if (!Sandbox.on) Sync.probe().then(refresh, refresh);
     };

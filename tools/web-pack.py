@@ -50,6 +50,8 @@ MANIFEST_NOT_WIRED = 2   # tools/web-manifest.py 的結束碼：清單寫好了�
 
 # web/ 底下要放進網站的東西；沒列的（README.md…）不放
 INCLUDE = ['index.html', 'app.webmanifest', '_headers', '_worker.js', '_routes.json', 'sw.js', 'src', 'vendor', 'assets']
+# 資料夾裡不放進網站的：年齡組自己的測試和說明檔（網頁不會用到，放了每台平板都要多存）
+SKIP_IN_TREES = ('test', '__pycache__', 'README.md')
 # 有就放、沒有也不算錯的
 OPTIONAL = {'sw.js', '_worker.js', '_routes.json'}
 
@@ -157,7 +159,7 @@ def main():
             continue
         dst = os.path.join(OUT, name)
         if os.path.isdir(src):
-            shutil.copytree(src, dst)
+            shutil.copytree(src, dst, ignore=shutil.ignore_patterns(*SKIP_IN_TREES))
         else:
             shutil.copy2(src, dst)
 

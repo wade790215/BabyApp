@@ -1,7 +1,7 @@
 // 三、四年級模組對外的樣子：有哪些畫面、從哪一個開始。
 // 每個畫面是 create(parent, nav) → Node，Node 上有 open(arg)；nav.show(名字, 參數) 換畫面。
 // 這個模組只 import core（ui、runtime、audio、assets、settings），不碰 screens/ 和別的模組。
-// core 那邊的模組介面定下來之後，接的時候改這一支和 boot.js 就好，畫面不用動。
+// 跟整個 App 接在一起的地方是 boot.js（modules/index.js 的 STANDALONE），畫面不用知道。
 import { create as camp } from './screens/camp.js';
 import { create as book } from './screens/book.js';
 import { create as build } from './screens/build.js';

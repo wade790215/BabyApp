@@ -64,6 +64,8 @@ const Table = {
     language: ['語言', 'Language'],
     language_name: ['中文', 'English'],
     age: ['年齡', 'Age'],
+    group_go: ['換到{0} ›', 'Go to {0} ›'],                 // 設定頁左上：換到別的年齡組（整頁重新開）
+    group_again: ['再按一次就換', 'Tap again to switch'],
     age_toddler: ['2～3 歲', 'Age 2–3'],
     age_preschool: ['3～4 歲', 'Age 3–4'],
     back_home: ['回首頁', 'Home'],
