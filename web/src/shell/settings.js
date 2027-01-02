@@ -345,6 +345,29 @@ export function create(parent, app) {
     });
     help.button.setActive(app.has('help'));
 
+    // 左上角：換到別的年齡組（2027-01-01；整頁重新開，所以要按兩次。現在有 2～4 歲和三、四年級兩組，按了到下一組）
+    const groups = app.groups, others = groups ? groups.list.filter(g => g.id !== groups.current) : [];
+    const group = ui.textButton('GroupButton', screen, 'group_again', C.Sky, [0, 1], [188, -72], [326, 84]);
+    let groupArmed = false, groupTimer = 0;
+    const showGroup = () => {
+        if (!others.length) return;
+        const name = AppSettings.isEnglish ? others[0].titleEn : others[0].title;
+        group.label.setText(groupArmed ? Strings.get('group_again') : Strings.format('group_go', name));
+    };
+    const disarm = () => { clearTimeout(groupTimer); groupArmed = false; showGroup(); };
+    group.button.setActive(others.length > 0);
+    group.button.onTap(() => {
+        group.button.pulse.play();
+        tap();
+        if (groupArmed) { disarm(); groups.choose(others[0].id); return; }
+        groupArmed = true;
+        showGroup();
+        groupTimer = setTimeout(disarm, 4000);
+    });
+    ui.bindSettings(group.label, showGroup);         // 切語言時 textButton 會先把字放回預設的那一句，接著這裡改成現在該寫的
+    screen.onDisable(disarm);
+    screen.group = { get text() { return group.label.text; }, get shown() { return group.button.active; } };     // 除錯
+
     function topCardName() {
         const id = UsageStats.topCardId();
         if (!id) return Strings.get('none');
@@ -369,6 +392,7 @@ export function create(parent, app) {
         stats.setText(Strings.format('stats', UsageStats.todayViews, topCardName(), UsageStats.recordings,
             UsageStats.findCorrect, UsageStats.countRounds));
         showAge();
+        showGroup();
         showBackup();
         showSync();
         showVersion();

@@ -9,7 +9,7 @@ import { Store } from './core/store.js';
 import { Offline } from './core/offline.js';
 import { mascotArt } from './core/mascot.js';
 import { createVeil, VEIL_AUTO, VEIL_CLOSE } from './core/veil.js';
-import { GROUPS, chooseGroup, loadGroup } from './modules/index.js';
+import { GROUPS, STANDALONE, GROUP_LIST, chooseGroup, loadGroup, bootStandalone } from './modules/index.js';
 
 // 畫面分兩種，名字都是檔名，每個檔 export 一個 create(parent, app)，回傳那個畫面的 Node：
 //   shell/                   每個年齡組共用的：首頁和大人的頁。首頁長什麼樣由那一組交過來（app.group.home）
@@ -26,7 +26,7 @@ window.__babyapp = { errors };
 if (new URLSearchParams(location.search).has('debug')) {
     window.__babyapp.Store = Store;
     window.__babyapp.Offline = Offline;   // 設定頁那行離線的小字拿掉了（2026-12-14），存了幾個檔看 Offline.state
-    window.__babyapp.groups = { all: Object.keys(GROUPS), choose: chooseGroup };   // 有哪幾個年齡組、換一組（現在這一組是 app.group）
+    window.__babyapp.groups = { all: Object.keys(GROUPS).concat(Object.keys(STANDALONE)), choose: chooseGroup };   // 有哪幾個年齡組、換一組（現在這一組是 app.group）
 }
 
 function report(message) {
@@ -59,6 +59,9 @@ async function screenFileExists(url) {
 async function boot() {
     // 上次開的時候在背景裝好了新版的話，先換過去、重新整理一次（見 core/offline.js）
     if (await Offline.applyUpdate()) return;
+    // 選到的是自己開機的那種組（三、四年級）：畫布、畫面、同步都是它自己來，這裡只剩離線要幫它開。
+    // 新版一律等下次開機才換：它開機就在營地裡，小孩可能正在佈置
+    if (await bootStandalone()) { Offline.start(() => false); return; }
     const pixi = new Application();
     await pixi.init({
         resizeTo: window,
@@ -101,6 +104,7 @@ async function boot() {
         pixi,
         root,
         group,                  // 現在是哪一個年齡組（modules/index.js）：首頁的房間、錄音室多的那一頁、難度檔都從這裡拿
+        groups: { list: GROUP_LIST, current: group.id, choose: chooseGroup },    // 設定頁「換到別組」用
         screens: {},
         current: null,
         currentArg: undefined,

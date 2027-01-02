@@ -14,7 +14,11 @@
 //   studioTabs   錄音室多出來的分類（寫法看 shell/studio.js）。沒有就不寫
 //   levels       組裡面再分的難度檔，設定頁「年齡」那一列：{ bands: [{ id, label 字串鍵 }], band(), apply(id) }。沒有就不寫，那一列不出現
 //
-// 加一組：開一個資料夾、寫 index.js，下面 GROUPS 加一行。
+// 有的組整個自己來（自己的首頁、自己的畫面切換，不用 shell/）：那種寫在下面的 STANDALONE，main.js 把開機整個交給它的 boot.js，
+// 不載 shell/ 也不建別的畫面。boot.js 要能自己跑（import 就開機），再 export 一個 attachHost(host)——
+// host 是 { groups: [{ id, title }], current, choose(id) }，讓它自己給大人的那一頁放「換到別組」的鈕。現在只有三、四年級是這種（2027-01-01 接的）。
+//
+// 加一組：開一個資料夾、寫 index.js，下面 GROUPS（或 STANDALONE）加一行、GROUP_LIST 加一行。
 import { prefs } from '../core/settings.js';
 
 export const GROUP_KEY = 'babyapp.group';
@@ -24,7 +28,19 @@ export const GROUPS = {
     'age2-4': () => import('./age2-4/index.js')
 };
 
-const known = id => Object.prototype.hasOwnProperty.call(GROUPS, id);
+/** 自己開機的組（見最上面）。 */
+export const STANDALONE = {
+    'grade34': () => import('./grade34/boot.js')
+};
+
+/** 給大人選的清單（設定頁、三四年級的「同步」頁），照這個順序。 */
+export const GROUP_LIST = [
+    { id: 'age2-4', title: '2～4 歲', titleEn: 'Ages 2–4' },
+    { id: 'grade34', title: '三、四年級', titleEn: 'Grades 3–4' }
+];
+
+const has = (table, id) => Object.prototype.hasOwnProperty.call(table, id);
+const known = id => has(GROUPS, id) || has(STANDALONE, id);
 
 /** 這台選的是哪一組：網址的 ?group=（只看這一次、不記，給還沒有入口的新組試用）→ 記在這台的 → 2～4 歲。認不得的當 2～4 歲，不寫回去。 */
 export function chosenGroup() {
@@ -34,11 +50,25 @@ export function chosenGroup() {
     return known(saved) ? saved : DEFAULT_GROUP;
 }
 
-/** 換一組：記下來、整頁重新開（畫面都是開機時建好的，不在開著的時候抽換）。認不得的不動，回 false。 */
+/** 換一組：記下來、整頁重新開（畫面都是開機時建好的，不在開著的時候抽換）。認不得的不動，回 false。
+ *  網址上有 ?group= 的話一起拿掉，不然重新開還是那一組。 */
 export function chooseGroup(id) {
     if (!known(id)) return false;
     prefs.set(GROUP_KEY, id);
-    location.reload();
+    const url = new URL(location.href);
+    if (url.searchParams.has('group')) {
+        url.searchParams.delete('group');
+        location.replace(url.href);
+    } else location.reload();
+    return true;
+}
+
+/** 選到的那一組是自己開機的話，把它開起來、回 true；不是就回 false，main.js 照平常往下做。沒連上再要一次。 */
+export async function bootStandalone() {
+    const id = chosenGroup();
+    if (!has(STANDALONE, id)) return false;
+    const entry = await STANDALONE[id]().catch(STANDALONE[id]);
+    entry.attachHost({ groups: GROUP_LIST, current: id, choose: chooseGroup });
     return true;
 }
 
