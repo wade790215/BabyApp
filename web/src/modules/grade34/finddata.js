@@ -165,5 +165,5 @@ export const FIND_DATA = {
     ]
 };
 
-/** 大人看過哪一座島的內容：填日期（'2026-12-25'）那座島的事實才會在正式畫面出現。 */
-export const CHECKED = { make: '', measure: '', glyph: '', route: '', speak: '', sudoku: '', scale: '', cubes: '' };
+/** 大人看過哪一座島的內容：填日期（'2026-12-25'）那座島的事實才會在正式畫面出現。2027-01-02 查證改過 15 句之後，使用者同意全部打開。 */
+export const CHECKED = { make: '2027-01-02', measure: '2027-01-02', glyph: '2027-01-02', route: '2027-01-02', speak: '2027-01-02', sudoku: '2027-01-02', scale: '2027-01-02', cubes: '2027-01-02' };

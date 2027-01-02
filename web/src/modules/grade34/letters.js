@@ -1,7 +1,7 @@
 // 瓶中信：海邊漂來的瓶子裡的信，一封一題，答完有一句事實。照順序一封一封來，今天沒來明天打開的還是下一封（不會過期）。
 // 純資料。事實是 Claude 寫的草稿，跟圖鑑一樣要大人看過（LETTERS_CHECKED 填日期）才會出現在正式畫面。
 // 一封：{ id, text 謎題（45 字內）, choices 三個（第一個是對的，畫面會打亂）, fact（40 字內） }
-export const LETTERS_CHECKED = '';
+export const LETTERS_CHECKED = '2027-01-02';
 
 export const LETTERS = [
     { id: 'l1', text: '我住在海裡，有八隻腳，遇到危險會噴墨汁。我是誰？', choices: ['章魚', '螃蟹', '海星'], fact: '章魚噴出墨汁，可以擋住敵人的眼睛，再趁機游走。' },
