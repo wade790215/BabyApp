@@ -100,7 +100,7 @@ web/
         songbook.js       兒歌的音符表（對拍子用；要跟 assets/audio/songs/ 的旋律檔對得上）
         agelevels.js    2～3 歲／3～4 歲兩檔，與每個玩法難度的鍵
         classmates.js   錄音室「同學的名字」那一頁有哪些列
-        其他            machinerig、site*（工地）、gameplan、memorydata、patterndata、sequencedata（排一排的故事）、wolfdata
+        其他            machinerig、site*（工地）、gameplan、memorydata、patterndata、sequencedata（排一排的故事）、feelingsdata（心情）、wolfdata
       grade34/          三、四年級「小熊探險隊」：自己開機、有自己的首頁（看它自己的 README.md）
 ```
 

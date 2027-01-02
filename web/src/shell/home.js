@@ -919,7 +919,7 @@ export function create(parent, app) {
         VoiceService.playTap();
         play(t, 'bounce');
         // 那個畫面（那一間）還沒做好：彈一下就好，不要讓小孩覺得按了沒反應
-        if (t.data.room ? !roomReady(t.data.room) : !app.has(t.data.go)) return;
+        if (t.data.room ? !roomReady(t.data.room) : !app.ready(t.data.go)) return;
         // 走到一半點了別的入口：換目標，從現在站的地方走過去（最後點的算數）
         if (trip) screen.stop(trip);
         if (cur.opened) swing(cur, target, false);               // 上一個目標已經把門打開了（街上的家）：關回去
@@ -1222,7 +1222,7 @@ export function create(parent, app) {
             const row = Math.floor(i / perRow), inRow = Math.min(perRow, entries.length - row * perRow);
             const x = (i % perRow - (inRow - 1) / 2) * 180, y = ((rows - 1) / 2 - row) * 180 + 60;
             const button = ui.roundButton('Go_' + i, screen, 'arrow', C.Mint, [0.5, 0.5], [x, y], 150);
-            button.onTap(() => { VoiceService.playTap(); if (app.has(e.go)) app.show(e.go, e.arg); });
+            button.onTap(() => { VoiceService.playTap(); if (app.ready(e.go)) app.show(e.go, e.arg); });
         });
     }
 

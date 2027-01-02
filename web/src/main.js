@@ -117,6 +117,12 @@ async function boot() {
 
         has(name) { return !!this.screens[name]; },
 
+        /** 現在進得去嗎：畫面在，而且它自己沒有說還不行（screen.canOpen，例如題目是用聽的、語音還沒做好）。 */
+        ready(name) {
+            const screen = this.screens[name];
+            return !!screen && (!screen.canOpen || screen.canOpen());
+        },
+
         /** 換畫面（對應 AppRoot.ShowOnly）。arg 有給的話，畫面打開之後叫它的 open(arg)。 */
         show(name, arg) {
             const wanted = this.screens[name];

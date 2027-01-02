@@ -106,3 +106,31 @@ export function dealSequence(order, random) {
     }
     return order.slice(1).concat(order.slice(0, 1));     // 亂數一直洗出原樣（測試給固定的亂數）：整排往前挪一格
 }
+
+// ---------- 心情 ----------
+
+/** 一輪問哪幾種心情：每一種都輪到了才重複、同一種不連著出；last（上一輪最後一題）不會接著又是第一題。 */
+export function planFeelings(ids, count, random, last) {
+    random = random || Math.random;
+    const out = [];
+    let bag = [], before = last;
+    while (ids.length && out.length < count) {
+        if (bag.length === 0) bag = shuffled(ids, random);
+        let i = bag.findIndex(id => id !== before);
+        if (i < 0) {                                    // 袋子裡只剩剛問過的那一種：整袋重裝（只有一種心情的時候才真的會連著出）
+            bag = shuffled(ids, random);
+            i = Math.max(0, bag.findIndex(id => id !== before));
+        }
+        before = bag.splice(i, 1)[0];
+        out.push(before);
+    }
+    return out;
+}
+
+/** 一題的幾張臉：target 一定在，其他是別種心情、不重複；who 人數夠就每張不同的人，只有一個就都是他。回傳洗過的 [{ feeling, who }…]。 */
+export function dealFaces(target, ids, who, count, random) {
+    random = random || Math.random;
+    const others = shuffled(ids.filter(id => id !== target), random).slice(0, count - 1);
+    const people = shuffled(who, random);
+    return shuffled([target].concat(others), random).map((feeling, i) => ({ feeling, who: people[i % people.length] }));
+}

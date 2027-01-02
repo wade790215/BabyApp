@@ -130,14 +130,14 @@ const KINDS = {
     }
 };
 
-/** 只畫頭（耳朵、臉、眼睛、嘴）。eyes／mouth 是 bear.js 的名字；flop＝耳朵往外倒幾度。 */
-export function drawFriendHead(ctx, kind, C, A, { eyes = 'dot', mouth = 'idle', flop = 0, fold = false } = {}) {
+/** 只畫頭（耳朵、臉、眼睛、嘴）。eyes／mouth 是 bear.js 的名字、look／big 是圓點眼睛偏多少和放大幾倍（不給＝照平常）；flop＝耳朵往外倒幾度。 */
+export function drawFriendHead(ctx, kind, C, A, { eyes = 'dot', mouth = 'idle', flop = 0, fold = false, look, big } = {}) {
     const K = KINDS[kind];
     if (fold) drawFold(ctx, C);
     K.ears(ctx, C, A, flop);
     ctx.fillStyle = C.fur; headPath(ctx); ctx.fill();
     K.face(ctx, C, A);
-    if (K.eyes) K.eyes(ctx, C, A, eyes); else { drawEye(ctx, C, 'l', eyes); drawEye(ctx, C, 'r', eyes); }   // eyes／mouth 是函式＝這一隻自己畫（同學：青蛙的眼睛在頭頂、小豬的嘴在鼻子下面）
+    if (K.eyes) K.eyes(ctx, C, A, eyes); else { drawEye(ctx, C, 'l', eyes, look, big); drawEye(ctx, C, 'r', eyes, look, big); }   // eyes／mouth 是函式＝這一隻自己畫（同學：青蛙的眼睛在頭頂、小豬的嘴在鼻子下面）
     if (typeof K.mouth === 'function') K.mouth(ctx, C, A, mouth); else if (K.mouth) drawMouth(ctx, C, mouth);
     if (K.top) K.top(ctx, C, A);
 }
