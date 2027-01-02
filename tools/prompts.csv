@@ -378,3 +378,59 @@ wolf_says_4_en,en,It's four o'clock!
 wolf_says_5_en,en,It's five o'clock!
 wolf_says_dinner_en,en,It's dinner time!
 wolf_says_yum_en,en,"Yum, yum!"
+feel_happy,zh,開心
+feel_sad,zh,難過
+feel_angry,zh,生氣
+feel_scared,zh,害怕
+feel_ask_happy,zh,哪一個是開心的臉？
+feel_ask_sad,zh,哪一個是難過的臉？
+feel_ask_angry,zh,哪一個是生氣的臉？
+feel_ask_scared,zh,哪一個是害怕的臉？
+feel_cope_happy,zh,開心的時候，我想跳一跳！
+feel_cope_sad,zh,難過的時候，我想要抱一抱。
+feel_cope_angry,zh,生氣的時候，我深呼吸，呼——。
+feel_cope_scared,zh,害怕的時候，我去找爸爸媽媽。
+feel_done,zh,好多心情喔！
+seq_first,zh,先做什麼呢？
+seq_then,zh,然後呢？
+seq_done,zh,說完了！
+seq_out_1,zh,我要出門了！
+seq_out_2,zh,戴上帽子。
+seq_out_3,zh,背上書包。
+seq_out_4,zh,出發囉，掰掰！
+seq_bath_1,zh,我玩得髒髒的。
+seq_bed_2,zh,看一本故事書。
+seq_bed_3,zh,躺好，蓋被被。
+seq_bed_4,zh,晚安……
+seq_flower_1,zh,種一顆種子。
+seq_flower_2,zh,澆澆水。
+seq_flower_3,zh,長出小芽了！
+seq_flower_4,zh,開花了！
+feel_happy_en,en,happy
+feel_sad_en,en,sad
+feel_angry_en,en,angry
+feel_scared_en,en,scared
+feel_ask_happy_en,en,Which face is happy?
+feel_ask_sad_en,en,Which face is sad?
+feel_ask_angry_en,en,Which face is angry?
+feel_ask_scared_en,en,Which face is scared?
+feel_cope_happy_en,en,"When I'm happy, I want to jump!"
+feel_cope_sad_en,en,"When I'm sad, I want a hug."
+feel_cope_angry_en,en,"When I'm angry, I take a deep breath. Whoo."
+feel_cope_scared_en,en,"When I'm scared, I go find Mommy and Daddy."
+feel_done_en,en,So many feelings!
+seq_first_en,en,What comes first?
+seq_then_en,en,And then?
+seq_done_en,en,The end!
+seq_out_1_en,en,Let's go out!
+seq_out_2_en,en,Hat on.
+seq_out_3_en,en,Backpack on.
+seq_out_4_en,en,Off we go. Bye-bye!
+seq_bath_1_en,en,I got all muddy.
+seq_bed_2_en,en,Story time.
+seq_bed_3_en,en,"Into bed, blanket on."
+seq_bed_4_en,en,Good night...
+seq_flower_1_en,en,Plant a seed.
+seq_flower_2_en,en,"Water, water."
+seq_flower_3_en,en,A little sprout!
+seq_flower_4_en,en,A flower!
