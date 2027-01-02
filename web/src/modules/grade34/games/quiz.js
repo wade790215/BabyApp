@@ -4,7 +4,7 @@
 // 答錯沒有紅叉：晃一下、講提示；同一題錯兩次就把答案亮出來（藍色），看完按「下一題」。星星看整關錯了幾次。
 import * as ui from '../../../core/ui.js';
 import { VoiceService } from '../../../core/audio.js';
-import { T, background, button, header, toast, shake, celebrate, resultPanel } from '../theme.js';
+import { T, background, button, header, toast, shake, celebrate, resultPanel, keepUnits } from '../theme.js';
 import { Save } from '../save.js';
 
 const REVEAL_AFTER = 2;
@@ -43,7 +43,7 @@ export function createQuiz(parent, nav, spec) {
     });
     // 選一個：下面一排卡片
     const choiceRow = ui.child('Choices', screen);
-    ui.anchor(choiceRow, [0.03, 0.03], [0.86, 0.3]);
+    ui.anchor(choiceRow, [0.03, 0.03], [0.86, 0.25]);       // 上面留一條給提示，提示才不會壓到圖底下的字
 
     const hintButton = button('Hint', screen, '提示', T.sky);
     ui.anchor(hintButton, [0.88, 0.39], [0.98, 0.5]);
@@ -76,18 +76,18 @@ export function createQuiz(parent, nav, spec) {
         const q = current();
         state.tries = 0; state.input = ''; state.revealed = false; state.dimmed = []; state.busy = false;
         tip.hush();
-        prompt.setText(q.prompt);
+        prompt.setText(keepUnits(q.prompt));
         for (const n of figureNodes) n.remove();
         figureNodes = [];
         for (const n of choiceNodes) n.remove();
         choiceNodes = [];
         const number = q.mode === 'number';
-        ui.anchor(figure, [0.03, 0.32], number ? [0.63, 0.75] : [0.86, 0.75]);
+        ui.anchor(figure, [0.03, number ? 0.32 : 0.345], number ? [0.63, 0.75] : [0.86, 0.75]);
         spec.drawFigure(q, figure, n => { figureNodes.push(n); return n; }, number);
         answerRow.setActive(number);
         pad.setActive(number);
         choiceRow.setActive(!number);
-        ui.anchor(tip, number ? [0.03, 0.02] : [0.03, 0.305], number ? [0.62, 0.13] : [0.86, 0.36]);
+        ui.anchor(tip, number ? [0.03, 0.02] : [0.03, 0.258], number ? [0.62, 0.13] : [0.86, 0.34]);
         if (number) {
             lead.setText(q.lead || '');
             unit.setText(q.unit || '');

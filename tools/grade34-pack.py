@@ -4,8 +4,8 @@
 
     python tools/grade34-pack.py     # 輸出到 Builds/grade34-site/
 
-core 還沒有「選年齡 → 載入那一組」之前，三、四年級先放在自己的一個 Cloudflare Pages 專案上，
-免得從這個分支部署把線上的幼兒版蓋回舊的。core 接好之後這支和 tools/grade34-deploy.cmd 就不用了。
+2027-01-01 起三、四年級已經接進整個 App（設定頁左上角換過去），正式上線走 tools/web-deploy.cmd 就有；
+這支留著做單獨的試玩版。
 
 這一包只放模組真的用到的東西：
   index.html            模組的入口頁（base 改成站的根）

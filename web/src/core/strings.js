@@ -64,6 +64,8 @@ const Table = {
     language: ['語言', 'Language'],
     language_name: ['中文', 'English'],
     age: ['年齡', 'Age'],
+    group_go: ['換到{0} ›', 'Go to {0} ›'],                 // 設定頁左上：換到別的年齡組（整頁重新開）
+    group_again: ['再按一次就換', 'Tap again to switch'],
     age_toddler: ['2～3 歲', 'Age 2–3'],
     age_preschool: ['3～4 歲', 'Age 3–4'],
     back_home: ['回首頁', 'Home'],
@@ -153,7 +155,7 @@ const Table = {
     listen: ['聽小熊說', 'Bear Says'],
     memory: ['翻翻牌', 'Memory'],           // 臥室小桌上的卡（modules/age2-4/screens/memory.js）
     pattern: ['接接看', 'What Next'],       // 臥室牆上的串珠（modules/age2-4/screens/pattern.js）
-    sequence: ['排一排', 'Story Order'],    // 臥室的圖畫書（第三階段）
+    sequence: ['排一排', 'Story Order'],    // 臥室的圖畫書
     feelings: ['心情', 'Feelings'],         // 臥室的鏡子（第三階段）
     puzzle_all: ['全部', 'All'],
     labels: ['顯示文字', 'Show labels'],

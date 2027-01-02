@@ -89,3 +89,20 @@ export function planPattern(def, groups, random, last, shown) {
     const choices = shuffled(items.slice(0, Math.max(kinds.length, Math.min(def.choices, items.length))), random);
     return { unit, group: group.id, letters, row, answer, choices };
 }
+
+// ---------- 排一排 ----------
+
+/** 這一輪講哪幾個故事：不重複，last（上一個剛講完的）盡量不挑。 */
+export function planStories(ids, count, random, last) {
+    return pickDistinct(ids, Math.min(count, ids.length), random, null, last ? [last] : null);
+}
+
+/** 把一個故事的圖卡洗過，一定跟對的順序不一樣（所以只有兩張的時候永遠是反的）。 */
+export function dealSequence(order, random) {
+    random = random || Math.random;
+    for (let k = 0; k < 20; k++) {
+        const hand = shuffled(order, random);
+        if (hand.some((id, i) => id !== order[i])) return hand;
+    }
+    return order.slice(1).concat(order.slice(0, 1));     // 亂數一直洗出原樣（測試給固定的亂數）：整排往前挪一格
+}

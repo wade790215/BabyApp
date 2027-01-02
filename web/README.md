@@ -100,7 +100,8 @@ web/
         songbook.js       兒歌的音符表（對拍子用；要跟 assets/audio/songs/ 的旋律檔對得上）
         agelevels.js    2～3 歲／3～4 歲兩檔，與每個玩法難度的鍵
         classmates.js   錄音室「同學的名字」那一頁有哪些列
-        其他            machinerig、site*（工地）、gameplan、memorydata、patterndata、wolfdata
+        其他            machinerig、site*（工地）、gameplan、memorydata、patterndata、sequencedata（排一排的故事）、wolfdata
+      grade34/          三、四年級「小熊探險隊」：自己開機、有自己的首頁（看它自己的 README.md）
 ```
 
 `main.js` 用動態 import 載 `shell/` 的畫面和**選到的那一組**的畫面（`modules/{組}/screens/`；別的組不會載）：檔案不在就當成「還沒做」，首頁場景裡那樣東西點了只會彈一下。
@@ -234,7 +235,7 @@ web/
   - 網址列上的 `xxx/`（資料夾）和 `xxx/yyy`（不帶副檔名）離線時也認得，對到清單裡的 `xxx/index.html`、`xxx/yyy.html`。
     沒有斜線的資料夾網址（`/src/modules/grade34`）不認，離線時打不開，要帶斜線。
   - `src/modules/grade34/proto3d/` 是開發時看 3D 零件的試看頁，**不進離線清單**（`tools/web-pack.py` 的 `NOT_CACHED_FOLDERS`；照樣上傳、線上打得開）。
-  - 三四年級模組（`/src/modules/grade34/`）自己不註冊 Service Worker，但它在同一個網站底下：從首頁開過、存好之後，它也能離線開。
+  - 三四年級模組單獨開（`/src/modules/grade34/`）自己不註冊 Service Worker（從整個 App 換過去的話是 `main.js` 幫它開），但它在同一個網站底下：從首頁開過、存好之後，它也能離線開。
   - 驗法：用一支照上面規則轉址的小伺服器送 `Builds/web-site`，舊的 `sw.js` 60 秒還裝不起來；新的一秒內就接手、檔存齊、關掉伺服器之後
     `/?sw` 和 `/src/modules/grade34/` 都開得起來。
 - 一個本機才會遇到的坑：Python 的伺服器只用「檔案的修改時間」判斷有沒有變，打包又會保留原本的修改時間，

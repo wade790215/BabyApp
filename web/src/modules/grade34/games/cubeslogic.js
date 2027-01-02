@@ -93,7 +93,7 @@ function gappy(make) {
 function fillQuestion(h) {
     const rows = h.length, cols = h[0].length, top = peak(h);
     return {
-        h, prompt: '再放幾個積木，就能疊成沒有缺口的大方塊？（寬 ' + cols + '、深 ' + rows + '、高 ' + top + '）', mode: 'number', lead: '再放', answer: cols * rows * top - total(h), unit: '個',
+        h, prompt: '再放幾個積木，就能疊成沒有缺口的大方塊？\n（寬 ' + cols + '、深 ' + rows + '、高 ' + top + '）', mode: 'number', lead: '再放', answer: cols * rows * top - total(h), unit: '個',
         hint: '大方塊一共要 ' + cols + ' × ' + rows + ' × ' + top + ' 個。先數現在有幾個，再算還差幾個。'
     };
 }

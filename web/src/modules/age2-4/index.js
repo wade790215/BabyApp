@@ -13,7 +13,7 @@ export const group = {
     // 還沒寫的畫面就是檔案不在，首頁那樣東西點了只會彈一下
     screens: [
         'deckpick', 'deck', 'touch', 'find', 'count', 'match', 'puzzle', 'sort', 'listen',
-        'paint', 'feed', 'dress', 'site', 'song', 'care', 'routine', 'shop', 'blocks', 'wolf', 'memory', 'pattern'
+        'paint', 'feed', 'dress', 'site', 'song', 'care', 'routine', 'shop', 'blocks', 'wolf', 'memory', 'pattern', 'sequence'
     ],
     screenUrl: name => new URL('./screens/' + name + '.js', import.meta.url).href,
 

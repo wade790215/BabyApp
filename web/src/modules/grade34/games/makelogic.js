@@ -133,13 +133,13 @@ export const MAKE_LEVELS = [
     { title: '除法登場', grade: 3, topic: '整除的除法', n: 3, ops: '+-*/', max: 12, min: 2, t: [1, 30], need: '/' },
     { title: '乘除是一家', grade: 3, topic: '乘除互逆', n: 3, ops: '*/', max: 9, min: 2, t: [2, 40], need: '/' },
     { title: '四個數', grade: 4, topic: '加減混合', n: 4, ops: '+-', max: 20, min: 2, t: [10, 50], need: '-' },
-    { title: '先算哪兩個', grade: 4, topic: '四則混合（乘）', n: 4, ops: '+-*', max: 9, min: 2, t: [20, 100], need: '*' },
+    { title: '先算哪兩個', grade: 4, topic: '加減乘混合', n: 4, ops: '+-*', max: 9, min: 2, t: [20, 100], need: '*' },
     { title: '連續除', grade: 4, topic: '連除兩步驟', n: 3, ops: '/', max: 6, min: 2, big: [24, 96], t: [2, 12] },
     { title: '乘乘除除', grade: 4, topic: '乘除混合', n: 4, ops: '*/', max: 9, min: 2, t: [2, 60], need: '/', cap: 400 },
     { title: '湊出 24', grade: 4, topic: '四則混合', n: 4, ops: '+-*/', max: 9, target: 24 },
     { title: '四則大混合', grade: 4, topic: '四則混合', n: 4, ops: '+-*/', max: 12, min: 2, t: [30, 100], need: '*' },
-    { title: '大數目', grade: 4, topic: '較大的數的四則混合', n: 4, ops: '+-*', max: 12, min: 2, big: [20, 50], t: [100, 500], need: '*', cap: 600 },
-    { title: '五個數', grade: 4, topic: '四則混合', n: 5, ops: '+-*', max: 9, min: 2, t: [50, 150], need: '*' },
+    { title: '大數目', grade: 4, topic: '較大的數的加減乘混合', n: 4, ops: '+-*', max: 12, min: 2, big: [20, 50], t: [100, 500], need: '*', cap: 600 },
+    { title: '五個數', grade: 4, topic: '加減乘混合', n: 5, ops: '+-*', max: 9, min: 2, t: [50, 150], need: '*' },
     { title: '湊出 100', grade: 4, topic: '四則混合', n: 5, ops: '+-*/', max: 10, target: 100, cap: 300 }
 ];
 

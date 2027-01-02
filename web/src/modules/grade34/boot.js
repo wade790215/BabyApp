@@ -1,7 +1,8 @@
-// 三、四年級模組自己的入口（試玩用）：core 還沒有「選年齡 → 載入那一組」之前，先用這一支把模組單獨開起來。
-// 網址：/src/modules/grade34/　加 ?debug 看錯誤、?unlock 每一關都開、?show=make&level=3 直接跳到某一關。
+// 三、四年級模組自己的開機（它有自己的首頁和畫面切換，不用 shell/）。兩條路進來：
+//   1. 整個 App 選到三、四年級（modules/index.js 的 STANDALONE）：main.js import 這一支，再用 attachHost 交給它「換到別組」的方法。
+//   2. 單獨開（試玩、tools/grade34-pack.py 打包的那一份）：旁邊的 index.html 直接載這一支，沒有別組可以換。
+// 單獨開的網址：/src/modules/grade34/　加 ?debug 看錯誤、?unlock 每一關都開、?show=make&level=3 直接跳到某一關。
 // 做的事跟 src/main.js 開機那一段一樣（建畫布、讀素材清單、建根節點、每幀迴圈），只是畫面換成這個模組的。
-// core 接好之後這一支和 index.html 就不用了。
 // ?sandbox＝擺設測試模式（sandbox.js）：那一支要最先 import，在任何人寫 prefs 之前把寫入換成只進記憶體。
 import { Sandbox } from './sandbox.js';
 import { Application } from '../../../vendor/pixi.min.mjs';
@@ -61,7 +62,12 @@ function report(message) {
 window.addEventListener('error', e => report((e.message || '錯誤') + (e.filename ? ' @ ' + e.filename.split('/').pop() + ':' + e.lineno : '')));
 window.addEventListener('unhandledrejection', e => report('Promise：' + (e.reason && e.reason.message ? e.reason.message : e.reason)));
 
+let host = null;
+/** main.js 交過來的 { groups, current, choose(id) }（寫在 modules/index.js）。單獨開的時候沒有。 */
+export function attachHost(value) { host = value; }
+
 async function boot() {
+    document.body.style.background = '#' + T.bg.toString(16).padStart(6, '0');     // 從整個 App 進來時，網頁的底色本來是幼兒版的
     const pixi = new Application();
     await pixi.init({
         resizeTo: window,
@@ -98,6 +104,7 @@ async function boot() {
             return true;
         }
     };
+    Object.defineProperty(nav, 'host', { get: () => host });       // 給大人的那一頁（screens/sync.js）用
     nav.pixi = pixi;        // 營地 3D 的舞台要用
     window.__g34.report = report;       // 每幀的錯進不了 errors（runtime 吞掉），3D 要自己叫這個
     bindNav(nav);

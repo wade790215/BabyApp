@@ -5,12 +5,13 @@
 // 這是代數的前身：用換的、拿掉一樣的、平分，不用寫 x。
 
 export const SCALE_ROUND = 5;
+// 題目一律說「幾個」，所以只放量詞是「個」也順的水果（香蕉要說「根」、葡萄要說「顆」，不放）
 export const FRUITS = {
     apple: { name: '蘋果', ch: '蘋', color: 0xFF7B6B },
     orange: { name: '橘子', ch: '橘', color: 0xFFA94D },
     pear: { name: '梨子', ch: '梨', color: 0x5ED6A8 },
-    grape: { name: '葡萄', ch: '葡', color: 0xC3A6FF },
-    banana: { name: '香蕉', ch: '蕉', color: 0xFFD166 },
+    plum: { name: '李子', ch: '李', color: 0xC3A6FF },
+    mango: { name: '芒果', ch: '芒', color: 0xFFD166 },
     melon: { name: '甜瓜', ch: '瓜', color: 0x6FCBFF }
 };
 const IDS = Object.keys(FRUITS);
