@@ -1,0 +1,14 @@
+shift: -7
+# 出處：The Academy Song-Book, Ginn & Company, 1895, 印刷頁 3, "Twinkle, Twinkle, Little Star" (French Air)
+# 圖檔：academy1895_p3.jpg
+# 高音譜號，一個升記號（F#），2/4，一拍＝四分音符
+# 抄的是三行大譜表的高音譜表上聲部（符幹朝上），每行 8 小節，共 24 小節，沒有弱起、沒有反覆
+# 第一行
+G4 G4 | D5 D5 | E5 E5 | D5/2 |
+C5 C5 | B4 B4 | A4 A4 | G4/2 |
+# 第二行（第 9 小節後兩個八分音符同音高，有連結線）
+D5 D5/1:2 ~D5/1:2 | C5 C5 | B4 B4 | A4/2 |
+D5 D5 | C5 C5 | B4 B4 | A4/2 |
+# 第三行
+G4 G4 | D5 D5 | E5 E5 | D5/2 |
+C5 C5 | B4 B4 | A4 A4 | G4/2 |

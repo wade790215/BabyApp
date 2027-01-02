@@ -50,11 +50,17 @@ MANIFEST_NOT_WIRED = 2   # tools/web-manifest.py 的結束碼：清單寫好了�
 
 # web/ 底下要放進網站的東西；沒列的（README.md…）不放
 INCLUDE = ['index.html', 'app.webmanifest', '_headers', '_worker.js', '_routes.json', 'sw.js', 'src', 'vendor', 'assets']
+# 資料夾裡不放進網站的：年齡組自己的測試和說明檔（網頁不會用到，放了每台平板都要多存）
+SKIP_IN_TREES = ('test', '__pycache__', 'README.md')
 # 有就放、沒有也不算錯的
 OPTIONAL = {'sw.js', '_worker.js', '_routes.json'}
 
 # 不放進離線清單的：_headers、_worker.js、_routes.json 是給 Cloudflare 看的設定（不會被當成檔案送出來），sw.js 是它自己
 NOT_CACHED = {'_headers', '_worker.js', '_routes.json', 'sw.js'}
+# 也不放進離線清單的資料夾（2026-12-26）：三四年級模組的 proto3d/ 是開發時看 3D 零件的試看頁，
+# 小孩那邊沒有任何一頁用到它（照樣上傳、線上打得開，只是不存到平板上、安裝時也不用抓）。
+# 少幾個 .html 在核心裡，就少幾個要靠 Cloudflare 轉址才抓得到的檔。
+NOT_CACHED_FOLDERS = ('src/modules/grade34/proto3d/',)
 SW_MARK_BEGIN, SW_MARK_END = '/*__FILES__*/', '/*__END__*/'
 
 DRAG_DROP_MAX_FILES = 1000
@@ -71,7 +77,7 @@ def write_service_worker():
         for name in names:
             full = os.path.join(folder, name)
             rel = os.path.relpath(full, OUT).replace(os.sep, '/')
-            if rel in NOT_CACHED:
+            if rel in NOT_CACHED or rel.startswith(NOT_CACHED_FOLDERS):
                 continue
             with open(full, 'rb') as f:
                 files[rel] = hashlib.sha1(f.read()).hexdigest()[:12]
@@ -153,7 +159,7 @@ def main():
             continue
         dst = os.path.join(OUT, name)
         if os.path.isdir(src):
-            shutil.copytree(src, dst)
+            shutil.copytree(src, dst, ignore=shutil.ignore_patterns(*SKIP_IN_TREES))
         else:
             shutil.copy2(src, dst)
 
