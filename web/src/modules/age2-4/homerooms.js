@@ -32,6 +32,8 @@
 //   bend   2026-12-24：'sway' 改成「底不動、越上面彎越多」（整張圖當一片、直著放一條骨鏈，core/bend.js）。只適合窄的、一根往上長的；有骨架（位置表的 doll）的不用寫。
 //            { joints: [離底邊幾成高, …]（由下往上，兩道＝三節；最底下那一節不動）, band＝每道關節前後平滑過渡多長（圖高的幾成，預設 0.14） }。
 //            比例是照原本那張圖量的；換成 alt 那張（盆栽開花）時照兩張的高換算，關節離底邊的實際高度不變。網址加 ?noskel＝這一次不用，回到整張轉
+//   show   有家裡自己的圖的時候，點了改成放大一張給小孩看（沒有圖就照 act）：'drawings' 小孩最近的三張畫（core/gallery.js）、
+//          'family' 家人卡的照片，念那個人打招呼。wall＝[左, 下, 右, 上]：現在那張也掛在圖上的這一塊（圖的比例）
 //   comeFrom  來到這一間的時候從旁邊移進來：從場景寬的幾倍遠（負的＝左邊）；bob: true＝邊走邊上下晃；time＝走幾秒；
 //             comeChance（0～1，預設 1）＝這一次要不要走進來（不走進來就是已經站在那裡）
 //
@@ -68,7 +70,7 @@ export const HomeRooms = [
             clock:     { go: 'wolf',     stand: 0.67,  label: 'wolf',      zoom: 2.4, veil: '#d5ecc0', opens: { id: 'clock', alt: 'out' }, card: 'animal_bird', sfx: [['tap', 1.6], ['tap', 1.3, 0.18]] },
             // 點了會變的小東西（不通到別的畫面）
             window:    { act: 'toggle', alt: 'night', sfx: [['page', 0.8]] },
-            frame:     { act: 'cycle', cycle: ['star', 'fish'], sfx: [['page', 1.2]] },
+            frame:     { act: 'cycle', cycle: ['star', 'fish'], sfx: [['page', 1.2]], show: 'drawings', wall: [0.08, 0.1, 0.92, 0.9] },
             plant:     { act: 'toggle', alt: 'bloom', sfx: [['bloop', 1.4]], stars: 2, idle: 'sway', idleAmp: 0.6, bend: { joints: [0.5, 0.75] } },   // 第一道在盆口上面一點：盆子不動
             ball:      { act: 'roll', pivot: 'center', sfx: [['bloop', 0.8]] }
         },
@@ -127,13 +129,13 @@ export const HomeRooms = [
             housedoor: { still: true },                       // 家的門：一片單獨的圖，小熊進出的時候換成開著的那張
             bike:      { go: 'routine', arg: 'bike', stand: -0.72, label: 'routine_bike', veil: '#f8eedb', sfx: [['tap', 1.5], ['tap', 1.5, 0.14]] },
             // 點了只是好玩的
-            mailbox:   { act: 'toggle', alt: 'on', back: 2.5, sfx: [['door', 1.5]] },          // 一封信露出來，過一下自己收回去
+            mailbox:   { act: 'toggle', alt: 'on', back: 2.5, sfx: [['door', 1.5]], show: 'family' },   // 一封信露出來，過一下自己收回去；有家人照片的時候信裡是家人
             cat:       { card: 'animal_cat', act: 'wave', idle: 'breathe' },
             flowers:   { act: 'wiggle', idle: 'sway', stars: 2, sfx: [['bloop', 1.5]] },     // 每朵各自搖（位置表的 doll）
             butterfly: { act: 'fly', rise: 0.8, idle: 'flutter', sfx: [['bloop', 1.8]] },
             cloud:     { still: true, idle: 'drift' }
         },
-        events: ['wave', 'cat', 'butterfly', 'flowers']
+        events: ['wave', 'cat', 'butterfly', 'flowers', 'letter']
     },
     {
         // 幼稚園：一整棟學校。門口每次來隨機站兩三個同學（三個位置各有自己的池子，十五個同學都有地方站），有的從旁邊走進來；
@@ -230,6 +232,7 @@ export const HomeRooms = [
 // 不是獎勵——跟小孩做了什麼無關，回來就有。只在記憶體裡記「上一次是哪個」。
 //   thing  哪一樣東西；其他欄位蓋在那樣東西自己的資料上面（寫 only: true＝只用這裡寫的，不帶它原本的聲音和動作）
 //   bear   小熊做什麼：'wave' 揮手
+//   call   true＝順便念 show 那一張的話（聽得到聲音，點了才看得到是誰）；一張都沒有就不會挑到這個事件
 export const HomeEvents = {
     clock:   { thing: 'clock', only: true, act: 'toggle', alt: 'out', back: 1.6, card: 'animal_bird' },   // 咕咕鐘的小鳥自己跑出來叫一聲（鐘是入口，所以要寫 only：不然會照入口的資料走進去）
     ball:    { thing: 'ball', reach: 0.35, quiet: true },                         // 球自己滾一小段再滾回來
@@ -246,6 +249,7 @@ export const HomeEvents = {
     pinwheel:  { thing: 'pinwheel' },                                                                              // 風車自己轉快一下
     kite:      { thing: 'kite' },                                                                                  // 風箏自己飛高一下
     cones:     { thing: 'cones' },                                                                                 // 三角錐自己跳兩下
+    letter:  { thing: 'mailbox', only: true, act: 'toggle', alt: 'on', back: 4, sfx: [['door', 1.5]], call: true },  // 信箱裡傳來家人的聲音（沒有家人照片就不會挑到）
     teacher: { thing: 'teacher', only: true, act: 'wave', sfx: WAVE },                                            // 老師自己揮揮手（小事件不講話）
     nightlight: { thing: 'nightlight', only: true, act: 'toggle', alt: 'on', back: 1.5, sfx: [['bloop', 1.6]] },        // 臥室的夜燈自己亮一下
     bunny:   { thing: 'bunny', only: true, act: 'wiggle', sfx: [['bloop', 1.4]] },                                // 小兔娃娃自己扭一下

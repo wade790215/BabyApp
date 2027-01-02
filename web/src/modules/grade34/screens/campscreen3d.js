@@ -854,10 +854,10 @@ export function create(parent, nav) {
         // 營地小屋 S3：點小屋＝走到門口 (18,8)、進去、自己走進門格。?nohut（沒有小屋可以畫）時只是走到門口轉過去。
         acts.hut = () => { if (world.hut) enterHut(true); };
         acts.visitor = () => {
-            const v = Daily.visitor();
-            if (!v) return;
+            const t = Daily.talk();
+            if (!t) return;
             VoiceService.playBloop(1.2);
-            panels.say({ title: v.who.name, text: v.who.hello, action: { caption: '好啊 ›', fn: () => panels.startTask(v.task) }, seconds: 12 });      // #10
+            panels.say({ title: t.title, text: t.text, action: { caption: t.caption, fn: () => panels.startTask(t.task) }, seconds: 15 });
         };
         function refreshFixed() {
             const tasks = Daily.tasks();

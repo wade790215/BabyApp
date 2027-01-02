@@ -15,7 +15,8 @@ import * as assets from '../core/assets.js';
 import { AppSettings } from '../core/settings.js';
 import { Strings } from '../core/strings.js';
 import { VoiceService } from '../core/audio.js';
-import { DeckLibrary, UsageStats } from '../core/data.js';
+import { DeckLibrary, UsageStats, promptPath } from '../core/data.js';
+import { FamilyLibrary } from '../core/family.js';
 import { Store } from '../core/store.js';
 import { CustomSounds } from '../core/custom.js';
 import { Recorder, RecordingStore } from '../core/recorder.js';
@@ -95,6 +96,12 @@ function promptItems(titles, extras) {
     const paths = manifest.prompts || {}, texts = manifest.promptText || {};
     const english = AppSettings.isEnglish;
     const list = [];
+    // 家人打招呼（首頁的信箱，shell/home.js 的 greeting）：有照片的家人各一列，沒有內建的；沒錄就念稱呼加「你好！」
+    if (!titles) {
+        FamilyLibrary.ids.forEach((id, i) => {
+            if (FamilyLibrary.isPlayable(i)) list.push(pathItem(Strings.format('studio_visit', FamilyLibrary.slotLabel(i)), C.Rose, promptPath('visit_' + id + (english ? '_en' : '')), null));
+        });
+    }
     for (const name of Object.keys(paths)) {
         if (name.endsWith('_en') !== english) continue;
         if (name.startsWith('family_')) continue; // 家人的稱呼在家人卡那一頁錄

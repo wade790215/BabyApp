@@ -86,6 +86,7 @@ const Table = {
     studio_tab_names: ['卡片名稱', 'Card names'],
     studio_tab_classmates: ['同學的名字', 'Classmates'],
     studio_classmate: ['{0}　{1}', '{0} — {1}'],          // 錄音室同學那一列：動物＋內建的名字（「兔子　米米」）
+    studio_visit: ['{0}打招呼（信箱裡的）', '{0} says hi (mailbox)'],
     studio_tab_sounds: ['叫聲', 'Sounds'],
     studio_tab_bear: ['小熊的話', 'Bear lines'],
     studio_tab_titles: ['歌名與配件', 'Songs & outfits'],

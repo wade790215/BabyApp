@@ -10,6 +10,8 @@ import { VoiceService } from '../../../core/audio.js';
 import { T, background, button, header, toast, celebrate, resultPanel } from '../theme.js';
 import { parse, run, routeStars, ROUTE_LEVELS, DIRS, MAX_COUNT, MAX_LOOP } from './routelogic.js';
 import { Save } from '../save.js';
+import { prefs } from '../../../core/settings.js';
+import { MAZES_KEY, parseMazes, wonMaze } from '../mazes.js';
 
 const NAMES = { F: '前進', L: '左轉', R: '右轉', J: '跳', U: '走到底', A: '有牆左轉', B: '有牆右轉' };
 const FACES = { F: T.mint, L: T.sky, R: T.coral, J: T.lilac, U: 0xFFB070, A: T.cream, B: T.cream };
@@ -22,7 +24,7 @@ const STEP = 0.24;   // 走一格幾秒
 export function create(parent, nav) {
     const screen = ui.screen('G34Route', parent);
     background(screen);
-    const head = header(screen, () => (state.custom ? nav.show('build') : nav.show('map', 'route')));
+    const head = header(screen, () => (state.custom ? nav.show('build', 'book') : nav.show('map', 'route')));
 
     // ----- 左邊：地圖 -----
     const board = ui.child('Board', screen);
@@ -136,7 +138,7 @@ export function create(parent, nav) {
         removeButton.setDisabled(state.cmds.length === 0 || state.busy);
         clearButton.setDisabled(state.cmds.length === 0 || state.busy);
         goButton.setDisabled(state.cmds.length === 0 || state.busy);
-        head.title.setText(state.custom ? '機關迷宮　她出的一關' : '機關迷宮　第 ' + (state.level + 1) + ' 關　' + state.data.title);
+        head.title.setText(state.custom ? '機關迷宮　' + state.custom.title : '機關迷宮　第 ' + (state.level + 1) + ' 關　' + state.data.title);
         head.info.setText('最少 ' + state.data.par + ' 塊');
     }
 
@@ -340,8 +342,9 @@ export function create(parent, nav) {
         const blocks = state.cmds.length;
         const stars = routeStars(blocks, state.data.par);
         if (state.custom) {
-            // 她自己出的一關：不記星星，玩完回出題的那一頁
-            result.show({ title: '走到了！', stars, detail: '這是她自己出的一關。用了 ' + blocks + ' 塊指令，出題的人最少用 ' + state.data.par + ' 塊。', mapCaption: '回去', onMap: () => nav.show('build'), onRetry: () => startLevel(0), onNext: null });
+            // 家裡的人出的一關：不記星星，只在題目本記最少用了幾塊，玩完回題目本
+            prefs.set(MAZES_KEY, JSON.stringify(wonMaze(parseMazes(prefs.getString(MAZES_KEY, '[]')), state.custom.maze, blocks)));
+            result.show({ title: '走到了！', stars, detail: '這是' + state.custom.by + '出的一關。用了 ' + blocks + ' 塊指令，最少要 ' + state.data.par + ' 塊。換你出一關考' + (state.custom.by === '我' ? '別人' : state.custom.by) + '？', mapCaption: '題目本', onMap: () => nav.show('build', 'book'), onRetry: () => startLevel(0), onNext: null });
             state.busy = false;
             renderProgram();
             return;
@@ -360,7 +363,7 @@ export function create(parent, nav) {
         renderProgram();
     }
 
-    // open(第幾關)；或 open({ custom: 一關的資料 })＝玩她自己出的一關（screens/build.js），不記星星
+    // open(第幾關)；或 open({ custom: 一關的資料 })＝玩題目本裡的一關（screens/build.js），不記星星
     screen.open = arg => {
         state.custom = arg && typeof arg === 'object' ? arg.custom : null;
         startLevel(state.custom || arg === undefined ? state.level : arg);

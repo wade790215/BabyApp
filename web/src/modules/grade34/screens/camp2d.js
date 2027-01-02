@@ -864,10 +864,10 @@ export function create(parent, nav) {
     addFixed('visitor', visitorNode, [150, 160]);
     visitorNode.onUpdate(() => { visitorNode.glyph.rotation = Math.sin(rt.time.now * 2.2) * 0.06; });
     acts.visitor = () => {
-        const v = Daily.visitor();
-        if (!v) return;
+        const t = Daily.talk();
+        if (!t) return;
         VoiceService.playBloop(1.2);
-        say({ title: v.who.name, text: v.who.hello, action: { caption: '好啊 ›', fn: () => startTask(v.task) }, seconds: 12 });
+        say({ title: t.title, text: t.text, action: { caption: t.caption, fn: () => startTask(t.task) }, seconds: 15 });
     };
 
     // ----- 營地小屋與種花 S10：小屋、三塊花圃和花（2D 只看：小屋不進去、花不能種不能拔；規格 2.13） -----

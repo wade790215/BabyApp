@@ -31,6 +31,8 @@ import { DeckLibrary, Prompts } from '../core/data.js';
 import { createMascot, Pose } from '../core/mascot.js';
 import { Store } from '../core/store.js';
 import { Backup } from '../core/backup.js';
+import { Gallery } from '../core/gallery.js';
+import { FamilyLibrary } from '../core/family.js';
 import { colorOf } from '../core/veil.js';
 import { castPiece, planCast, leadKeys } from '../core/cast.js';
 import { canDoll, createDoll, dollImage } from '../core/doll.js';
@@ -78,6 +80,10 @@ const WALK_IN_BOB = 0.04;     // 走進來的時候每一步抬多高（自己�
 const ROLL_SPEED = 0.5;       // 球滾：每秒滾場景寬的幾分之幾
 const LABEL_SIZE = [170, 50];
 const BEAR_SHADOW = [0x8C6A3F, 0.2];      // 小熊腳下那團影子的顏色、多淡
+
+const SHOW_IN = 0.28, SHOW_HOLD = 5;      // 點開來看的大圖（資料的 show）：放大幾秒、沒人點的話幾秒後自己收
+const SHOW_HEIGHT = 0.72, SHOW_WIDTH = 0.7;               // 大圖最多佔畫面多高、多寬
+const PRAISE_GAP = 10;        // 「好好看」最多幾秒一次
 
 const ease = rt.smoothStep;
 const mix = rt.lerpUnclamped;
@@ -305,7 +311,8 @@ export function create(parent, app) {
 
     function makeThing(R, piece, data, layer) {
         const t = { id: piece.id, R, piece, data, busy: false, alt: null, timer: null, act: null, dx: 0, dy: 0, home: { x: 0, y: 0 }, shadow: null,
-            slot: null, who: null, coming: false, doll: null, lively: false };
+            slot: null, who: null, coming: false, doll: null, lively: false,
+            showAt: 0, opened: false, wall: null, wallArt: null };
         const paths = [];
         if (piece.shadow) {
             t.shadow = ui.image('Shadow_' + piece.id, R.shadows, null, { maxSize: SHADOW_SIZE });
@@ -541,6 +548,125 @@ export function create(parent, app) {
             yield* over(0.25, p => pose(t, mix(1.12, 1, ease(p))));
             rest(t);
         });
+    }
+
+    // ---------- 家裡自己的圖：小孩的畫、家人的照片（資料的 show） ----------
+    // 有圖的時候點那樣東西＝拿出一張放大給小孩看，再點一下（或過一會）收回去；一張都沒有就照資料原本的動作。
+    // 每一種：list() 現在有哪些 { image, lines（打開時念的，拿到才算）}；ratio 大圖的寬高比；fresh／seen 有沒有新的還沒亮相。
+
+    let praised = -PRAISE_GAP;
+    const SHOWS = {
+        drawings: {
+            ratio: 1.6,
+            list: () => Gallery.paths.map(image => ({
+                image,
+                lines() {
+                    if (rt.time.now - praised < PRAISE_GAP) return [];
+                    praised = rt.time.now;
+                    return [Prompts.named('prompt_pretty')];
+                }
+            })),
+            get fresh() { return Gallery.fresh; },
+            seen() { Gallery.seen(); }
+        },
+        family: {
+            ratio: 1,
+            list: () => (FamilyLibrary.deck ? FamilyLibrary.deck.cards : []).map(card => ({ image: card.image, lines: () => greeting(card) })),
+            fresh: false,
+            seen() {}
+        }
+    };
+
+    /** 家人打招呼：錄音室錄過那一句就放那一句；沒有就是稱呼（家長錄的或內建的）接「你好！」。 */
+    function greeting(card) {
+        const own = Prompts.named('visit_' + card.id);
+        return own ? [own] : [card.sound || card.localizedVoice, Prompts.named('routine_kindergarten_friend_hi')];
+    }
+
+    const showItems = t => (SHOWS[t.data.show] ? SHOWS[t.data.show].list() : []);
+    const itemAt = (t, items) => items[t.showAt % items.length];
+    let showing = null;          // 現在放大的那一張：{ t, close() }
+
+    /** 掛在那樣東西上的小圖（資料的 wall＝圖上的哪一塊）；沒有圖就收起來，露出原本的。 */
+    function hang(t) {
+        if (!t.data.wall) return;
+        const items = showItems(t), w = t.data.wall;
+        if (!items.length) { if (t.wall) t.wall.setActive(false); return; }
+        if (t.alt) showAlt(t, null);
+        if (!t.wall) {
+            t.wall = ui.solid('Wall', t.body, 0xFFFFFF);
+            ui.anchor(t.wall, [w[0], w[1]], [w[2], w[3]]);
+            t.wallArt = ui.stretch(ui.image('Picture', t.wall, null, { preserveAspect: true, maxSize: 512 }));
+        }
+        t.wall.setActive(true);
+        t.wallArt.setImage(itemAt(t, items).image, 512);
+    }
+    const hangAll = R => { for (const t of R.things.values()) if (t.data.show) hang(t); };
+    Gallery.onChanged(() => {
+        for (const R of rooms.values()) for (const t of R.things.values()) if (t.data.show === 'drawings') { t.showAt = 0; t.opened = false; hang(t); }
+    });
+
+    /** 點了有圖的東西：從它那裡放大一張。沒有圖回 false（照原本的動作）。 */
+    function present(t) {
+        const items = showItems(t);
+        if (!items.length) return false;
+        if (showing || t.busy) return true;
+        plays++;
+        if (t.opened) t.showAt++;                                // 第一次點看現在掛著的，之後一張一張輪
+        t.opened = true;
+        hang(t);
+        const item = itemAt(t, items), kind = SHOWS[t.data.show];
+        kind.seen();
+        sounds(t.data.sfx);
+        if (t.data.alt) showAlt(t, t.data.alt);
+        const lines = item.lines().filter(Boolean);
+        if (lines.length) VoiceService.playSequence(...lines);
+        cheer(1.2, bearAtHome());
+
+        const layer = ui.solid('Show', screen, 0x33334D, 0.5);   // 蓋住整個畫面：點哪裡都是收起來
+        ui.stretch(layer);
+        layer.setRaycast(true);
+        const h = Math.min(screen.h * SHOW_HEIGHT, screen.w * SHOW_WIDTH / kind.ratio);
+        const { root } = ui.tile('Card', layer, h * kind.ratio, h, 0xFFFFFF);
+        const picture = ui.image('Picture', root, item.image, { preserveAspect: true, maxSize: 1024 });
+        ui.inset(picture, ui.BORDER + 16);      // 卡片是圓角，方方的照片不要戳到角
+        const r = t.node.rect, from = ui.convert(t.node, r.centerX, r.centerY, layer), small = Math.min(0.5, r.height / h);
+        const grow = k => { root.setPos(from.x * (1 - k), from.y * (1 - k)); root.setScale(mix(small, 1, k)); layer.alpha = Math.min(1, k * 2); };
+        grow(0);
+        let closing = false;
+        const mine = showing = {
+            t,
+            end() {
+                if (showing !== mine) return;
+                showing = null;
+                if (t.data.alt) showAlt(t, null);
+                layer.remove();
+            },
+            close() {
+                if (closing) return;
+                closing = true;
+                VoiceService.playPage();
+                layer.start(function* () { yield* over(SHOW_IN, p => grow(1 - ease(p))); mine.end(); });
+            }
+        };
+        layer.onDown(() => mine.close());
+        layer.start(function* () {
+            yield* over(SHOW_IN, p => { if (!closing) grow(ease(p)); });
+            yield SHOW_HOLD;
+            yield* VoiceService.waitForSpeech(0.3);
+            mine.close();
+        });
+        return true;
+    }
+
+    /** 這一間有剛畫好、還沒亮相的畫：掛著的那樣東西彈一下、冒星星，小熊開心一下。 */
+    function unveil(R) {
+        const t = [...R.things.values()].find(x => x.data.show && SHOWS[x.data.show].fresh && showItems(x).length);
+        if (!t || t.busy) return false;
+        SHOWS[t.data.show].seen();
+        perform(t, { act: 'bounce', stars: 3, from: [0.5, 0.3], sfx: [['bloop', 1.5]] });
+        cheer(1.2, true);
+        return true;
     }
 
     /** 讓一樣東西照資料做一次（聲音、星星、動作）。正在動就不做，回 false。 */
@@ -878,7 +1004,7 @@ export function create(parent, app) {
         ui.flushLayout();
         bear.lift = bear.hop = 0;
         placeBear();
-        if (old !== R) restage(R);
+        if (old !== R) { hangAll(R); restage(R); }
     }
 
     /** 通到 id 那一間的箭頭上要畫的圖（那一間的資料的 icon＝它哪一樣東西）；沒寫、或位置表裡沒有那一樣就回 null（只有箭頭）。 */
@@ -1040,6 +1166,7 @@ export function create(parent, app) {
         R.view.start(function* () {
             yield rt.randomRange(EVENT_DELAY[0], EVENT_DELAY[1]);
             if (touched || phase !== 'idle' || cur !== R) return;
+            if (unveil(R)) return;
             const usable = (R.data.events || []).filter(key => key !== R.lastEvent && canPlayEvent(key));
             if (usable.length) playEvent(usable[rt.randomInt(0, usable.length)]);
         });
@@ -1106,7 +1233,7 @@ export function create(parent, app) {
         if (!e || !cur) return false;
         if (e.bear) return true;
         const t = cur.things.get(e.thing);
-        return !!t && !t.busy && !t.data.still && t.node.active;
+        return !!t && !t.busy && !t.data.still && t.node.active && (!e.call || showItems(t).length > 0);
     }
 
     function playEvent(key) {
@@ -1118,6 +1245,12 @@ export function create(parent, app) {
         } else {
             const t = cur.things.get(e.thing);
             perform(t, e.only ? e : Object.assign({}, t.data, e));
+            if (e.call && !VoiceService.isSpeaking) {            // 家人的聲音先傳來，點了才看得到是誰（就是接下來會打開的那一張）
+                const items = showItems(t);
+                t.showAt = rt.randomInt(0, items.length);
+                t.opened = false;
+                VoiceService.playSequence(...itemAt(t, items).lines().filter(Boolean));
+            }
         }
         cur.lastEvent = key;
         eventCount++;
@@ -1136,6 +1269,7 @@ export function create(parent, app) {
         if (locked()) return;
         // 還在走進來的人：照樣打招呼，只是不打斷牠走路
         if (t.coming) { sounds(t.data.sfx); speak(t.data, t); bearGreets(t.data); return; }
+        if (t.data.show && present(t)) return;
         perform(t, t.data);
     }
 
@@ -1258,7 +1392,7 @@ export function create(parent, app) {
         // 版面要先排好：下面要用場景的大小擺小熊和鏡頭
         ui.flushLayout();
         showArrows();
-        if (same) restage(cur);                                  // 每次回到這一間都重新挑人、重新走進來（剛換過來的 switchTo 挑過了）
+        if (same) { hangAll(cur); restage(cur); }                                  // 每次回到這一間都重新挑人、重新走進來（剛換過來的 switchTo 挑過了）
         const from = back ? cur.things.get(back.id) || null : null;
         if (from) arrive(from, RETURN_WAIT);
         else if (!cur.loaded) {
@@ -1280,6 +1414,7 @@ export function create(parent, app) {
 
     screen.onDisable(() => {
         screen.stopAll();
+        if (showing) showing.end();
         trip = null;
         stroll = null;
         hopping = null;
@@ -1342,6 +1477,14 @@ export function create(parent, app) {
                 atHome: bearAtHome(), stops, room: mascot && mascot.parent && mascot.parent.parent ? mascot.parent.parent.parent.name : null };
         },
         get camera() { return { scale: cur ? cur.zoom : 1, slide: cur ? cur.slide : 0, cover: veil.alpha, blocking: veil.info.blocking }; },
+        /** 有自己的圖的東西（資料的 show）：{ 東西: 現在有幾張 }；showing＝正在放大的那一樣。 */
+        get shows() {
+            const out = {};
+            for (const t of thingList()) if (t.data.show) out[t.id] = showItems(t).length;
+            return out;
+        },
+        get showing() { return showing ? showing.t.id : null; },
+        closeShow() { if (showing) showing.close(); },
         get event() { return cur ? cur.lastEvent : null; },
         get events() { return eventCount; },
         get labels() { return cur && cur.labels.active ? cur.labels.nodes.length : 0; },
