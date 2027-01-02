@@ -518,6 +518,7 @@ export function createWorld3d(opts) {
     // 回到 0 才收起來（items3d.setStash：看板、影子、光暈、idle；models3d.setHidden）。area 在 cam.area（鏡頭、點擊、遮擋都看它）。
     const hutK = { k: 0, want: 0, shown: false, enters: 0, exits: 0, peek: 0, peeks: 0 };      // peek：在屋外暫時打開屋頂還剩幾秒（2026-12-28 擺設跨門搬進去時給她看）
     const indoor = new Set();       // 室內的擺設（addItem 給 o.hut）
+    const hutFront = map.places.hut ? map.places.hut.cells[1] + map.places.hut.cells[3] : Infinity;      // 前牆在哪（z）
     const hutCenter = fixed.hut ? { x: fixed.hut.x, z: fixed.hut.z } : null;
     const doorAt = fixed.hut ? { x: fixed.hut.place.stand[0] + 0.5, z: fixed.hut.place.cells[1] + fixed.hut.place.cells[3] } : null;
     function stashIndoor(id) {
@@ -1319,6 +1320,7 @@ export function createWorld3d(opts) {
             if (!hb || !fx.active || !fx.group || !fx.group.visible) continue;
             const bd = f.bound;
             if (bd.max.z < hs.y - 0.3) continue;                       // 整樣都在隊員後面
+            if (id === 'hut' && hs.y >= hutFront) continue;            // 站在小屋前牆外面：只有屋簷、門檻蓋到一點點，不要整棟變透明
             const pts = [];
             for (const x of [bd.min.x, bd.max.x]) for (const y of [bd.min.y, bd.max.y]) for (const z of [bd.min.z, bd.max.z]) pts.push([x, y, z]);
             const sb = boxFromPoints(pts, 0);

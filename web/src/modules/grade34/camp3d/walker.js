@@ -63,7 +63,10 @@ export function createWalker(map, occ, { speed = 3.6 } = {}) {
             let moved = 0, arrived = false;
             if (steerX || steerY) {
                 const vx = steerX * w.speed, vy = -steerY * w.speed * STEER_DEPTH;
-                const next = slide(map, getOcc(), w, vx * dt, vy * dt);
+                const o = getOcc();
+                const next = slide(map, o, w, vx * dt, vy * dt);
+                const side = aroundCorner(o, vx, vy, next);
+                if (side) { const to = slide(map, o, next, side.x * w.speed * AROUND_SPEED * dt, side.y * w.speed * AROUND_SPEED * dt); next.x = to.x; next.y = to.y; } else lastSide = 0;
                 moved = Math.hypot(next.x - w.x, next.y - w.y);
                 w.x = next.x; w.y = next.y;
                 setAngle(Math.atan2(vx, vy));
@@ -97,6 +100,26 @@ export function createWalker(map, occ, { speed = 3.6 } = {}) {
     let steerX = 0, steerY = 0;
     // 搖桿往畫面上推＝往 -z 走；3D 是透視，前後不用再減速（2D 才有 0.8）
     const STEER_DEPTH = 1;
+    // 正對著營火、石頭這種一格大的東西推（2027-01-01 試玩：開機往右拖，卡在營火前面 40 秒）：slide 只會停住，
+    // 所以旁邊 AROUND_MAX 格以內有路過得去的話，往比較近的那一邊讓開；斜著推的照舊自己滑。整面牆旁邊沒有路，照舊停住。
+    const AROUND_MAX = 0.9, AROUND_SPEED = 0.75, AROUND_SLOPE = 0.35;
+    let lastSide = 0;
+    function aroundCorner(o, vx, vy, at) {
+        const flat = Math.abs(vx) >= Math.abs(vy), main = flat ? vx : vy, minor = flat ? vy : vx;
+        if ((flat ? at.x !== w.x : at.y !== w.y) || Math.abs(minor) > Math.abs(main) * AROUND_SLOPE) return null;
+        if (footBlocked(map, o, at.x, at.y)) return null;
+        const ahead = Math.sign(main) * 0.2, free = (d, go) => !footBlocked(map, o, at.x + (flat ? go : d), at.y + (flat ? d : go));
+        const reach = sign => {
+            for (let d = 0.05; d <= AROUND_MAX; d += 0.05) { if (!free(sign * d, 0)) return Infinity; if (free(sign * d, ahead)) return d; }
+            return Infinity;
+        };
+        const plus = reach(1), minus = reach(-1);
+        if (plus === Infinity && minus === Infinity) return null;
+        // 一樣近：照上一幀的那一邊，第一次往下（往右）——不然會在正中間左右抖
+        const sign = Math.abs(plus - minus) < 0.11 ? lastSide || 1 : plus < minus ? 1 : -1;
+        lastSide = (sign > 0 ? plus : minus) === Infinity ? -sign : sign;
+        return flat ? { x: 0, y: lastSide } : { x: lastSide, y: 0 };
+    }
     function setAngle(a) {
         w.angle = a;
         facing = facingOf(Math.sin(a), Math.cos(a), facing);

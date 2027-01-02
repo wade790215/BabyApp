@@ -25,7 +25,7 @@ import { NATURE, natureVisible } from '../naturedata.js';
 import { fixedNature } from '../naturerules.js';
 import { ITEM_ACTS, ITEM_MODELS, ITEM_PLAYS } from '../itemacts.js';
 import { CAMP_MAP } from '../campmap.js';
-import { parseMap, GROUND_MAX, placeable, spotOfCell, cellOfSpot, nearestFree, nearestWalk, resolveItems, whyNot, findPath, standFor, footBlocked, keepsReach, clampCamera } from '../campgrid.js';
+import { parseMap, GROUND_MAX, placeable, spotOfCell, cellOfSpot, nearestFree, nearestWalk, resolveItems, whyNot, findPath, standFor, footBlocked, isBlocked, keepsReach, clampCamera } from '../campgrid.js';
 import { myLook } from '../avatar/mylook.js';
 import { createWorld3d } from '../camp3d/world3d.js';
 import { createWalker, nearest } from '../camp3d/walker.js';
@@ -36,6 +36,7 @@ const FRESH_MAX = 6;         // 一次最多幾樣新的落在地上，再多的
 const FRESH_FROM = [12, 9];  // 新帶回來的從哪一格往外找空位（帳篷前面）
 const STICK_DEAD = 0.18;     // 搖桿推不到這麼多不算
 const NEAR = 1.45;           // 離多近（格）東西會亮起來
+const HIDDEN_BEHIND = ['plant'];      // 走到旁邊就整個被隊員擋住的矮東西（2027-01-01 試玩：小盆栽走到之後再也點不到，一直點到隊員）
 const DRAG_LIFT = 0.6;       // 拖的時候擺設浮起來多高（格；2D 是 60 像素）
 const EDGE_SCROLL = 0.12;    // 佈置時拖到離畫面邊多近，鏡頭自己捲
 const CARRY_SPEED = 5.4;     // S2：佈置時拖擺設，隊員跑過去舉起來的速度（格／秒；平常走路是 walker 自己的 3.6）
@@ -142,7 +143,8 @@ export function create(parent, nav) {
             world.enterHut(snap ? { snap: true } : undefined);
             hutWalk.wasIn = false; hutWalk.wantOut = false; hutWalk.then = null; hutWalk.push = 0; hutWalk.enters++;
             near = null;
-            if (walkIn) walker.goTo({ c: HUT.door[0], r: HUT.door[1] }, () => walker.face('up'));
+            // 往裡面多走一格（有放東西就停在門格）：停在門格的話她在畫面最下面，被字牌蓋住
+            if (walkIn) walker.goTo({ c: HUT.door[0], r: HUT.door[1] - (isBlocked(hutMap, HUT.door[0], HUT.door[1] - 1, occ()) ? 0 : 1) }, () => walker.face('up'));
             return true;
         }
         /** 出來（她已經站在門外那一格，或除錯直接叫）。then＝出來之後接著走去的那一點（點屋外的地面）。 */
@@ -421,7 +423,10 @@ export function create(parent, nav) {
                     else if (fid) { world.bounce(fid); VoiceService.playBloop(0.7); panels.say({ text: FIXED_HINT, seconds: 4 }); fixedTaps++; }
                     return;
                 }
-                const id = world.pick(e.global);
+                // 字牌寫著「點一下：◯◯」，就真的點得到：當成點那一樣
+                if (near && panels.chipHit(e.global)) { panels.hush(); tapThing(near.id); return; }
+                let id = world.pick(e.global);
+                if (id === 'hero' && near && HIDDEN_BEHIND.includes(near.id)) id = near.id;       // 她站著剛好把那一樣擋住：點她＝點那一樣
                 panels.hush();       // #3
                 const bedSlot = bedTapSlot(e.global, id);      // 營地小屋與種花 S8：點花圃（或伸出花圃的花頭；隊員蓋住的那一格也算）＝那一格
                 if (bedSlot !== undefined) tapBed(id === 'hero' ? null : id, bedSlot);

@@ -239,7 +239,7 @@ export function createCampPanels(screen, nav, host) {
         });
         bagPrev.setActive(pages > 1);
         bagNext.setActive(pages > 1);
-        bagNoteText.setText(bagHint(groundCount(), list.length));
+        bagNoteText.setText(bagHint(groundCount(), list.length, !!host.area && host.area() === 'hut'));
     }
     bagPrev.onPress(() => { bagPage--; renderBag(); });
     bagNext.onPress(() => { bagPage++; renderBag(); });
@@ -438,6 +438,8 @@ export function createCampPanels(screen, nav, host) {
         get lastSay() { return lastSay; },
         get bubble() { return bubble; },
         get chipActive() { return chipNode.active; },
+        /** 點在字牌上了沒有（字牌自己不接手指，拖著走經過它不會斷；畫面在「點一下」時問）。 */
+        chipHit: global => chipNode.active && chipNode.containsWorld(global),
         buttons: { go, book: bookButton, bag: bagButton, deco: decoButton, bookDot, titleText, hutStyle: styleButton },
         openHutStyle, styleTiles, markStyle,      // 營地小屋 S5（styleTiles／markStyle 給測試）
         /** 營地小屋 S5：室內佈置時才有「牆和地板」那顆（進出小屋、換模式時畫面叫一次）。 */

@@ -9,8 +9,8 @@ export function decorateHint(ground, bag) {
 }
 
 /** 背包面板底下那一行。 */
-export function bagHint(ground, bag) {
-    if (bag > 0) return '點一樣，就放回營地。';
+export function bagHint(ground, bag, indoor) {
+    if (bag > 0) return indoor ? '點一樣，就放進小屋。' : '點一樣，就放回營地。';
     if (ground > 0) return '背包是空的。按「佈置」，把東西拖到「背包」上就能收起來。';
     return '還沒有東西可以擺。按「出發」過一關，就會帶一件回來。';
 }

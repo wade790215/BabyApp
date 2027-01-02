@@ -31,6 +31,7 @@ import { basic as itemBasic, lambert as itemLambert, bend as itemBend, bendPoint
 import { createItems3d, LIGHT_DIM } from '../camp3d/items3d.js';
 import { groundFromRay, groundFromRayAt, pickBoxes, clampTarget, bendFlat } from '../camp3d/pick3d.js';
 import { createWalker, nearest, FACE_ANGLE } from '../camp3d/walker.js';
+import { footBlocked } from '../campgrid.js';
 import { HUT, HUT_YARD, INDOOR_MAX, makeHutMap, planEvictions, planIndoorEvictions, HUT_WALLS, HUT_FLOORS, hutStyleOf, indoorWhy, indoorFree } from '../hutplan.js';
 import { WALLS as HUT3D_WALLS, FLOORS as HUT3D_FLOORS, HUT_DEFAULT } from '../camp3d/hut3d.js';
 import { cleanGarden, mergeGarden, cleanHut, mergeHut, GARDEN_LIMITS } from '../savemerge.js';
@@ -771,6 +772,19 @@ console.log('營地 3D 的數學');
         const w6 = createWalker(map, getOcc);
         w6.walkToPoint({ x: 0.5, y: 0.5 });
         check(!!w6.path && w6.path.length > 0 && !Grid.isBlocked(map, Math.floor(w6.path[w6.path.length - 1].x), Math.floor(w6.path[w6.path.length - 1].y), occ), 'walker.walkToPoint：點到樹，改走到旁邊能站的格');
+        // 正對著營火推（2027-01-01 試玩：開機往右拖卡在營火前面）：自己從旁邊讓過去；正對整排樹照舊停住，也不會左右抖
+        for (const [dir, from] of [[[1, 0], [11.5, 8.5]], [[1, 0.15], [11.5, 8.5]], [[1, 0], [11.5, 8.35]], [[-1, 0], [15.5, 8.5]], [[0, 1], [13.5, 10.5]]]) {
+            const wa = createWalker(map, () => ({})); wa.place(from[0], from[1]); wa.steer(dir[0], dir[1]);
+            let bad = false; for (let i = 0; i < 240; i++) { wa.step(1 / 60); if (footBlocked(map, {}, wa.x, wa.y)) bad = true; }
+            const past = dir[1] === 1 ? wa.y < 8 : dir[0] > 0 ? wa.x > 14.5 : wa.x < 12.5;
+            check(past && !bad, '正對營火推 ' + JSON.stringify([dir, from]) + '：繞過去、不穿過去（到 ' + wa.x.toFixed(2) + ',' + wa.y.toFixed(2) + '）');
+        }
+        {
+            const wa = createWalker(map, () => ({})); wa.place(1.5, 9.5); wa.steer(-1, 0);
+            for (let i = 0; i < 120; i++) wa.step(1 / 60);
+            const y = wa.y; let shake = 0; for (let i = 0; i < 60; i++) { wa.step(1 / 60); shake = Math.max(shake, Math.abs(wa.y - y)); }
+            check(wa.x > 1 && shake < 1e-6, '正對整排樹推：停住、不抖');
+        }
         const w7 = createWalker(map, getOcc);
         w7.walkToPoint({ x: 6.7, y: 4.2 });
         const e7 = w7.path[w7.path.length - 1];
@@ -1069,6 +1083,7 @@ console.log('營地的提示字');
     check(decorateHint(0, 2).includes('背包') && !decorateHint(0, 2).includes('出發'), '佈置的提示：地上沒東西、背包有：叫人去背包拿');
     check(bagHint(0, 0).includes('出發') && bagHint(0, 0) === decorateHint(0, 0), '空背包、地上也沒東西：跟佈置同一句，指向出發');
     check(bagHint(2, 0).includes('佈置') && bagHint(2, 1).includes('放回'), '空背包但地上有東西：舊的那句；背包有東西：叫人點一樣放回');
+    check(bagHint(2, 1, true).includes('小屋') && !bagHint(2, 1, true).includes('營地'), '在小屋裡開背包：說放進小屋');
     check(greetings(0, 0).length === 6 && greetings(1, 0).length === 6 && greetings(0, 0)[2].includes('出發') && greetings(1, 0)[2].includes('佈置') && greetings(0, 1)[2].includes('佈置'), '點隊員：地上和背包都沒東西時，第三句改成講怎麼拿到東西');
     check(greetings(0, 0).filter((t, i) => i !== 2).join() === greetings(5, 5).filter((t, i) => i !== 2).join(), '點隊員：其他五句不變');
     const A1 = { name: '甲' }, B1 = { name: '乙' }, C1 = { name: '丙' };
