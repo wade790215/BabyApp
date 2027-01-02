@@ -5,7 +5,7 @@
 // ctx（外面算好傳進來）：
 //   next   { game, level0, title, gameTitle } 或 null   還沒過的下一關（推薦的）
 //   again  { game, level0, title, stars } 或 null       不到三星、可以再試的一關
-//   visitor { game, name } 或 null                     故事揭完的島民（今天來的那一位）
+//   visitor { game, name } 或 null                     今天在營地的那位島民（friends.js）
 //   speak  { level0, en } 或 null                      說說看已經過的一關裡的一句
 //   quizId 可以考的發現 id 或 ''
 //   hasWords 這週有沒有生字　plant 盆栽還能不能長　bottle 還有沒有沒讀過的信

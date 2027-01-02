@@ -5,8 +5,11 @@ import { Save } from './save.js';
 import { dayKey, validDay, pickTasks, pickFrom, bottleIndex } from './today.js';
 import { findById, findFor, quizFinds, progressLine, factVisible } from './finds.js';
 import { STORIES, storyDone, justRevealed } from './story.js';
+import { MEET_AT, metKey, friendToday, whereWord, memories, pickMemory } from './friends.js';
+import { parseMap, cellOfSpot } from './campgrid.js';
+import { CAMP_MAP } from './campmap.js';
 import { LETTERS, LETTERS_CHECKED, PLANT } from './letters.js';
-import { giftOnRecord, growAll, giftNote } from './garden.js';
+import { giftOnRecord, growAll, giftNote, plantsOf, flowerById, STAGES } from './garden.js';
 
 const query = typeof location !== 'undefined' ? new URLSearchParams(location.search) : { has: () => false, get: () => null };
 let games = [];               // [{ id, title, levels: [{ title, items? }] }]
@@ -16,6 +19,7 @@ let wordsReady = () => false;
 const SHORT_GAMES = ['scale', 'cubes', 'measure'];
 
 let hooked = false;
+let campMap = null, turns = 0;      // turns：這次開著點了朋友幾下（只在記憶體，換下一句用）
 
 /**
  * 過一關（Save.record 存完之後）：送一包種子（每天最多 PACKS_PER_DAY 包、袋子滿了不送）、營地還沒開花的花長一階，結果放在 rec.gift 給過關面板寫。
@@ -62,7 +66,7 @@ export const Daily = {
     // ----- 今天的三件 -----
     context() {
         const day = this.key;
-        const open = [], under = [], visitors = [];
+        const open = [], under = [];
         for (const g of games) {
             const n = cleared(g.id);
             if (n < g.levels.length) open.push({ game: g.id, level0: n, title: g.levels[n].title, gameTitle: g.title });
@@ -70,7 +74,6 @@ export const Daily = {
                 const s = stars(g.id, i);
                 if (s > 0 && s < 3) under.push({ game: g.id, level0: i, title: g.levels[i].title, stars: s });
             }
-            if (STORIES[g.id] && storyDone(g.levels.length, n)) visitors.push({ game: g.id, name: STORIES[g.id].who.name });
         }
         // 推薦的一關：優先挑已經開始玩的島（有過關的），沒有就隨便一座
         const started = open.filter(o => o.level0 > 0);
@@ -82,12 +85,13 @@ export const Daily = {
             const item = pickFrom(items, day + '|speakline');
             if (item) speak = { level0, en: item.en || item[0], title: speakGame.levels[level0].title };
         }
+        const friend = this.friend();
         const quizzes = quizFinds(stars, this.draft);
         const quiz = pickFrom(quizzes, day + '|quiz');
         return {
             next: pickFrom(started.length ? started : open, day + '|next'),
             again: pickFrom(under, day + '|again'),
-            visitor: pickFrom(visitors, day + '|visitor'),
+            visitor: friend && { game: friend.game, name: STORIES[friend.game].who.name },
             speak,
             quizId: quiz ? quiz.id : '',
             hasWords: !!wordsReady(),
@@ -117,6 +121,10 @@ export const Daily = {
         }
         if (task.kind === 'visitor') {
             const id = task.param, n = Math.max(1, cleared(id));
+            if (!storyDone(count(id), cleared(id))) {       // 故事還沒揭完：陪牠去下一關找線索
+                this.mission = { kind: 'visitor', game: id, level0: cleared(id) };
+                return { show: [id, cleared(id)] };
+            }
             const level0 = pickFrom(Array.from({ length: n }, (_, i) => i), this.key + '|visit');
             const short = SHORT_GAMES.indexOf(id) >= 0;
             this.mission = { kind: 'visitor', game: id, level0, short };
@@ -150,6 +158,7 @@ export const Daily = {
             if (find) { out.find = find; out.lines.push((find.kind === 'wear' ? '更衣室多了「' : '帶回了「') + find.name + '」'); }
             const n = count(rec.game);
             if (n && rec.level < n && justRevealed(n, rec.level, Math.max(rec.level + 1, cleared(rec.game)))) { out.fog = true; out.lines.push('島上的霧散開了一點'); }
+            if (STORIES[rec.game] && cleared(rec.game) >= MEET_AT && !this.met(rec.game)) out.lines.push('有新朋友要來營地找你');
         }
         const flower = giftNote(rec.gift);      // 種子、花長大了、種子袋滿了：合成一行（最多 14 個字），沒事就沒有這一行
         if (flower) out.lines.push(flower);
@@ -187,10 +196,53 @@ export const Daily = {
     },
 
     // ----- 訪客 -----
-    /** 今天有訪客的話：{ game, who }。 */
+    met: id => Save.queue(metKey(id)) > 0,
+    /** 今天在營地的朋友：{ game, first（還沒認識）} 或 null。規則在 friends.js。 */
+    friend() {
+        const islands = games.filter(g => STORIES[g.id]).map(g => ({ game: g.id, cleared: cleared(g.id) }));
+        return friendToday(islands, this.met, Save.day(this.key), this.key);
+    },
+    /** 今天有訪客的話：{ game, who, first, task }。不用等告示板剛好挑到牠。 */
     visitor() {
-        const t = this.tasks().find(x => x.kind === 'visitor');
-        return t && STORIES[t.param] ? { game: t.param, who: STORIES[t.param].who, task: t } : null;
+        const f = this.friend();
+        return f ? { game: f.game, who: STORIES[f.game].who, first: f.first, task: { kind: 'visitor', param: f.game } } : null;
+    },
+    /** 存檔裡真的有的事，給朋友說「我有看到」。 */
+    friendFacts(id) {
+        const world = Save.world(), latest = { ground: null, hut: null };
+        for (const item of Object.keys(world.camp)) {
+            const spot = world.camp[item], where = Save.where(item), find = findById(item);
+            if (find && where in latest && spot.at > 0 && (!latest[where] || spot.at > latest[where].spot.at)) latest[where] = { spot, find };
+        }
+        const out = {};
+        if (latest.ground) {
+            campMap = campMap || parseMap(CAMP_MAP);
+            const cell = cellOfSpot(campMap, latest.ground.spot.u, latest.ground.spot.v);
+            out.deco = { name: latest.ground.find.name, where: whereWord(campMap, cell.c, cell.r) };
+        }
+        if (latest.hut) out.indoor = latest.hut.find.name;
+        const open = plantsOf(Save.garden()).filter(p => p.g >= STAGES - 1)[0], flower = open && flowerById(open.k);
+        if (flower) out.flower = flower.name;
+        const n = cleared(id);
+        if (n > 0) out.level = this.levelTitle(id, n - 1);
+        return out;
+    },
+    /** 跟朋友說話（3D、2D 共用）：回泡泡要的 { title, text, caption, task }；第一次見面順便記下來認識了。沒有朋友回 null。 */
+    talk() {
+        const v = this.visitor();
+        if (!v) return null;
+        const ended = storyDone(count(v.game), cleared(v.game));
+        const out = { title: v.who.name, caption: ended ? '好啊 ›' : '一起去 ›', task: v.task };
+        if (v.first) {
+            const today = Save.day(this.key), n = Object.keys(today).filter(k => k.startsWith('met_')).length;
+            out.text = ended ? v.who.hello : v.who.meet;
+            Save.noteDay(this.key, metKey(v.game), String(n + 1));
+            Save.setQueue(metKey(v.game), 1);
+            return out;
+        }
+        const memory = pickMemory(memories(this.friendFacts(v.game)), this.key + '|' + v.game, turns++);
+        out.text = memory + (ended ? v.who.hello : '要不要跟我去島上找下一個線索？');
+        return out;
     },
 
     findById, factVisible

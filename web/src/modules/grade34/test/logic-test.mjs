@@ -15,6 +15,7 @@ import { SPEAK_LEVELS, compare, bestMatch, displayWords, speakStars } from '../g
 import { mergeBundles, sameBundle, cleanBundle, totalStars, exportText, importText, spotStamp, spotWhere } from '../savemerge.js';
 import { parseWords, buildQuestion, blanked, WEEK_MAX, WEEK_CHOICES } from '../games/weekwords.js';
 import { FINDS, STARTERS, STARTER_CELLS, ownedDeco, findById, FIND_LIMITS, ISLANDS, findFor, ownedFinds, nextFind, factVisible, quizFinds, progressLine, diary } from '../finds.js';
+import { metKey, friendToday, whereWord, memories, pickMemory } from '../friends.js';
 import { STORIES, STORY_LIMIT, revealPoints, revealed, justRevealed, storyDone } from '../story.js';
 import { LETTERS, PLANT } from '../letters.js';
 import { dayKey, pickTasks, POOL, hash, bottleIndex } from '../today.js';
@@ -423,6 +424,32 @@ for (const game of ISLANDS) {
     check(pts.length === 4 && pts.every((p, i) => p >= 1 && p <= n && (i === 0 || p > pts[i - 1])) && pts[3] === n, game + ' 的揭露點遞增、最後一段是全部過關：' + pts.join());
     check(revealed(n, 0) === 0 && revealed(n, n) === 4 && storyDone(n, n) && !storyDone(n, n - 1), game + ' 沒過不揭、全過揭完');
     check(justRevealed(n, pts[0] - 1, pts[0]) && !justRevealed(n, pts[0], pts[0]), game + ' 剛好跨過揭露點才算');
+}
+
+console.log('島上的朋友');
+{
+    const map = Grid.parseMap(CAMP_MAP), met = {}, isMet = id => !!met[id];
+    const isl = (make, glyph) => [{ game: 'make', cleared: make }, { game: 'glyph', cleared: glyph }];
+    check(friendToday(isl(0, 0), isMet, {}, '2027-01-02') === null, '一關都沒過：沒有朋友');
+    check(JSON.stringify(friendToday(isl(1, 0), isMet, {}, '2027-01-02')) === '{"game":"make","first":true}', '過了一關，那座島的朋友就來');
+    met.make = true;
+    check(friendToday(isl(1, 1), isMet, { met_make: '1' }, '2027-01-02').game === 'glyph', '又過了別座島：還沒認識的先來');
+    met.glyph = true;
+    for (let d = 1; d <= 9; d++) {
+        const f = friendToday(isl(1, 1), isMet, { met_make: '1', met_glyph: '2' }, '2027-01-0' + d);
+        check(f.game === 'glyph' && !f.first, '今天剛認識的留到今天結束');
+    }
+    const who = new Set();
+    for (let d = 10; d < 30; d++) who.add(friendToday(isl(3, 3), isMet, {}, '2027-01-' + d).game);
+    check(who.size === 2, '認識過的照日期輪流來');
+    check(ISLANDS.every(g => /^[a-z0-9_]{1,24}$/.test(metKey(g))), '認識過的鑰匙存檔認得（不會被洗掉）');
+    check(ISLANDS.every(g => STORIES[g].who.meet && Array.from(STORIES[g].who.meet).length <= 40 && STORIES[g].who.meet.indexOf(STORIES[g].who.name.slice(-2)) >= 0), '每位朋友第一次見面都有自我介紹');
+    check(whereWord(map, 12, 9) === '營火旁邊' && whereWord(map, 10, 6) === '帳篷旁邊' && whereWord(map, 8, 14) === '水邊' && whereWord(map, 7, 11) === '營地裡', '擺設在什麼旁邊：' + [whereWord(map, 12, 9), whereWord(map, 10, 6), whereWord(map, 8, 14), whereWord(map, 7, 11)].join());
+    check(memories({}).length === 0 && pickMemory([], 'a', 0) === '', '沒做過的事不會亂說');
+    const all = memories({ deco: { name: '燈籠', where: '水邊' }, flower: '向日葵', level: '加加看', indoor: '披薩' });
+    check(all.length === 4 && all[0] === '你的「燈籠」放在水邊，真好看！' && new Set([0, 1, 2, 3].map(i => pickMemory(all, 'k', i))).size === 4, '多點幾下會換一句');
+    const src = fs.readFileSync(new URL('../friends.js', import.meta.url), 'utf8').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+    check(!/yesterday|streak|好久|好感/.test(src), 'friends.js 裡沒有催人回來的話');
 }
 
 console.log('每天的事');
