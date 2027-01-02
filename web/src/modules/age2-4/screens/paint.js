@@ -6,14 +6,19 @@
 import { Texture } from '../../../../vendor/pixi.min.mjs';
 import * as ui from '../../../core/ui.js';
 import * as rt from '../../../core/runtime.js';
+import * as assets from '../../../core/assets.js';
 import { AppSettings, Backgrounds } from '../../../core/settings.js';
 import { Strings } from '../../../core/strings.js';
 import { VoiceService } from '../../../core/audio.js';
+import { Gallery } from '../../../core/gallery.js';
 import { DeckLibrary, PaintPalette } from '../../../core/data.js';
 
 const C = ui.Colors;
 const BRUSH_SIZES = [12, 26, 44]; // 三種筆刷半徑（畫布單位）：細、中、粗
 const DIM = 0x33334D;
+const BACKDROP_ALPHA = 0.22;
+const KEEP_AFTER = 300;      // 畫了這麼長（畫布單位）才算一張畫、會掛到小熊家；手指碰一下不算
+const KEEP_WIDTH = 900;      // 存起來的那張多寬
 const css = color => '#' + color.toString(16).padStart(6, '0');
 
 // ---------- 畫布（PaintCanvas）----------
@@ -25,6 +30,7 @@ function createPaintCanvas(parent) {
     let el = null, ctx = null, texture = null;
     let color = PaintPalette[0], radius = BRUSH_SIZES[1];
     let last = null, dirty = false;
+    let inked = 0, saved = 0;    // 這一張畫了多長、上次存的時候畫了多長
 
     function ensure() {
         if (el) return true;
@@ -61,6 +67,7 @@ function createPaintCanvas(parent) {
             ctx.lineTo(to.x, to.y);
             ctx.stroke();
         }
+        inked += Math.hypot(to.x - from.x, to.y - from.y) + 2;
         dirty = true;
     }
 
@@ -99,6 +106,29 @@ function createPaintCanvas(parent) {
             texture.source.update();
             dirty = false;
             last = null;
+            inked = saved = 0;
+        },
+        get inked() { return inked; },
+        get size() { return { w: el.width, h: el.height }; },
+        /** 上次存過之後又畫了東西，而且畫得夠多。 */
+        get worthKeeping() { return !!el && inked >= KEEP_AFTER && inked > saved; },
+        markSaved() { saved = inked; },
+        /** 白紙＋淡淡的底圖＋小孩畫的，合成一張。picture＝{ source, x, y, w, h, alpha }（畫布像素），沒有底圖是 null。 */
+        compose(picture) {
+            const k = Math.min(1, KEEP_WIDTH / el.width), out = document.createElement('canvas');
+            out.width = Math.round(el.width * k);
+            out.height = Math.round(el.height * k);
+            const c = out.getContext('2d');
+            c.fillStyle = '#FFFFFF';
+            c.fillRect(0, 0, out.width, out.height);
+            c.scale(k, k);
+            if (picture) {
+                c.globalAlpha = picture.alpha;
+                c.drawImage(picture.source, picture.x, picture.y, picture.w, picture.h);
+                c.globalAlpha = 1;
+            }
+            c.drawImage(el, 0, 0);
+            return out;
         }
     };
 }
@@ -113,7 +143,7 @@ export function create(parent, app) {
     const { root: board } = ui.tile('Board', screen, 0, 0, 0xFFFFFF);
     ui.anchor(board, [0, 0], [1, 1], [40, 40], [-210, -40]);
 
-    const backdrop = ui.image('Backdrop', board, null, { alpha: 0.22, preserveAspect: true, maxSize: 1024 });
+    const backdrop = ui.image('Backdrop', board, null, { alpha: BACKDROP_ALPHA, preserveAspect: true, maxSize: 1024 });
     ui.anchor(backdrop, [0.1, 0.08], [0.9, 0.92]);
 
     const canvas = createPaintCanvas(board);
@@ -148,6 +178,7 @@ export function create(parent, app) {
     const { button: clear } = ui.holdButton('ClearButton', column, 'eraser', C.Peach, center, [0, 0], 130);
     clear.onTriggered(() => {
         canvas.clear();
+        keepName = null;
         VoiceService.playPage();
     });
 
@@ -280,7 +311,7 @@ export function create(parent, app) {
 
     // ----- 狀態 -----
 
-    let hasPicture = false;
+    let hasPicture = false, backdropPath = null;
     let selectedColor = -1, selectedSize = -1;
 
     function closePopups() {
@@ -300,9 +331,38 @@ export function create(parent, app) {
     pick.onTap(() => { pick.pulse.play(); openPopup(picturePicker); });
     colorBase.button.onTap(() => { colorBase.button.pulse.play(); openPopup(colorPicker); });
 
+    let keepName = null;      // 這一張畫存起來的名字（接著畫就蓋掉同一張；擦掉、換底圖之後是新的一張）
+
+    /** 底圖在畫布上的哪裡（跟畫面上看到的一樣：等比放進框裡）。 */
+    function backdropOnCanvas(size) {
+        if (!backdropPath) return null;
+        const tex = assets.textureNow(backdropPath, 1024), source = tex && tex.source && tex.source.resource;
+        if (!source) return null;
+        const r = backdrop.rect, a = ui.convert(backdrop, r.centerX, r.centerY, canvas.node);
+        const k = Math.min(r.width / source.width, r.height / source.height);
+        const sx = size.w / canvas.node.w, sy = size.h / canvas.node.h, w = source.width * k * sx, h = source.height * k * sy;
+        return { source, w, h, x: (a.x / canvas.node.w + 0.5) * size.w - w / 2, y: (0.5 - a.y / canvas.node.h) * size.h - h / 2, alpha: BACKDROP_ALPHA };
+    }
+
+    /** 畫得夠多就存起來，掛到小熊家客廳的畫框（core/gallery.js）。離開這一頁、換底圖、App 被切到背景時叫。 */
+    function keep() {
+        if (!canvas.worthKeeping) return;
+        try {
+            if (!keepName) keepName = Gallery.newName();
+            const picture = canvas.compose(backdropOnCanvas(canvas.size));
+            canvas.markSaved();
+            Gallery.save(keepName, picture);
+        } catch (e) {
+            console.warn('[BabyApp] 畫存不起來：', e && e.message ? e.message : e);
+        }
+    }
+
     /** 換底圖並擦乾淨；path 是 null 就是空白畫布。 */
     function setPicture(path, silent) {
+        keep();
+        keepName = null;
         canvas.clear();
+        backdropPath = path;
         backdrop.setImage(path, 1024);
         backdrop.setEnabled(!!path);
         hasPicture = true;
@@ -344,10 +404,15 @@ export function create(parent, app) {
         if (selectedSize < 0) selectSize(1, true);
         // 第一次進來先墊第一張圖，之後保留上次選的
         if (!hasPicture && pictures.length > 0) {
+            backdropPath = pictures[0];
             backdrop.setImage(pictures[0], 1024);
             hasPicture = true;
         }
     });
+
+    screen.onDisable(keep);
+    document.addEventListener('visibilitychange', () => { if (document.hidden && screen.activeInHierarchy) keep(); });
+    screen.painting = { get inked() { return canvas.inked; }, keep, canvas: canvas.node };   // 除錯用
 
     return screen;
 }

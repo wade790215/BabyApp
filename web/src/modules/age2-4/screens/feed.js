@@ -9,6 +9,7 @@ import * as assets from '../../../core/assets.js';
 import { VoiceService } from '../../../core/audio.js';
 import { DeckLibrary, Prompts } from '../../../core/data.js';
 import { createMascot, Pose } from '../../../core/mascot.js';
+import { createTurns } from '../feedturns.js';
 
 const FOOD_DECK_IDS = ['fruits'];  // 哪幾組卡片可以拿來餵
 const FULL_AFTER = 5;              // 吃幾口之後小熊說吃飽了
@@ -50,6 +51,9 @@ export function create(parent, app) {
     const { button: home } = ui.homeButton(screen);
     // 家＝回「小熊的家」（這一頁是從那裡進來的）；再長按一次才是首頁
     home.onTriggered(() => app.goHome());   // 回到家裡（或街上）出發的那個地方：首頁記得是從哪一樣東西進來的
+
+    const turns = createTurns(screen);      // 兩個人輪流餵（長按那顆鈕才開）
+    screen.turns = turns;                   // 除錯用
 
     let pool = [];
     let live = [];
@@ -268,13 +272,14 @@ export function create(parent, app) {
 
         mascot.react(Pose.Happy, 1.0, false);
         bites++;
+        const nextUp = turns.next();
         if (FULL_AFTER > 0 && bites >= FULL_AFTER) {
             screen.start(fullRoutine(card));
             return;
         }
 
         // 每一口整串重播，新的會取代舊的，所以連點不會排隊；名稱一定聽得到
-        VoiceService.playSequence(card.localizedVoice, Prompts.yummy);
+        VoiceService.playSequence(...[card.localizedVoice, Prompts.yummy, nextUp].filter(Boolean));
         yield REFILL_DELAY;
         if (!full) spawnInto(slot);
     }
@@ -319,6 +324,7 @@ export function create(parent, app) {
         full = false;
         lastEatenId = null;
         buildPool();
+        turns.open();
         VoiceService.preload(Prompts.yummy, Prompts.full, Prompts.comeOn);
         screen.start(function* () {
             // 等版面算好大小，盤子的位置才是對的

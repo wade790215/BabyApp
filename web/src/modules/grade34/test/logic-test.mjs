@@ -52,6 +52,7 @@ import { treePlan } from '../camp3d/treeplan.js';                    // 營地�
 import { mergeTreeParts } from '../camp3d/props3d.js';
 import { createSky3d, skyLine, eagleAt, EAGLE } from '../camp3d/sky3d.js';
 import { CAMS as CAM_SETS } from '../camp3d/camera3d.js';
+import { addMaze, mazeLevel, parseMazes, removeMaze, wonMaze } from '../mazes.js';
 import { NATURE, NATURE_CHECKED, natureVisible } from '../naturedata.js';     // 可以點的動植物 N3
 import { FIXED_NATURE, fixedNature, natureSkips } from '../naturerules.js';
 import { createNature3d } from '../camp3d/nature3d.js';
@@ -426,6 +427,23 @@ for (const game of ISLANDS) {
     check(justRevealed(n, pts[0] - 1, pts[0]) && !justRevealed(n, pts[0], pts[0]), game + ' 剛好跨過揭露點才算');
 }
 
+console.log('題目本（自己出的迷宮）');
+{
+    const A = ['>.....', '......', '......', '.....G'], B = ['>....G', '......', '......', '......'];
+    let r = addMaze([], A, 4, 'mom');
+    check(r.id === 1 && r.list.length === 1 && r.list[0].by === 'mom' && r.list[0].best === 0, '存一題');
+    check(addMaze(r.list, A, 4, 'dad').why === 'same', '一模一樣的不重複存');
+    r = addMaze(r.list, B, 1, 'dad');
+    check(r.list[0].id === 2 && r.list[1].id === 1, '新的排前面');
+    check(JSON.stringify(parseMazes(JSON.stringify(r.list))) === JSON.stringify(r.list), '存了讀回來一樣');
+    check(parseMazes('壞的').length === 0 && parseMazes('{}').length === 0 && parseMazes(JSON.stringify([{ id: 1, rows: ['x'], par: 2 }, null, r.list[0]])).length === 1, '壞掉的題目丟掉');
+    const won = wonMaze(wonMaze(r.list, 1, 6), 1, 5);
+    check(won[1].best === 5 && won[0].best === 0 && wonMaze(won, 1, 7)[1].best === 5, '只記最少的');
+    check(removeMaze(r.list, 2).length === 1 && mazeLevel(r.list[1]).par === 4 && mazeLevel(r.list[1]).title === '媽媽出的一關', '拿掉、變成一關');
+    let full = [];
+    for (let i = 0; i < 12; i++) full = addMaze(full, [A[0], A[1], '.'.repeat(i % 6) + '#' + '.'.repeat(5 - i % 6), (i < 6 ? '#....' : '.....') + 'G'], 4, 'me').list;
+    check(full.length === 12 && addMaze(full, B, 1, 'me').why === 'full', '滿了不擠掉舊的');
+}
 console.log('島上的朋友');
 {
     const map = Grid.parseMap(CAMP_MAP), met = {}, isMet = id => !!met[id];
